@@ -1,0 +1,61 @@
+{
+  "name": "art-shop-backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12 <25"
+  },
+  "scripts": {
+    "dev": "nest start --watch",
+    "build": "prisma generate && tsc -p tsconfig.build.json",
+    "start": "node --enable-source-maps dist/main.js",
+    "migrate:dev": "prisma migrate dev",
+    "migrate:deploy": "prisma migrate deploy",
+    "prisma:generate": "prisma generate",
+    "seed:categories": "node scripts/seed-categories.mjs",
+    "smoke:stage1": "node scripts/smoke-stage1.mjs",
+    "smoke:stage2": "node scripts/smoke-stage2.mjs",
+    "smoke:embeddings": "node scripts/spike-embeddings.mjs",
+    "pretest": "prisma generate",
+    "test": "vitest run && vitest run --config vitest.e2e.config.ts",
+    "test:unit": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "vitest run --config vitest.e2e.config.ts",
+    "lint": "eslint .",
+    "depcruise": "depcruise src --config .dependency-cruiser.cjs",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
+    "check": "npm run lint && npm run depcruise && npm run typecheck && npm run test"
+  },
+  "dependencies": {
+    "@nestjs/common": "^12.6.0",
+    "@nestjs/core": "^12.6.0",
+    "@nestjs/platform-express": "^12.6.0",
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "7.10.1",
+    "cookie-parser": "^1.4.7",
+    "dotenv": "^18.0.10",
+    "jose": "^6.2.18",
+    "pg": "^8.23.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "@nestjs/cli": "^12.0.15",
+    "@nestjs/testing": "^12.6.0",
+    "@swc/core": "^1.16.22",
+    "@types/cookie-parser": "^1.4.10",
+    "@types/node": "^22.19.0",
+    "@types/supertest": "^7.2.1",
+    "dependency-cruiser": "^18.9.0",
+    "eslint": "^9.39.0",
+    "prisma": "7.10.1",
+    "supertest": "^7.3.2",
+    "typescript": "6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "unplugin-swc": "^2.0.0",
+    "vitest": "^5.1.1"
+  }
+}
