@@ -82,6 +82,18 @@ export const createProductSchema = z
 export type CreateProductBody = z.infer<typeof createProductSchema>;
 export type CreateVariantBody = CreateProductBody['variants'][number];
 
+const updateVariantSchema = z.object({
+  /** `id` — существующий вариант; без `id` создаётся новый. */
+  id: z.uuid().optional(),
+  title: trimmed(1, 80),
+  priceMinor: z.number().int().min(1).max(100_000_000),
+  /** Опущено — остаток не меняется; `null` — безлимит (MTO). */
+  stockQty: z.number().int().min(0).max(1_000_000).nullable().optional(),
+  attributes: z.record(z.string().max(40), z.string().max(80)).default({}),
+  isDefault: z.boolean().optional(),
+  leadTimeDays: z.number().int().min(0).max(60).nullable().optional(),
+});
+
 export const updateProductSchema = z
   .object({
     categoryId: z.uuid().optional(),
@@ -93,6 +105,8 @@ export const updateProductSchema = z
     imageUrls: z.array(imageUrl).max(MAX_PRODUCT_IMAGES).optional(),
     imageMediaIds: z.array(z.uuid()).max(MAX_PRODUCT_IMAGES).optional(),
     leadTimeDays: z.number().int().min(0).max(60).nullable().optional(),
+    /** Полная замена активного набора: отсутствующие варианты деактивируются. */
+    variants: z.array(updateVariantSchema).min(1).max(MAX_PRODUCT_VARIANTS).optional(),
   })
   .superRefine((value, context) => {
     if (Object.keys(value).length === 0) {
@@ -104,6 +118,41 @@ export const updateProductSchema = z
         path: ['imageMediaIds'],
         message: `Фотографий не больше ${MAX_PRODUCT_IMAGES}`,
       });
+    }
+    if (value.variants) {
+      const markedDefault = value.variants.filter((variant) => variant.isDefault === true).length;
+      if (markedDefault > 1) {
+        context.addIssue({
+          code: 'custom',
+          path: ['variants'],
+          message: 'Вариант по умолчанию может быть только один',
+        });
+      }
+
+      const titles = new Set<string>();
+      const ids = new Set<string>();
+      for (const variant of value.variants) {
+        const key = variant.title.toLowerCase();
+        if (titles.has(key)) {
+          context.addIssue({
+            code: 'custom',
+            path: ['variants'],
+            message: `Повтор названия варианта: ${variant.title}`,
+          });
+        }
+        titles.add(key);
+
+        if (variant.id !== undefined) {
+          if (ids.has(variant.id)) {
+            context.addIssue({
+              code: 'custom',
+              path: ['variants'],
+              message: 'Один и тот же вариант указан дважды',
+            });
+          }
+          ids.add(variant.id);
+        }
+      }
     }
   });
 

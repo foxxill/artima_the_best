@@ -37,6 +37,9 @@ const schema = z.object({
   AI_BASE_URL: z.url().optional(),
   AI_API_KEY: z.string().min(1).optional(),
   EMBEDDING_MODEL: z.string().min(1).optional(),
+  /** Должно совпадать с `vector(N)` в схеме; расхождение ловит проверка на старте (§10 MVP). */
+  EMBEDDING_DIMENSIONS: z.coerce.number().int().positive().max(16_000).default(2048),
+  EMBEDDING_WORKER_ENABLED: z.enum(['true', 'false']).default('true'),
 
   // Медиа: файлы грузятся напрямую в S3/MinIO по presigned URL. Группа опциональна,
   // чтобы приложение стартовало без хранилища (тесты, окружения без картинок).
@@ -54,15 +57,22 @@ const schema = z.object({
 type ParsedConfig = z.infer<typeof schema>;
 
 /**
- * `COOKIE_SECURE` и `S3_FORCE_PATH_STYLE` в env — строки, в конфиге — boolean:
- * иначе `"false"` читался бы как `true`. `isProduction` и `isMediaConfigured` считаются
- * один раз при загрузке, а не в каждом месте использования.
+ * `COOKIE_SECURE`, `S3_FORCE_PATH_STYLE` и `EMBEDDING_WORKER_ENABLED` в env — строки,
+ * в конфиге — boolean: иначе `"false"` читался бы как `true`. `isProduction`,
+ * `isMediaConfigured` и `isEmbeddingConfigured` считаются один раз при загрузке.
  */
-export interface AppConfig extends Omit<ParsedConfig, 'COOKIE_SECURE' | 'S3_FORCE_PATH_STYLE'> {
+export interface AppConfig
+  extends Omit<
+    ParsedConfig,
+    'COOKIE_SECURE' | 'S3_FORCE_PATH_STYLE' | 'EMBEDDING_WORKER_ENABLED'
+  > {
   readonly COOKIE_SECURE: boolean;
   readonly S3_FORCE_PATH_STYLE: boolean;
+  readonly EMBEDDING_WORKER_ENABLED: boolean;
   /** Хранилище готово принимать файлы: без него медиа-эндпоинты отвечают `503 MEDIA_UNAVAILABLE`. */
   readonly isMediaConfigured: boolean;
+  /** AI настроен: без него воркер не стартует, а задачи остаются `PENDING`. */
+  readonly isEmbeddingConfigured: boolean;
   readonly isProduction: boolean;
 }
 
@@ -90,11 +100,16 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     ...config,
     COOKIE_SECURE: config.COOKIE_SECURE === undefined ? isProduction : config.COOKIE_SECURE === 'true',
     S3_FORCE_PATH_STYLE: config.S3_FORCE_PATH_STYLE === 'true',
+    EMBEDDING_WORKER_ENABLED: config.EMBEDDING_WORKER_ENABLED === 'true',
     isMediaConfigured:
       config.S3_BUCKET !== undefined &&
       config.S3_ACCESS_KEY_ID !== undefined &&
       config.S3_SECRET_ACCESS_KEY !== undefined &&
       config.MEDIA_PUBLIC_BASE_URL !== undefined,
+    isEmbeddingConfigured:
+      config.AI_BASE_URL !== undefined &&
+      config.AI_API_KEY !== undefined &&
+      config.EMBEDDING_MODEL !== undefined,
     isProduction,
   };
 }

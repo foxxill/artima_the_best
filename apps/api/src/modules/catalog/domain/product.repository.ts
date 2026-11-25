@@ -1,6 +1,8 @@
+import type { DbTransaction } from '../../../shared/kernel/persistence/transaction.js';
 import type {
   ProductListPage,
   ProductListQuery,
+  ProductVariant,
   ProductWithVariants,
   SellableVariant,
 } from './product.entity.js';
@@ -50,6 +52,23 @@ export interface UpdateProductData {
   /** `undefined` — галерея не меняется; массив заменяет её целиком. */
   readonly images?: readonly ProductImageData[];
   readonly leadTimeDays?: number | null;
+  /** Пересчитывается сервисом при правке вариантов: минимум по активным. */
+  readonly priceFromMinor?: number;
+}
+
+/**
+ * Элемент полной замены активного набора вариантов.
+ * `stockQty` учитывается только у новых: у существующих остаток меняется через
+ * `StockRepository` (там же `StockMovement`).
+ */
+export interface SyncVariantData {
+  readonly id?: string;
+  readonly title: string;
+  readonly attributes: Readonly<Record<string, string>>;
+  readonly priceMinor: number;
+  readonly stockQty?: number | null;
+  readonly isDefault?: boolean;
+  readonly leadTimeDays?: number | null;
 }
 
 export abstract class ProductRepository {
@@ -71,6 +90,7 @@ export abstract class ProductRepository {
     shopId: string,
     productId: string,
     data: UpdateProductData,
+    tx?: DbTransaction,
   ): Promise<ProductWithVariants | null>;
 
   abstract publish(
@@ -78,7 +98,25 @@ export abstract class ProductRepository {
     productId: string,
     priceFromMinor: number,
     publishedAt: Date | null,
+    tx?: DbTransaction,
   ): Promise<ProductWithVariants | null>;
+
+  /**
+   * Полная замена активного набора вариантов: пришедшие обновляются/создаются,
+   * отсутствующие деактивируются (на них ссылаются резервы и движения).
+   * Названия и атрибуты попадают в документ, цена и остаток — нет.
+   */
+  abstract syncVariants(
+    productId: string,
+    variants: readonly SyncVariantData[],
+    tx?: DbTransaction,
+  ): Promise<ProductVariant[]>;
+
+  abstract setPriceFrom(
+    productId: string,
+    priceFromMinor: number,
+    tx?: DbTransaction,
+  ): Promise<void>;
 
   abstract findSellableVariants(variantIds: readonly string[]): Promise<SellableVariant[]>;
 }

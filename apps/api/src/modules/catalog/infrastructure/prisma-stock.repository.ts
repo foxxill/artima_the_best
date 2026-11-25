@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { violatesConstraint } from '../../../shared/database/prisma-errors.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
+import { Prisma } from '../../../generated/prisma/client.js';
 import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
+import type { DbTransaction } from '../../../shared/kernel/persistence/transaction.js';
 import type { ProductVariant } from '../domain/product.entity.js';
 import { RESERVATION_TTL_MS, type AdjustStockInput, type ReserveItem } from '../domain/stock.entity.js';
 import { StockRepository } from '../domain/stock.repository.js';
@@ -29,33 +31,41 @@ export class PrismaStockRepository extends StockRepository {
     super();
   }
 
-  async adjustStock(variantId: string, input: AdjustStockInput): Promise<ProductVariant> {
-    try {
-      return await this.prisma.$transaction(async (tx) => {
-        const current = await tx.productVariant.findUnique({
-          where: { id: variantId },
-          select: { stockQty: true },
-        });
-        if (!current) {
-          throw DomainError.notFound('VARIANT_NOT_FOUND', 'Вариант не найден');
-        }
-
-        const row = await tx.productVariant.update({
-          where: { id: variantId },
-          data: { stockQty: input.stockQty, version: { increment: 1 } },
-        });
-
-        await tx.stockMovement.create({
-          data: {
-            variantId,
-            delta: (input.stockQty ?? 0) - (current.stockQty ?? 0),
-            reason: 'MANUAL_ADJUSTMENT',
-            note: input.note,
-          },
-        });
-
-        return toVariant(row);
+  async adjustStock(
+    variantId: string,
+    input: AdjustStockInput,
+    transaction?: DbTransaction,
+  ): Promise<ProductVariant> {
+    const execute = async (tx: Prisma.TransactionClient) => {
+      const current = await tx.productVariant.findUnique({
+        where: { id: variantId },
+        select: { stockQty: true },
       });
+      if (!current) {
+        throw DomainError.notFound('VARIANT_NOT_FOUND', 'Вариант не найден');
+      }
+
+      const row = await tx.productVariant.update({
+        where: { id: variantId },
+        data: { stockQty: input.stockQty, version: { increment: 1 } },
+      });
+
+      await tx.stockMovement.create({
+        data: {
+          variantId,
+          delta: (input.stockQty ?? 0) - (current.stockQty ?? 0),
+          reason: 'MANUAL_ADJUSTMENT',
+          note: input.note,
+        },
+      });
+
+      return toVariant(row);
+    };
+
+    try {
+      return transaction
+        ? await execute(asTransaction(transaction))
+        : await this.prisma.$transaction(execute);
     } catch (error) {
       // Запреты §9.2 проверяет БД; здесь только перевод в доменный код.
       if (violatesConstraint(error, MTO_CONSTRAINT)) {
@@ -204,4 +214,9 @@ function toVariant(row: VariantRow): ProductVariant {
     isActive: row.isActive,
     leadTimeDays: row.leadTimeDays,
   };
+}
+
+/** Непрозрачный `DbTransaction` — единственное место приведения к типу Prisma. */
+function asTransaction(tx: DbTransaction): Prisma.TransactionClient {
+  return tx as unknown as Prisma.TransactionClient;
 }

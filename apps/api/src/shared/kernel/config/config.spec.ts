@@ -85,4 +85,38 @@ describe('loadConfig', () => {
 
     expect(config.isMediaConfigured).toBe(false);
   });
+
+  it('по умолчанию векторы выключены: воркер не стартует без AI', () => {
+    const config = loadConfig({ ...baseEnv });
+
+    expect(config.isEmbeddingConfigured).toBe(false);
+    expect(config.EMBEDDING_DIMENSIONS).toBe(2048);
+    expect(config.EMBEDDING_WORKER_ENABLED).toBe(true);
+  });
+
+  it('включает эмбеддинги при полном наборе AI-переменных', () => {
+    const config = loadConfig({
+      ...baseEnv,
+      AI_BASE_URL: 'https://api.aitunnel.ru/v1',
+      AI_API_KEY: 'key',
+      EMBEDDING_MODEL: 'embed-5-fast',
+      EMBEDDING_DIMENSIONS: '2048',
+      EMBEDDING_WORKER_ENABLED: 'false',
+    });
+
+    expect(config.isEmbeddingConfigured).toBe(true);
+    expect(config.EMBEDDING_WORKER_ENABLED).toBe(false);
+    expect(config.EMBEDDING_DIMENSIONS).toBe(2048);
+  });
+
+  it('не включает эмбеддинги без ключа и отклоняет нечисловую размерность', () => {
+    const config = loadConfig({
+      ...baseEnv,
+      AI_BASE_URL: 'https://api.aitunnel.ru/v1',
+      EMBEDDING_MODEL: 'embed-5-fast',
+    });
+
+    expect(config.isEmbeddingConfigured).toBe(false);
+    expect(() => loadConfig({ ...baseEnv, EMBEDDING_DIMENSIONS: 'big' })).toThrow(/INVALID_CONFIG/);
+  });
 });

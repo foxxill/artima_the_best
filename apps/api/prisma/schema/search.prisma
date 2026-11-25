@@ -1,0 +1,64 @@
+/// Состояние фоновой задачи эмбеддинга. `dedupeKey` уникален: правки товара
+/// схлопываются в одну задачу (MVP §7.1).
+enum EmbeddingJobStatus {
+  PENDING
+  RUNNING
+  DONE
+  FAILED
+
+  @@schema("search")
+}
+
+/// Проекция товара для выдачи. Содержит то, что нужно фильтрам и сортировке,
+/// и не требует JOIN с `catalog` на каждый поиск. `sourceHash` дублируется здесь,
+/// чтобы понимать «документ изменился?», не открывая таблицу векторов.
+model ProductSearchDoc {
+  productId      String    @id
+  shopId         String
+  categoryPath   String
+  title          String
+  document       String
+  priceFromMinor Int
+  inStock        Boolean
+  isPublished    Boolean   @default(true)
+  isHidden       Boolean   @default(false)
+  sourceHash     String
+  publishedAt    DateTime?
+  updatedAt      DateTime  @updatedAt
+
+  @@index([isPublished, isHidden])
+  @@index([shopId])
+  @@schema("search")
+}
+
+/// Вектор документа. Размерность зафиксирована в типе колонки: `embed-5-fast`
+/// возвращает 2048 измерений (спайк S1). Prisma не умеет `vector` в параметрах,
+/// поэтому запись — сырым SQL с приведением `$1::vector`.
+model ProductEmbedding {
+  productId  String
+  model      String
+  sourceHash String
+  embedding  Unsupported("vector(2048)")?
+  updatedAt  DateTime @updatedAt
+
+  @@id([productId, model])
+  @@index([sourceHash])
+  @@schema("search")
+}
+
+/// Задача пересчёта. Материализованное событие вместо Outbox (MVP §7.1).
+model EmbeddingJob {
+  id        String             @id @default(uuid(7))
+  /// `text:{productId}` — одна задача на товар.
+  dedupeKey String             @unique
+  productId String
+  status    EmbeddingJobStatus @default(PENDING)
+  attempts  Int                @default(0)
+  runAfter  DateTime           @default(now())
+  lastError String?
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+
+  @@index([status, runAfter])
+  @@schema("search")
+}

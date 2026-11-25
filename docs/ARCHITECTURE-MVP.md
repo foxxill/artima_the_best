@@ -25,7 +25,7 @@ Baseline 3.0 описывает продукт целиком: 12 этапов, 
 | 2 | Корзина | БД, добавление/изменение/удаление, проверка цен на checkout | слияние с localStorage, «сохранить на потом» |
 | 3 | Заказ | checkout, разбиение по мастерским, снимки, статусы, история, отмена по таймауту | трек-номера, доставка перевозчиками, возвраты, споры |
 | 4 | Оплата | `PaymentProvider` + `FakePaymentProvider` (`auto`/`manual`) | ЮKassa, выплаты, вебхуки, сверка |
-| 5 | Postgres + pgvector | одна БД, `vector(1536)` (размерность уточняется спайком S1) | HNSW до 5–10k товаров, гибрид RRF |
+| 5 | Postgres + pgvector | одна БД, `vector(2048)` (S1: `embed-5-fast` возвращает 2048) | HNSW до 5–10k товаров, гибрид RRF |
 | 6 | Профили | аккаунт, профиль, мастерская, роли `BUYER`/`SELLER` | адресная книга, отпуск мастерской, аватары через S3 |
 | 7 | Вход | `AUTH_MODE=dev`: вход по email без пароля, JWT в httpOnly cookie | пароли, refresh-ротация, CSRF, троттлинг |
 | 8 | Векторы | порт `EmbeddingProvider`, адаптер AITunnel, фоновый пересчёт по `sourceHash` | vision, подписи фото, поиск по фото |
@@ -43,7 +43,7 @@ BullMQ, Redis, метрики Prometheus, k6, деплой в РФ. `media` по
 |---|---|---|---|
 | 1 | argon2, refresh с семьями, CSRF, блокировки | `AUTH_MODE=dev`, один access-JWT | нет реальных пользователей; форма токена та же, меняется только выдача |
 | 2 | Outbox + BullMQ + `ProcessedEvent` + диспетчер | таблица `EmbeddingJob` + `SKIP LOCKED`, таймеры — цикл в процессе | Redis и диспетчер не нужны на одном инстансе |
-| 3 | `media` + S3 + `sharp` + миниатюры | `Product.imageUrls String[]` | картинки на MVP — внешние URL |
+| 3 | `media` + S3 + `sharp` + миниатюры | вошло в этап 2.3: presigned upload, webp `full/card/thumb`, `ProductImage`; внешние URL — legacy | мастеру нужно загружать фото, а не вставлять ссылки |
 | 4 | `shipping.DeliveryMethod`, `quote` | `Shop.shippingPriceMinor`, `Shop.pickupAvailable` | тариф фиксированный, методов ровно два |
 | 5 | `reviews` + `RatingAggregate` | нет | рейтинг не влияет ни на один сценарий MVP |
 | 6 | vision, `ProductImageCaption`, гибрид RRF | только текстовый эмбеддинг | самая дорогая часть, к каталогу не критична |
@@ -51,7 +51,7 @@ BullMQ, Redis, метрики Prometheus, k6, деплой в РФ. `media` по
 | 8 | `UserAddress`, адресная книга | адрес — снимок `Json` в заказе | MVP не хранит адреса между заказами |
 | 9 | `payment-expiry`, `ship-deadline`, `auto-complete` | только `payment-expiry` | без выплат и треков остальные таймеры нечего делать |
 | 10 | `PayoutStatus`, `payoutHold`, выплаты | нет | заглушка оплаты денег не двигает |
-| 11 | поиск по фото, `SEARCH_QUERY`-медиа | нет | нет `media` |
+| 11 | поиск по фото, `SEARCH_QUERY`-медиа | нет | `media` есть только для `PRODUCT` |
 
 **Что переносится без изменений:** деньги `Int` + суффикс `Minor`, `commissionRateBps`,
 атомарный резерв условным `UPDATE`, `IdempotencyRecord` как единственный механизм идемпотентности,
@@ -526,7 +526,7 @@ model ProductEmbedding {
   productId  String
   model      String
   sourceHash String
-  embedding  Unsupported("vector(1536)")?
+  embedding  Unsupported("vector(2048)")?
   updatedAt  DateTime @updatedAt
 
   @@id([productId, model])
@@ -571,9 +571,16 @@ model UserInteraction {
 - `sourceHash` продублирован в `ProductSearchDoc`: он отвечает на вопрос «документ изменился?»,
   не открывая таблицу векторов.
 
-`Unsupported("vector(1536)")` фиксирует размерность в схеме. Если спайк S1 покажет другое число,
-меняется ровно эта строка **до** первой миграции. После — только `ALTER TABLE … TYPE vector(N)`
-с полным пересчётом.
+`Unsupported("vector(2048)")` фиксирует размерность в схеме. S1 подтвердил 2048 для
+`embed-5-fast`, поэтому менять число не нужно; смена модели с другой размерностью — это
+`ALTER TABLE … TYPE vector(N)` и полный пересчёт.
+
+Сверка с реализацией (этап 3): в миграции `search_embeddings` созданы `ProductSearchDoc`,
+`ProductEmbedding`, `EmbeddingJob` и enum `EmbeddingJobStatus`. `UserInteraction` и
+`InteractionKind` появятся на этапе 7 вместе с сигналами рекомендаций — до этого таблица
+не нужна и только мешала бы читать схему. Вектор пишется сырым SQL с приведением
+`$1::vector` (Prisma не принимает `vector` в параметрах), а размерность колонки сверяется
+с `EMBEDDING_DIMENSIONS` на старте через `atttypmod`.
 
 ### 6.7. platform
 
@@ -729,6 +736,10 @@ UPDATE "search"."ProductSearchDoc" d
 Модель не вызывается, `sourceHash` не меняется, задача не создаётся. Вызов ставится в те же
 транзакции, что и правка цены, публикация, скрытие и коммит резерва при оплате — иначе данные
 в проекции и в каталоге разъедутся.
+
+Реализовано в этапе 3: `catalog` вызывает `SearchProjection.refresh(productId, tx)` внутри
+`UnitOfWork` при публикации, правке товара и изменении остатка. В той же транзакции
+`EmbeddingQueue.enqueue` ставит задачу, если правка затронула документ.
 
 Когда появится отдельный процесс воркера, эти вызовы станут событиями `product.price_changed` /
 `product.visibility_changed`, но логика останется той же.
@@ -925,7 +936,7 @@ SELECT d."productId", d."title", d."priceFromMinor", d."shopId",
 | `GET` | `/api/categories` | дерево категорий; справочник наполняется `npm run seed:categories` |
 | `GET` | `/api/seller/products` | свои товары, включая черновики |
 | `POST` | `/api/seller/products` | черновик с вариантами; `priceFromMinor` считается как минимум по активным вариантам |
-| `PATCH` | `/api/seller/products/:id` | правка; чужой товар → `404` |
+| `PATCH` | `/api/seller/products/:id` | правка; чужой товар → `404`. `variants` заменяет активный набор: цена/остаток меняются без вызова модели, названия и атрибуты ставят задачу эмбеддинга |
 | `POST` | `/api/seller/products/:id/publish` | публикация; идемпотентна, `publishedAt` не сдвигается |
 | `PATCH` | `/api/seller/products/:id/variants/:variantId/stock` | остаток или `null` (безлимит) + `StockMovement(MANUAL_ADJUSTMENT)` |
 
@@ -1208,7 +1219,7 @@ Email нормализуется (trim + lowercase) **до** записи: CHECK
 | `PAYMENT_PROVIDER` | `fake` | нет, дефолт `fake` |
 | `PAYMENT_FAKE_MODE` | `auto` \| `manual` | нет |
 | `AI_BASE_URL`, `AI_API_KEY` | AITunnel, OpenAI-совместимый | да |
-| `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS` | модель и размерность (сверяется со схемой) | да |
+| `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS` | модель и размерность (сверяется со схемой) | `EMBEDDING_DIMENSIONS` — нет, дефолт 2048; обязан совпадать с `vector(N)` |
 | `EMBEDDING_WORKER_ENABLED` | воркер в этом процессе | нет, дефолт `true` |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE` | объектное хранилище (MinIO в dev) | да для медиа |
 | `MEDIA_PUBLIC_BASE_URL` | публичный адрес производных (MinIO/CDN) | да для медиа |
@@ -1281,7 +1292,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
 | 1 | Вход-заглушка, профиль, мастерская | `dev-login`, cookie, `AuthGuard`, `RolesGuard`, `Profile`, `Shop`, роли | Вход по email, `GET /api/auth/me`, создание мастерской, витрина по slug; `dev-login` не стартует в проде |
 | 2 | Каталог | категории, товары, варианты, остатки, публикация, листинг, SQL-ограничения, резерв | Мастер публикует товар с вариантами; листинг с фильтрами и курсором; гонка за последний экземпляр даёт один `409`; MTO-переключение при `reservedQty > 0` отклоняется БД |
 | 2.3 | Медиа | presigned upload, `sharp` → webp, `MediaAsset`/`MediaDerivative`, `ProductImage`, лимиты | Фото грузится напрямую в S3; товар принимает `imageMediaIds`; чужой/неготовый файл → `404`/`422`; исходник с EXIF удалён; `Product.imageUrls` — проекция |
-| 3 | Векторы | порт, адаптер AITunnel, `buildDocument`, `sourceHash`, `EmbeddingJob`, воркер, backfill | Публикация товара через ≤ 5 с даёт вектор; правка цены не вызывает модель; повторный пересчёт не тратит токены; `FAILED` виден |
+| 3 | Векторы | порт, адаптер AITunnel, `buildDocument`, `sourceHash`, `EmbeddingJob`, воркер, backfill; правка вариантов и цены в `PATCH /api/seller/products/:id` | Публикация товара через ≤ 5 с даёт вектор; правка цены не создаёт задачу и не вызывает модель; повторный пересчёт не тратит токены; `FAILED` виден |
 | 4 | Поиск и «похожие» | эмбеддинг запроса, выдача с фильтрами, порог близости, деградация до FTS | Текстовый запрос находит товар; «похожие» не содержат сам товар и скрытые; при выключенном ключе AI выдача не падает, а помечается `degraded` |
 | 5 | Корзина | `Cart`/`CartItem`, лимиты, проверка доступности | Добавление, изменение, удаление; корзина из двух мастерских; скрытый товар помечается недоступным |
 | 6 | Заказ и заглушка оплаты | checkout, идемпотентность, разбиение, резервы, статусы, история, таймер просрочки, `FakePaymentProvider` | Сквозной сценарий до `COMPLETED`; повтор с тем же `Idempotency-Key` даёт тот же ответ; другой `requestHash` — `409`; просрочка отменяет заказ и снимает резерв; самовывоз доходит до `SHIPPED` без трека |
@@ -1331,7 +1342,7 @@ S1 — единственный спайк, который влияет на **�
 | S5 | drift | Ручные `CHECK` и частичный уникальный индекс **не удаляются**: после добавления несвязанного поля миграция содержит только `ADD COLUMN`, без `DROP CONSTRAINT` / `DROP INDEX`. Ограничения можно держать в миграциях. |
 | S8 | Nest 12 + ESM + DI | `tsc` + `node dist/main.js` и `nest start --watch` работают; DI-тест под Vitest 5 + unplugin-swc 2 резолвит зависимость через конструктор. |
 | S8 | правило линта | `@typescript-eslint/consistent-type-imports` **нельзя включать**: `import type` в позиции конструктора стирает `design:paramtypes`, и Nest не может внедрить зависимость. |
-| S1 | AITunnel | не выполнен: нужен `AI_API_KEY`. `scripts/spike-embeddings.mjs` печатает размерность, согласованность и `usage` — размерность подставляется в `Unsupported("vector(N)")`. |
+| S1 | AITunnel | ✅ `embed-5-fast`: 3/3 вектора, **2048 измерений**, 54 токена на 3 короткие строки (`cost` 0.000864). Схема: `Unsupported("vector(2048)")`, конфиг `EMBEDDING_DIMENSIONS=2048`. |
 
 **Окружение.** На машине разработки Node 22.16.0, а не 24.11 из baseline §4.1. Prisma 7 и Vitest 5
 требуют `^22.12`, так что всё работает, но `@nestjs/schematics@12` объявляет `^22.22.3` и npm
@@ -1401,3 +1412,14 @@ Nest 12 разворачивает список глобальных фильт�
 webp `full/card/thumb` и удаляет исходник с EXIF; `Product.imageUrls` остаётся проекцией (§6.2.1).
 Границы §4 сохранены: `catalog` получает URL через `media.getPublicUrls`, `media` не читает
 `catalog`. Конфиг S3/медиа (§10), этап 2.3 в §11, media убран из отложенного в §13.
+
+**1.5** — этап 3 (`stage3.md`): векторы в объёме MVP. Схема `search` (`ProductSearchDoc`,
+`ProductEmbedding`, `EmbeddingJob`, enum `EmbeddingJobStatus`), `vector(2048)` — S1 подтвердил
+2048 для `embed-5-fast` (прежние 1536 в документе были заглушкой). Порт `EmbeddingProvider` +
+адаптер AITunnel, `buildDocument`/`sourceHash`, воркер в процессе API (`SKIP LOCKED`, пачка 5,
+интервал 2 с, backoff `30s·2^n`, 5 попыток), `UnitOfWork` с непрозрачным `DbTransaction`:
+задача ставится в одной транзакции с публикацией/правкой товара. `refreshProjection` (§7.3.1)
+обновляет цену и наличие без модели. `PATCH /api/seller/products/:id` принимает `variants`
+(цена, остаток, названия, атрибуты): цена и остаток не создают задачу, названия и атрибуты —
+создают. Скрипты `embeddings:backfill` и `embeddings:status`, `EMBEDDING_DIMENSIONS` в §10.
+`UserInteraction` отложен до этапа 7.

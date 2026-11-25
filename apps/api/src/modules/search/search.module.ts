@@ -1,0 +1,35 @@
+import { Module } from '@nestjs/common';
+import { EmbeddingQueue } from './application/embedding-queue.js';
+import { EmbeddingWorker } from './application/embedding.worker.js';
+import { SearchProjection } from './application/search-projection.js';
+import { EmbeddingProvider } from './domain/ports/embedding-provider.port.js';
+import { SearchRepository } from './domain/search.repository.js';
+import { AiTunnelEmbeddingProvider } from './infrastructure/ai-tunnel-embedding.provider.js';
+import { PrismaSearchRepository } from './infrastructure/prisma-search.repository.js';
+import { SearchSchemaGuard } from './infrastructure/search-schema.guard.js';
+
+/**
+ * `search` не импортирует `catalog`: документ и проекция читаются из `catalog.*`
+ * напрямую (MVP §4). Обратная зависимость — `catalog` вызывает `EmbeddingQueue`
+ * и `SearchProjection` в своих транзакциях.
+ */
+@Module({
+  providers: [
+    PrismaSearchRepository,
+    AiTunnelEmbeddingProvider,
+    SearchSchemaGuard,
+    EmbeddingWorker,
+    EmbeddingQueue,
+    SearchProjection,
+    { provide: SearchRepository, useExisting: PrismaSearchRepository },
+    { provide: EmbeddingProvider, useExisting: AiTunnelEmbeddingProvider },
+  ],
+  exports: [
+    EmbeddingQueue,
+    SearchProjection,
+    EmbeddingWorker,
+    SearchRepository,
+    EmbeddingProvider,
+  ],
+})
+export class SearchModule {}

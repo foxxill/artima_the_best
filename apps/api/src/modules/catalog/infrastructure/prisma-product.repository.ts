@@ -17,8 +17,10 @@ import {
   ProductRepository,
   type CreateProductData,
   type ProductImageData,
+  type SyncVariantData,
   type UpdateProductData,
 } from '../domain/product.repository.js';
+import type { DbTransaction } from '../../../shared/kernel/persistence/transaction.js';
 
 interface VariantRow {
   id: string;
@@ -201,6 +203,7 @@ export class PrismaProductRepository extends ProductRepository {
     shopId: string,
     productId: string,
     data: UpdateProductData,
+    transaction?: DbTransaction,
   ): Promise<ProductWithVariants | null> {
     const existing = await this.prisma.product.findFirst({
       where: { id: productId, shopId },
@@ -210,7 +213,7 @@ export class PrismaProductRepository extends ProductRepository {
       return null;
     }
 
-    const row = await this.prisma.$transaction(async (tx) => {
+    const execute = async (tx: Prisma.TransactionClient) => {
       if (data.images) {
         // Галерея заменяется целиком: порядок и обложка приходят от клиента.
         await tx.productImage.deleteMany({ where: { productId } });
@@ -231,10 +234,15 @@ export class PrismaProductRepository extends ProductRepository {
           tags: data.tags ? [...data.tags] : undefined,
           ...(data.images ? { imageUrls: data.images.map((image) => image.url) } : {}),
           leadTimeDays: data.leadTimeDays,
+          priceFromMinor: data.priceFromMinor,
         },
         include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] } },
       });
-    });
+    };
+
+    const row = transaction
+      ? await execute(asTransaction(transaction))
+      : await this.prisma.$transaction(execute);
 
     return toProduct(row);
   }
@@ -244,6 +252,7 @@ export class PrismaProductRepository extends ProductRepository {
     productId: string,
     priceFromMinor: number,
     publishedAt: Date | null,
+    transaction?: DbTransaction,
   ): Promise<ProductWithVariants | null> {
     const existing = await this.prisma.product.findFirst({
       where: { id: productId, shopId },
@@ -253,7 +262,8 @@ export class PrismaProductRepository extends ProductRepository {
       return null;
     }
 
-    const row = await this.prisma.product.update({
+    const db = transaction ? asTransaction(transaction) : this.prisma;
+    const row = await db.product.update({
       where: { id: productId },
       data: {
         status: 'PUBLISHED',
@@ -263,6 +273,117 @@ export class PrismaProductRepository extends ProductRepository {
       include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] } },
     });
     return toProduct(row);
+  }
+
+  async syncVariants(
+    productId: string,
+    variants: readonly SyncVariantData[],
+    transaction?: DbTransaction,
+  ): Promise<ProductVariant[]> {
+    const db = transaction ? asTransaction(transaction) : this.prisma;
+
+    try {
+      const existing = await db.productVariant.findMany({
+        where: { productId },
+        orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+      });
+      const byId = new Map(existing.map((row) => [row.id, row]));
+      const activeIds = new Set<string>();
+      const resolved: { readonly item: SyncVariantData; readonly id: string }[] = [];
+
+      for (const item of variants) {
+        if (item.id !== undefined) {
+          if (!byId.has(item.id)) {
+            throw DomainError.notFound('VARIANT_NOT_FOUND', 'Вариант не найден');
+          }
+          await db.productVariant.update({
+            where: { id: item.id },
+            data: {
+              title: item.title,
+              attributes: { ...item.attributes },
+              priceMinor: item.priceMinor,
+              ...(item.leadTimeDays !== undefined ? { leadTimeDays: item.leadTimeDays } : {}),
+              isActive: true,
+            },
+          });
+          activeIds.add(item.id);
+          resolved.push({ item, id: item.id });
+          continue;
+        }
+
+        // Уникальный индекс включает неактивные варианты: одноимённый реактивируем,
+        // иначе продавец не смог бы вернуть вариант с прежним названием.
+        const reusable = existing.find(
+          (row) =>
+            !row.isActive &&
+            !activeIds.has(row.id) &&
+            row.title.toLowerCase() === item.title.toLowerCase(),
+        );
+        if (reusable) {
+          await db.productVariant.update({
+            where: { id: reusable.id },
+            data: {
+              title: item.title,
+              attributes: { ...item.attributes },
+              priceMinor: item.priceMinor,
+              leadTimeDays: item.leadTimeDays ?? null,
+              isActive: true,
+            },
+          });
+          activeIds.add(reusable.id);
+          resolved.push({ item, id: reusable.id });
+          continue;
+        }
+
+        const created = await db.productVariant.create({
+          data: {
+            productId,
+            title: item.title,
+            attributes: { ...item.attributes },
+            priceMinor: item.priceMinor,
+            stockQty: item.stockQty ?? null,
+            leadTimeDays: item.leadTimeDays ?? null,
+            isDefault: false,
+          },
+        });
+        activeIds.add(created.id);
+        resolved.push({ item, id: created.id });
+      }
+
+      // Всё, что не пришло в списке, уходит в архив: удалять нельзя — есть резервы и движения.
+      await db.productVariant.updateMany({
+        where: { productId, isActive: true, id: { notIn: [...activeIds] } },
+        data: { isActive: false, isDefault: false },
+      });
+
+      // Частичный уникальный индекс не даёт выставить два default: сначала сбрасываем все.
+      await db.productVariant.updateMany({ where: { productId }, data: { isDefault: false } });
+      const defaultId = (resolved.find((entry) => entry.item.isDefault === true) ?? resolved[0])?.id;
+      if (defaultId === undefined) {
+        throw DomainError.validation('NO_ACTIVE_VARIANTS', 'Нужен хотя бы один вариант');
+      }
+      await db.productVariant.update({ where: { id: defaultId }, data: { isDefault: true } });
+
+      const rows = await db.productVariant.findMany({
+        where: { productId, isActive: true },
+        orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+      });
+      return rows.map(toVariant);
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw DomainError.conflict('VARIANT_CONFLICT', 'Варианты: повтор названия');
+      }
+      throw error;
+    }
+  }
+
+  async setPriceFrom(
+    productId: string,
+    priceFromMinor: number,
+    transaction?: DbTransaction,
+  ): Promise<void> {
+    const db = transaction ? asTransaction(transaction) : this.prisma;
+    await db.product.update({ where: { id: productId }, data: { priceFromMinor } });
   }
 
   async findSellableVariants(variantIds: readonly string[]): Promise<SellableVariant[]> {
@@ -362,4 +483,9 @@ function toVariant(row: VariantRow): ProductVariant {
     isActive: row.isActive,
     leadTimeDays: row.leadTimeDays,
   };
+}
+
+/** Непрозрачный `DbTransaction` — единственное место приведения к типу Prisma. */
+function asTransaction(tx: DbTransaction): Prisma.TransactionClient {
+  return tx as unknown as Prisma.TransactionClient;
 }

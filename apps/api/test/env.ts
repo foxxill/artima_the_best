@@ -15,3 +15,12 @@ process.env.S3_ACCESS_KEY_ID ??= 'test-key';
 process.env.S3_SECRET_ACCESS_KEY ??= 'test-secret';
 process.env.MEDIA_PUBLIC_BASE_URL ??= 'https://media.test';
 
+/**
+ * Тесты не ходят в сеть и не тратят токены: `.env` может содержать настоящий ключ
+ * AITunnel, поэтому AI-переменные удаляются, воркер выключается, а провайдер
+ * подменяется `FakeEmbeddingProvider` (MVP §11.2).
+ */
+delete process.env.AI_API_KEY;
+delete process.env.AI_BASE_URL;
+process.env.EMBEDDING_WORKER_ENABLED = 'false';
+

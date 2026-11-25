@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+import { UnitOfWork } from '../../../shared/kernel/persistence/unit-of-work.js';
 import type { MediaService } from '../../media/index.js';
+import type { EmbeddingQueue, SearchProjection } from '../../search/index.js';
 import type { Shop, ShopsService } from '../../shops/index.js';
 import type { CategoryRepository } from '../domain/category.repository.js';
 import type { ProductVariant, ProductWithVariants } from '../domain/product.entity.js';
@@ -81,6 +83,8 @@ function build(stubs: Stubs = {}) {
     update: vi.fn(async () => product()),
     findByShopAndId: vi.fn(async () => product()),
     publish: vi.fn(async () => product({ status: 'PUBLISHED', publishedAt: NOW })),
+    syncVariants: vi.fn(async () => [variant()]),
+    setPriceFrom: vi.fn(async () => undefined),
     ...stubs.products,
   };
   const categories = {
@@ -102,6 +106,11 @@ function build(stubs: Stubs = {}) {
     getPublicUrls: vi.fn(async () => new Map<string, string>()),
     ...stubs.media,
   };
+  const uow = {
+    run: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => callback({})),
+  };
+  const embeddings = { enqueue: vi.fn(async () => undefined) };
+  const projection = { refresh: vi.fn(async () => undefined) };
 
   const service = new SellerCatalogService(
     products as unknown as ProductRepository,
@@ -109,9 +118,12 @@ function build(stubs: Stubs = {}) {
     stock as unknown as StockRepository,
     shops as unknown as ShopsService,
     media as unknown as MediaService,
+    uow as unknown as UnitOfWork,
+    embeddings as unknown as EmbeddingQueue,
+    projection as unknown as SearchProjection,
   );
 
-  return { service, products, categories, stock, shops, media };
+  return { service, products, categories, stock, shops, media, uow, embeddings, projection };
 }
 
 const createBody = {
@@ -297,5 +309,74 @@ describe('SellerCatalogService', () => {
       service.createProduct('u1', { ...createBody, imageMediaIds: ['m-foreign'] }),
     ).rejects.toMatchObject({ code: 'MEDIA_NOT_FOUND', httpStatus: 404 });
     expect(products.create).not.toHaveBeenCalled();
+  });
+
+  it('правка цены варианта не создаёт задачу эмбеддинга', async () => {
+    const { service, products, embeddings, projection } = build({
+      products: { syncVariants: vi.fn(async () => [variant({ priceMinor: 500_000 })]) },
+    });
+
+    await service.updateProduct('u1', 'p1', {
+      variants: [{ id: 'v1', title: 'Серый 130x170', priceMinor: 500_000, attributes: {} }],
+    });
+
+    expect(products.setPriceFrom).toHaveBeenCalledWith('p1', 500_000, expect.anything());
+    expect(embeddings.enqueue).not.toHaveBeenCalled();
+    expect(projection.refresh).toHaveBeenCalledWith('p1', expect.anything());
+  });
+
+  it('правка названия варианта ставит задачу пересчёта', async () => {
+    const { service, embeddings } = build();
+
+    await service.updateProduct('u1', 'p1', {
+      variants: [{ id: 'v1', title: 'Серый XL', priceMinor: 450_000, attributes: {} }],
+    });
+
+    expect(embeddings.enqueue).toHaveBeenCalledWith('p1', expect.anything());
+  });
+
+  it('правка остатка через варианты идёт через StockRepository в той же транзакции', async () => {
+    const { service, stock, embeddings } = build();
+
+    await service.updateProduct('u1', 'p1', {
+      variants: [{ id: 'v1', title: 'Серый 130x170', priceMinor: 450_000, stockQty: 7, attributes: {} }],
+    });
+
+    expect(stock.adjustStock).toHaveBeenCalledWith(
+      'v1',
+      { stockQty: 7, note: 'Правка товара' },
+      expect.anything(),
+    );
+    expect(embeddings.enqueue).not.toHaveBeenCalled();
+  });
+
+  it('публикация ставит задачу и обновляет проекцию в транзакции', async () => {
+    const { service, embeddings, projection } = build();
+
+    await service.publishProduct('u1', 'p1');
+
+    expect(embeddings.enqueue).toHaveBeenCalledWith('p1', expect.anything());
+    expect(projection.refresh).toHaveBeenCalledWith('p1', expect.anything());
+  });
+
+  it('изменение остатка обновляет проекцию без задачи пересчёта', async () => {
+    const { service, embeddings, projection } = build();
+
+    await service.adjustStock('u1', 'p1', 'v1', { stockQty: 0 });
+
+    expect(projection.refresh).toHaveBeenCalledWith('p1', expect.anything());
+    expect(embeddings.enqueue).not.toHaveBeenCalled();
+  });
+
+  it('отклоняет правку без активных вариантов', async () => {
+    const { service } = build({
+      products: { syncVariants: vi.fn(async () => []) },
+    });
+
+    await expect(
+      service.updateProduct('u1', 'p1', {
+        variants: [{ title: 'Новый', priceMinor: 100_000, attributes: {} }],
+      }),
+    ).rejects.toMatchObject({ code: 'NO_ACTIVE_VARIANTS', httpStatus: 422 });
   });
 });

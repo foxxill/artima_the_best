@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
+import { UnitOfWork } from '../../../shared/kernel/persistence/unit-of-work.js';
 import { MediaService } from '../../media/index.js';
+import { EmbeddingQueue, SearchProjection } from '../../search/index.js';
 import { ShopsService } from '../../shops/index.js';
 import { CategoryRepository } from '../domain/category.repository.js';
 import { calculatePriceFrom } from '../domain/price.js';
@@ -9,6 +11,7 @@ import {
   ProductRepository,
   type CreateVariantData,
   type ProductImageData,
+  type SyncVariantData,
 } from '../domain/product.repository.js';
 import { MAX_PRODUCT_IMAGES } from '../domain/slug.js';
 import { StockRepository } from '../domain/stock.repository.js';
@@ -30,6 +33,9 @@ export class SellerCatalogService {
     private readonly stock: StockRepository,
     private readonly shops: ShopsService,
     private readonly media: MediaService,
+    private readonly uow: UnitOfWork,
+    private readonly embeddings: EmbeddingQueue,
+    private readonly projection: SearchProjection,
   ) {}
 
   async listProducts(ownerUserId: string): Promise<ProductWithVariants[]> {
@@ -75,28 +81,70 @@ export class SellerCatalogService {
     body: UpdateProductBody,
   ): Promise<ProductWithVariants> {
     const shop = await this.shops.getMyShop(ownerUserId);
+    const current = await this.products.findByShopAndId(shop.id, productId);
+    if (!current) {
+      throw DomainError.notFound('PRODUCT_NOT_FOUND', 'Товар не найден');
+    }
 
-    if (body.categoryId) {
+    if (body.categoryId && body.categoryId !== current.categoryId) {
       const category = await this.categories.findById(body.categoryId);
       if (!category) {
         throw DomainError.validation('CATEGORY_NOT_FOUND', 'Категория не найдена');
       }
     }
 
-    const { imageMediaIds, imageUrls, ...fields } = body;
+    const { imageMediaIds, imageUrls, variants, ...fields } = body;
     const hasGalleryChange = imageMediaIds !== undefined || imageUrls !== undefined;
     const images = hasGalleryChange
       ? await this.resolveImages(ownerUserId, { imageMediaIds, imageUrls })
       : undefined;
 
-    const updated = await this.products.update(shop.id, productId, {
-      ...fields,
-      ...(images ? { images } : {}),
+    // Задача эмбеддинга — только за поля документа: цена, остаток и галерея в него не входят.
+    const docChanged = isDocumentChanged(current, body);
+    const stockChanges = collectStockChanges(current, variants);
+
+    return this.uow.run(async (tx) => {
+      let priceFromMinor: number | undefined;
+
+      if (variants !== undefined) {
+        const active = await this.products.syncVariants(productId, variants.map(toSyncVariant), tx);
+        for (const change of stockChanges) {
+          await this.stock.adjustStock(
+            change.variantId,
+            { stockQty: change.stockQty, note: 'Правка товара' },
+            tx,
+          );
+        }
+
+        const price = calculatePriceFrom(active);
+        if (price === null) {
+          throw DomainError.validation('NO_ACTIVE_VARIANTS', 'Нужен хотя бы один активный вариант');
+        }
+        priceFromMinor = price;
+        await this.products.setPriceFrom(productId, price, tx);
+      }
+
+      const updated = await this.products.update(
+        shop.id,
+        productId,
+        {
+          ...fields,
+          ...(images ? { images } : {}),
+          ...(priceFromMinor !== undefined ? { priceFromMinor } : {}),
+        },
+        tx,
+      );
+      if (!updated) {
+        throw DomainError.notFound('PRODUCT_NOT_FOUND', 'Товар не найден');
+      }
+
+      if (docChanged) {
+        await this.embeddings.enqueue(productId, tx);
+      }
+      // Цена и наличие меняются без модели, но проекция обязана не отставать (§7.3.1).
+      await this.projection.refresh(productId, tx);
+      return updated;
     });
-    if (!updated) {
-      throw DomainError.notFound('PRODUCT_NOT_FOUND', 'Товар не найден');
-    }
-    return updated;
   }
 
   async publishProduct(ownerUserId: string, productId: string): Promise<ProductWithVariants> {
@@ -120,16 +168,23 @@ export class SellerCatalogService {
       return product;
     }
 
-    const published = await this.products.publish(
-      shop.id,
-      productId,
-      priceFromMinor,
-      product.publishedAt ?? new Date(),
-    );
-    if (!published) {
-      throw DomainError.notFound('PRODUCT_NOT_FOUND', 'Товар не найден');
-    }
-    return published;
+    return this.uow.run(async (tx) => {
+      const published = await this.products.publish(
+        shop.id,
+        productId,
+        priceFromMinor,
+        product.publishedAt ?? new Date(),
+        tx,
+      );
+      if (!published) {
+        throw DomainError.notFound('PRODUCT_NOT_FOUND', 'Товар не найден');
+      }
+
+      // Задача и товар коммитятся вместе: падение между ними не теряет пересчёт (§7.1).
+      await this.embeddings.enqueue(productId, tx);
+      await this.projection.refresh(productId, tx);
+      return published;
+    });
   }
 
   async adjustStock(
@@ -147,9 +202,15 @@ export class SellerCatalogService {
       throw DomainError.notFound('VARIANT_NOT_FOUND', 'Вариант не найден');
     }
 
-    return this.stock.adjustStock(variantId, {
-      stockQty: body.stockQty,
-      note: body.note ?? null,
+    return this.uow.run(async (tx) => {
+      const variant = await this.stock.adjustStock(
+        variantId,
+        { stockQty: body.stockQty, note: body.note ?? null },
+        tx,
+      );
+      // Наличие меняется без модели: обновляем проекцию, задачу не ставим (§7.3.1).
+      await this.projection.refresh(productId, tx);
+      return variant;
     });
   }
 
@@ -207,6 +268,111 @@ export class SellerCatalogService {
 
     return images;
   }
+}
+
+/** Вариант из PATCH → данные полной замены. Остаток у существующих меняется отдельно. */
+function toSyncVariant(variant: NonNullable<UpdateProductBody['variants']>[number]): SyncVariantData {
+  return {
+    id: variant.id,
+    title: variant.title,
+    attributes: variant.attributes,
+    priceMinor: variant.priceMinor,
+    stockQty: variant.stockQty,
+    isDefault: variant.isDefault,
+    leadTimeDays: variant.leadTimeDays,
+  };
+}
+
+/**
+ * Остатки, которые надо провести через `StockRepository` (с `StockMovement`).
+ * Для новых вариантов остаток задаётся при создании.
+ */
+function collectStockChanges(
+  current: ProductWithVariants,
+  variants: UpdateProductBody['variants'],
+): { readonly variantId: string; readonly stockQty: number | null }[] {
+  if (variants === undefined) {
+    return [];
+  }
+
+  const changes: { variantId: string; stockQty: number | null }[] = [];
+  for (const variant of variants) {
+    if (variant.id === undefined || variant.stockQty === undefined) {
+      continue;
+    }
+    const existing = current.variants.find((row) => row.id === variant.id);
+    if (!existing) {
+      // Неизвестный id отдаст `syncVariants` как `404 VARIANT_NOT_FOUND`.
+      continue;
+    }
+    if (existing.stockQty !== variant.stockQty) {
+      changes.push({ variantId: variant.id, stockQty: variant.stockQty });
+    }
+  }
+  return changes;
+}
+
+/**
+ * Меняет ли правка документ эмбеддинга (§7.2). Цена, остаток, `isDefault`,
+ * `leadTimeDays` и галерея в документ не входят — задача не создаётся.
+ */
+function isDocumentChanged(current: ProductWithVariants, body: UpdateProductBody): boolean {
+  if (body.title !== undefined && body.title !== current.title) {
+    return true;
+  }
+  if (body.description !== undefined && body.description !== current.description) {
+    return true;
+  }
+  if (body.categoryId !== undefined && body.categoryId !== current.categoryId) {
+    return true;
+  }
+  if (body.materials !== undefined && !sameList(body.materials, current.materials)) {
+    return true;
+  }
+  if (body.tags !== undefined && !sameList(body.tags, current.tags)) {
+    return true;
+  }
+
+  if (body.variants !== undefined) {
+    const active = current.variants.filter((variant) => variant.isActive);
+    if (body.variants.length !== active.length) {
+      return true;
+    }
+
+    for (const variant of body.variants) {
+      if (variant.id === undefined) {
+        return true;
+      }
+      const existing = current.variants.find((row) => row.id === variant.id);
+      if (!existing || !existing.isActive) {
+        return true;
+      }
+      if (existing.title !== variant.title) {
+        return true;
+      }
+      if (!sameAttributes(existing.attributes, variant.attributes)) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+function sameList(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((value, index) => value === right[index]);
+}
+
+function sameAttributes(
+  left: Readonly<Record<string, string>>,
+  right: Readonly<Record<string, string>>,
+): boolean {
+  const leftEntries = Object.entries(left);
+  const rightEntries = Object.entries(right);
+  if (leftEntries.length !== rightEntries.length) {
+    return false;
+  }
+  return leftEntries.every(([key, value]) => right[key] === value);
 }
 
 /** Ровно один вариант по умолчанию: если продавец не выбрал — первый. */
