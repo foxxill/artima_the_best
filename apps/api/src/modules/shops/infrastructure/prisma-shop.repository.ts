@@ -45,6 +45,14 @@ export class PrismaShopRepository extends ShopRepository {
     return rows.map(toShop);
   }
 
+  async findActiveIds(): Promise<string[]> {
+    const rows = await this.prisma.shop.findMany({
+      where: { status: 'ACTIVE', isHidden: false },
+      select: { id: true },
+    });
+    return rows.map((row) => row.id);
+  }
+
   async create(data: CreateShopData): Promise<Shop> {
     try {
       const row = await this.prisma.shop.create({ data: { ...data } });

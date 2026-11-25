@@ -8,6 +8,7 @@ import { buildCategoryTree } from '../domain/category.entity.js';
 import { CategoryRepository } from '../domain/category.repository.js';
 import { decodeListingCursor } from '../domain/listing-cursor.js';
 import type {
+  ProductListItem,
   ProductPage,
   ProductWithVariants,
   SellableVariant,
@@ -53,26 +54,50 @@ export class CatalogService {
       throw DomainError.validation('INVALID_CURSOR', 'Некорректный курсор страницы');
     }
 
-    // Витрина мастерской: скрытая или неактивная мастерская даёт тот же 404,
-    // что и `GET /api/shops/:slug`, — до запроса листинга.
-    let shopId: string | undefined;
-    if (query.shop) {
-      shopId = (await this.shops.getShopBySlug(query.shop)).id;
+    // Витрина мастерской отдаёт 404 тем же правилом, что `GET /api/shops/:slug`.
+    // Общий листинг показывает товары только витринных мастерских: их id отдаёт `shops`,
+    // поэтому `catalog` не читает чужую таблицу (MVP §4).
+    const shopIds = query.shop
+      ? [(await this.shops.getShopBySlug(query.shop)).id]
+      : await this.shops.listActiveShopIds();
+
+    if (shopIds.length === 0) {
+      return { items: [], nextCursor: null };
     }
 
-    return this.products.listPublished({
+    const page = await this.products.listPublished({
       ...(categoryPath ? { categoryPath } : {}),
-      ...(shopId ? { shopId } : {}),
+      shopIds,
       ...(query.minPriceMinor !== undefined ? { minPriceMinor: query.minPriceMinor } : {}),
       ...(query.maxPriceMinor !== undefined ? { maxPriceMinor: query.maxPriceMinor } : {}),
       inStock: query.inStock === 'true',
       ...(cursor ? { cursor } : {}),
       limit: query.limit,
     });
+
+    if (page.rows.length === 0) {
+      return { items: [], nextCursor: page.nextCursor };
+    }
+
+    // Данные мастерской добавляются публичным API `shops`, а не SQL-джойном.
+    const shops = await this.shops.getShopsByIds([...new Set(page.rows.map((row) => row.shopId))]);
+    const shopsById = new Map(shops.map((shop) => [shop.id, shop]));
+
+    const items: ProductListItem[] = [];
+    for (const row of page.rows) {
+      const shop = shopsById.get(row.shopId);
+      // Защита от гонки: мастерскую могли скрыть между двумя запросами.
+      if (!shop || shop.status !== 'ACTIVE' || shop.isHidden) {
+        continue;
+      }
+      items.push({ ...row, shopSlug: shop.slug, shopName: shop.name });
+    }
+
+    return { items, nextCursor: page.nextCursor };
   }
 
   /** Карточка витрины: магазин проверяется тем же правилом, что и `GET /api/shops/:slug`. */
-  async getProductCard(shopSlug: string, slug: string): Promise<ProductCard> {
+  async getProduct(shopSlug: string, slug: string): Promise<ProductCard> {
     const shop = await this.shops.getShopBySlug(shopSlug);
     const product = await this.products.findByShopAndSlug(shop.id, slug);
     if (!product || product.status !== 'PUBLISHED' || product.isHidden) {
@@ -126,11 +151,11 @@ export class CatalogService {
     }
   }
 
-  commitReservation(orderId: string): Promise<void> {
+  commit(orderId: string): Promise<void> {
     return this.stock.commitReservation(orderId);
   }
 
-  releaseReservation(orderId: string): Promise<void> {
+  release(orderId: string): Promise<void> {
     return this.stock.releaseReservation(orderId);
   }
 }

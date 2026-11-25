@@ -103,6 +103,11 @@ art_shop/
 | `search` | `search.*` | `searchProducts`, `getSimilar`, `getRecommendations`, `recordInteraction`, `refreshProjection`, `EmbeddingWorker` |
 | `platform` | `platform.PlatformSetting`, `IdempotencyRecord` | `getCommissionRateBps`, `withIdempotency` |
 
+Сверка с реализацией (этап 2.2): `shops.upsertShop` разделён на `createShop` (создание + роль
+`SELLER` + перевыпуск cookie, повтор → `409 SHOP_ALREADY_EXISTS`) и `updateMyShop` (`PATCH`);
+в `shops` добавлен `listActiveShopIds()` — id витринных мастерских, чтобы `catalog` не джойнил
+`shops."Shop"`; в `catalog` добавлен `listCategories` под `GET /api/categories`.
+
 Правила baseline §8.3 действуют: модуль пишет только в свои таблицы; чужие данные — синхронный
 запрос к публичному сервису или своя проекция. Межмодульные ссылки — строковый id без `@relation`.
 
@@ -849,6 +854,15 @@ SELECT d."productId", d."title", d."priceFromMinor", d."shopId",
 | `POST` | `/api/seller/products/:id/publish` | публикация; идемпотентна, `publishedAt` не сдвигается |
 | `PATCH` | `/api/seller/products/:id/variants/:variantId/stock` | остаток или `null` (безлимит) + `StockMovement(MANUAL_ADJUSTMENT)` |
 
+Мастерская (этап 1):
+
+| Метод | Путь | Примечание |
+|---|---|---|
+| `POST` | `/api/shops` | создание; выдаёт роль `SELLER` и перевыпускает cookie, повтор → `409 SHOP_ALREADY_EXISTS` |
+| `GET` | `/api/shops/me` | своя мастерская; доступно **любому вошедшему**, `404 SHOP_NOT_FOUND` = мастерской ещё нет |
+| `PATCH` | `/api/shops/me` | правка; требуется роль `SELLER` |
+| `GET` | `/api/shops/:slug` | витрина; только `ACTIVE` и не скрытая, иначе `404` |
+
 `VIEW` пишется «выстрелил и забыл»: ошибка записи сигнала не должна ломать выдачу карточки.
 
 ## 8. Заказ, корзина и заглушка оплаты
@@ -1163,6 +1177,21 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
 список фильтров перед применением, поэтому catch-all регистрируется **первым**; доменные ошибки
 он тоже умеет отдавать, чтобы порядок регистрации не влиял на ответ.
 
+Коды этапов 1–2 (проверяется тестами, реестр ниже — источник для клиентов):
+
+| HTTP | Коды |
+|---|---|
+| 401 | `UNAUTHORIZED`, `INVALID_TOKEN` |
+| 403 | `ROLE_REQUIRED`, `ACCOUNT_BLOCKED` |
+| 404 | `SHOP_NOT_FOUND`, `PRODUCT_NOT_FOUND`, `VARIANT_NOT_FOUND`, `CATEGORY_NOT_FOUND`, `PROFILE_NOT_FOUND`, `ACCOUNT_NOT_FOUND` |
+| 409 | `SHOP_ALREADY_EXISTS`, `SLUG_TAKEN`, `PRODUCT_SLUG_TAKEN`, `VARIANT_CONFLICT`, `OUT_OF_STOCK`, `MTO_WITH_ACTIVE_RESERVATIONS`, `STOCK_BELOW_RESERVED` |
+| 412 | `SHOP_NOT_ACTIVE` |
+| 422 | `VALIDATION_ERROR`, `INVALID_EMAIL`, `INVALID_CURSOR`, `INVALID_QTY`, `EMPTY_RESERVATION`, `NO_ACTIVE_VARIANTS`; `CATEGORY_NOT_FOUND` — в теле `POST /api/seller/products` (неизвестная ссылка во входе) |
+| 500 | `INTERNAL_ERROR` |
+
+`CATEGORY_NOT_FOUND` сознательно бывает двух статусов: `404` в фильтре листинга (ресурс не найден)
+и `422` в теле создания товара (некорректная ссылка во входных данных).
+
 ## 11. Этапы MVP
 
 Каждый этап заканчивается работающим приложением: `npm run build`, `npm run check`, `npm test`
@@ -1278,3 +1307,9 @@ Nest 12 разворачивает список глобальных фильт�
 `/api/shops/:shopSlug/products/:slug`, seller-API `/api/seller/products`; справочник категорий
 (`path` со слэшами, `npm run seed:categories`); атомарный резерв и запрет `MTO` при активном
 резерве проверены интеграционным тестом на реальной БД (§7.8).
+
+**1.3** — перепроверка API против документов: `GET /api/shops/me` больше не требует роли `SELLER`
+(`404 SHOP_NOT_FOUND` — мастерской нет, §7.8); `catalog` перестал читать `shops."Shop"` —
+витринные id приходят из `listActiveShopIds()`, а `shopSlug`/`shopName` добавляются публичным
+`getShopsByIds` (§4); публичный API каталога приведён к §4 (`getProduct`, `commit`, `release`);
+добавлен реестр кодов ошибок (§10) и таблица эндпоинтов мастерской (§7.8).

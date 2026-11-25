@@ -1,6 +1,6 @@
 import type {
+  ProductListPage,
   ProductListQuery,
-  ProductPage,
   ProductWithVariants,
   SellableVariant,
 } from './product.entity.js';
@@ -38,24 +38,13 @@ export interface UpdateProductData {
   readonly leadTimeDays?: number | null;
 }
 
-export interface ProductListRow {
-  readonly id: string;
-  readonly shopId: string;
-  readonly shopSlug: string;
-  readonly shopName: string;
-  readonly slug: string;
-  readonly title: string;
-  readonly priceFromMinor: number;
-  readonly imageUrls: readonly string[];
-  readonly publishedAt: Date;
-}
-
 export abstract class ProductRepository {
   /**
    * Листинг одним SQL-запросом: keyset-курсор и «в наличии» (`stockQty - reservedQty > 0`)
    * на Prisma-фильтрах не выразить, поэтому здесь честный сырой запрос.
+   * Чужие таблицы не читаются: `shopIds` приходят из публичного API `shops` (MVP §4).
    */
-  abstract listPublished(query: ProductListQuery): Promise<ProductPage>;
+  abstract listPublished(query: ProductListQuery): Promise<ProductListPage>;
 
   abstract findByShopAndSlug(shopId: string, slug: string): Promise<ProductWithVariants | null>;
   abstract findByShopAndId(shopId: string, productId: string): Promise<ProductWithVariants | null>;

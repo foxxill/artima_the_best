@@ -197,6 +197,13 @@ async function ensureShop(call, shop) {
     console.log(`  ok   мастерская ${shop.profile.slug} уже есть`);
     return existing.body;
   }
+  // После этапа 1 «мастерской нет» — это 404 для любого вошедшего. Любой другой статус
+  // (500, 403 от старой сборки) нельзя путать с отсутствием мастерской.
+  if (existing.status !== 404) {
+    throw new Error(
+      `чтение ${shop.profile.slug}: ${existing.status} ${JSON.stringify(existing.body)}`,
+    );
+  }
 
   const created = await call('/shops', { method: 'POST', body: shop.profile });
   if (created.status !== 201) {

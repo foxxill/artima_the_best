@@ -86,6 +86,10 @@ check('me.email совпадает', me.body?.email === email, me.body);
 const unauthorized = await fetch(`${BASE_URL}/api/auth/me`);
 check('без cookie = 401', unauthorized.status === 401, unauthorized.status);
 
+// Контракт 2.2: «мастерской нет» — это 404, а не 403 с требованием роли.
+const noShopYet = await call('/shops/me');
+check('до создания /shops/me = 404 SHOP_NOT_FOUND', noShopYet.status === 404 && noShopYet.body?.code === 'SHOP_NOT_FOUND', noShopYet);
+
 const shop = await call('/shops', {
   method: 'POST',
   body: { name: 'Смоук-мастерская', slug, shippingPriceMinor: 45000 },

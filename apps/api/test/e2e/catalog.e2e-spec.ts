@@ -322,6 +322,23 @@ describe('Этап 2: каталог, листинг, публикация', () 
     expect(badCategory.body.code).toBe('CATEGORY_NOT_FOUND');
   });
 
+  it('скрытая мастерская исчезает из листинга и карточки', async () => {
+    await prisma.shop.update({ where: { id: shop1.id }, data: { isHidden: true } });
+    try {
+      const listing = await request(server)
+        .get(`/api/products?category=${parentSlug}&limit=48`)
+        .expect(200);
+      expect(listing.body.items.map((item: { slug: string }) => item.slug)).not.toContain('pled-a');
+
+      const card = await request(server)
+        .get(`/api/shops/${shop1.slug}/products/pled-a`)
+        .expect(404);
+      expect(card.body.code).toBe('SHOP_NOT_FOUND');
+    } finally {
+      await prisma.shop.update({ where: { id: shop1.id }, data: { isHidden: false } });
+    }
+  });
+
   it('фильтр по мастерской отдаёт только её опубликованные товары', async () => {
     await seller2.post(`/api/seller/products/${productIds['pled-a-shop2']}/publish`).expect(201);
 

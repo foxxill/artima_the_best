@@ -54,6 +54,25 @@ export interface ProductListItem {
   readonly publishedAt: Date;
 }
 
+/**
+ * Строка запроса листинга: `catalog` не джойнит `shops."Shop"` (MVP §4 — чужие таблицы
+ * читает только `search`), поэтому данные мастерской добавляются сервисом.
+ */
+export interface ProductListRow {
+  readonly id: string;
+  readonly shopId: string;
+  readonly slug: string;
+  readonly title: string;
+  readonly priceFromMinor: number;
+  readonly imageUrls: readonly string[];
+  readonly publishedAt: Date;
+}
+
+export interface ProductListPage {
+  readonly rows: readonly ProductListRow[];
+  readonly nextCursor: string | null;
+}
+
 export interface ProductPage {
   readonly items: readonly ProductListItem[];
   readonly nextCursor: string | null;
@@ -61,7 +80,8 @@ export interface ProductPage {
 
 export interface ProductListQuery {
   readonly categoryPath?: string;
-  readonly shopId?: string;
+  /** Только эти мастерские: витринные (`listActiveShopIds`) или одна выбранная. */
+  readonly shopIds: readonly string[];
   readonly minPriceMinor?: number;
   readonly maxPriceMinor?: number;
   readonly inStock: boolean;

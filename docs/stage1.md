@@ -56,6 +56,10 @@ test/{env.ts,global-setup.ts,e2e/auth-shop.e2e-spec.ts}  vitest.e2e.config.ts  t
    `identity`, поэтому `ProfileController` использует kernel-гард.
 7. **`tsc` проверяет и `test/`** — отдельный `tsconfig.test.json`; `npm run check` вызывает
    `npm run typecheck`.
+8. **`GET /api/shops/me` доступен любому вошедшему** (уточнено после веб-среза): `404` означает
+   «мастерской ещё нет», `403` больше не используется. Раньше роль `SELLER` в гарде заставляла
+   каждого клиента дублировать проверку ролей, чтобы отличить отсутствие мастерской от запрета;
+   `PATCH /api/shops/me` по-прежнему требует `SELLER`.
 
 ## Ограничения этапа
 

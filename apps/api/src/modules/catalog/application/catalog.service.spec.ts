@@ -1,0 +1,221 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { Shop, ShopsService } from '../../shops/index.js';
+import type { Category } from '../domain/category.entity.js';
+import type { CategoryRepository } from '../domain/category.repository.js';
+import type {
+  ProductListQuery,
+  ProductListRow,
+  ProductWithVariants,
+} from '../domain/product.entity.js';
+import type { ProductRepository } from '../domain/product.repository.js';
+import type { StockRepository } from '../domain/stock.repository.js';
+import { CatalogService } from './catalog.service.js';
+
+const NOW = new Date('2026-01-01T00:00:00.000Z');
+
+const category: Category = {
+  id: 'cat-1',
+  parentId: null,
+  slug: 'pledy',
+  name: 'Пледы',
+  path: '/dom-i-interer/tekstil/pledy/',
+  depth: 2,
+  position: 0,
+};
+
+function shop(id: string, overrides: Partial<Shop> = {}): Shop {
+  return {
+    id,
+    ownerUserId: `owner-${id}`,
+    slug: `${id}-slug`,
+    name: `${id}-name`,
+    description: null,
+    city: null,
+    logoUrl: null,
+    status: 'ACTIVE',
+    isHidden: false,
+    shippingPriceMinor: 0,
+    pickupAvailable: true,
+    createdAt: NOW,
+    updatedAt: NOW,
+    ...overrides,
+  };
+}
+
+function listRow(id: string, shopId: string): ProductListRow {
+  return {
+    id,
+    shopId,
+    slug: `product-${id}`,
+    title: `Товар ${id}`,
+    priceFromMinor: 100_000,
+    imageUrls: [],
+    publishedAt: NOW,
+  };
+}
+
+function productWithVariants(overrides: Partial<ProductWithVariants> = {}): ProductWithVariants {
+  return {
+    id: 'p1',
+    shopId: 'shop-1',
+    categoryId: 'cat-1',
+    slug: 'pled',
+    title: 'Плед',
+    description: 'Описание пледа для теста',
+    materials: [],
+    tags: [],
+    imageUrls: [],
+    status: 'PUBLISHED',
+    isHidden: false,
+    publishedAt: NOW,
+    priceFromMinor: 100_000,
+    leadTimeDays: null,
+    salesCount: 0,
+    createdAt: NOW,
+    updatedAt: NOW,
+    variants: [],
+    ...overrides,
+  };
+}
+
+function callArgs<Args extends unknown[]>(fn: unknown, index: number): Args | undefined {
+  return (fn as { mock: { calls: Args[] } }).mock.calls[index];
+}
+
+interface Stubs {
+  products?: Partial<ProductRepository>;
+  categories?: Partial<CategoryRepository>;
+  shops?: Partial<ShopsService>;
+}
+
+function build(stubs: Stubs = {}) {
+  const products = {
+    listPublished: vi.fn(async () => ({ rows: [], nextCursor: null })),
+    findByShopAndSlug: vi.fn(async () => productWithVariants()),
+    findSellableVariants: vi.fn(async () => []),
+    ...stubs.products,
+  };
+  const categories = {
+    findAll: vi.fn(async () => [category]),
+    findById: vi.fn(async () => category),
+    findBySlug: vi.fn(async () => category),
+    ...stubs.categories,
+  };
+  const shops = {
+    getShopBySlug: vi.fn(async () => shop('shop-1')),
+    getShopsByIds: vi.fn(async (ids: readonly string[]) => ids.map((id) => shop(id))),
+    listActiveShopIds: vi.fn(async () => ['shop-1']),
+    ...stubs.shops,
+  };
+
+  const service = new CatalogService(
+    products as unknown as ProductRepository,
+    categories as unknown as CategoryRepository,
+    {} as StockRepository,
+    shops as unknown as ShopsService,
+  );
+
+  return { service, products, categories, shops };
+}
+
+describe('CatalogService.listProducts', () => {
+  it('запрашивает витринные мастерские и обогащает строки их данными', async () => {
+    const rows = [listRow('p1', 'shop-1'), listRow('p2', 'shop-2')];
+    const { service, products, shops } = build({
+      products: { listPublished: vi.fn(async () => ({ rows, nextCursor: 'cursor-1' })) },
+      shops: { listActiveShopIds: vi.fn(async () => ['shop-1', 'shop-2']) },
+    });
+
+    const page = await service.listProducts({ inStock: 'false', limit: 24 });
+
+    expect(page.items).toHaveLength(2);
+    expect(page.items[0]).toMatchObject({
+      id: 'p1',
+      shopSlug: 'shop-1-slug',
+      shopName: 'shop-1-name',
+    });
+    expect(page.nextCursor).toBe('cursor-1');
+
+    const query = callArgs<[ProductListQuery]>(products.listPublished, 0)?.[0];
+    expect(query?.shopIds).toEqual(['shop-1', 'shop-2']);
+    expect(shops.getShopsByIds).toHaveBeenCalledWith(['shop-1', 'shop-2']);
+  });
+
+  it('фильтр `shop` сужает до одной мастерской и не спрашивает список витринных', async () => {
+    const { service, shops } = build({
+      shops: { getShopBySlug: vi.fn(async () => shop('shop-7')) },
+    });
+
+    await service.listProducts({ shop: 'shop-7-slug', inStock: 'false', limit: 24 });
+
+    expect(shops.getShopBySlug).toHaveBeenCalledWith('shop-7-slug');
+    expect(shops.listActiveShopIds).not.toHaveBeenCalled();
+  });
+
+  it('скрытую мастерскую в ответе отбрасывает, даже если строка пришла из SQL', async () => {
+    const { service } = build({
+      products: {
+        listPublished: vi.fn(async () => ({ rows: [listRow('p1', 'shop-1')], nextCursor: null })),
+      },
+      shops: { getShopsByIds: vi.fn(async () => [shop('shop-1', { isHidden: true })]) },
+    });
+
+    const page = await service.listProducts({ inStock: 'false', limit: 24 });
+
+    expect(page.items).toEqual([]);
+  });
+
+  it('без витринных мастерских отдаёт пустую страницу и не ходит в SQL', async () => {
+    const { service, products } = build({ shops: { listActiveShopIds: vi.fn(async () => []) } });
+
+    const page = await service.listProducts({ inStock: 'false', limit: 24 });
+
+    expect(page).toEqual({ items: [], nextCursor: null });
+    expect(products.listPublished).not.toHaveBeenCalled();
+  });
+
+  it('неизвестная категория — 404, битый курсор — 422', async () => {
+    const unknownCategory = build({ categories: { findBySlug: vi.fn(async () => null) } });
+    await expect(
+      unknownCategory.service.listProducts({ category: 'nope', inStock: 'false', limit: 24 }),
+    ).rejects.toMatchObject({ code: 'CATEGORY_NOT_FOUND', httpStatus: 404 });
+
+    const brokenCursor = build();
+    await expect(
+      brokenCursor.service.listProducts({ cursor: 'not-a-cursor', inStock: 'false', limit: 24 }),
+    ).rejects.toMatchObject({ code: 'INVALID_CURSOR', httpStatus: 422 });
+  });
+});
+
+describe('CatalogService.getProduct', () => {
+  it('отдаёт карточку опубликованного товара с категорией и мастерской', async () => {
+    const { service } = build();
+
+    const card = await service.getProduct('shop-1-slug', 'pled');
+
+    expect(card.product.slug).toBe('pled');
+    expect(card.category.id).toBe('cat-1');
+    expect(card.shop.id).toBe('shop-1');
+  });
+
+  it('черновик и скрытый товар — 404', async () => {
+    const draft = build({
+      products: {
+        findByShopAndSlug: vi.fn(async () => productWithVariants({ status: 'DRAFT' })),
+      },
+    });
+    await expect(draft.service.getProduct('shop-1-slug', 'pled')).rejects.toMatchObject({
+      code: 'PRODUCT_NOT_FOUND',
+      httpStatus: 404,
+    });
+
+    const hidden = build({
+      products: {
+        findByShopAndSlug: vi.fn(async () => productWithVariants({ isHidden: true })),
+      },
+    });
+    await expect(hidden.service.getProduct('shop-1-slug', 'pled')).rejects.toMatchObject({
+      code: 'PRODUCT_NOT_FOUND',
+    });
+  });
+});

@@ -43,6 +43,12 @@ class InMemoryShopRepository extends ShopRepository {
     return [...this.shops.values()].filter((shop) => ids.includes(shop.id));
   }
 
+  override async findActiveIds(): Promise<string[]> {
+    return [...this.shops.values()]
+      .filter((shop) => shop.status === 'ACTIVE' && !shop.isHidden)
+      .map((shop) => shop.id);
+  }
+
   override async create(data: CreateShopData): Promise<Shop> {
     this.log.push('create');
     if (this.createError) {

@@ -55,7 +55,7 @@ export class CatalogController {
     @Param('shopSlug') shopSlug: string,
     @Param('slug') slug: string,
   ): Promise<ProductCardResponse> {
-    const { product, category, shop } = await this.catalog.getProductCard(shopSlug, slug);
+    const { product, category, shop } = await this.catalog.getProduct(shopSlug, slug);
 
     return {
       id: product.id,

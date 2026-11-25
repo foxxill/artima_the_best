@@ -2,11 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { isUniqueViolation, isUniqueViolationOn } from '../../../shared/database/prisma-errors.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
+import { Prisma } from '../../../generated/prisma/client.js';
 import { encodeListingCursor } from '../domain/listing-cursor.js';
 import type {
-  ProductListItem,
+  ProductListPage,
   ProductListQuery,
-  ProductPage,
+  ProductListRow,
   ProductStatus,
   ProductVariant,
   ProductWithVariants,
@@ -56,8 +57,6 @@ interface ProductRow {
 interface ListingRow {
   id: string;
   shopId: string;
-  shopSlug: string;
-  shopName: string;
   slug: string;
   title: string;
   priceFromMinor: number;
@@ -71,9 +70,13 @@ export class PrismaProductRepository extends ProductRepository {
     super();
   }
 
-  async listPublished(query: ProductListQuery): Promise<ProductPage> {
+  async listPublished(query: ProductListQuery): Promise<ProductListPage> {
+    if (query.shopIds.length === 0) {
+      // Витринных мастерских нет: в SQL с `IN ()` идти незачем.
+      return { rows: [], nextCursor: null };
+    }
+
     const categoryPath = query.categoryPath ?? null;
-    const shopId = query.shopId ?? null;
     const minPriceMinor = query.minPriceMinor ?? null;
     const maxPriceMinor = query.maxPriceMinor ?? null;
     const cursorPublishedAt = query.cursor?.publishedAt ?? null;
@@ -81,26 +84,22 @@ export class PrismaProductRepository extends ProductRepository {
 
     // MVP: сырой запрос, потому что «в наличии» — это `stockQty - reservedQty > 0`,
     // а keyset-курсор — сравнение пары `(publishedAt, id)`; ни то, ни другое Prisma-фильтрами не выразить.
+    // `shops."Shop"` не джойнится: id витринных мастерских приходят из `shops` (MVP §4).
     const rows = await this.prisma.$queryRaw<ListingRow[]>`
       SELECT p."id"             AS "id",
              p."shopId"         AS "shopId",
-             s."slug"           AS "shopSlug",
-             s."name"           AS "shopName",
              p."slug"           AS "slug",
              p."title"          AS "title",
              p."priceFromMinor" AS "priceFromMinor",
              p."imageUrls"      AS "imageUrls",
              p."publishedAt"    AS "publishedAt"
       FROM "catalog"."Product" p
-      JOIN "shops"."Shop" s       ON s."id" = p."shopId"
       JOIN "catalog"."Category" c ON c."id" = p."categoryId"
       WHERE p."status" = 'PUBLISHED'::"catalog"."ProductStatus"
         AND p."isHidden" = false
         AND p."publishedAt" IS NOT NULL
-        AND s."status" = 'ACTIVE'::"shops"."ShopStatus"
-        AND s."isHidden" = false
+        AND p."shopId" IN (${Prisma.join(query.shopIds)})
         AND (${categoryPath}::text IS NULL OR c."path" LIKE ${categoryPath}::text || '%')
-        AND (${shopId}::text IS NULL OR p."shopId" = ${shopId}::text)
         AND (${minPriceMinor}::int IS NULL OR p."priceFromMinor" >= ${minPriceMinor}::int)
         AND (${maxPriceMinor}::int IS NULL OR p."priceFromMinor" <= ${maxPriceMinor}::int)
         AND (${!query.inStock}::boolean OR EXISTS (
@@ -116,12 +115,12 @@ export class PrismaProductRepository extends ProductRepository {
       LIMIT ${query.limit + 1}
     `;
 
-    const page = rows.slice(0, query.limit).map(toListItem);
+    const page = rows.slice(0, query.limit).map(toListRow);
     const last = page.at(-1);
     const hasMore = rows.length > query.limit;
 
     return {
-      items: page,
+      rows: page,
       nextCursor:
         hasMore && last ? encodeListingCursor({ publishedAt: last.publishedAt, id: last.id }) : null,
     };
@@ -281,12 +280,10 @@ export class PrismaProductRepository extends ProductRepository {
   }
 }
 
-function toListItem(row: ListingRow): ProductListItem {
+function toListRow(row: ListingRow): ProductListRow {
   return {
     id: row.id,
     shopId: row.shopId,
-    shopSlug: row.shopSlug,
-    shopName: row.shopName,
     slug: row.slug,
     title: row.title,
     priceFromMinor: row.priceFromMinor,

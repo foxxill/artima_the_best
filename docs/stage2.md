@@ -47,7 +47,7 @@ test/e2e/catalog.e2e-spec.ts
    `npm run seed:categories` (14 категорий), админ-CRUD в MVP не нужен.
 4. **`priceFromMinor` не приходит из формы** — считается по активным вариантам при создании
    и пересчитывается при публикации. Так листинг не может показать цену, которой нет.
-5. **Резервы не выходят в HTTP.** `reserve`/`commitReservation`/`releaseReservation` — публичный
+5. **Резервы не выходят в HTTP.** `reserve`/`commit`/`release` — публичный
    API модуля для `orders` (этап 6). Гонка проверяется интеграционным тестом, а не эндпоинтом,
    которого в MVP не будет.
 6. **Безлимитные варианты не резервируются**: `mto_no_reserve_chk` запрещает `reservedQty > 0`
@@ -59,6 +59,18 @@ test/e2e/catalog.e2e-spec.ts
    `isUniqueViolationOn(error, 'slug')`; тот же фикс применён к `Shop.ownerUserId`.
 9. **Интеграционные тесты идут тем же конфигом, что e2e** (`vitest.e2e.config.ts`,
    `test/**/*.integration-spec.ts`), на отдельной базе `art_shop_test`.
+
+## Исправлено после перепроверки (2.2)
+
+1. **`catalog` больше не читает `shops."Shop"`.** Листинг джойнил чужую схему, хотя MVP §4
+   разрешает это только `search`. Теперь `shops` отдаёт `listActiveShopIds()`, SQL фильтрует
+   `p."shopId" IN (…)`, а `shopSlug`/`shopName` добавляет `CatalogService` через `getShopsByIds`
+   с защитным отбрасыванием скрытых мастерских. Ответ API не изменился; e2e добавлен кейс
+   «скрытая мастерская исчезает из листинга и карточки».
+2. **Имена публичного API приведены к §4:** `getProductCard` → `getProduct`,
+   `commitReservation` → `commit`, `releaseReservation` → `release`.
+3. **`GET /api/shops/me` доступен любому вошедшему** и отвечает `404 SHOP_NOT_FOUND`, если
+   мастерской нет (раньше — `403 ROLE_REQUIRED`). Причина в `stage1.md`, §5.
 
 ## Ограничения этапа
 

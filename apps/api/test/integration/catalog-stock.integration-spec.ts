@@ -164,7 +164,7 @@ describe('stock: атомарный резерв и ограничения БД'
     const orderId = `order-h-${runId}`;
     expect((await catalog.reserve([orderItem(orderId, 2, variantId)])).ok).toBe(true);
 
-    await catalog.commitReservation(orderId);
+    await catalog.commit(orderId);
 
     const state = await variantState(variantId);
     expect(state.stockQty).toBe(1);
@@ -176,7 +176,7 @@ describe('stock: атомарный резерв и ограничения БД'
     const movements = await prisma.stockMovement.findMany({ where: { orderId } });
     expect(movements.map((row) => [row.reason, row.delta])).toEqual([['ORDER_PAID', -2]]);
 
-    await catalog.commitReservation(orderId);
+    await catalog.commit(orderId);
     expect((await variantState(variantId)).stockQty).toBe(1);
     expect(await prisma.stockMovement.count({ where: { orderId } })).toBe(1);
   });
@@ -186,7 +186,7 @@ describe('stock: атомарный резерв и ограничения БД'
     const orderId = `order-i-${runId}`;
     expect((await catalog.reserve([orderItem(orderId, 2, variantId)])).ok).toBe(true);
 
-    await catalog.releaseReservation(orderId);
+    await catalog.release(orderId);
 
     const state = await variantState(variantId);
     expect(state.stockQty).toBe(5);
@@ -196,7 +196,7 @@ describe('stock: атомарный резерв и ограничения БД'
     expect(reservations.map((row) => row.status)).toEqual(['RELEASED']);
     expect(await prisma.stockMovement.count({ where: { orderId } })).toBe(0);
 
-    await catalog.releaseReservation(orderId);
+    await catalog.release(orderId);
     expect((await variantState(variantId)).reservedQty).toBe(0);
   });
 

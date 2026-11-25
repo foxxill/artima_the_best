@@ -41,6 +41,14 @@ export class ShopsService {
     return this.shops.findByIds(ids);
   }
 
+  /**
+   * id мастерских, которые можно показывать публично. `catalog` использует это вместо
+   * `JOIN shops."Shop"`: чужие таблицы читает только `search` (MVP §4).
+   */
+  listActiveShopIds(): Promise<string[]> {
+    return this.shops.findActiveIds();
+  }
+
   async createShop(ownerUserId: string, body: CreateShopBody): Promise<Result<CreatedShop>> {
     const existing = await this.shops.findByOwnerId(ownerUserId);
     if (existing) {

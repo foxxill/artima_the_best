@@ -56,9 +56,10 @@ export class ShopsController {
   }
 
   @Get('me')
-  @UseGuards(AuthGuard, RolesGuard)
-  @Roles('SELLER')
+  @UseGuards(AuthGuard)
   me(@CurrentPrincipal() principal: AuthenticatedPrincipal): Promise<Shop> {
+    // Само-чтение, роль не требуется: `404` означает «мастерской ещё нет» (MVP §7.8).
+    // Иначе каждый клиент обязан сам сверять роли, чтобы отличить это от `403`.
     return this.shops.getMyShop(principal.userId);
   }
 

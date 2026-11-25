@@ -107,10 +107,10 @@ describe('Этап 1: вход-заглушка, профиль, мастерс�
     expect(response.body.phone).toBe('+7 (999) 123-45-67');
   });
 
-  it('до создания мастерской /api/shops/me — 403 ROLE_REQUIRED', async () => {
-    const response = await agent.get('/api/shops/me').expect(403);
+  it('до создания мастерской /api/shops/me — 404 SHOP_NOT_FOUND', async () => {
+    const response = await agent.get('/api/shops/me').expect(404);
 
-    expect(response.body.code).toBe('ROLE_REQUIRED');
+    expect(response.body.code).toBe('SHOP_NOT_FOUND');
   });
 
   it('создание мастерской выдаёт SELLER и перевыпускает cookie', async () => {
