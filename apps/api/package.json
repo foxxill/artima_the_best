@@ -15,6 +15,7 @@
     "prisma:generate": "prisma generate",
     "seed:categories": "node scripts/seed-categories.mjs",
     "seed:demo": "node scripts/seed-demo.mjs",
+    "media:init": "node scripts/media-init.mjs",
     "smoke:stage1": "node scripts/smoke-stage1.mjs",
     "smoke:stage2": "node scripts/smoke-stage2.mjs",
     "smoke:embeddings": "node scripts/spike-embeddings.mjs",
@@ -29,6 +30,8 @@
     "check": "npm run lint && npm run depcruise && npm run typecheck && npm run test"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1177.0",
+    "@aws-sdk/s3-request-presigner": "^3.1177.0",
     "@nestjs/common": "^12.6.0",
     "@nestjs/core": "^12.6.0",
     "@nestjs/platform-express": "^12.6.0",
@@ -40,6 +43,7 @@
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
+    "sharp": "^0.35.5",
     "zod": "^4.6.7"
   },
   "devDependencies": {

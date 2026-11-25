@@ -1,0 +1,56 @@
+enum MediaStatus {
+  PENDING
+  UPLOADED
+  READY
+  FAILED
+  DELETED
+
+  @@schema("media")
+}
+
+enum MediaPurpose {
+  PRODUCT
+
+  @@schema("media")
+}
+
+/// Файл в объектном хранилище. Содержимое проверяется и перекодируется `sharp`
+/// до `READY`: `mimeType` определяется по данным, а не по заголовку клиента.
+model MediaAsset {
+  id             String       @id @default(uuid(7))
+  ownerUserId    String
+  purpose        MediaPurpose @default(PRODUCT)
+  bucket         String
+  /// Ключ исходника: `media/source/{id}`. Публично не раздаётся.
+  storageKey     String       @unique
+  mimeType       String
+  sizeBytes      Int
+  width          Int?
+  height         Int?
+  checksumSha256 String?
+  status         MediaStatus  @default(PENDING)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  derivatives MediaDerivative[]
+
+  @@index([ownerUserId, purpose])
+  @@index([status, createdAt])
+  @@schema("media")
+}
+
+/// Публичные производные (webp): `full`, `card`, `thumb`.
+model MediaDerivative {
+  id         String     @id @default(uuid(7))
+  mediaId    String
+  kind       String
+  storageKey String     @unique
+  width      Int
+  height     Int
+  sizeBytes  Int
+  createdAt  DateTime   @default(now())
+  media      MediaAsset @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+
+  @@unique([mediaId, kind])
+  @@schema("media")
+}

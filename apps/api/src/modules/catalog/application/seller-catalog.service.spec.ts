@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { MediaService } from '../../media/index.js';
 import type { Shop, ShopsService } from '../../shops/index.js';
 import type { CategoryRepository } from '../domain/category.repository.js';
 import type { ProductVariant, ProductWithVariants } from '../domain/product.entity.js';
@@ -69,6 +70,7 @@ interface Stubs {
   products?: Partial<ProductRepository>;
   categories?: Partial<CategoryRepository>;
   stock?: Partial<StockRepository>;
+  media?: Partial<MediaService>;
   shop?: Shop;
 }
 
@@ -95,15 +97,21 @@ function build(stubs: Stubs = {}) {
   };
   const stock = { adjustStock: vi.fn(async () => variant({ stockQty: 5 })), ...stubs.stock };
   const shops = { getMyShop: vi.fn(async () => stubs.shop ?? shop) };
+  const media = {
+    assertAttachable: vi.fn(async () => undefined),
+    getPublicUrls: vi.fn(async () => new Map<string, string>()),
+    ...stubs.media,
+  };
 
   const service = new SellerCatalogService(
     products as unknown as ProductRepository,
     categories as unknown as CategoryRepository,
     stock as unknown as StockRepository,
     shops as unknown as ShopsService,
+    media as unknown as MediaService,
   );
 
-  return { service, products, categories, stock, shops };
+  return { service, products, categories, stock, shops, media };
 }
 
 const createBody = {
@@ -114,6 +122,7 @@ const createBody = {
   materials: ['шерсть'],
   tags: [],
   imageUrls: [],
+  imageMediaIds: [],
   variants: [
     { title: 'Бежевый', priceMinor: 520_000, stockQty: 2, attributes: {} },
     { title: 'Серый', priceMinor: 450_000, stockQty: 3, attributes: {} },
@@ -219,5 +228,74 @@ describe('SellerCatalogService', () => {
       code: 'PRODUCT_NOT_FOUND',
       httpStatus: 404,
     });
+  });
+
+  it('собирает галерею: файлы media первыми, внешние ссылки следом', async () => {
+    const { service, products, media } = build({
+      media: {
+        getPublicUrls: vi.fn(
+          async () => new Map([['m1', 'https://cdn.example.com/m1/full.webp']]),
+        ),
+      },
+    });
+
+    await service.createProduct('u1', {
+      ...createBody,
+      imageMediaIds: ['m1'],
+      imageUrls: ['https://example.com/photo.png'],
+    });
+
+    const created = callArgs<
+      [
+        {
+          images: Array<{
+            mediaId: string | null;
+            externalUrl: string | null;
+            url: string;
+            position: number;
+            isCover: boolean;
+            alt: string | null;
+          }>;
+        },
+      ]
+    >(products.create, 0)?.[0];
+
+    expect(created?.images).toEqual([
+      {
+        mediaId: 'm1',
+        externalUrl: null,
+        url: 'https://cdn.example.com/m1/full.webp',
+        position: 0,
+        isCover: true,
+        alt: null,
+      },
+      {
+        mediaId: null,
+        externalUrl: 'https://example.com/photo.png',
+        url: 'https://example.com/photo.png',
+        position: 1,
+        isCover: false,
+        alt: null,
+      },
+    ]);
+    expect(media.assertAttachable).toHaveBeenCalledWith('u1', ['m1']);
+  });
+
+  it('не привязывает чужой файл: ошибка media не создаёт товар', async () => {
+    const { service, products } = build({
+      media: {
+        assertAttachable: vi.fn(async () => {
+          throw Object.assign(new Error('Файл не найден'), {
+            code: 'MEDIA_NOT_FOUND',
+            httpStatus: 404,
+          });
+        }),
+      },
+    });
+
+    await expect(
+      service.createProduct('u1', { ...createBody, imageMediaIds: ['m-foreign'] }),
+    ).rejects.toMatchObject({ code: 'MEDIA_NOT_FOUND', httpStatus: 404 });
+    expect(products.create).not.toHaveBeenCalled();
   });
 });

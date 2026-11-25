@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
+import { MediaService } from '../../media/index.js';
 import { ShopsService } from '../../shops/index.js';
 import { CategoryRepository } from '../domain/category.repository.js';
 import { calculatePriceFrom } from '../domain/price.js';
@@ -7,7 +8,9 @@ import type { ProductVariant, ProductWithVariants } from '../domain/product.enti
 import {
   ProductRepository,
   type CreateVariantData,
+  type ProductImageData,
 } from '../domain/product.repository.js';
+import { MAX_PRODUCT_IMAGES } from '../domain/slug.js';
 import { StockRepository } from '../domain/stock.repository.js';
 import type {
   AdjustStockBody,
@@ -26,6 +29,7 @@ export class SellerCatalogService {
     private readonly categories: CategoryRepository,
     private readonly stock: StockRepository,
     private readonly shops: ShopsService,
+    private readonly media: MediaService,
   ) {}
 
   async listProducts(ownerUserId: string): Promise<ProductWithVariants[]> {
@@ -48,6 +52,8 @@ export class SellerCatalogService {
       throw DomainError.validation('NO_ACTIVE_VARIANTS', 'Нужен хотя бы один активный вариант');
     }
 
+    const images = await this.resolveImages(ownerUserId, body);
+
     return this.products.create({
       shopId: shop.id,
       categoryId: category.id,
@@ -56,7 +62,7 @@ export class SellerCatalogService {
       description: body.description,
       materials: body.materials,
       tags: body.tags,
-      imageUrls: body.imageUrls,
+      images,
       leadTimeDays: body.leadTimeDays ?? null,
       priceFromMinor,
       variants,
@@ -77,7 +83,16 @@ export class SellerCatalogService {
       }
     }
 
-    const updated = await this.products.update(shop.id, productId, body);
+    const { imageMediaIds, imageUrls, ...fields } = body;
+    const hasGalleryChange = imageMediaIds !== undefined || imageUrls !== undefined;
+    const images = hasGalleryChange
+      ? await this.resolveImages(ownerUserId, { imageMediaIds, imageUrls })
+      : undefined;
+
+    const updated = await this.products.update(shop.id, productId, {
+      ...fields,
+      ...(images ? { images } : {}),
+    });
     if (!updated) {
       throw DomainError.notFound('PRODUCT_NOT_FOUND', 'Товар не найден');
     }
@@ -136,6 +151,61 @@ export class SellerCatalogService {
       stockQty: body.stockQty,
       note: body.note ?? null,
     });
+  }
+
+  /**
+   * Галерея собирается из загруженных файлов (id из `media`) и внешних ссылок:
+   * media идут первыми, позиции и обложка — по порядку. `catalog` не читает
+   * `media.*`, URL приходят через публичный API модуля (MVP §4).
+   */
+  private async resolveImages(
+    ownerUserId: string,
+    input: {
+      readonly imageMediaIds?: readonly string[] | undefined;
+      readonly imageUrls?: readonly string[] | undefined;
+    },
+  ): Promise<ProductImageData[]> {
+    const mediaIds = [...new Set(input.imageMediaIds ?? [])];
+    const externalUrls = input.imageUrls ?? [];
+
+    if (mediaIds.length + externalUrls.length > MAX_PRODUCT_IMAGES) {
+      throw DomainError.validation('TOO_MANY_IMAGES', `Фотографий не больше ${MAX_PRODUCT_IMAGES}`);
+    }
+
+    if (mediaIds.length > 0) {
+      await this.media.assertAttachable(ownerUserId, mediaIds);
+    }
+    const publicUrls = await this.media.getPublicUrls(mediaIds);
+
+    const images: ProductImageData[] = [];
+    for (const [index, mediaId] of mediaIds.entries()) {
+      const url = publicUrls.get(mediaId);
+      if (!url) {
+        throw DomainError.validation('MEDIA_NOT_READY', 'Файл ещё не обработан', { mediaId });
+      }
+      images.push({
+        mediaId,
+        externalUrl: null,
+        url,
+        position: index,
+        isCover: index === 0,
+        alt: null,
+      });
+    }
+
+    for (const [offset, url] of externalUrls.entries()) {
+      const position = mediaIds.length + offset;
+      images.push({
+        mediaId: null,
+        externalUrl: url,
+        url,
+        position,
+        isCover: position === 0,
+        alt: null,
+      });
+    }
+
+    return images;
   }
 }
 

@@ -31,9 +31,11 @@ Baseline 3.0 описывает продукт целиком: 12 этапов, 
 | 8 | Векторы | порт `EmbeddingProvider`, адаптер AITunnel, фоновый пересчёт по `sourceHash` | vision, подписи фото, поиск по фото |
 | 9 | Рекомендации | сигналы просмотров/корзины/заказов → вектор интересов → выдача | коллаборативная фильтрация, онлайн-обучение |
 | 10 | Поиск | текстовый запрос через эмбеддинг + «похожие на товар» | FTS-гибрид, поиск по фото |
+| 11 | Медиа | загрузка фото по presigned URL (S3/MinIO), `sharp` → webp `full/card/thumb`, галерея `ProductImage`, внешние ссылки как legacy | vision-подписи, векторы картинок, аватары, модерация изображений |
 
-**Чего в MVP нет вообще:** `media` (S3, sharp, presigned), `shipping` как домен, `reviews`,
-`notifications`, `admin`, Outbox, BullMQ, Redis, метрики Prometheus, k6, деплой в РФ.
+**Чего в MVP нет вообще:** `shipping` как домен, `reviews`, `notifications`, `admin`, Outbox,
+BullMQ, Redis, метрики Prometheus, k6, деплой в РФ. `media` появился в этапе 2.3 в урезанном виде:
+только `PRODUCT`, без vision и без временных загрузок (`SEARCH_QUERY`).
 
 ## 2. Отличия от baseline 3.0
 
@@ -95,6 +97,7 @@ art_shop/
 |---|---|---|
 | `identity` | `identity.Account`, `AccountRole` | `AuthService.verifyToken`, `getAccount` |
 | `users` | `users.Profile` | `getProfile`, `updateProfile` |
+| `media` | `media.MediaAsset`, `MediaDerivative` | `createUploadIntent`, `completeUpload`, `getPublicUrls`, `assertAttachable` |
 | `shops` | `shops.Shop` | `getShopBySlug`, `getMyShop`, `upsertShop`, `getShopsByIds` |
 | `catalog` | `catalog.*` | `listProducts`, `getProduct`, `getSellableVariants`, `reserve`, `commit`, `release` |
 | `cart` | `cart.*` | `getCart`, `addItem`, `updateQty`, `removeItem`, `clear` |
@@ -237,6 +240,78 @@ model Shop {
 `shippingPriceMinor` и `pickupAvailable` заменяют весь домен `shipping`: два способа получения,
 фиксированный тариф, бесплатной доставки от суммы нет. `Shop` при создании сразу `ACTIVE` —
 премодерации в MVP нет.
+
+### 6.2.1. media и галерея товара (этап 2.3)
+
+```prisma
+enum MediaStatus  { PENDING UPLOADED READY FAILED DELETED @@schema("media") }
+enum MediaPurpose { PRODUCT                                 @@schema("media") }
+
+model MediaAsset {
+  id             String       @id @default(uuid(7))
+  ownerUserId    String
+  purpose        MediaPurpose @default(PRODUCT)
+  bucket         String
+  storageKey     String       @unique
+  mimeType       String
+  sizeBytes      Int
+  width          Int?
+  height         Int?
+  checksumSha256 String?
+  status         MediaStatus  @default(PENDING)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  derivatives MediaDerivative[]
+
+  @@index([ownerUserId, purpose])
+  @@index([status, createdAt])
+  @@schema("media")
+}
+
+model MediaDerivative {
+  id         String     @id @default(uuid(7))
+  mediaId    String
+  kind       String     // full | card | thumb
+  storageKey String     @unique
+  width      Int
+  height     Int
+  sizeBytes  Int
+  createdAt  DateTime   @default(now())
+  media      MediaAsset @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+
+  @@unique([mediaId, kind])
+  @@schema("media")
+}
+
+model ProductImage {
+  id          String   @id @default(uuid(7))
+  productId   String
+  mediaId     String?  // межмодульная ссылка без @relation
+  externalUrl String?  // legacy: внешняя ссылка
+  position    Int      @default(0)
+  isCover     Boolean  @default(false)
+  alt         String?
+  createdAt   DateTime @default(now())
+  product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId, position])
+  @@index([mediaId])
+  @@schema("catalog")
+}
+```
+
+- Загрузка двухфазная: `POST /api/media/uploads` → presigned `PUT` прямо в S3 → `POST /api/media/:id/complete`.
+- Формат определяется по содержимому через `sharp` (заголовку клиента не верим), фото перекодируется
+  в webp: `full` ≤ 2000 px, `card` 800, `thumb` 320. Исходник после `READY` удаляется — EXIF и
+  полиглоты не раздаются.
+- `Product.imageUrls` остаётся **проекцией** итоговых URL (листинг не джойнит `media`), источник
+  истины — `ProductImage`. CHECK требует ровно один из `mediaId`/`externalUrl`, обложка одна
+  на товар (частичный уникальный индекс).
+- Внешние ссылки сохранены как legacy: `seed-demo`, существующие товары и e2e продолжают работать;
+  сервер по ним не ходит, их грузит браузер.
+- `media` не читает `catalog`: связь хранит потребитель (`ProductImage.mediaId`), URL `catalog`
+  получает через `getPublicUrls` (§4).
 
 ### 6.3. catalog
 
@@ -1135,6 +1210,9 @@ Email нормализуется (trim + lowercase) **до** записи: CHECK
 | `AI_BASE_URL`, `AI_API_KEY` | AITunnel, OpenAI-совместимый | да |
 | `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS` | модель и размерность (сверяется со схемой) | да |
 | `EMBEDDING_WORKER_ENABLED` | воркер в этом процессе | нет, дефолт `true` |
+| `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE` | объектное хранилище (MinIO в dev) | да для медиа |
+| `MEDIA_PUBLIC_BASE_URL` | публичный адрес производных (MinIO/CDN) | да для медиа |
+| `MEDIA_MAX_BYTES`, `MEDIA_UPLOAD_TTL_SECONDS` | лимит файла и TTL presigned URL | нет, дефолты 10 МБ / 600 с |
 | `COMMISSION_RATE_BPS` | начальное значение `PlatformSetting` (1000 = 10%) | нет |
 | `LOG_LEVEL` | pino | нет |
 
@@ -1202,6 +1280,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
 | 0 | Каркас и спайки | ESM-проект, Prisma 7 + `prisma.config.ts`, первая миграция с `vector` и схемами, конфиг с zod, ошибки, `Money`, `PrismaModule`, `/api/health`, Vitest + SWC, ESLint + depcruise. Спайки S1, S5, S6, S8 | `node dist/main.js` поднимается; `/api/health` = 200; unit-тест резолвит сервис с зависимостью; миграция создаёт 9 схем и `vector`; известно число измерений AITunnel |
 | 1 | Вход-заглушка, профиль, мастерская | `dev-login`, cookie, `AuthGuard`, `RolesGuard`, `Profile`, `Shop`, роли | Вход по email, `GET /api/auth/me`, создание мастерской, витрина по slug; `dev-login` не стартует в проде |
 | 2 | Каталог | категории, товары, варианты, остатки, публикация, листинг, SQL-ограничения, резерв | Мастер публикует товар с вариантами; листинг с фильтрами и курсором; гонка за последний экземпляр даёт один `409`; MTO-переключение при `reservedQty > 0` отклоняется БД |
+| 2.3 | Медиа | presigned upload, `sharp` → webp, `MediaAsset`/`MediaDerivative`, `ProductImage`, лимиты | Фото грузится напрямую в S3; товар принимает `imageMediaIds`; чужой/неготовый файл → `404`/`422`; исходник с EXIF удалён; `Product.imageUrls` — проекция |
 | 3 | Векторы | порт, адаптер AITunnel, `buildDocument`, `sourceHash`, `EmbeddingJob`, воркер, backfill | Публикация товара через ≤ 5 с даёт вектор; правка цены не вызывает модель; повторный пересчёт не тратит токены; `FAILED` виден |
 | 4 | Поиск и «похожие» | эмбеддинг запроса, выдача с фильтрами, порог близости, деградация до FTS | Текстовый запрос находит товар; «похожие» не содержат сам товар и скрытые; при выключенном ключе AI выдача не падает, а помечается `degraded` |
 | 5 | Корзина | `Cart`/`CartItem`, лимиты, проверка доступности | Добавление, изменение, удаление; корзина из двух мастерских; скрытый товар помечается недоступным |
@@ -1265,7 +1344,8 @@ MVP не тупик: каждый отложенный блок возвраща
 | Отложено | Куда возвращается | Что придётся сделать |
 |---|---|---|
 | Настоящий вход | baseline этап 1 | `passwordHash`, `RefreshSession`, argon2, CSRF, троттлинг; `AuthGuard` не меняется |
-| `media` + S3 + sharp | этап 2 | `MediaAsset`, `ProductImage` вместо `imageUrls`, presigned upload |
+| Vision и подписи фото (`ProductImageCaption`) | этап 10 baseline | `VisionProvider`, job `caption:*`, эмбеддинг подписи; `media` и `ProductImage` уже есть (этап 2.3) |
+| Аватары, `SEARCH_QUERY`, очистка «сирот» | этап 2 baseline / 19 | `MediaPurpose.AVATAR`/`SEARCH_QUERY`, TTL-очистка объекта и записи |
 | `shipping` | этап 5 | `DeliveryMethod` вместо полей `Shop`, `quote` как чистая функция |
 | Outbox + BullMQ | этап 0/19 | `OutboxEvent`, диспетчер, `@nestjs/bullmq`; `EmbeddingJob` остаётся как дедупликация |
 | Выплаты, ЮKassa | этап 8 | `YooKassaDealProvider`, `Payout`, `payoutStatus`, `payoutHold`, сверка |
@@ -1313,3 +1393,11 @@ Nest 12 разворачивает список глобальных фильт�
 витринные id приходят из `listActiveShopIds()`, а `shopSlug`/`shopName` добавляются публичным
 `getShopsByIds` (§4); публичный API каталога приведён к §4 (`getProduct`, `commit`, `release`);
 добавлен реестр кодов ошибок (§10) и таблица эндпоинтов мастерской (§7.8).
+
+**1.4** — этап 2.3 (`stage2.3.md`): медиа-модуль в объёме MVP — `media.MediaAsset`/`MediaDerivative`,
+`catalog.ProductImage` с CHECK «ровно одно из `mediaId`/`externalUrl`» и частичным уникальным
+индексом обложки, backfill существующих `Product.imageUrls` в галерею; presigned upload
+(`POST /api/media/uploads` → PUT в S3 → `POST /api/media/:id/complete`), `sharp` перекодирует в
+webp `full/card/thumb` и удаляет исходник с EXIF; `Product.imageUrls` остаётся проекцией (§6.2.1).
+Границы §4 сохранены: `catalog` получает URL через `media.getPublicUrls`, `media` не читает
+`catalog`. Конфиг S3/медиа (§10), этап 2.3 в §11, media убран из отложенного в §13.

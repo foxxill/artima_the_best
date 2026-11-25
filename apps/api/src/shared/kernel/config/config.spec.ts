@@ -45,4 +45,44 @@ describe('loadConfig', () => {
     expect(loadConfig({ ...baseEnv, COOKIE_SECURE: 'true' }).COOKIE_SECURE).toBe(true);
     expect(loadConfig({ ...baseEnv, COOKIE_SECURE: 'false' }).COOKIE_SECURE).toBe(false);
   });
+
+  it('по умолчанию медиа выключено: приложение стартует без хранилища', () => {
+    const config = loadConfig({ ...baseEnv });
+
+    expect(config.isMediaConfigured).toBe(false);
+    expect(config.S3_REGION).toBe('us-east-1');
+    expect(config.S3_FORCE_PATH_STYLE).toBe(true);
+    expect(config.MEDIA_MAX_BYTES).toBe(10 * 1024 * 1024);
+    expect(config.MEDIA_UPLOAD_TTL_SECONDS).toBe(600);
+  });
+
+  it('включает медиа при полном наборе S3-переменных', () => {
+    const config = loadConfig({
+      ...baseEnv,
+      S3_ENDPOINT: 'http://localhost:9000',
+      S3_BUCKET: 'art-shop',
+      S3_ACCESS_KEY_ID: 'key',
+      S3_SECRET_ACCESS_KEY: 'secret',
+      S3_FORCE_PATH_STYLE: 'false',
+      MEDIA_PUBLIC_BASE_URL: 'http://localhost:9000/art-shop',
+      MEDIA_MAX_BYTES: '1048576',
+      MEDIA_UPLOAD_TTL_SECONDS: '120',
+    });
+
+    expect(config.isMediaConfigured).toBe(true);
+    expect(config.S3_FORCE_PATH_STYLE).toBe(false);
+    expect(config.MEDIA_MAX_BYTES).toBe(1_048_576);
+    expect(config.MEDIA_UPLOAD_TTL_SECONDS).toBe(120);
+  });
+
+  it('не включает медиа, если не задан публичный адрес', () => {
+    const config = loadConfig({
+      ...baseEnv,
+      S3_BUCKET: 'art-shop',
+      S3_ACCESS_KEY_ID: 'key',
+      S3_SECRET_ACCESS_KEY: 'secret',
+    });
+
+    expect(config.isMediaConfigured).toBe(false);
+  });
 });

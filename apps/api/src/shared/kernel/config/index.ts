@@ -37,16 +37,32 @@ const schema = z.object({
   AI_BASE_URL: z.url().optional(),
   AI_API_KEY: z.string().min(1).optional(),
   EMBEDDING_MODEL: z.string().min(1).optional(),
+
+  // Медиа: файлы грузятся напрямую в S3/MinIO по presigned URL. Группа опциональна,
+  // чтобы приложение стартовало без хранилища (тесты, окружения без картинок).
+  S3_ENDPOINT: z.url().optional(),
+  S3_REGION: z.string().min(1).default('us-east-1'),
+  S3_BUCKET: z.string().min(1).optional(),
+  S3_ACCESS_KEY_ID: z.string().min(1).optional(),
+  S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+  S3_FORCE_PATH_STYLE: z.enum(['true', 'false']).default('true'),
+  MEDIA_PUBLIC_BASE_URL: z.url().optional(),
+  MEDIA_MAX_BYTES: z.coerce.number().int().positive().max(50_000_000).default(10 * 1024 * 1024),
+  MEDIA_UPLOAD_TTL_SECONDS: z.coerce.number().int().positive().max(3600).default(600),
 });
 
 type ParsedConfig = z.infer<typeof schema>;
 
 /**
- * `COOKIE_SECURE` в env — строка, в конфиге — boolean: иначе `"false"` читался бы как `true`.
- * `isProduction` считается один раз при загрузке, а не в каждом месте использования.
+ * `COOKIE_SECURE` и `S3_FORCE_PATH_STYLE` в env — строки, в конфиге — boolean:
+ * иначе `"false"` читался бы как `true`. `isProduction` и `isMediaConfigured` считаются
+ * один раз при загрузке, а не в каждом месте использования.
  */
-export interface AppConfig extends Omit<ParsedConfig, 'COOKIE_SECURE'> {
+export interface AppConfig extends Omit<ParsedConfig, 'COOKIE_SECURE' | 'S3_FORCE_PATH_STYLE'> {
   readonly COOKIE_SECURE: boolean;
+  readonly S3_FORCE_PATH_STYLE: boolean;
+  /** Хранилище готово принимать файлы: без него медиа-эндпоинты отвечают `503 MEDIA_UNAVAILABLE`. */
+  readonly isMediaConfigured: boolean;
   readonly isProduction: boolean;
 }
 
@@ -73,6 +89,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   return {
     ...config,
     COOKIE_SECURE: config.COOKIE_SECURE === undefined ? isProduction : config.COOKIE_SECURE === 'true',
+    S3_FORCE_PATH_STYLE: config.S3_FORCE_PATH_STYLE === 'true',
+    isMediaConfigured:
+      config.S3_BUCKET !== undefined &&
+      config.S3_ACCESS_KEY_ID !== undefined &&
+      config.S3_SECRET_ACCESS_KEY !== undefined &&
+      config.MEDIA_PUBLIC_BASE_URL !== undefined,
     isProduction,
   };
 }

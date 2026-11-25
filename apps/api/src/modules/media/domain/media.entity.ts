@@ -1,0 +1,55 @@
+export type MediaStatus = 'PENDING' | 'UPLOADED' | 'READY' | 'FAILED' | 'DELETED';
+export type MediaPurpose = 'PRODUCT';
+export type MediaDerivativeKind = 'full' | 'card' | 'thumb';
+
+/** Порядок важен: `full` — публичный оригинал, с него берётся публичный URL товара. */
+export const MEDIA_DERIVATIVE_KINDS = ['full', 'card', 'thumb'] as const;
+
+/** Форматы, которые принимает `sharp` и которые мы готовы перекодировать в webp. */
+export const ALLOWED_IMAGE_CONTENT_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/avif',
+] as const;
+
+export type AllowedImageContentType = (typeof ALLOWED_IMAGE_CONTENT_TYPES)[number];
+
+export interface MediaDerivative {
+  readonly kind: MediaDerivativeKind;
+  readonly storageKey: string;
+  readonly width: number;
+  readonly height: number;
+  readonly sizeBytes: number;
+}
+
+export interface MediaAsset {
+  readonly id: string;
+  readonly ownerUserId: string;
+  readonly purpose: MediaPurpose;
+  readonly bucket: string;
+  readonly storageKey: string;
+  readonly mimeType: string;
+  readonly sizeBytes: number;
+  readonly width: number | null;
+  readonly height: number | null;
+  readonly status: MediaStatus;
+  readonly derivatives: readonly MediaDerivative[];
+  readonly createdAt: Date;
+}
+
+/** Готовый файл: то, что нужно карточке товара. */
+export interface CompletedMedia {
+  readonly id: string;
+  readonly status: 'READY';
+  readonly width: number;
+  readonly height: number;
+  readonly urls: Readonly<Record<MediaDerivativeKind, string>>;
+}
+
+export interface UploadIntent {
+  readonly mediaId: string;
+  readonly uploadUrl: string;
+  readonly expiresAt: Date;
+  readonly maxBytes: number;
+}

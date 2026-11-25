@@ -42,10 +42,20 @@ export const createProductSchema = z
     materials: z.array(trimmed(1, 60)).max(20).default([]),
     tags: z.array(trimmed(1, 40)).max(20).default([]),
     imageUrls: z.array(imageUrl).max(MAX_PRODUCT_IMAGES).default([]),
+    /** Загруженные файлы (`media`): идут в галерее перед внешними ссылками. */
+    imageMediaIds: z.array(z.uuid()).max(MAX_PRODUCT_IMAGES).default([]),
     leadTimeDays: z.number().int().min(0).max(60).nullable().optional(),
     variants: z.array(variantSchema).min(1).max(MAX_PRODUCT_VARIANTS),
   })
   .superRefine((value, context) => {
+    if (value.imageUrls.length + value.imageMediaIds.length > MAX_PRODUCT_IMAGES) {
+      context.addIssue({
+        code: 'custom',
+        path: ['imageMediaIds'],
+        message: `Фотографий не больше ${MAX_PRODUCT_IMAGES}`,
+      });
+    }
+
     const markedDefault = value.variants.filter((variant) => variant.isDefault === true).length;
     if (markedDefault > 1) {
       context.addIssue({
@@ -79,9 +89,22 @@ export const updateProductSchema = z
     description: trimmed(10, 5000).optional(),
     materials: z.array(trimmed(1, 60)).max(20).optional(),
     tags: z.array(trimmed(1, 40)).max(20).optional(),
+    /** Любое из полей галереи заменяет её целиком (media → внешние ссылки). */
     imageUrls: z.array(imageUrl).max(MAX_PRODUCT_IMAGES).optional(),
+    imageMediaIds: z.array(z.uuid()).max(MAX_PRODUCT_IMAGES).optional(),
     leadTimeDays: z.number().int().min(0).max(60).nullable().optional(),
   })
-  .refine((value) => Object.keys(value).length > 0, { message: 'Нужно хотя бы одно поле' });
+  .superRefine((value, context) => {
+    if (Object.keys(value).length === 0) {
+      context.addIssue({ code: 'custom', message: 'Нужно хотя бы одно поле' });
+    }
+    if ((value.imageUrls?.length ?? 0) + (value.imageMediaIds?.length ?? 0) > MAX_PRODUCT_IMAGES) {
+      context.addIssue({
+        code: 'custom',
+        path: ['imageMediaIds'],
+        message: `Фотографий не больше ${MAX_PRODUCT_IMAGES}`,
+      });
+    }
+  });
 
 export type UpdateProductBody = z.infer<typeof updateProductSchema>;

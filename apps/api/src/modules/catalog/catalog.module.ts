@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { MediaModule } from '../media/index.js';
 import { ShopsModule } from '../shops/index.js';
 import { CatalogService } from './application/catalog.service.js';
 import { SellerCatalogService } from './application/seller-catalog.service.js';
@@ -13,7 +14,7 @@ import { CategoriesController } from './presentation/categories.controller.js';
 import { SellerCatalogController } from './presentation/seller-catalog.controller.js';
 
 @Module({
-  imports: [ShopsModule],
+  imports: [ShopsModule, MediaModule],
   controllers: [CatalogController, CategoriesController, SellerCatalogController],
   providers: [
     CatalogService,

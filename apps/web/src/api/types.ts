@@ -154,6 +154,8 @@ export interface CreateProductInput {
   readonly materials: readonly string[];
   readonly tags: readonly string[];
   readonly imageUrls: readonly string[];
+  /** Загруженные через `media` файлы: идут в галерее перед внешними ссылками. */
+  readonly imageMediaIds?: readonly string[];
   readonly leadTimeDays: number | null;
   readonly variants: ReadonlyArray<{
     readonly title: string;

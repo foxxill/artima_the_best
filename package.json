@@ -30,6 +30,7 @@
     "prisma:generate": "npm run prisma:generate -w art-shop-backend",
     "seed:categories": "npm run seed:categories -w art-shop-backend",
     "seed:demo": "npm run seed:demo -w art-shop-backend",
+    "media:init": "npm run media:init -w art-shop-backend",
     "smoke:stage1": "npm run smoke:stage1 -w art-shop-backend",
     "smoke:stage2": "npm run smoke:stage2 -w art-shop-backend"
   },

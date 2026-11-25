@@ -1,11 +1,13 @@
 import { useFieldArray, useForm } from 'react-hook-form';
 import { useState } from 'react';
 import { z } from 'zod';
+import { MAX_PRODUCT_IMAGES, type UploadedImage } from '../../api/media';
 import type { CreateProductInput } from '../../api/types';
 import { parseRubles } from '../../lib/money';
 import { ErrorBox, PageLoading } from '../../ui/PageState';
 import { flattenCategories } from '../catalog/categories';
 import { useCategories } from '../catalog/queries';
+import { ImageUploader } from './ImageUploader';
 import { useCreateProduct } from './queries';
 
 interface VariantValues {
@@ -58,6 +60,7 @@ export function ProductForm() {
   const createProduct = useCreateProduct();
   const [error, setError] = useState<unknown>(null);
   const [saved, setSaved] = useState(false);
+  const [images, setImages] = useState<UploadedImage[]>([]);
 
   const { register, handleSubmit, control, reset, formState } = useForm<ProductFormValues>({
     defaultValues: EMPTY_FORM,
@@ -87,8 +90,8 @@ export function ProductForm() {
     }
 
     const imageUrls = toLines(values.imageUrls);
-    if (imageUrls.length > 10) {
-      setError(new Error('Фотографий не больше 10'));
+    if (imageUrls.length + images.length > MAX_PRODUCT_IMAGES) {
+      setError(new Error(`Фотографий не больше ${MAX_PRODUCT_IMAGES}`));
       return;
     }
     const badUrl = imageUrls.find((url) => !z.httpUrl().safeParse(url).success);
@@ -122,10 +125,12 @@ export function ProductForm() {
         materials,
         tags,
         imageUrls,
+        imageMediaIds: images.map((image) => image.mediaId),
         leadTimeDays,
         variants: payloadVariants,
       });
       reset(EMPTY_FORM);
+      setImages([]);
       setSaved(true);
     } catch (submitError) {
       setError(submitError);
@@ -208,11 +213,18 @@ export function ProductForm() {
         </label>
 
         <label className="block text-sm sm:col-span-2">
-          Фото — ссылки, по одной в строке (до 10)
+          Фото — загрузите файлы (до {MAX_PRODUCT_IMAGES}) или вставьте ссылки
+          <div className="mt-2">
+            <ImageUploader
+              images={images}
+              disabled={createProduct.isPending}
+              onChange={setImages}
+            />
+          </div>
           <textarea
             rows={2}
-            className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2"
-            placeholder="https://example.com/photo.jpg"
+            className="mt-2 w-full rounded-md border border-stone-300 px-3 py-2"
+            placeholder="https://example.com/photo.jpg — по одной в строке"
             {...register('imageUrls')}
           />
         </label>

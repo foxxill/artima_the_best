@@ -16,6 +16,7 @@ import type {
 import {
   ProductRepository,
   type CreateProductData,
+  type ProductImageData,
   type UpdateProductData,
 } from '../domain/product.repository.js';
 
@@ -162,7 +163,10 @@ export class PrismaProductRepository extends ProductRepository {
           description: data.description,
           materials: [...data.materials],
           tags: [...data.tags],
-          imageUrls: [...data.imageUrls],
+          imageUrls: data.images.map((image) => image.url),
+          images: {
+            create: data.images.map(toProductImageValues),
+          },
           leadTimeDays: data.leadTimeDays,
           priceFromMinor: data.priceFromMinor,
           variants: {
@@ -206,19 +210,32 @@ export class PrismaProductRepository extends ProductRepository {
       return null;
     }
 
-    const row = await this.prisma.product.update({
-      where: { id: productId },
-      data: {
-        categoryId: data.categoryId,
-        title: data.title,
-        description: data.description,
-        materials: data.materials ? [...data.materials] : undefined,
-        tags: data.tags ? [...data.tags] : undefined,
-        imageUrls: data.imageUrls ? [...data.imageUrls] : undefined,
-        leadTimeDays: data.leadTimeDays,
-      },
-      include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] } },
+    const row = await this.prisma.$transaction(async (tx) => {
+      if (data.images) {
+        // Галерея заменяется целиком: порядок и обложка приходят от клиента.
+        await tx.productImage.deleteMany({ where: { productId } });
+        if (data.images.length > 0) {
+          await tx.productImage.createMany({
+            data: data.images.map((image) => ({ productId, ...toProductImageValues(image) })),
+          });
+        }
+      }
+
+      return tx.product.update({
+        where: { id: productId },
+        data: {
+          categoryId: data.categoryId,
+          title: data.title,
+          description: data.description,
+          materials: data.materials ? [...data.materials] : undefined,
+          tags: data.tags ? [...data.tags] : undefined,
+          ...(data.images ? { imageUrls: data.images.map((image) => image.url) } : {}),
+          leadTimeDays: data.leadTimeDays,
+        },
+        include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] } },
+      });
     });
+
     return toProduct(row);
   }
 
@@ -278,6 +295,22 @@ export class PrismaProductRepository extends ProductRepository {
       isProductAvailable: row.product.status === 'PUBLISHED' && !row.product.isHidden,
     }));
   }
+}
+
+function toProductImageValues(image: ProductImageData): {
+  mediaId: string | null;
+  externalUrl: string | null;
+  position: number;
+  isCover: boolean;
+  alt: string | null;
+} {
+  return {
+    mediaId: image.mediaId,
+    externalUrl: image.externalUrl,
+    position: image.position,
+    isCover: image.isCover,
+    alt: image.alt,
+  };
 }
 
 function toListRow(row: ListingRow): ProductListRow {

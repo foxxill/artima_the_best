@@ -14,6 +14,19 @@ export interface CreateVariantData {
   readonly leadTimeDays: number | null;
 }
 
+/**
+ * Строка галереи. `url` — уже разрешённый публичный адрес: из `media` для загруженного
+ * файла или внешняя ссылка. `Product.imageUrls` — проекция в этом же порядке.
+ */
+export interface ProductImageData {
+  readonly mediaId: string | null;
+  readonly externalUrl: string | null;
+  readonly url: string;
+  readonly position: number;
+  readonly isCover: boolean;
+  readonly alt: string | null;
+}
+
 export interface CreateProductData {
   readonly shopId: string;
   readonly categoryId: string;
@@ -22,7 +35,7 @@ export interface CreateProductData {
   readonly description: string;
   readonly materials: readonly string[];
   readonly tags: readonly string[];
-  readonly imageUrls: readonly string[];
+  readonly images: readonly ProductImageData[];
   readonly leadTimeDays: number | null;
   readonly priceFromMinor: number;
   readonly variants: readonly CreateVariantData[];
@@ -34,7 +47,8 @@ export interface UpdateProductData {
   readonly description?: string;
   readonly materials?: readonly string[];
   readonly tags?: readonly string[];
-  readonly imageUrls?: readonly string[];
+  /** `undefined` — галерея не меняется; массив заменяет её целиком. */
+  readonly images?: readonly ProductImageData[];
   readonly leadTimeDays?: number | null;
 }
 
