@@ -125,6 +125,11 @@ describe('Этап 2.3: загрузка файлов и галерея това
   });
 
   afterAll(async () => {
+    if (productId) {
+      await prisma.embeddingJob.deleteMany({ where: { productId } });
+      await prisma.productSearchDoc.deleteMany({ where: { productId } });
+      await prisma.productEmbedding.deleteMany({ where: { productId } });
+    }
     await prisma.product.deleteMany({ where: { shopId: { in: shopIds } } });
     await prisma.mediaAsset.deleteMany({ where: { ownerUserId: { in: accountIds } } });
     await prisma.shop.deleteMany({ where: { id: { in: shopIds } } });

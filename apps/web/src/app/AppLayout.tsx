@@ -1,4 +1,5 @@
-import { Link, NavLink, Outlet, useNavigate } from 'react-router';
+import type { FormEvent } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useLogout, useSession } from './session';
 
 const navLinkClass = ({ isActive }: { isActive: boolean }): string =>
@@ -8,6 +9,16 @@ export function AppLayout() {
   const { data: session, isPending } = useSession();
   const logout = useLogout();
   const navigate = useNavigate();
+  const location = useLocation();
+  const currentQuery =
+    location.pathname === '/' ? (new URLSearchParams(location.search).get('q') ?? '') : '';
+
+  function submitSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const value = String(new FormData(event.currentTarget).get('q') ?? '').trim();
+    // Пустой запрос — обычный каталог: параметр в URL не тащим.
+    void navigate(value.length > 0 ? `/?q=${encodeURIComponent(value)}` : '/');
+  }
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -25,6 +36,28 @@ export function AppLayout() {
               Кабинет мастера
             </NavLink>
           </nav>
+
+          <form
+            key={location.search}
+            role="search"
+            onSubmit={submitSearch}
+            className="flex items-center gap-2"
+          >
+            <input
+              type="search"
+              name="q"
+              aria-label="Поиск товаров"
+              placeholder="Найти товар…"
+              defaultValue={currentQuery}
+              className="w-40 rounded-md border border-stone-300 px-2 py-1 text-sm sm:w-56"
+            />
+            <button
+              type="submit"
+              className="rounded-md border border-stone-300 px-3 py-1.5 text-sm text-stone-700 hover:bg-stone-100"
+            >
+              Найти
+            </button>
+          </form>
 
           <div className="ml-auto flex items-center gap-4 text-sm">
             {isPending ? (
@@ -59,7 +92,7 @@ export function AppLayout() {
 
       <footer className="border-t border-stone-200 bg-white">
         <div className="mx-auto max-w-6xl px-4 py-4 text-xs text-stone-500">
-          MVP: каталог, кабинет мастера и профиль. Корзина и заказы появятся на следующих этапах.
+          MVP: каталог с поиском, кабинет мастера и профиль. Корзина и заказы появятся на следующих этапах.
         </div>
       </footer>
     </div>

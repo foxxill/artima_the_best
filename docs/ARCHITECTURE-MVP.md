@@ -609,6 +609,7 @@ model IdempotencyRecord {
 }
 ```
 
+`PlatformSetting` реализован на этапе 4 (`similar_threshold`), `IdempotencyRecord` — этап 6.
 `OutboxEvent` и `ProcessedEvent` в MVP не создаются — §7.1 объясняет, чем они заменены.
 
 ## 7. Векторы: пересчёт, поиск, рекомендации
@@ -788,23 +789,35 @@ export class AiTunnelEmbeddingProvider implements EmbeddingProvider {
 
 Текстовый запрос: эмбеддинг строки запроса (тот же провайдер, та же модель) и точный перебор
 по косинусу. До 5–10k товаров HNSW не нужен (baseline §15.6): `seq scan` на таком объёме —
-десятки миллисекунд, а индекс только снижает recall.
+десятки миллисекунд, а индекс только снижает recall. Таймаут эмбеддинга запроса — 5 с: поиск
+не должен ждать столько же, сколько воркер.
 
 ```sql
 SELECT d."productId", d."title", d."priceFromMinor", d."shopId",
+       p."slug", p."imageUrls", d."publishedAt",
        1 - (e."embedding" <=> $1::vector) AS "score"
   FROM "search"."ProductSearchDoc" d
   JOIN "search"."ProductEmbedding" e
     ON e."productId" = d."productId" AND e."model" = $2
- WHERE d."isPublished" AND NOT d."isHidden" AND d."inStock"
-   AND ($3::text IS NULL OR d."categoryPath" LIKE $3 || '%')
-   AND ($4::int  IS NULL OR d."priceFromMinor" <= $4)
- ORDER BY e."embedding" <=> $1::vector
- LIMIT $5;
+  JOIN "catalog"."Product" p ON p."id" = d."productId"
+  JOIN "catalog"."Category" c ON c."id" = p."categoryId"
+ WHERE d."isPublished" AND NOT d."isHidden"
+   AND d."shopId" IN (…)                       -- id витринных мастерских из `shops`
+   AND ($3::boolean OR d."inStock")            -- false = без фильтра
+   AND ($4::text IS NULL OR c."path" LIKE $4 || '%')
+   AND ($5::int IS NULL OR d."priceFromMinor" >= $5)
+   AND ($6::int IS NULL OR d."priceFromMinor" <= $6)
+ ORDER BY e."embedding" <=> $1::vector,
+          d."publishedAt" DESC NULLS LAST, d."productId"
+ LIMIT $7;
 ```
 
-Вектор передаётся строкой `'[0.01,0.02,…]'` и приводится к `vector` — Prisma не умеет этот тип
-в параметрах (baseline §16.12).
+Категория фильтруется JOIN-ом к `catalog.Category` по slug-path, а не по `d."categoryPath"`:
+в документе путь — человекочитаемые названия (они нужны эмбеддингу), в каталоге — slug-и.
+Slug и картинки в `ProductSearchDoc` не дублируются: они читаются из `catalog.Product`, поэтому
+правка картинок не требует пересчёта документа. `shopIds` приходят из
+`ShopsService.listActiveShopIds()`; скрытая мастерская отсекается до выдачи, а `search` не читает
+`shops."Shop"` (§4).
 
 «Похожие на товар» — готовый вектор без вызова модели:
 
@@ -813,19 +826,44 @@ WITH src AS (
   SELECT "embedding" FROM "search"."ProductEmbedding"
    WHERE "productId" = $1 AND "model" = $2
 )
-SELECT d."productId", d."title", 1 - (e."embedding" <=> (SELECT "embedding" FROM src)) AS "score"
+SELECT d."productId", d."title", d."priceFromMinor", d."shopId",
+       p."slug", p."imageUrls", d."publishedAt",
+       1 - (e."embedding" <=> src."embedding") AS "score"
   FROM "search"."ProductEmbedding" e
   JOIN "search"."ProductSearchDoc" d ON d."productId" = e."productId"
+  JOIN "catalog"."Product" p ON p."id" = d."productId"
+  CROSS JOIN src
  WHERE e."model" = $2
    AND e."productId" <> $1
    AND d."isPublished" AND NOT d."isHidden" AND d."inStock"
-   AND 1 - (e."embedding" <=> (SELECT "embedding" FROM src)) >= 0.75
- ORDER BY e."embedding" <=> (SELECT "embedding" FROM src)
- LIMIT $3;
+   AND (1 - (e."embedding" <=> src."embedding")) >= $3::float8
+ ORDER BY e."embedding" <=> src."embedding"
+ LIMIT $4;
 ```
 
-Порог 0.75 — стартовая гипотеза, а не истина: он проверяется на реальных товарах и выносится
-в `PlatformSetting` (`similar_threshold`), чтобы менять без релиза.
+Порог 0.75 — стартовая гипотеза; живой прогон на 9 демо-товарах её опроверг: пары одного типа
+дают 0.6–0.77, разнотипные — 0.2–0.5. Seed снижен до `0.55` отдельной миграцией; значение читается
+из `PlatformSetting` (`similar_threshold`) с зажимом в `[0, 1]`, отсутствие или мусор в JSON даёт
+fallback `0.55`. Меняется без релиза.
+
+При недоступном AI (ошибка, таймаут, неверная размерность) выполняется FTS-запрос:
+
+```sql
+SELECT …, ts_rank_cd(to_tsvector('russian', d."document"), q) AS "score"
+  FROM "search"."ProductSearchDoc" d
+  JOIN "catalog"."Product" p ON p."id" = d."productId"
+  JOIN "catalog"."Category" c ON c."id" = p."categoryId"
+  CROSS JOIN plainto_tsquery('russian', $1) AS q
+ WHERE … AND to_tsvector('russian', d."document") @@ q
+ ORDER BY "score" DESC, d."publishedAt" DESC NULLS LAST, d."productId"
+ LIMIT $2;
+```
+
+Индекс `ProductSearchDoc_document_fts_idx` — GIN на выражении
+`to_tsvector('russian', "document")`; запрос обязан повторять его символ-в-символ. `score` в этой
+выдаче — `ts_rank_cd` и не сравним с косинусом, поэтому UI его не показывает, а режим виден по
+`degraded: true`. Кэша эмбеддингов запроса нет: один вызов на запрос — десятки токенов, для MVP
+это дешевле, чем LRU с инвалидацией.
 
 ### 7.6. Персональные рекомендации
 
@@ -909,7 +947,7 @@ SELECT d."productId", d."title", d."priceFromMinor", d."shopId",
 
 | Ситуация | Поведение |
 |---|---|
-| AITunnel недоступен в поиске | `to_tsvector('russian', document) @@ plainto_tsquery(...)` по индексу на выражении, в ответе `degraded: true` |
+| AITunnel недоступен в поиске (нет ключа, сеть, таймаут 5 с, неверная размерность) | `to_tsvector('russian', document) @@ plainto_tsquery(...)` по индексу на выражении, в ответе `degraded: true` |
 | AITunnel недоступен в рекомендациях | популярное, `degraded: true` |
 | Вектора товара ещё нет | товар не попадает в векторную выдачу, но остаётся в листинге каталога |
 | Модель вернула не ту размерность | задача `FAILED`, лог `error`, вектор не пишется |
@@ -925,8 +963,8 @@ SELECT d."productId", d."title", d."priceFromMinor", d."shopId",
 |---|---|---|
 | `GET` | `/api/products` | листинг: курсор по `(publishedAt, id)`, фильтры категория/мастерская/цена/в наличии |
 | `GET` | `/api/shops/:shopSlug/products/:slug` | карточка; slug уникален внутри мастерской (§6.3), поэтому путь вложенный. `VIEW` появится на этапе 7 |
-| `GET` | `/api/products/:productId/similar` | §7.5, без авторизации |
-| `GET` | `/api/search?q=` | §7.5; при пустом `q` — `400` |
+| `GET` | `/api/products/:productId/similar` | §7.5, без авторизации; `limit` ≤ 24 (дефолт 6), порог из `PlatformSetting`, сам товар исключён |
+| `GET` | `/api/search?q=` | §7.5; фильтры `category`/`minPriceMinor`/`maxPriceMinor`/`inStock`, `limit` ≤ 48; при пустом `q` — `400`, неизвестная категория — `404` |
 | `GET` | `/api/recommendations` | §7.6, требует авторизации; для анонима `401` |
 
 Каталог и управление товарами (этап 2):
@@ -1227,6 +1265,9 @@ Email нормализуется (trim + lowercase) **до** записи: CHECK
 | `COMMISSION_RATE_BPS` | начальное значение `PlatformSetting` (1000 = 10%) | нет |
 | `LOG_LEVEL` | pino | нет |
 
+`similar_threshold` — не переменная окружения: seed `0.55` (подобран на демо-данных, §7.5),
+чтение и зажим в `[0, 1]` — `PlatformSettingsService`.
+
 ```ts
 // src/shared/kernel/config/index.ts — фрагмент
 const schema = z.object({
@@ -1270,6 +1311,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
 
 | HTTP | Коды |
 |---|---|
+| 400 | `VALIDATION_ERROR` — пустой `q` в `GET /api/search` (контракт §7.8; остальная валидация — `422`) |
 | 401 | `UNAUTHORIZED`, `INVALID_TOKEN` |
 | 403 | `ROLE_REQUIRED`, `ACCOUNT_BLOCKED` |
 | 404 | `SHOP_NOT_FOUND`, `PRODUCT_NOT_FOUND`, `VARIANT_NOT_FOUND`, `CATEGORY_NOT_FOUND`, `PROFILE_NOT_FOUND`, `ACCOUNT_NOT_FOUND` |
@@ -1312,6 +1354,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
 7. Просрочка оплаты (`manual`-режим): заказ `CANCELLED`, `reservedQty` вернулся.
 8. Рекомендации: сигналы → выдача содержит близкий товар и не содержит купленный.
 9. Изоляция: чужой заказ и чужая мастерская → `404`/`403`, не данные.
+10. Поиск: `q` → вектор → товар; при сбое провайдера — `degraded: true` и FTS-выдача; «похожие» не содержат сам товар, скрытые и товары без остатка; порог читается из `PlatformSetting`.
 
 ### 11.2. Что не тестируем
 
@@ -1423,3 +1466,13 @@ webp `full/card/thumb` и удаляет исходник с EXIF; `Product.imag
 (цена, остаток, названия, атрибуты): цена и остаток не создают задачу, названия и атрибуты —
 создают. Скрипты `embeddings:backfill` и `embeddings:status`, `EMBEDDING_DIMENSIONS` в §10.
 `UserInteraction` отложен до этапа 7.
+
+**1.6** — этап 4 (`stage4.md`): поиск и «похожие». `GET /api/search` (вектор запроса с таймаутом
+5 с, точный перебор по косинусу, фильтры категория/цена/наличие, только витринные мастерские)
+и `GET /api/products/:productId/similar` (вектор из БД, модель не вызывается). Категория
+фильтруется JOIN-ом к `catalog.Category`, slug/картинки читаются из `catalog.Product`; `search`
+по-прежнему не импортирует `catalog` (§4). Деградация — `plainto_tsquery('russian')` по GIN-индексу
+на выражении и `degraded: true`, без `500`. Модуль `platform` и `PlatformSetting`
+(`similar_threshold`, seed `0.55`, зажим `[0, 1]`; 0.75 отсекал всё на живых векторах). UI: поиск
+в шапке, результаты на `/?q=...`
+с фильтрами и плашкой деградации, блок «Похожие» в карточке. Контракт и коды — §7.8, §10.

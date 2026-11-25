@@ -126,3 +126,6 @@ PATCH /api/seller/products/:id
 порог близости 0.75 → `PlatformSetting`, деградация до `to_tsvector('russian', document)` при
 недоступном AI с флагом `degraded`, эндпоинты `GET /api/search`, `GET /api/products/:id/similar`,
 веб-страница поиска и блок «похожие» в карточке.
+
+Этап 4 выполнен: стартовый порог 0.75 на живых векторах отсекал всё, seed снижен до `0.55`
+(`docs/stage4.md`).

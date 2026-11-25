@@ -5,6 +5,8 @@ import { getProductCard } from '../../api/catalog';
 import type { ProductCardVariant } from '../../api/types';
 import { formatMinor } from '../../lib/money';
 import { ErrorBox, PageLoading } from '../../ui/PageState';
+import { ProductGrid } from '../catalog/ProductGrid';
+import { useSimilarProducts } from '../search/queries';
 
 export function ProductPage() {
   const { shopSlug = '', productSlug = '' } = useParams<{
@@ -19,6 +21,8 @@ export function ProductPage() {
     retry: false,
   });
   const [variantId, setVariantId] = useState<string | null>(null);
+  // Хук вызывается до ранних возвратов: `id` появится после загрузки карточки.
+  const similar = useSimilarProducts(card.data?.id ?? '');
 
   if (card.isPending) {
     return <PageLoading />;
@@ -176,6 +180,13 @@ export function ProductPage() {
           </section>
         </div>
       </div>
+
+      {similar.data && similar.data.items.length > 0 ? (
+        <section className="space-y-4">
+          <h2 className="text-xl font-semibold tracking-tight">Похожие товары</h2>
+          <ProductGrid items={similar.data.items} />
+        </section>
+      ) : null}
     </div>
   );
 }

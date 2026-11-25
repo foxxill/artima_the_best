@@ -1,0 +1,9 @@
+/// Настройки платформы, которые меняются без релиза (MVP §7.5). `value` — JSON:
+/// число, строка или объект; типизацию проверяет сервис, а не схема БД.
+model PlatformSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+
+  @@schema("platform")
+}

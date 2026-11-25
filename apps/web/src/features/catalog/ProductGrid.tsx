@@ -1,8 +1,21 @@
 import { Link } from 'react-router';
-import type { ProductListItem } from '../../api/types';
 import { formatMinor } from '../../lib/money';
 
-export function ProductGrid({ items }: { items: readonly ProductListItem[] }) {
+/**
+ * Минимальный набор полей карточки: и листинг каталога, и выдача поиска
+ * (`SearchItem`) подходят без приведения типов.
+ */
+export interface ProductGridItem {
+  readonly id: string;
+  readonly shopSlug: string;
+  readonly slug: string;
+  readonly title: string;
+  readonly shopName: string;
+  readonly priceFromMinor: number;
+  readonly imageUrls: readonly string[];
+}
+
+export function ProductGrid({ items }: { items: readonly ProductGridItem[] }) {
   return (
     <ul className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
       {items.map((item) => (

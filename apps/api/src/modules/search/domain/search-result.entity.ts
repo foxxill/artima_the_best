@@ -1,0 +1,66 @@
+/**
+ * Строка выдачи поиска: проекция `ProductSearchDoc` + поля карточки из
+ * `catalog.Product` (slug и картинки не дублируются в документе).
+ */
+export interface SearchRow {
+  readonly productId: string;
+  readonly shopId: string;
+  readonly title: string;
+  readonly slug: string;
+  readonly priceFromMinor: number;
+  readonly imageUrls: readonly string[];
+  readonly publishedAt: Date | null;
+  /** Косинус для векторной выдачи, `ts_rank_cd` для FTS. */
+  readonly score: number;
+}
+
+/** Фильтры, общие для всех видов выдачи (MVP §7.5). */
+export interface SearchFilters {
+  /** Только витринные мастерские: id отдаёт `shops`, `search` не читает его таблицу. */
+  readonly shopIds: readonly string[];
+  readonly categoryPath?: string;
+  readonly minPriceMinor?: number;
+  readonly maxPriceMinor?: number;
+  readonly inStock: boolean;
+  readonly limit: number;
+}
+
+export interface VectorSearchInput extends SearchFilters {
+  readonly vector: readonly number[];
+  readonly model: string;
+}
+
+export interface TextSearchInput extends SearchFilters {
+  readonly query: string;
+}
+
+export interface SimilarSearchInput extends SearchFilters {
+  readonly productId: string;
+  readonly model: string;
+  /** Косинусная близость: `1 - (embedding <=> source) >= threshold`. */
+  readonly threshold: number;
+}
+
+/** Элемент публичной выдачи: совместим с `ProductListItem` каталога + `score`. */
+export interface SearchItem {
+  readonly id: string;
+  readonly slug: string;
+  readonly title: string;
+  readonly shopId: string;
+  readonly shopSlug: string;
+  readonly shopName: string;
+  readonly priceFromMinor: number;
+  readonly imageUrls: readonly string[];
+  readonly publishedAt: Date | null;
+  readonly score: number;
+}
+
+export interface SearchResult {
+  readonly items: readonly SearchItem[];
+  /** `true` — вектор запроса недоступен, выдача построена по словам (MVP §7.5). */
+  readonly degraded: boolean;
+}
+
+export interface SimilarResult {
+  readonly items: readonly SearchItem[];
+}

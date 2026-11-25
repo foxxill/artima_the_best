@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { EmbeddingProvider } from '../../src/modules/search/index.js';
+import { EmbeddingProvider, type EmbedOptions } from '../../src/modules/search/index.js';
 
 /**
  * Детерминированный провайдер для тестов: без сети и без токенов (MVP §11.2).
@@ -13,6 +13,11 @@ export class FakeEmbeddingProvider extends EmbeddingProvider {
   failure: Error | null = null;
   /** Позволяет вернуть вектор «не той» длины, чтобы проверить сверку размерности. */
   responseDimensions: number | null = null;
+  /**
+   * Фиксированный вектор для любого текста: поиск проверяется детерминированно,
+   * без «семантики» хэша (текст запроса и документа не совпадают).
+   */
+  nextVector: number[] | null = null;
 
   constructor(dimensions = 2048) {
     super();
@@ -20,12 +25,16 @@ export class FakeEmbeddingProvider extends EmbeddingProvider {
   }
 
   // eslint-disable-next-line @typescript-eslint/require-await
-  async embed(texts: readonly string[]): Promise<number[][]> {
+  async embed(texts: readonly string[], _options?: EmbedOptions): Promise<number[][]> {
     this.calls.push([...texts]);
     if (this.failure) {
       const error = this.failure;
       this.failure = null;
       throw error;
+    }
+    if (this.nextVector) {
+      const vector = [...this.nextVector];
+      return texts.map(() => [...vector]);
     }
     return texts.map((text) => vectorFor(text, this.responseDimensions ?? this.dimensions));
   }

@@ -14,6 +14,23 @@ export default async function setup(): Promise<void> {
 
   await ensureDatabase(databaseUrl);
   execSync('npx prisma migrate deploy', { stdio: 'inherit', env: process.env });
+  await clearSearchTables(databaseUrl);
+}
+
+/**
+ * `search.EmbeddingJob` переживает удаление товара: воркер в тестах выключен.
+ * Без очистки задачи прошлых прогонов занимают пачку воркера и ломают ожидания.
+ */
+async function clearSearchTables(databaseUrl: string): Promise<void> {
+  const client = new pg.Client({ connectionString: databaseUrl });
+  await client.connect();
+  try {
+    await client.query(
+      'TRUNCATE TABLE "search"."EmbeddingJob", "search"."ProductEmbedding", "search"."ProductSearchDoc"',
+    );
+  } finally {
+    await client.end();
+  }
 }
 
 async function ensureDatabase(databaseUrl: string): Promise<void> {

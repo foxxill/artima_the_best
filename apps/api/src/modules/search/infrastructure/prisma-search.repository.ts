@@ -3,6 +3,12 @@ import { Prisma } from '../../../generated/prisma/client.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import type { DbTransaction } from '../../../shared/kernel/persistence/transaction.js';
 import type { EmbeddingSource } from '../domain/document-source.js';
+import type {
+  SearchRow,
+  SimilarSearchInput,
+  TextSearchInput,
+  VectorSearchInput,
+} from '../domain/search-result.entity.js';
 import {
   SearchRepository,
   type ClaimedEmbeddingJob,
@@ -27,6 +33,17 @@ interface SourceRow {
 
 interface DimensionRow {
   readonly dims: number;
+}
+
+interface RawSearchRow {
+  readonly productId: string;
+  readonly shopId: string;
+  readonly title: string;
+  readonly slug: string;
+  readonly priceFromMinor: number;
+  readonly imageUrls: string[];
+  readonly publishedAt: Date | null;
+  readonly score: number | null;
 }
 
 @Injectable()
@@ -235,8 +252,154 @@ export class PrismaSearchRepository extends SearchRepository {
     await db.$executeRawUnsafe(sql, productId);
   }
 
-  async assertEmbeddingDimensions(expected: number): Promise<void> {
-    const rows = await this.prisma.$queryRaw<DimensionRow[]>`
+  async searchByVector(input: VectorSearchInput): Promise<SearchRow[]> {
+    if (input.shopIds.length === 0) {
+      return [];
+    }
+
+    // MVP: cross-module read — slug, картинки и путь категории берутся JOIN-ом (§4).
+    // Порог не применяется: в поиске важен порядок, а не отсечение (MVP §7.5).
+    const vector = toVectorLiteral(input.vector);
+    const categoryPath = input.categoryPath ?? null;
+    const minPriceMinor = input.minPriceMinor ?? null;
+    const maxPriceMinor = input.maxPriceMinor ?? null;
+
+    const rows = await this.prisma.$queryRaw<RawSearchRow[]>`
+      SELECT d."productId"      AS "productId",
+             d."shopId"         AS "shopId",
+             d."title"          AS "title",
+             p."slug"           AS "slug",
+             d."priceFromMinor" AS "priceFromMinor",
+             p."imageUrls"      AS "imageUrls",
+             d."publishedAt"    AS "publishedAt",
+             1 - (e."embedding" <=> ${vector}::vector) AS "score"
+        FROM "search"."ProductSearchDoc" d
+        JOIN "search"."ProductEmbedding" e
+          ON e."productId" = d."productId" AND e."model" = ${input.model}
+        JOIN "catalog"."Product" p ON p."id" = d."productId"
+        JOIN "catalog"."Category" c ON c."id" = p."categoryId"
+       WHERE d."isPublished"
+         AND NOT d."isHidden"
+         AND d."shopId" IN (${Prisma.join(input.shopIds)})
+         AND (${!input.inStock}::boolean OR d."inStock")
+         AND (${categoryPath}::text IS NULL OR c."path" LIKE ${categoryPath}::text || '%')
+         AND (${minPriceMinor}::int IS NULL OR d."priceFromMinor" >= ${minPriceMinor}::int)
+         AND (${maxPriceMinor}::int IS NULL OR d."priceFromMinor" <= ${maxPriceMinor}::int)
+       ORDER BY e."embedding" <=> ${vector}::vector ASC,
+                d."publishedAt" DESC NULLS LAST,
+                d."productId" ASC
+       LIMIT ${input.limit}
+    `;
+
+    return rows.map(toSearchRow);
+  }
+
+  async searchByText(input: TextSearchInput): Promise<SearchRow[]> {
+    if (input.shopIds.length === 0) {
+      return [];
+    }
+
+    // Выражение обязано совпадать с индексом `ProductSearchDoc_document_fts_idx`:
+    // `to_tsvector('russian', "document")` (MVP §7.5).
+    const categoryPath = input.categoryPath ?? null;
+    const minPriceMinor = input.minPriceMinor ?? null;
+    const maxPriceMinor = input.maxPriceMinor ?? null;
+
+    const rows = await this.prisma.$queryRaw<RawSearchRow[]>`
+      SELECT d."productId"      AS "productId",
+             d."shopId"         AS "shopId",
+             d."title"          AS "title",
+             p."slug"           AS "slug",
+             d."priceFromMinor" AS "priceFromMinor",
+             p."imageUrls"      AS "imageUrls",
+             d."publishedAt"    AS "publishedAt",
+             ts_rank_cd(to_tsvector('russian', d."document"), q) AS "score"
+        FROM "search"."ProductSearchDoc" d
+        JOIN "catalog"."Product" p ON p."id" = d."productId"
+        JOIN "catalog"."Category" c ON c."id" = p."categoryId"
+        CROSS JOIN plainto_tsquery('russian', ${input.query}) AS q
+       WHERE d."isPublished"
+         AND NOT d."isHidden"
+         AND d."shopId" IN (${Prisma.join(input.shopIds)})
+         AND (${!input.inStock}::boolean OR d."inStock")
+         AND (${categoryPath}::text IS NULL OR c."path" LIKE ${categoryPath}::text || '%')
+         AND (${minPriceMinor}::int IS NULL OR d."priceFromMinor" >= ${minPriceMinor}::int)
+         AND (${maxPriceMinor}::int IS NULL OR d."priceFromMinor" <= ${maxPriceMinor}::int)
+         AND to_tsvector('russian', d."document") @@ q
+       ORDER BY "score" DESC,
+                d."publishedAt" DESC NULLS LAST,
+                d."productId" ASC
+       LIMIT ${input.limit}
+    `;
+
+    return rows.map(toSearchRow);
+  }
+
+  async findSimilar(input: SimilarSearchInput): Promise<SearchRow[]> {
+    if (input.shopIds.length === 0) {
+      return [];
+    }
+
+    // Вектор берётся из БД: модель при запросе «похожих» не вызывается.
+    const categoryPath = input.categoryPath ?? null;
+    const minPriceMinor = input.minPriceMinor ?? null;
+    const maxPriceMinor = input.maxPriceMinor ?? null;
+
+    const rows = await this.prisma.$queryRaw<RawSearchRow[]>`
+      WITH source AS (
+        SELECT "embedding" AS "vector"
+          FROM "search"."ProductEmbedding"
+         WHERE "productId" = ${input.productId} AND "model" = ${input.model}
+      )
+      SELECT d."productId"      AS "productId",
+             d."shopId"         AS "shopId",
+             d."title"          AS "title",
+             p."slug"           AS "slug",
+             d."priceFromMinor" AS "priceFromMinor",
+             p."imageUrls"      AS "imageUrls",
+             d."publishedAt"    AS "publishedAt",
+             1 - (e."embedding" <=> source."vector") AS "score"
+        FROM "search"."ProductSearchDoc" d
+        JOIN "search"."ProductEmbedding" e
+          ON e."productId" = d."productId" AND e."model" = ${input.model}
+        JOIN "catalog"."Product" p ON p."id" = d."productId"
+        JOIN "catalog"."Category" c ON c."id" = p."categoryId"
+        CROSS JOIN source
+       WHERE d."productId" <> ${input.productId}
+         AND d."isPublished"
+         AND NOT d."isHidden"
+         AND d."shopId" IN (${Prisma.join(input.shopIds)})
+         AND (${!input.inStock}::boolean OR d."inStock")
+         AND (${categoryPath}::text IS NULL OR c."path" LIKE ${categoryPath}::text || '%')
+         AND (${minPriceMinor}::int IS NULL OR d."priceFromMinor" >= ${minPriceMinor}::int)
+         AND (${maxPriceMinor}::int IS NULL OR d."priceFromMinor" <= ${maxPriceMinor}::int)
+         AND (1 - (e."embedding" <=> source."vector")) >= ${input.threshold}::float8
+       ORDER BY e."embedding" <=> source."vector" ASC,
+                d."publishedAt" DESC NULLS LAST,
+                d."productId" ASC
+       LIMIT ${input.limit}
+    `;
+
+    return rows.map(toSearchRow);
+  }
+
+  async findCategoryPath(slug: string): Promise<string | null> {
+    // MVP: cross-module read (MVP §4).
+    const rows = await this.prisma.$queryRaw<{ path: string }[]>`
+      SELECT "path" FROM "catalog"."Category" WHERE "slug" = ${slug}
+    `;
+    return rows[0]?.path ?? null;
+  }
+
+  async productExists(productId: string): Promise<boolean> {
+    // MVP: cross-module read (MVP §4).
+    const rows = await this.prisma.$queryRaw<{ id: string }[]>`
+      SELECT "id" FROM "catalog"."Product" WHERE "id" = ${productId}
+    `;
+    return rows.length > 0;
+  }
+
+  async assertEmbeddingDimensions(expected: number): Promise<void> {    const rows = await this.prisma.$queryRaw<DimensionRow[]>`
       SELECT a."atttypmod" AS "dims"
         FROM pg_attribute a
         JOIN pg_class c ON c."oid" = a."attrelid"
@@ -254,6 +417,20 @@ export class PrismaSearchRepository extends SearchRepository {
       );
     }
   }
+}
+
+function toSearchRow(row: RawSearchRow): SearchRow {
+  return {
+    productId: row.productId,
+    shopId: row.shopId,
+    title: row.title,
+    slug: row.slug,
+    priceFromMinor: row.priceFromMinor,
+    imageUrls: row.imageUrls,
+    publishedAt: row.publishedAt,
+    // Нулевой вектор даёт NaN в косинусе: такая строка не должна ломать сортировку в UI.
+    score: row.score !== null && Number.isFinite(row.score) ? row.score : 0,
+  };
 }
 
 function asTransaction(tx: DbTransaction): Prisma.TransactionClient {

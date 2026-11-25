@@ -1,5 +1,11 @@
 import type { DbTransaction } from '../../../shared/kernel/persistence/transaction.js';
 import type { EmbeddingSource } from './document-source.js';
+import type {
+  SearchRow,
+  SimilarSearchInput,
+  TextSearchInput,
+  VectorSearchInput,
+} from './search-result.entity.js';
 
 export interface ClaimedEmbeddingJob {
   readonly id: string;
@@ -47,4 +53,19 @@ export abstract class SearchRepository {
 
   /** Сверяет `vector(N)` в БД с конфигом: расхождение — отказ старта, а не битые векторы. */
   abstract assertEmbeddingDimensions(expected: number): Promise<void>;
+
+  /** Векторная выдача: точный перебор по косинусу (HNSW недоступен для `vector(2048)`). */
+  abstract searchByVector(input: VectorSearchInput): Promise<SearchRow[]>;
+
+  /** Деградация без AI: `plainto_tsquery('russian')` по индексу на выражении (MVP §7.5). */
+  abstract searchByText(input: TextSearchInput): Promise<SearchRow[]>;
+
+  /** «Похожие» по сохранённому вектору товара: модель не вызывается. */
+  abstract findSimilar(input: SimilarSearchInput): Promise<SearchRow[]>;
+
+  /** Путь категории по slug — для фильтра по поддереву (MVP: cross-module read). */
+  abstract findCategoryPath(slug: string): Promise<string | null>;
+
+  /** Существование товара: `similar` отвечает `404` только на неизвестный id. */
+  abstract productExists(productId: string): Promise<boolean>;
 }

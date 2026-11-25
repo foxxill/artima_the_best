@@ -110,6 +110,9 @@ describe('Этап 2: каталог, листинг, публикация', () 
 
   afterAll(async () => {
     const ids = Object.values(productIds);
+    await prisma.embeddingJob.deleteMany({ where: { productId: { in: ids } } });
+    await prisma.productSearchDoc.deleteMany({ where: { productId: { in: ids } } });
+    await prisma.productEmbedding.deleteMany({ where: { productId: { in: ids } } });
     await prisma.stockMovement.deleteMany({ where: { variant: { productId: { in: ids } } } });
     await prisma.stockReservation.deleteMany({ where: { variant: { productId: { in: ids } } } });
     await prisma.productVariant.deleteMany({ where: { productId: { in: ids } } });

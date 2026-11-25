@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { APP_CONFIG, type AppConfig } from '../../../shared/kernel/config/index.js';
-import { EmbeddingProvider } from '../domain/ports/embedding-provider.port.js';
+import { EmbeddingProvider, type EmbedOptions } from '../domain/ports/embedding-provider.port.js';
 
 interface EmbeddingsResponse {
   data?: { embedding?: number[] }[];
@@ -24,7 +24,7 @@ export class AiTunnelEmbeddingProvider extends EmbeddingProvider {
     return this.config.EMBEDDING_DIMENSIONS;
   }
 
-  async embed(texts: readonly string[]): Promise<number[][]> {
+  async embed(texts: readonly string[], options?: EmbedOptions): Promise<number[][]> {
     const baseUrl = this.config.AI_BASE_URL;
     const apiKey = this.config.AI_API_KEY;
     if (!this.config.isEmbeddingConfigured || baseUrl === undefined || apiKey === undefined) {
@@ -43,7 +43,7 @@ export class AiTunnelEmbeddingProvider extends EmbeddingProvider {
         'content-type': 'application/json',
       },
       body: JSON.stringify({ model: this.model, input: texts }),
-      signal: AbortSignal.timeout(30_000),
+      signal: AbortSignal.timeout(options?.timeoutMs ?? 30_000),
     });
 
     if (!response.ok) {

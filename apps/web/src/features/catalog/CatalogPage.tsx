@@ -2,6 +2,7 @@ import type { FormEvent } from 'react';
 import { useSearchParams } from 'react-router';
 import { parseRubles } from '../../lib/money';
 import { EmptyState, ErrorBox, PageLoading } from '../../ui/PageState';
+import { useSearchProducts } from '../search/queries';
 import { CategoryTree } from './CategoryTree';
 import { ProductGrid } from './ProductGrid';
 import { useCategories, useProductList } from './queries';
@@ -10,13 +11,21 @@ export function CatalogPage() {
   const [params, setParams] = useSearchParams();
   const categories = useCategories();
 
+  const q = (params.get('q') ?? '').trim();
+  const searching = q.length > 0;
   const category = params.get('category') ?? undefined;
   const inStock = params.get('inStock') === 'true';
   const minPriceMinor = readMinor(params.get('minRub'));
   const maxPriceMinor = readMinor(params.get('maxRub'));
 
-  const products = useProductList({ category, inStock, minPriceMinor, maxPriceMinor });
-  const items = products.data?.pages.flatMap((page) => page.items) ?? [];
+  // Поиск и листинг не ходят в сеть одновременно: `q` переключает режим.
+  const products = useProductList({ category, inStock, minPriceMinor, maxPriceMinor }, !searching);
+  const search = useSearchProducts({ q, category, inStock, minPriceMinor, maxPriceMinor });
+
+  const items = searching
+    ? (search.data?.items ?? [])
+    : (products.data?.pages.flatMap((page) => page.items) ?? []);
+  const active = searching ? search : products;
 
   function applyFilters(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -90,20 +99,37 @@ export function CatalogPage() {
 
       <section className="space-y-6">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Каталог handmade-товаров</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {searching ? `Результаты поиска: «${q}»` : 'Каталог handmade-товаров'}
+          </h1>
           <p className="mt-1 text-sm text-stone-500">
-            Цены — в рублях, оплата и корзина появятся на следующих этапах MVP.
+            {searching
+              ? 'Поиск по смыслу: похожие по описанию товары выше, фильтры слева уточняют выдачу.'
+              : 'Цены — в рублях, оплата и корзина появятся на следующих этапах MVP.'}
           </p>
         </div>
 
-        {products.isPending ? <PageLoading /> : null}
-        {products.error ? <ErrorBox error={products.error} /> : null}
-        {products.data && items.length === 0 ? (
-          <EmptyState>По выбранным фильтрам товаров нет.</EmptyState>
+        {searching && search.data?.degraded ? (
+          <div
+            role="status"
+            className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+          >
+            AI-поиск недоступен — показываем результаты по словам.
+          </div>
+        ) : null}
+
+        {active.isPending ? <PageLoading /> : null}
+        {active.error ? <ErrorBox error={active.error} /> : null}
+        {active.data && items.length === 0 ? (
+          <EmptyState>
+            {searching
+              ? `По запросу «${q}» ничего не найдено. Попробуйте изменить фильтры.`
+              : 'По выбранным фильтрам товаров нет.'}
+          </EmptyState>
         ) : null}
         {items.length > 0 ? <ProductGrid items={items} /> : null}
 
-        {products.hasNextPage ? (
+        {!searching && products.hasNextPage ? (
           <div className="text-center">
             <button
               type="button"
