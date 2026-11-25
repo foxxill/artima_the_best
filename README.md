@@ -10,8 +10,8 @@
 Документация:
 
 - `docs/ARCHITECTURE-MVP.md` — объём MVP, схема данных, этапы 0–7 и их DoD;
-- `docs/ARCHITECTURE-ESM.md` — целевая архитектура (baseline 3.0);
-- `docs/dev_stages/stage0.md` … `stage5.md` — отчёты по закрытым этапам.
+- `docs/ARCHITECTURE-0.0.md` — целевая архитектура (baseline 3.0);
+- `docs/dev_stages/stage0.md` … `stage6.md` — отчёты по закрытым этапам.
 
 **Пути в документации указаны относительно `apps/api`** (`src/`, `prisma/`, `test/`), потому что она
 писалась до переноса в монорепозиторий.
@@ -147,15 +147,41 @@ npm run embeddings:status      # DONE, число векторов, ошибки
 Слияния с `localStorage` в MVP нет.
 
 - в `CartItem` лежат снимки названия, варианта, цены и обложки для быстрого рендера; checkout
-  этапа 6 всё равно перечитывает каталог;
+  всё равно перечитывает каталог;
 - qty ограничено 1–10 сервисом и CHECK в БД; повторное добавление увеличивает количество;
 - корзина **не резервирует** остатки;
 - при каждом чтении доступность пересчитывается: скрытый/снятый товар, неактивный вариант,
   скрытая мастерская или нехватка остатка дают `isAvailable: false`, позиция остаётся до удаления;
-- товары из разных мастерских группируются в UI; оформление заказа — этап 6.
+- товары из разных мастерских группируются в UI; оформление заказа — этап 6, см. ниже.
 
 UI: кнопка «В корзину» в карточке, счётчик в шапке и страница `/cart`.
 
 Правила кода (`apps/api`): ESM с `.js` в относительных импортах, деньги только в копейках с
 суффиксом `Minor`, репозитории — abstract class, Prisma — только в `infrastructure`.
 `npm run check` должен быть зелёным до коммита.
+
+## Заказы и checkout (этап 6)
+
+Checkout требует входа и заголовок `Idempotency-Key`. Один checkout создаёт по одному
+заказу на каждую мастерскую; позиции и цены фиксируются снимками, остатки резервируются
+в той же транзакции.
+
+- `POST /api/checkout` — тело `{ contactName, contactPhone, delivery[], notes? }`,
+  `delivery[] = { shopId, method: 'pickup' | 'shipping', address? }`;
+- `GET /api/orders`, `GET /api/orders/:id`, `POST /api/orders/:id/pay`,
+  `POST /api/orders/:id/complete`, `POST /api/orders/:id/cancel`;
+- `GET /api/seller/orders`, `POST /api/seller/orders/:id/ship`,
+  `POST /api/seller/orders/:id/cancel`.
+
+`PAYMENT_PROVIDER=fake` (в проде запрещён). Режимы:
+
+- `PAYMENT_FAKE_MODE=auto` — оплата подтверждается сразу, заказ `PAID`;
+- `PAYMENT_FAKE_MODE=manual` — заказ ждёт `/dev/pay/:orderId`, страница web подтверждает
+  или отклоняет платёж. `confirmationUrl` строится из `WEB_PUBLIC_URL`.
+
+Таймер просрочки (`PAYMENT_TTL_MINUTES`, по умолчанию 30) отменяет неоплаченные заказы
+и снимает резерв; в тестах `PAYMENT_EXPIRY_WORKER_ENABLED=false`. Номера заказов —
+`HM-YYYY-NNNNNN`.
+
+UI: `/checkout`, `/orders`, `/orders/:id`, `/seller/orders`, `/dev/pay/:orderId`.
+Полный отчёт — `docs/dev_stages/stage6.md`.

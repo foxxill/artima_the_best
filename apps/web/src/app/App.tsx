@@ -5,6 +5,11 @@ import { LoginPage } from '../features/auth/LoginPage';
 import { CartPage } from '../features/cart/CartPage';
 import { CatalogPage } from '../features/catalog/CatalogPage';
 import { NotFoundPage } from '../features/not-found/NotFoundPage';
+import { CheckoutPage } from '../features/orders/CheckoutPage';
+import { DevPayPage } from '../features/orders/DevPayPage';
+import { OrderListPage } from '../features/orders/OrderListPage';
+import { OrderPage } from '../features/orders/OrderPage';
+import { SellerOrdersPage } from '../features/orders/SellerOrdersPage';
 import { ProductPage } from '../features/product/ProductPage';
 import { ProfilePage } from '../features/profile/ProfilePage';
 import { SellerPage } from '../features/seller/SellerPage';
@@ -23,6 +28,46 @@ export function App() {
           element={
             <RequireAuth>
               <CartPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="checkout"
+          element={
+            <RequireAuth>
+              <CheckoutPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="orders"
+          element={
+            <RequireAuth>
+              <OrderListPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="orders/:id"
+          element={
+            <RequireAuth>
+              <OrderPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="seller/orders"
+          element={
+            <RequireAuth>
+              <SellerOrdersPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="dev/pay/:id"
+          element={
+            <RequireAuth>
+              <DevPayPage />
             </RequireAuth>
           }
         />

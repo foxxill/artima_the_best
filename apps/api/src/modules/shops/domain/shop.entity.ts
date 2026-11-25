@@ -9,6 +9,8 @@ export interface Shop {
   readonly description: string | null;
   readonly city: string | null;
   readonly logoUrl: string | null;
+  readonly contactPhone: string | null;
+  readonly pickupAddress: string | null;
   readonly status: ShopStatus;
   readonly isHidden: boolean;
   readonly shippingPriceMinor: number;
@@ -24,6 +26,8 @@ export interface CreateShopData {
   readonly description: string | null;
   readonly city: string | null;
   readonly logoUrl: string | null;
+  readonly contactPhone: string | null;
+  readonly pickupAddress: string | null;
   readonly shippingPriceMinor: number;
   readonly pickupAvailable: boolean;
 }
@@ -34,6 +38,8 @@ export interface UpdateShopPatch {
   readonly description?: string | null;
   readonly city?: string | null;
   readonly logoUrl?: string | null;
+  readonly contactPhone?: string | null;
+  readonly pickupAddress?: string | null;
   readonly shippingPriceMinor?: number;
   readonly pickupAvailable?: boolean;
 }

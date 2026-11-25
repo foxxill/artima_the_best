@@ -32,6 +32,8 @@ function shop(id: string, overrides: Partial<Shop> = {}): Shop {
     description: null,
     city: null,
     logoUrl: null,
+    contactPhone: null,
+    pickupAddress: null,
     status: 'ACTIVE',
     isHidden: false,
     shippingPriceMinor: 0,
@@ -113,6 +115,7 @@ function build(stubs: Stubs = {}) {
     categories as unknown as CategoryRepository,
     {} as StockRepository,
     shops as unknown as ShopsService,
+    {} as never,
   );
 
   return { service, products, categories, shops };

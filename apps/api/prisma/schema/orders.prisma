@@ -1,0 +1,133 @@
+enum OrderStatus {
+  PENDING_PAYMENT
+  PAID
+  SHIPPED
+  COMPLETED
+  CANCELLED
+  REFUNDED
+
+  @@schema("orders")
+}
+
+enum CheckoutStatus {
+  PENDING
+  COMPLETED
+  FAILED
+
+  @@schema("orders")
+}
+
+enum ActorType {
+  BUYER
+  SELLER
+  ADMIN
+  SYSTEM
+
+  @@schema("orders")
+}
+
+/// Один checkout может породить несколько заказов: по одному на мастерскую.
+/// `idempotencyRecordId` — межмодульная ссылка без FK, владелец строки — `platform`.
+model Checkout {
+  id                  String         @id @default(uuid(7))
+  buyerUserId         String
+  idempotencyRecordId String         @unique
+  totalMinor          Int
+  status              CheckoutStatus @default(PENDING)
+  expiresAt           DateTime
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+  orders              Order[]
+
+  @@index([buyerUserId, createdAt])
+  @@index([status, expiresAt])
+  @@schema("orders")
+}
+
+/// Заказ одной мастерской. Денежные поля — снимок на момент checkout:
+/// комиссия и выплата не должны зависеть от будущих изменений настроек.
+model Order {
+  id          String      @id @default(uuid(7))
+  number      String      @unique
+  checkoutId  String
+  buyerUserId String
+  shopId      String
+  status      OrderStatus @default(PENDING_PAYMENT)
+  currency    String      @default("RUB")
+
+  itemsTotalMinor   Int
+  shippingCostMinor Int
+  totalMinor        Int
+  commissionRateBps Int
+  platformFeeMinor  Int
+  sellerPayoutMinor Int
+
+  shippingMethodId   String?
+  shippingMethodName String
+  isPickupSnapshot   Boolean @default(false)
+  shippingAddress    Json?
+  shippingNotes      String?
+  buyerContacts      Json?
+  sellerContacts     Json?
+  carrierName        String?
+  trackingNumber     String?
+
+  paidAt       DateTime?
+  shippedAt    DateTime?
+  completedAt  DateTime?
+  cancelledAt  DateTime?
+  refundedAt   DateTime?
+  cancelReason String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  checkout Checkout             @relation(fields: [checkoutId], references: [id], onDelete: Restrict)
+  items    OrderItem[]
+  history  OrderStatusHistory[]
+
+  @@index([buyerUserId, status, createdAt])
+  @@index([shopId, status, createdAt])
+  @@index([status, createdAt])
+  @@schema("orders")
+}
+
+/// Снимок позиции: цены и названия фиксируются при оформлении.
+/// `coverUrlSnapshot` вместо `coverMediaIdSnapshot` — как в `CartItem`.
+model OrderItem {
+  id                   String   @id @default(uuid(7))
+  orderId              String
+  productId            String
+  variantId            String
+  titleSnapshot        String
+  variantTitleSnapshot String
+  variantAttributes    Json
+  skuSnapshot          String?
+  coverUrlSnapshot     String?
+  unitPriceMinor       Int
+  qty                  Int
+  lineTotalMinor       Int
+  leadTimeDays         Int
+  createdAt            DateTime @default(now())
+  order                Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@index([productId])
+  @@schema("orders")
+}
+
+model OrderStatusHistory {
+  id         String       @id @default(uuid(7))
+  orderId    String
+  fromStatus OrderStatus?
+  toStatus   OrderStatus
+  actorType  ActorType
+  actorId    String?
+  reason     String?
+  meta       Json?
+  createdAt  DateTime     @default(now())
+  order      Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt, id])
+  @@schema("orders")
+}

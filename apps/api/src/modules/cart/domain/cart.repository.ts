@@ -22,6 +22,9 @@ export abstract class CartRepository {
 
   abstract clear(userId: string): Promise<void>;
 
+  /** Удаляет только перечисленные позиции своей корзины (после оплаты). */
+  abstract removeItems(userId: string, itemIds: readonly string[]): Promise<number>;
+
   /** Сохраняет пересчитанный флаг доступности; позиция остаётся в корзине. */
   abstract updateAvailability(userId: string, patches: readonly CartAvailabilityPatch[]): Promise<void>;
 }

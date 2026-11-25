@@ -14,6 +14,8 @@ const shopSchema = z.object({
     .max(60)
     .regex(/^[a-z0-9-]+$/, 'Только латиница, цифры и дефис'),
   city: z.string().trim().max(100),
+  contactPhone: z.string().trim().max(30),
+  pickupAddress: z.string().trim().max(300),
   description: z.string().trim().max(2000),
   shippingRub: z.string().trim(),
   pickupAvailable: z.boolean(),
@@ -29,6 +31,8 @@ export function ShopCreateForm() {
       name: '',
       slug: '',
       city: '',
+      contactPhone: '',
+      pickupAddress: '',
       description: '',
       shippingRub: '',
       pickupAvailable: true,
@@ -55,6 +59,8 @@ export function ShopCreateForm() {
         name: parsed.data.name,
         slug: parsed.data.slug,
         city: parsed.data.city === '' ? null : parsed.data.city,
+        contactPhone: parsed.data.contactPhone === '' ? null : parsed.data.contactPhone,
+        pickupAddress: parsed.data.pickupAddress === '' ? null : parsed.data.pickupAddress,
         description: parsed.data.description === '' ? null : parsed.data.description,
         shippingPriceMinor,
         pickupAvailable: parsed.data.pickupAvailable,
@@ -101,6 +107,24 @@ export function ShopCreateForm() {
             className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2"
             placeholder="Санкт-Петербург"
             {...register('city')}
+          />
+        </label>
+
+        <label className="block text-sm">
+          Телефон для покупателей
+          <input
+            className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2"
+            placeholder="+7 900 000-00-00"
+            {...register('contactPhone')}
+          />
+        </label>
+
+        <label className="block text-sm">
+          Адрес самовывоза
+          <input
+            className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2"
+            placeholder="Город, улица, дом"
+            {...register('pickupAddress')}
           />
         </label>
 

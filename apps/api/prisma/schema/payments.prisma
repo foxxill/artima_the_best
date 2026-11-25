@@ -1,0 +1,57 @@
+enum PaymentDealStatus {
+  ACTIVE
+  CLOSED
+  CANCELLED
+
+  @@schema("payments")
+}
+
+enum PaymentStatus {
+  CREATED
+  REQUIRES_ACTION
+  SUCCEEDED
+  FAILED
+  CANCELLED
+
+  @@schema("payments")
+}
+
+/// Сделка по заказу: одна на `orderId`, даже если платежей было несколько.
+/// Межмодульная ссылка без FK: `orderId` принадлежит `orders` (MVP §4).
+model PaymentDeal {
+  id             String            @id @default(uuid(7))
+  orderId        String            @unique
+  provider       String
+  providerDealId String?
+  amountMinor    Int
+  feeMinor       Int
+  status         PaymentDealStatus @default(ACTIVE)
+  expiresAt      DateTime?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  payments       Payment[]
+
+  @@index([status, expiresAt])
+  @@schema("payments")
+}
+
+model Payment {
+  id                String        @id @default(uuid(7))
+  dealId            String
+  orderId           String
+  provider          String
+  providerPaymentId String?       @unique
+  amountMinor       Int
+  platformFeeMinor  Int
+  sellerPayoutMinor Int
+  status            PaymentStatus @default(CREATED)
+  confirmationUrl   String?
+  paidAt            DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  deal              PaymentDeal   @relation(fields: [dealId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([status, createdAt])
+  @@schema("payments")
+}

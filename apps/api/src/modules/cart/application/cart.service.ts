@@ -7,6 +7,7 @@ import type {
   CartAvailabilityPatch,
   CartItemView,
   CartView,
+  CheckoutCart,
 } from '../domain/cart.entity.js';
 import { MAX_CART_ITEM_QTY } from '../domain/cart.entity.js';
 import { CartRepository } from '../domain/cart.repository.js';
@@ -57,6 +58,8 @@ export class CartService {
         productSlug: variant?.productSlug ?? null,
         shopSlug: shopVisible ? shop.slug : null,
         shopName: shop?.name ?? null,
+        shopShippingPriceMinor: shop?.shippingPriceMinor ?? null,
+        shopPickupAvailable: shop?.pickupAvailable ?? null,
         title: item.titleSnapshot,
         variantTitle: item.variantTitleSnapshot,
         priceMinorSnapshot: item.priceMinorSnapshot,
@@ -130,6 +133,29 @@ export class CartService {
 
   async updateQty(userId: string, itemId: string, qty: number): Promise<CartView> {
     assertQty(qty);
+
+    const cart = await this.carts.findByUserId(userId);
+    const item = cart?.items.find((entry) => entry.id === itemId);
+    if (!item) {
+      throw DomainError.notFound('CART_ITEM_NOT_FOUND', 'Позиция корзины не найдена');
+    }
+
+    // PATCH — такое же изменение количества, как и POST: контракт §7.8 обещает
+    // `OUT_OF_STOCK`, поэтому не даём выставить больше, чем есть сейчас.
+    const [variant] = await this.catalog.getSellableVariants([item.variantId]);
+    if (!variant || !variant.isActive || !variant.isProductAvailable) {
+      throw DomainError.conflict('OUT_OF_STOCK', 'Товар недоступен', {
+        variantId: item.variantId,
+      });
+    }
+    if (variant.availableQty !== null && qty > variant.availableQty) {
+      throw DomainError.conflict('OUT_OF_STOCK', 'Товара не хватает', {
+        variantId: item.variantId,
+        availableQty: variant.availableQty,
+        requestedQty: qty,
+      });
+    }
+
     const updated = await this.carts.updateQty(userId, itemId, qty);
     if (!updated) {
       throw DomainError.notFound('CART_ITEM_NOT_FOUND', 'Позиция корзины не найдена');
@@ -147,6 +173,38 @@ export class CartService {
 
   async clear(userId: string): Promise<void> {
     await this.carts.clear(userId);
+  }
+
+  /**
+   * Снимок для checkout без обращения к `catalog`/`shops`: заказы сами перечитают
+   * актуальные цены, остатки и видимость (MVP §8.2). `null`-корзина = `CART_EMPTY`.
+   */
+  async getCheckoutCart(userId: string): Promise<CheckoutCart> {
+    const cart = await this.carts.findByUserId(userId);
+    if (!cart) {
+      return { cartId: null, currency: 'RUB', items: [] };
+    }
+
+    return {
+      cartId: cart.id,
+      currency: cart.currency,
+      items: cart.items.map((item) => ({
+        id: item.id,
+        productId: item.productId,
+        variantId: item.variantId,
+        shopId: item.shopId,
+        qty: item.qty,
+        titleSnapshot: item.titleSnapshot,
+        variantTitleSnapshot: item.variantTitleSnapshot,
+        priceMinorSnapshot: item.priceMinorSnapshot,
+        coverUrlSnapshot: item.coverUrlSnapshot,
+      })),
+    };
+  }
+
+  /** После успешной оплаты из корзины уходят только оплаченные позиции. */
+  async removeItems(userId: string, itemIds: readonly string[]): Promise<void> {
+    await this.carts.removeItems(userId, itemIds);
   }
 }
 

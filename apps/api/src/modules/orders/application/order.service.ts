@@ -1,0 +1,383 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { APP_CONFIG, type AppConfig } from '../../../shared/kernel/config/index.js';
+import { DomainError, isDomainError } from '../../../shared/kernel/errors/domain-error.js';
+import { UnitOfWork } from '../../../shared/kernel/persistence/unit-of-work.js';
+import { CartService } from '../../cart/index.js';
+import { CatalogService } from '../../catalog/index.js';
+import { IdempotencyService } from '../../platform/index.js';
+import { ShopsService, type Shop } from '../../shops/index.js';
+import type { OrderDetails } from '../domain/order.entity.js';
+import { OrderRepository } from '../domain/order.repository.js';
+import { PaymentProvider } from '../domain/ports/payment-provider.port.js';
+import type { CancelBody, PayBody, ShipBody } from './dto/checkout.dto.js';
+
+export interface PayResponse {
+  readonly orderId: string;
+  readonly status: 'PAID' | 'CANCELLED';
+  readonly paymentStatus: 'SUCCEEDED' | 'FAILED';
+}
+
+/** Действия над заказом: чтение, оплата вручную, отмена, отправка, получение. */
+@Injectable()
+export class OrderService {
+  constructor(
+    private readonly orders: OrderRepository,
+    private readonly carts: CartService,
+    private readonly catalog: CatalogService,
+    private readonly shops: ShopsService,
+    private readonly idempotency: IdempotencyService,
+    private readonly paymentProvider: PaymentProvider,
+    private readonly uow: UnitOfWork,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+  ) {}
+
+  listMy(buyerUserId: string): Promise<OrderDetails[]> {
+    return this.orders.listByBuyer(buyerUserId);
+  }
+
+  async listMyShop(ownerUserId: string): Promise<OrderDetails[]> {
+    const shop = await this.shops.getMyShop(ownerUserId);
+    return this.orders.listByShop(shop.id);
+  }
+
+  async getForBuyer(buyerUserId: string, orderId: string): Promise<OrderDetails> {
+    const order = await this.orders.findById(orderId);
+    if (!order || order.buyerUserId !== buyerUserId) {
+      throw DomainError.notFound('ORDER_NOT_FOUND', 'Заказ не найден');
+    }
+    return order;
+  }
+
+  async getForSeller(ownerUserId: string, orderId: string): Promise<OrderDetails> {
+    const shop = await this.shops.getMyShop(ownerUserId);
+    const order = await this.orders.findById(orderId);
+    if (!order || order.shopId !== shop.id) {
+      throw DomainError.notFound('ORDER_NOT_FOUND', 'Заказ не найден');
+    }
+    return order;
+  }
+
+  /** Один заказ виден покупателю и владельцу мастерской; остальным — `404`. */
+  async getForUser(userId: string, orderId: string): Promise<OrderDetails> {
+    const order = await this.orders.findById(orderId);
+    if (!order) {
+      throw DomainError.notFound('ORDER_NOT_FOUND', 'Заказ не найден');
+    }
+    if (order.buyerUserId === userId) {
+      return order;
+    }
+    const shop = await this.tryMyShop(userId);
+    if (shop && order.shopId === shop.id) {
+      return order;
+    }
+    throw DomainError.notFound('ORDER_NOT_FOUND', 'Заказ не найден');
+  }
+
+  async pay(
+    buyerUserId: string,
+    orderId: string,
+    idempotencyKey: string | undefined,
+    body: PayBody,
+  ): Promise<PayResponse> {
+    const key = requireIdempotencyKey(idempotencyKey);
+    if (this.paymentProvider.mode !== 'manual') {
+      throw DomainError.conflict(
+        'PAYMENT_NOT_REQUIRED',
+        'Оплата в auto-режиме подтверждается автоматически',
+      );
+    }
+
+    const requestHash = this.idempotency.hash({ buyerUserId, orderId, action: body.action });
+    const began = await this.idempotency.begin('pay', key, requestHash);
+    if (began.state === 'replay') {
+      return began.record.response as PayResponse;
+    }
+    if (began.state === 'in_progress') {
+      throw DomainError.conflict(
+        'IDEMPOTENCY_IN_PROGRESS',
+        'Оплата с этим Idempotency-Key уже выполняется',
+      );
+    }
+
+    let order: OrderDetails;
+    try {
+      order = await this.getForBuyer(buyerUserId, orderId);
+      if (order.status !== 'PENDING_PAYMENT') {
+        throw DomainError.precondition(
+          'INVALID_STATUS_TRANSITION',
+          'Оплатить можно только заказ, ожидающий оплаты',
+        );
+      }
+    } catch (error) {
+      if (began.state === 'new') {
+        await this.idempotency.abort(began.recordId);
+      }
+      throw error;
+    }
+
+    const confirmation = await this.paymentProvider.confirmPayment(orderId, body.action);
+    if (confirmation.status === 'SUCCEEDED') {
+      await this.uow.run(async (tx) => {
+        const transitioned = await this.orders.transition(
+          {
+            orderId,
+            fromStatus: 'PENDING_PAYMENT',
+            toStatus: 'PAID',
+            actorType: 'SYSTEM',
+            actorId: null,
+            reason: 'manual payment approved',
+            data: { paidAt: new Date() },
+          },
+          tx,
+        );
+        if (transitioned) {
+          await this.catalog.commit(orderId, tx);
+        }
+      });
+      await this.removePaidItems(buyerUserId, order);
+    } else {
+      await this.uow.run(async (tx) => {
+        const transitioned = await this.orders.transition(
+          {
+            orderId,
+            fromStatus: 'PENDING_PAYMENT',
+            toStatus: 'CANCELLED',
+            actorType: 'SYSTEM',
+            actorId: null,
+            reason: 'manual payment declined',
+            data: { cancelledAt: new Date(), cancelReason: 'Оплата отклонена' },
+          },
+          tx,
+        );
+        if (transitioned) {
+          await this.catalog.release(orderId, tx);
+        }
+      });
+    }
+
+    const response: PayResponse = {
+      orderId,
+      status: confirmation.status === 'SUCCEEDED' ? 'PAID' : 'CANCELLED',
+      paymentStatus: confirmation.status,
+    };
+    if (began.state === 'new') {
+      await this.idempotency.complete(began.recordId, 200, response);
+    }
+    return response;
+  }
+
+  /**
+   * Покупатель отменяет неоплаченный заказ, продавец — оплаченный.
+   * Оплаченный заказ возвращает остаток; деньги в MVP не возвращаются.
+   */
+  async cancel(userId: string, orderId: string, body: CancelBody): Promise<OrderDetails> {
+    const order = await this.orders.findById(orderId);
+    if (!order) {
+      throw DomainError.notFound('ORDER_NOT_FOUND', 'Заказ не найден');
+    }
+
+    if (order.buyerUserId === userId) {
+      if (order.status !== 'PENDING_PAYMENT') {
+        throw DomainError.precondition(
+          'INVALID_STATUS_TRANSITION',
+          'Покупатель может отменить только неоплаченный заказ',
+        );
+      }
+      const cancelled = await this.cancelPending(
+        orderId,
+        'BUYER',
+        userId,
+        body.reason ?? 'Отменено покупателем',
+      );
+      if (!cancelled) {
+        throw DomainError.precondition(
+          'INVALID_STATUS_TRANSITION',
+          'Статус заказа уже изменился',
+        );
+      }
+      await this.paymentProvider.cancelPayment(orderId);
+      return this.getForBuyer(userId, orderId);
+    }
+
+    const shop = await this.tryMyShop(userId);
+    if (!shop || order.shopId !== shop.id) {
+      throw DomainError.notFound('ORDER_NOT_FOUND', 'Заказ не найден');
+    }
+    if (order.status !== 'PAID') {
+      throw DomainError.precondition(
+        'INVALID_STATUS_TRANSITION',
+        'Продавец может отменить только оплаченный заказ',
+      );
+    }
+
+    const cancelled = await this.uow.run(async (tx) => {
+      const transitioned = await this.orders.transition(
+        {
+          orderId,
+          fromStatus: 'PAID',
+          toStatus: 'CANCELLED',
+          actorType: 'SELLER',
+          actorId: userId,
+          reason: body.reason ?? 'Отменено продавцом',
+          data: { cancelledAt: new Date(), cancelReason: body.reason ?? 'Отменено продавцом' },
+        },
+        tx,
+      );
+      if (transitioned) {
+        await this.catalog.restock(orderId, tx);
+      }
+      return transitioned;
+    });
+    if (!cancelled) {
+      throw DomainError.precondition(
+        'INVALID_STATUS_TRANSITION',
+        'Статус заказа уже изменился',
+      );
+    }
+    await this.paymentProvider.refund(orderId);
+    return this.getForSeller(userId, orderId);
+  }
+
+  async ship(ownerUserId: string, orderId: string, body: ShipBody): Promise<OrderDetails> {
+    const order = await this.getForSeller(ownerUserId, orderId);
+    if (order.status !== 'PAID') {
+      throw DomainError.precondition(
+        'INVALID_STATUS_TRANSITION',
+        'Отправить можно только оплаченный заказ',
+      );
+    }
+    if (!order.isPickupSnapshot && !body.trackingNumber) {
+      throw DomainError.validation('TRACKING_REQUIRED', 'Для доставки нужен трек-номер');
+    }
+
+    const shipped = await this.uow.run(async (tx) =>
+      this.orders.transition(
+        {
+          orderId,
+          fromStatus: 'PAID',
+          toStatus: 'SHIPPED',
+          actorType: 'SELLER',
+          actorId: ownerUserId,
+          reason: 'Отправлено',
+          data: {
+            shippedAt: new Date(),
+            carrierName: body.carrierName ?? null,
+            trackingNumber: body.trackingNumber ?? null,
+          },
+        },
+        tx,
+      ),
+    );
+    if (!shipped) {
+      throw DomainError.precondition('INVALID_STATUS_TRANSITION', 'Статус заказа уже изменился');
+    }
+    return this.getForSeller(ownerUserId, orderId);
+  }
+
+  async complete(buyerUserId: string, orderId: string): Promise<OrderDetails> {
+    const order = await this.getForBuyer(buyerUserId, orderId);
+    if (order.status !== 'SHIPPED') {
+      throw DomainError.precondition(
+        'INVALID_STATUS_TRANSITION',
+        'Подтвердить получение можно только после отправки',
+      );
+    }
+
+    const completed = await this.uow.run(async (tx) =>
+      this.orders.transition(
+        {
+          orderId,
+          fromStatus: 'SHIPPED',
+          toStatus: 'COMPLETED',
+          actorType: 'BUYER',
+          actorId: buyerUserId,
+          reason: 'Получено',
+          data: { completedAt: new Date() },
+        },
+        tx,
+      ),
+    );
+    if (!completed) {
+      throw DomainError.precondition('INVALID_STATUS_TRANSITION', 'Статус заказа уже изменился');
+    }
+    return this.getForBuyer(buyerUserId, orderId);
+  }
+
+  /** Цикл таймера: просроченные `PENDING_PAYMENT` отменяются идемпотентно. */
+  async expirePending(): Promise<number> {
+    const before = new Date(Date.now() - this.config.PAYMENT_TTL_MINUTES * 60_000);
+    const expired = await this.orders.listExpiredPending(before);
+    let cancelled = 0;
+    for (const order of expired) {
+      const transitioned = await this.cancelPending(
+        order.id,
+        'SYSTEM',
+        null,
+        'Истекло время оплаты',
+      );
+      if (!transitioned) {
+        continue;
+      }
+      cancelled += 1;
+      await this.paymentProvider.cancelPayment(order.id);
+    }
+    return cancelled;
+  }
+
+  private async cancelPending(
+    orderId: string,
+    actorType: 'BUYER' | 'SYSTEM',
+    actorId: string | null,
+    reason: string,
+  ): Promise<boolean> {
+    return this.uow.run(async (tx) => {
+      const transitioned = await this.orders.transition(
+        {
+          orderId,
+          fromStatus: 'PENDING_PAYMENT',
+          toStatus: 'CANCELLED',
+          actorType,
+          actorId,
+          reason,
+          data: { cancelledAt: new Date(), cancelReason: reason },
+        },
+        tx,
+      );
+      if (transitioned) {
+        await this.catalog.release(orderId, tx);
+      }
+      return transitioned;
+    });
+  }
+
+  private async removePaidItems(buyerUserId: string, order: OrderDetails): Promise<void> {
+    const variantIds = new Set(order.items.map((item) => item.variantId));
+    const cart = await this.carts.getCheckoutCart(buyerUserId);
+    await this.carts.removeItems(
+      buyerUserId,
+      cart.items.filter((item) => variantIds.has(item.variantId)).map((item) => item.id),
+    );
+  }
+
+  private async tryMyShop(userId: string): Promise<Shop | null> {
+    try {
+      return await this.shops.getMyShop(userId);
+    } catch (error) {
+      if (isDomainError(error) && error.code === 'SHOP_NOT_FOUND') {
+        return null;
+      }
+      throw error;
+    }
+  }
+}
+
+function requireIdempotencyKey(value: string | undefined): string {
+  const key = value?.trim();
+  if (!key) {
+    throw DomainError.validation(
+      'IDEMPOTENCY_KEY_REQUIRED',
+      'Заголовок Idempotency-Key обязателен',
+    );
+  }
+  return key;
+}

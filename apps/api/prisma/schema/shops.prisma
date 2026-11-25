@@ -15,6 +15,10 @@ model Shop {
   description        String?
   city               String?
   logoUrl            String?
+  /// Контакты для блока `sellerContacts` в заказе. Необязательны: старые
+  /// мастерские не должны ломаться, а API подставляет fallback из профиля.
+  contactPhone       String?
+  pickupAddress      String?
   status             ShopStatus @default(ACTIVE)
   isHidden           Boolean    @default(false)
   shippingPriceMinor Int        @default(0)

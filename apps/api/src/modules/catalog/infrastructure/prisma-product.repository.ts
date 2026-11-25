@@ -397,10 +397,12 @@ export class PrismaProductRepository extends ProductRepository {
         id: true,
         productId: true,
         title: true,
+        attributes: true,
         priceMinor: true,
         stockQty: true,
         reservedQty: true,
         isActive: true,
+        leadTimeDays: true,
         product: {
           select: {
             shopId: true,
@@ -409,6 +411,7 @@ export class PrismaProductRepository extends ProductRepository {
             title: true,
             slug: true,
             imageUrls: true,
+            leadTimeDays: true,
           },
         },
       },
@@ -419,6 +422,7 @@ export class PrismaProductRepository extends ProductRepository {
       productId: row.productId,
       shopId: row.product.shopId,
       title: row.title,
+      attributes: (row.attributes ?? {}) as Record<string, string>,
       productTitle: row.product.title,
       productSlug: row.product.slug,
       coverUrl: row.product.imageUrls[0] ?? null,
@@ -426,6 +430,8 @@ export class PrismaProductRepository extends ProductRepository {
       availableQty: row.stockQty === null ? null : Math.max(row.stockQty - row.reservedQty, 0),
       isActive: row.isActive,
       isProductAvailable: row.product.status === 'PUBLISHED' && !row.product.isHidden,
+      leadTimeDays: row.leadTimeDays,
+      productLeadTimeDays: row.product.leadTimeDays,
     }));
   }
 }

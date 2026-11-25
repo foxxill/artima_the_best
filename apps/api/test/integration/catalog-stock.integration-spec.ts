@@ -80,6 +80,7 @@ describe('stock: атомарный резерв и ограничения БД'
   afterAll(async () => {
     await prisma.stockMovement.deleteMany({ where: { variantId: { in: variantIds } } });
     await prisma.stockReservation.deleteMany({ where: { variantId: { in: variantIds } } });
+    await prisma.productSearchDoc.deleteMany({ where: { productId: { in: productIds } } });
     await prisma.productVariant.deleteMany({ where: { productId: { in: productIds } } });
     await prisma.product.deleteMany({ where: { id: { in: productIds } } });
     await prisma.category.deleteMany({ where: { id: categoryId } });
@@ -200,14 +201,99 @@ describe('stock: атомарный резерв и ограничения БД'
     expect((await variantState(variantId)).reservedQty).toBe(0);
   });
 
-  it('безлимитный вариант не резервируется: reservedQty остаётся нулём', async () => {
+  it('MTO не меняет reservedQty, но резерв и salesCount учитываются', async () => {
     const variantId = await createVariant(null);
     const orderId = `order-j-${runId}`;
+    const variant = await prisma.productVariant.findUniqueOrThrow({
+      where: { id: variantId },
+      select: { productId: true },
+    });
 
     const result = await catalog.reserve([orderItem(orderId, 2, variantId)]);
 
     expect(result.ok).toBe(true);
     expect((await variantState(variantId)).reservedQty).toBe(0);
-    expect(await prisma.stockReservation.count({ where: { orderId } })).toBe(0);
+    expect(await prisma.stockReservation.count({ where: { orderId } })).toBe(1);
+
+    await catalog.commit(orderId);
+
+    expect(await prisma.stockMovement.count({ where: { orderId } })).toBe(0);
+    expect((await prisma.product.findUniqueOrThrow({ where: { id: variant.productId } })).salesCount).toBe(2);
+    expect((await prisma.stockReservation.findMany({ where: { orderId } }))[0]?.status).toBe(
+      'COMMITTED',
+    );
+  });
+
+  it('резерв и release обновляют inStock в поисковой проекции', async () => {
+    const variantId = await createVariant(1);
+    const variant = await prisma.productVariant.findUniqueOrThrow({
+      where: { id: variantId },
+      select: { productId: true },
+    });
+    await prisma.product.update({
+      where: { id: variant.productId },
+      data: { status: 'PUBLISHED', publishedAt: new Date() },
+    });
+    await prisma.productSearchDoc.create({
+      data: {
+        productId: variant.productId,
+        shopId: `it-shop-${runId}`,
+        categoryPath: '/it/',
+        title: 'Интеграционный товар',
+        document: 'Интеграционный товар',
+        priceFromMinor: 100_000,
+        inStock: true,
+        isPublished: true,
+        isHidden: false,
+        sourceHash: `it-${runId}`,
+        publishedAt: new Date(),
+      },
+    });
+    const orderId = `order-projection-${runId}`;
+
+    expect((await catalog.reserve([orderItem(orderId, 1, variantId)])).ok).toBe(true);
+    expect(
+      (await prisma.productSearchDoc.findUniqueOrThrow({ where: { productId: variant.productId } }))
+        .inStock,
+    ).toBe(false);
+
+    await catalog.release(orderId);
+    expect(
+      (await prisma.productSearchDoc.findUniqueOrThrow({ where: { productId: variant.productId } }))
+        .inStock,
+    ).toBe(true);
+  });
+
+  it('restock возвращает остаток и уменьшает salesCount после отмены оплаченного заказа', async () => {
+    const variantId = await createVariant(4);
+    const orderId = `order-k-${runId}`;
+    const variant = await prisma.productVariant.findUniqueOrThrow({
+      where: { id: variantId },
+      select: { productId: true },
+    });
+    expect((await catalog.reserve([orderItem(orderId, 2, variantId)])).ok).toBe(true);
+    await catalog.commit(orderId);
+    expect((await variantState(variantId)).stockQty).toBe(2);
+
+    await catalog.restock(orderId);
+
+    const state = await variantState(variantId);
+    expect(state.stockQty).toBe(4);
+    expect(state.reservedQty).toBe(0);
+    expect(
+      (await prisma.product.findUniqueOrThrow({ where: { id: variant.productId } })).salesCount,
+    ).toBe(0);
+    expect(
+      (await prisma.stockMovement.findMany({ where: { orderId } })).map((row) => [
+        row.reason,
+        row.delta,
+      ]),
+    ).toEqual([
+      ['ORDER_PAID', -2],
+      ['ORDER_CANCELLED', 2],
+    ]);
+
+    await catalog.restock(orderId);
+    expect((await variantState(variantId)).stockQty).toBe(4);
   });
 });

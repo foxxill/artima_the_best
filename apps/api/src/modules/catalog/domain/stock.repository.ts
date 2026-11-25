@@ -17,13 +17,27 @@ export abstract class StockRepository {
 
   /**
    * Атомарный резерв: `UPDATE … WHERE stockQty IS NULL OR stockQty - reservedQty >= qty`.
-   * Ноль обновлённых строк — `409 OUT_OF_STOCK`.
+   * Ноль обновлённых строк — `409 OUT_OF_STOCK`. MTO-вариант тоже получает строку
+   * резерва (с `qty`), но без изменения `reservedQty`: иначе `salesCount` не вырастет.
+   * Возвращает id товаров, затронутых резервом, для обновления проекции поиска.
    */
-  abstract reserve(items: readonly ReserveItem[]): Promise<void>;
+  abstract reserve(items: readonly ReserveItem[], tx?: DbTransaction): Promise<readonly string[]>;
 
-  /** Оплата: списывает `stockQty` и `reservedQty`, пишет `StockMovement(ORDER_PAID)`. Идемпотентно. */
-  abstract commitReservation(orderId: string): Promise<void>;
+  /**
+   * Оплата: списывает `stockQty` и `reservedQty`, пишет `StockMovement(ORDER_PAID)`,
+   * увеличивает `Product.salesCount`. Идемпотентно. Возвращает id товаров.
+   */
+  abstract commitReservation(orderId: string, tx?: DbTransaction): Promise<readonly string[]>;
 
-  /** Отмена: возвращает только `reservedQty`, остаток не менялся. Идемпотентно. */
-  abstract releaseReservation(orderId: string): Promise<void>;
+  /**
+   * Отмена до оплаты: возвращает только `reservedQty`, остаток не менялся.
+   * Идемпотентно. Возвращает id товаров.
+   */
+  abstract releaseReservation(orderId: string, tx?: DbTransaction): Promise<readonly string[]>;
+
+  /**
+   * Отмена после оплаты: возвращает `stockQty`, пишет `StockMovement(ORDER_CANCELLED)`
+   * и уменьшает `salesCount`. Работает только с `COMMITTED`-резервами, идемпотентно.
+   */
+  abstract restock(orderId: string, tx?: DbTransaction): Promise<readonly string[]>;
 }

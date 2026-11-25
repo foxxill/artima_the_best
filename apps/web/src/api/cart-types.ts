@@ -6,6 +6,8 @@ export interface CartItemView {
   readonly productSlug: string | null;
   readonly shopSlug: string | null;
   readonly shopName: string | null;
+  readonly shopShippingPriceMinor: number | null;
+  readonly shopPickupAvailable: boolean | null;
   readonly title: string;
   readonly variantTitle: string;
   readonly priceMinorSnapshot: number;

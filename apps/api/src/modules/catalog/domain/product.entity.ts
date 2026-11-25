@@ -95,6 +95,7 @@ export interface SellableVariant {
   readonly productId: string;
   readonly shopId: string;
   readonly title: string;
+  readonly attributes: Readonly<Record<string, string>>;
   readonly productTitle: string;
   readonly productSlug: string;
   readonly coverUrl: string | null;
@@ -103,4 +104,6 @@ export interface SellableVariant {
   readonly availableQty: number | null;
   readonly isActive: boolean;
   readonly isProductAvailable: boolean;
+  readonly leadTimeDays: number | null;
+  readonly productLeadTimeDays: number | null;
 }

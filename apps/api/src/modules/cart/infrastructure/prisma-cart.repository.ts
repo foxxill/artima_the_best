@@ -125,6 +125,16 @@ export class PrismaCartRepository extends CartRepository {
     await this.prisma.cartItem.deleteMany({ where: { cart: { userId } } });
   }
 
+  async removeItems(userId: string, itemIds: readonly string[]): Promise<number> {
+    if (itemIds.length === 0) {
+      return 0;
+    }
+    const result = await this.prisma.cartItem.deleteMany({
+      where: { id: { in: [...itemIds] }, cart: { userId } },
+    });
+    return result.count;
+  }
+
   async updateAvailability(
     userId: string,
     patches: readonly CartAvailabilityPatch[],

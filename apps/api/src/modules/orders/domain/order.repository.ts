@@ -1,0 +1,30 @@
+import type { DbTransaction } from '../../../shared/kernel/persistence/transaction.js';
+import type {
+  CreateCheckoutData,
+  OrderDetails,
+  OrderRecord,
+  OrderTransitionInput,
+} from './order.entity.js';
+
+export abstract class OrderRepository {
+  /** Глобальный номер из `orders.order_number_seq`; год добавляет реализация. */
+  abstract nextNumber(tx?: DbTransaction): Promise<string>;
+
+  abstract createCheckout(data: CreateCheckoutData, tx?: DbTransaction): Promise<void>;
+
+  abstract completeCheckout(checkoutId: string, tx?: DbTransaction): Promise<void>;
+
+  abstract findById(orderId: string): Promise<OrderDetails | null>;
+
+  abstract listByBuyer(buyerUserId: string): Promise<OrderDetails[]>;
+
+  abstract listByShop(shopId: string): Promise<OrderDetails[]>;
+
+  /**
+   * Условный `UPDATE … WHERE id = $1 AND status = $2`: гонка двух переходов
+   * возвращает `false`, а не перезаписывает статус. История пишется в той же транзакции.
+   */
+  abstract transition(input: OrderTransitionInput, tx?: DbTransaction): Promise<boolean>;
+
+  abstract listExpiredPending(before: Date): Promise<OrderRecord[]>;
+}

@@ -13,6 +13,7 @@ function variant(overrides: Partial<SellableVariant> = {}): SellableVariant {
     productId: 'p1',
     shopId: 's1',
     title: 'Серый 130x170',
+    attributes: {},
     productTitle: 'Плед крупной вязки',
     productSlug: 'pled',
     coverUrl: 'https://example.com/pled.webp',
@@ -20,6 +21,8 @@ function variant(overrides: Partial<SellableVariant> = {}): SellableVariant {
     availableQty: 5,
     isActive: true,
     isProductAvailable: true,
+    leadTimeDays: null,
+    productLeadTimeDays: null,
     ...overrides,
   };
 }
@@ -33,6 +36,8 @@ function shop(overrides: Partial<Shop> = {}): Shop {
     description: null,
     city: null,
     logoUrl: null,
+    contactPhone: null,
+    pickupAddress: null,
     status: 'ACTIVE',
     isHidden: false,
     shippingPriceMinor: 0,
@@ -207,6 +212,21 @@ it('увеличивает существующую позицию и счита
     await service.getCart('u1');
 
     expect(repository.updateAvailability).toHaveBeenCalledWith('u1', []);
+  });
+
+  it('меняет количество в пределах остатка, а больше остатка — 409', async () => {
+    const { service, repository } = build({
+      cart: cart([item()]),
+      variants: [variant({ availableQty: 3 })],
+    });
+
+    await service.updateQty('u1', 'i1', 2);
+    expect(repository.updateQty).toHaveBeenCalledWith('u1', 'i1', 2);
+
+    await expect(service.updateQty('u1', 'i1', 4)).rejects.toMatchObject({
+      code: 'OUT_OF_STOCK',
+      httpStatus: 409,
+    });
   });
 
   it('чужая позиция при изменении и удалении — CART_ITEM_NOT_FOUND', async () => {

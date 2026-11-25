@@ -7,3 +7,20 @@ model PlatformSetting {
 
   @@schema("platform")
 }
+
+/// Идемпотентность HTTP-операций (checkout, оплата). Placeholder пишется в той же
+/// транзакции, что и заказ: `statusCode = 0` означает «выполняется».
+model IdempotencyRecord {
+  id          String   @id @default(uuid(7))
+  scope       String
+  key         String
+  requestHash String
+  response    Json
+  statusCode  Int
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+
+  @@unique([scope, key])
+  @@index([expiresAt])
+  @@schema("platform")
+}

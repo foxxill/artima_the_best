@@ -1,0 +1,335 @@
+import { Injectable } from '@nestjs/common';
+import { Prisma } from '../../../generated/prisma/client.js';
+import { PrismaService } from '../../../shared/database/prisma.service.js';
+import type { DbTransaction } from '../../../shared/kernel/persistence/transaction.js';
+import { formatOrderNumber } from '../domain/order-number.js';
+import type {
+  ActorType,
+  CreateCheckoutData,
+  OrderDetails,
+  OrderItemRecord,
+  OrderRecord,
+  OrderStatus,
+  OrderStatusHistoryRecord,
+  OrderTransitionInput,
+} from '../domain/order.entity.js';
+import { OrderRepository } from '../domain/order.repository.js';
+
+interface OrderRow {
+  id: string;
+  number: string;
+  checkoutId: string;
+  buyerUserId: string;
+  shopId: string;
+  status: string;
+  currency: string;
+  itemsTotalMinor: number;
+  shippingCostMinor: number;
+  totalMinor: number;
+  commissionRateBps: number;
+  platformFeeMinor: number;
+  sellerPayoutMinor: number;
+  shippingMethodId: string | null;
+  shippingMethodName: string;
+  isPickupSnapshot: boolean;
+  shippingAddress: unknown;
+  shippingNotes: string | null;
+  buyerContacts: unknown;
+  sellerContacts: unknown;
+  carrierName: string | null;
+  trackingNumber: string | null;
+  paidAt: Date | null;
+  shippedAt: Date | null;
+  completedAt: Date | null;
+  cancelledAt: Date | null;
+  refundedAt: Date | null;
+  cancelReason: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+interface OrderItemRow {
+  id: string;
+  orderId: string;
+  productId: string;
+  variantId: string;
+  titleSnapshot: string;
+  variantTitleSnapshot: string;
+  variantAttributes: unknown;
+  skuSnapshot: string | null;
+  coverUrlSnapshot: string | null;
+  unitPriceMinor: number;
+  qty: number;
+  lineTotalMinor: number;
+  leadTimeDays: number;
+}
+
+interface HistoryRow {
+  id: string;
+  orderId: string;
+  fromStatus: string | null;
+  toStatus: string;
+  actorType: string;
+  actorId: string | null;
+  reason: string | null;
+  meta: unknown;
+  createdAt: Date;
+}
+
+@Injectable()
+export class PrismaOrderRepository extends OrderRepository {
+  constructor(private readonly prisma: PrismaService) {
+    super();
+  }
+
+  async nextNumber(transaction?: DbTransaction): Promise<string> {
+    const db = transaction ? asTransaction(transaction) : this.prisma;
+    const rows = await db.$queryRaw<{ value: bigint }[]>`
+      SELECT nextval('"orders"."order_number_seq"') AS "value"
+    `;
+    const sequence = Number(rows[0]?.value ?? 0);
+    return formatOrderNumber(new Date().getUTCFullYear(), sequence);
+  }
+
+  async createCheckout(data: CreateCheckoutData, transaction?: DbTransaction): Promise<void> {
+    const db = transaction ? asTransaction(transaction) : this.prisma;
+
+    await db.checkout.create({
+      data: {
+        id: data.id,
+        buyerUserId: data.buyerUserId,
+        idempotencyRecordId: data.idempotencyRecordId,
+        totalMinor: data.totalMinor,
+        status: 'PENDING',
+        expiresAt: data.expiresAt,
+      },
+    });
+
+    for (const order of data.orders) {
+      await db.order.create({
+        data: {
+          id: order.id,
+          number: order.number,
+          checkoutId: data.id,
+          buyerUserId: data.buyerUserId,
+          shopId: order.shopId,
+          status: order.status,
+          currency: order.currency,
+          itemsTotalMinor: order.itemsTotalMinor,
+          shippingCostMinor: order.shippingCostMinor,
+          totalMinor: order.totalMinor,
+          commissionRateBps: order.commissionRateBps,
+          platformFeeMinor: order.platformFeeMinor,
+          sellerPayoutMinor: order.sellerPayoutMinor,
+          shippingMethodId: order.shippingMethodId,
+          shippingMethodName: order.shippingMethodName,
+          isPickupSnapshot: order.isPickupSnapshot,
+          shippingAddress: jsonOrNull(order.shippingAddress),
+          shippingNotes: order.shippingNotes,
+          buyerContacts: order.buyerContacts as unknown as Prisma.InputJsonValue,
+          sellerContacts: order.sellerContacts as unknown as Prisma.InputJsonValue,
+          items: {
+            create: order.items.map((item) => ({
+              id: item.id,
+              productId: item.productId,
+              variantId: item.variantId,
+              titleSnapshot: item.titleSnapshot,
+              variantTitleSnapshot: item.variantTitleSnapshot,
+              variantAttributes: item.variantAttributes as unknown as Prisma.InputJsonValue,
+              skuSnapshot: item.skuSnapshot,
+              coverUrlSnapshot: item.coverUrlSnapshot,
+              unitPriceMinor: item.unitPriceMinor,
+              qty: item.qty,
+              lineTotalMinor: item.lineTotalMinor,
+              leadTimeDays: item.leadTimeDays,
+            })),
+          },
+          history: {
+            create: {
+              fromStatus: null,
+              toStatus: 'PENDING_PAYMENT',
+              actorType: 'BUYER',
+              actorId: data.buyerUserId,
+              reason: 'checkout',
+            },
+          },
+        },
+      });
+    }
+  }
+
+  async completeCheckout(checkoutId: string, transaction?: DbTransaction): Promise<void> {
+    const db = transaction ? asTransaction(transaction) : this.prisma;
+    await db.checkout.update({
+      where: { id: checkoutId },
+      data: { status: 'COMPLETED' },
+    });
+  }
+
+  async findById(orderId: string): Promise<OrderDetails | null> {
+    const row = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      include: {
+        items: { orderBy: { createdAt: 'asc' } },
+        history: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+      },
+    });
+    return row ? toDetails(row) : null;
+  }
+
+  async listByBuyer(buyerUserId: string): Promise<OrderDetails[]> {
+    const rows = await this.prisma.order.findMany({
+      where: { buyerUserId },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        items: { orderBy: { createdAt: 'asc' } },
+        history: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+      },
+    });
+    return rows.map(toDetails);
+  }
+
+  async listByShop(shopId: string): Promise<OrderDetails[]> {
+    const rows = await this.prisma.order.findMany({
+      where: { shopId },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        items: { orderBy: { createdAt: 'asc' } },
+        history: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+      },
+    });
+    return rows.map(toDetails);
+  }
+
+  async transition(input: OrderTransitionInput, transaction?: DbTransaction): Promise<boolean> {
+    const db = transaction ? asTransaction(transaction) : this.prisma;
+    const data: Prisma.OrderUpdateManyMutationInput = { status: input.toStatus };
+
+    if (input.data?.paidAt) data.paidAt = input.data.paidAt;
+    if (input.data?.shippedAt) data.shippedAt = input.data.shippedAt;
+    if (input.data?.completedAt) data.completedAt = input.data.completedAt;
+    if (input.data?.cancelledAt) data.cancelledAt = input.data.cancelledAt;
+    if (input.data?.carrierName !== undefined) data.carrierName = input.data.carrierName;
+    if (input.data?.trackingNumber !== undefined) data.trackingNumber = input.data.trackingNumber;
+    if (input.data?.cancelReason !== undefined) data.cancelReason = input.data.cancelReason;
+    if (input.data?.sellerContacts) {
+      data.sellerContacts = input.data.sellerContacts as unknown as Prisma.InputJsonValue;
+    }
+
+    const result = await db.order.updateMany({
+      where: { id: input.orderId, status: input.fromStatus },
+      data,
+    });
+    if (result.count === 0) {
+      return false;
+    }
+
+    await db.orderStatusHistory.create({
+      data: {
+        orderId: input.orderId,
+        fromStatus: input.fromStatus,
+        toStatus: input.toStatus,
+        actorType: input.actorType,
+        actorId: input.actorId,
+        reason: input.reason,
+      },
+    });
+    return true;
+  }
+
+  async listExpiredPending(before: Date): Promise<OrderRecord[]> {
+    const rows = await this.prisma.order.findMany({
+      where: { status: 'PENDING_PAYMENT', createdAt: { lt: before } },
+      orderBy: { createdAt: 'asc' },
+      take: 100,
+    });
+    return rows.map(toRecord);
+  }
+}
+
+function jsonOrNull(value: unknown): Prisma.InputJsonValue | typeof Prisma.DbNull {
+  return value === null || value === undefined
+    ? Prisma.DbNull
+    : (value as Prisma.InputJsonValue);
+}
+
+function toRecord(row: OrderRow): OrderRecord {
+  return {
+    id: row.id,
+    number: row.number,
+    checkoutId: row.checkoutId,
+    buyerUserId: row.buyerUserId,
+    shopId: row.shopId,
+    status: row.status as OrderStatus,
+    currency: row.currency,
+    itemsTotalMinor: row.itemsTotalMinor,
+    shippingCostMinor: row.shippingCostMinor,
+    totalMinor: row.totalMinor,
+    commissionRateBps: row.commissionRateBps,
+    platformFeeMinor: row.platformFeeMinor,
+    sellerPayoutMinor: row.sellerPayoutMinor,
+    shippingMethodId: row.shippingMethodId,
+    shippingMethodName: row.shippingMethodName,
+    isPickupSnapshot: row.isPickupSnapshot,
+    shippingAddress: row.shippingAddress,
+    shippingNotes: row.shippingNotes,
+    buyerContacts: row.buyerContacts,
+    sellerContacts: row.sellerContacts,
+    carrierName: row.carrierName,
+    trackingNumber: row.trackingNumber,
+    paidAt: row.paidAt,
+    shippedAt: row.shippedAt,
+    completedAt: row.completedAt,
+    cancelledAt: row.cancelledAt,
+    refundedAt: row.refundedAt,
+    cancelReason: row.cancelReason,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
+function toItem(row: OrderItemRow): OrderItemRecord {
+  return {
+    id: row.id,
+    orderId: row.orderId,
+    productId: row.productId,
+    variantId: row.variantId,
+    titleSnapshot: row.titleSnapshot,
+    variantTitleSnapshot: row.variantTitleSnapshot,
+    variantAttributes: (row.variantAttributes ?? {}) as Record<string, string>,
+    skuSnapshot: row.skuSnapshot,
+    coverUrlSnapshot: row.coverUrlSnapshot,
+    unitPriceMinor: row.unitPriceMinor,
+    qty: row.qty,
+    lineTotalMinor: row.lineTotalMinor,
+    leadTimeDays: row.leadTimeDays,
+  };
+}
+
+function toHistory(row: HistoryRow): OrderStatusHistoryRecord {
+  return {
+    id: row.id,
+    orderId: row.orderId,
+    fromStatus: row.fromStatus as OrderStatus | null,
+    toStatus: row.toStatus as OrderStatus,
+    actorType: row.actorType as ActorType,
+    actorId: row.actorId,
+    reason: row.reason,
+    meta: row.meta,
+    createdAt: row.createdAt,
+  };
+}
+
+function toDetails(
+  row: OrderRow & { items: OrderItemRow[]; history: HistoryRow[] },
+): OrderDetails {
+  return {
+    ...toRecord(row),
+    items: row.items.map(toItem),
+    history: row.history.map(toHistory),
+  };
+}
+
+function asTransaction(tx: DbTransaction): Prisma.TransactionClient {
+  return tx as unknown as Prisma.TransactionClient;
+}

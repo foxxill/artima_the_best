@@ -24,3 +24,7 @@ delete process.env.AI_API_KEY;
 delete process.env.AI_BASE_URL;
 process.env.EMBEDDING_WORKER_ENABLED = 'false';
 
+/** Заглушка оплаты в тестах подтверждает сразу, таймер не должен мешать прогону. */
+process.env.PAYMENT_FAKE_MODE ??= 'auto';
+process.env.PAYMENT_EXPIRY_WORKER_ENABLED = 'false';
+

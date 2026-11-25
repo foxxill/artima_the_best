@@ -16,6 +16,8 @@ const shop: Shop = {
   description: null,
   city: null,
   logoUrl: null,
+  contactPhone: null,
+  pickupAddress: null,
   status: 'ACTIVE',
   isHidden: false,
   shippingPriceMinor: 0,

@@ -15,6 +15,9 @@ describe('loadConfig', () => {
     expect(config.AUTH_MODE).toBe('dev');
     expect(config.AUTH_ACCESS_TTL).toBe('7d');
     expect(config.PAYMENT_PROVIDER).toBe('fake');
+    expect(config.PAYMENT_FAKE_MODE).toBe('auto');
+    expect(config.PAYMENT_EXPIRY_WORKER_ENABLED).toBe(true);
+    expect(config.PAYMENT_TTL_MINUTES).toBe(30);
     expect(config.COMMISSION_RATE_BPS).toBe(1000);
     expect(config.COOKIE_SECURE).toBe(false);
     expect(config.isProduction).toBe(false);
@@ -39,6 +42,19 @@ describe('loadConfig', () => {
   it('отклоняет короткий секрет и неверный TTL', () => {
     expect(() => loadConfig({ ...baseEnv, AUTH_DEV_JWT_SECRET: 'short' })).toThrow(/INVALID_CONFIG/);
     expect(() => loadConfig({ ...baseEnv, AUTH_ACCESS_TTL: 'week' })).toThrow(/INVALID_CONFIG/);
+  });
+
+  it('разбирает ручной режим оплаты и выключенный воркер', () => {
+    const config = loadConfig({
+      ...baseEnv,
+      PAYMENT_FAKE_MODE: 'manual',
+      PAYMENT_EXPIRY_WORKER_ENABLED: 'false',
+      PAYMENT_TTL_MINUTES: '45',
+    });
+
+    expect(config.PAYMENT_FAKE_MODE).toBe('manual');
+    expect(config.PAYMENT_EXPIRY_WORKER_ENABLED).toBe(false);
+    expect(config.PAYMENT_TTL_MINUTES).toBe(45);
   });
 
   it('берёт явный COOKIE_SECURE вместо вычисленного', () => {

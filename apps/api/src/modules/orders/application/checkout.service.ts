@@ -1,0 +1,457 @@
+import { randomUUID } from 'node:crypto';
+import { Inject, Injectable } from '@nestjs/common';
+import { APP_CONFIG, type AppConfig } from '../../../shared/kernel/config/index.js';
+import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
+import { splitOrderAmounts } from '../../../shared/kernel/money.js';
+import { UnitOfWork } from '../../../shared/kernel/persistence/unit-of-work.js';
+import { CartService, type CheckoutCart, type CheckoutCartItem } from '../../cart/index.js';
+import { CatalogService, type SellableVariant } from '../../catalog/index.js';
+import { IdempotencyService, PlatformSettingsService } from '../../platform/index.js';
+import { ShopsService, type Shop } from '../../shops/index.js';
+import type { CreateOrderData, CreateOrderItemData, SellerContacts } from '../domain/order.entity.js';
+import { OrderRepository } from '../domain/order.repository.js';
+import { PaymentProvider, type PaymentInitResult } from '../domain/ports/payment-provider.port.js';
+import type { CheckoutBody } from './dto/checkout.dto.js';
+
+export interface CheckoutOrderView {
+  readonly id: string;
+  readonly number: string;
+  readonly shopId: string;
+  readonly shopName: string;
+  readonly status: 'PENDING_PAYMENT' | 'PAID';
+  readonly isPickup: boolean;
+  readonly itemsTotalMinor: number;
+  readonly shippingCostMinor: number;
+  readonly totalMinor: number;
+  readonly platformFeeMinor: number;
+  readonly sellerPayoutMinor: number;
+  readonly paymentStatus: 'SUCCEEDED' | 'REQUIRES_ACTION' | 'FAILED';
+  readonly confirmationUrl: string | null;
+}
+
+export interface CheckoutResponse {
+  readonly checkoutId: string;
+  readonly status: 'COMPLETED';
+  readonly totalMinor: number;
+  readonly orders: readonly CheckoutOrderView[];
+}
+
+interface DeliveryChoice {
+  readonly method: 'pickup' | 'shipping';
+  readonly address: string | null;
+}
+
+interface PreparedItem {
+  readonly item: CheckoutCartItem;
+  readonly variant: SellableVariant;
+  readonly lineTotalMinor: number;
+}
+
+interface PreparedShop {
+  readonly shop: Shop;
+  readonly delivery: DeliveryChoice;
+  readonly items: readonly PreparedItem[];
+  readonly itemsTotalMinor: number;
+  readonly shippingCostMinor: number;
+  readonly commissionRateBps: number;
+  readonly amounts: ReturnType<typeof splitOrderAmounts>;
+}
+
+interface CheckoutRun {
+  readonly checkoutId: string;
+  readonly expiresAt: Date;
+  readonly orders: readonly CreateOrderData[];
+}
+
+/** Checkout: проверка каталога, заказы и резерв в одной транзакции. */
+@Injectable()
+export class CheckoutService {
+  constructor(
+    private readonly orders: OrderRepository,
+    private readonly carts: CartService,
+    private readonly catalog: CatalogService,
+    private readonly shops: ShopsService,
+    private readonly platform: PlatformSettingsService,
+    private readonly idempotency: IdempotencyService,
+    private readonly paymentProvider: PaymentProvider,
+    private readonly uow: UnitOfWork,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+  ) {}
+
+  async checkout(
+    buyerUserId: string,
+    idempotencyKey: string | undefined,
+    body: CheckoutBody,
+  ): Promise<CheckoutResponse> {
+    const key = requireIdempotencyKey(idempotencyKey);
+    const requestHash = this.idempotency.hash({ buyerUserId, body });
+
+    // Сначала ключ, потом корзина: повтор после очистки корзины должен вернуть
+    // сохранённый ответ, а не `CART_EMPTY` (MVP §8.2).
+    const began = await this.idempotency.begin('checkout', key, requestHash);
+    if (began.state === 'replay') {
+      return began.record.response as CheckoutResponse;
+    }
+    if (began.state === 'in_progress') {
+      throw DomainError.conflict(
+        'IDEMPOTENCY_IN_PROGRESS',
+        'Checkout с этим Idempotency-Key уже выполняется',
+      );
+    }
+
+    let prepared: PreparedShop[];
+    let cartCurrency = 'RUB';
+    try {
+      const cart = await this.carts.getCheckoutCart(buyerUserId);
+      if (cart.items.length === 0) {
+        throw new DomainError('CART_EMPTY', 'Корзина пуста');
+      }
+      cartCurrency = cart.currency;
+      prepared = await this.prepare(cart, body, buyerUserId);
+    } catch (error) {
+      await this.idempotency.abort(began.recordId);
+      throw error;
+    }
+    const checkoutTotal = prepared.reduce((sum, shop) => sum + shop.amounts.totalMinor, 0);
+
+    let run: CheckoutRun;
+    try {
+      run = await this.createCheckoutInTransaction(
+        began.recordId,
+        buyerUserId,
+        prepared,
+        cartCurrency,
+        body,
+        checkoutTotal,
+      );
+    } catch (error) {
+      await this.idempotency.abort(began.recordId);
+      throw error;
+    }
+
+    const paidVariantIds = new Set<string>();
+    const views: CheckoutOrderView[] = [];
+    for (const order of run.orders) {
+      const payment = await this.paymentProvider.createPayment({
+        orderId: order.id,
+        amountMinor: order.totalMinor,
+        platformFeeMinor: order.platformFeeMinor,
+        sellerPayoutMinor: order.sellerPayoutMinor,
+        expiresAt: run.expiresAt,
+      });
+      const shop = prepared.find((entry) => entry.shop.id === order.shopId)?.shop;
+      const status = payment.status === 'SUCCEEDED' ? 'PAID' : 'PENDING_PAYMENT';
+
+      if (payment.status === 'SUCCEEDED') {
+        await this.markPaid(order);
+        for (const item of order.items) {
+          paidVariantIds.add(item.variantId);
+        }
+      }
+
+      views.push(toCheckoutView(order, shop, payment, status));
+    }
+
+    if (paidVariantIds.size > 0) {
+      const currentCart = await this.carts.getCheckoutCart(buyerUserId);
+      await this.carts.removeItems(
+        buyerUserId,
+        currentCart.items
+          .filter((item) => paidVariantIds.has(item.variantId))
+          .map((item) => item.id),
+      );
+    }
+
+    const response: CheckoutResponse = {
+      checkoutId: run.checkoutId,
+      status: 'COMPLETED',
+      totalMinor: checkoutTotal,
+      orders: views,
+    };
+    await this.idempotency.complete(began.recordId, 201, response);
+    return response;
+  }
+
+  private createCheckoutInTransaction(
+    idempotencyRecordId: string,
+    buyerUserId: string,
+    prepared: readonly PreparedShop[],
+    currency: string,
+    body: CheckoutBody,
+    checkoutTotal: number,
+  ) {
+    return this.uow.run(async (tx) => {
+      const checkoutId = randomUUID();
+      const expiresAt = new Date(Date.now() + this.config.PAYMENT_TTL_MINUTES * 60_000);
+      const orderDrafts: CreateOrderData[] = [];
+
+      for (const shop of prepared) {
+        const orderId = randomUUID();
+        orderDrafts.push({
+          id: orderId,
+          number: await this.orders.nextNumber(tx),
+          shopId: shop.shop.id,
+          status: 'PENDING_PAYMENT',
+          currency,
+          itemsTotalMinor: shop.itemsTotalMinor,
+          shippingCostMinor: shop.shippingCostMinor,
+          totalMinor: shop.amounts.totalMinor,
+          commissionRateBps: shop.commissionRateBps,
+          platformFeeMinor: shop.amounts.platformFeeMinor,
+          sellerPayoutMinor: shop.amounts.sellerPayoutMinor,
+          shippingMethodId: null,
+          shippingMethodName: shop.delivery.method === 'pickup' ? 'Самовывоз' : 'Доставка',
+          isPickupSnapshot: shop.delivery.method === 'pickup',
+          shippingAddress:
+            shop.delivery.method === 'shipping' ? { line: shop.delivery.address } : null,
+          shippingNotes: body.notes ?? null,
+          buyerContacts: { name: body.contactName, phone: body.contactPhone },
+          sellerContacts: sellerContacts(shop.shop),
+          items: shop.items.map((entry) => toOrderItem(orderId, entry)),
+        });
+      }
+
+      await this.orders.createCheckout(
+        {
+          id: checkoutId,
+          buyerUserId,
+          idempotencyRecordId,
+          totalMinor: checkoutTotal,
+          expiresAt,
+          orders: orderDrafts,
+        },
+        tx,
+      );
+
+      const reservation = await this.catalog.reserve(
+        orderDrafts.flatMap((order) =>
+          order.items.map((item) => ({
+            variantId: item.variantId,
+            orderId: order.id,
+            orderItemId: item.id,
+            qty: item.qty,
+          })),
+        ),
+        tx,
+      );
+      if (!reservation.ok) {
+        throw reservation.error;
+      }
+
+      await this.orders.completeCheckout(checkoutId, tx);
+      return { checkoutId, expiresAt, orders: orderDrafts };
+    });
+  }
+
+  private async prepare(
+    cart: CheckoutCart,
+    body: CheckoutBody,
+    buyerUserId: string,
+  ): Promise<PreparedShop[]> {
+    const variants = await this.catalog.getSellableVariants([
+      ...new Set(cart.items.map((item) => item.variantId)),
+    ]);
+    const variantsById = new Map(variants.map((variant) => [variant.variantId, variant]));
+
+    const shops = await this.shops.getShopsByIds([
+      ...new Set(cart.items.map((item) => item.shopId)),
+    ]);
+    const shopsById = new Map(shops.map((shop) => [shop.id, shop]));
+
+    const deliveryByShop = new Map<string, DeliveryChoice>();
+    for (const choice of body.delivery) {
+      if (deliveryByShop.has(choice.shopId)) {
+        throw DomainError.validation('DUPLICATE_DELIVERY', 'Способ получения указан дважды', {
+          shopId: choice.shopId,
+        });
+      }
+      deliveryByShop.set(choice.shopId, {
+        method: choice.method,
+        address: choice.address ?? null,
+      });
+    }
+
+    const groups = new Map<string, CheckoutCartItem[]>();
+    for (const item of cart.items) {
+      const list = groups.get(item.shopId) ?? [];
+      list.push(item);
+      groups.set(item.shopId, list);
+    }
+
+    for (const shopId of deliveryByShop.keys()) {
+      if (!groups.has(shopId)) {
+        throw DomainError.validation('DELIVERY_SHOP_MISMATCH', 'Мастерская не из корзины', {
+          shopId,
+        });
+      }
+    }
+
+    const commissionRateBps = await this.platform.getNumber(
+      'commission_rate_bps',
+      this.config.COMMISSION_RATE_BPS,
+    );
+    const priceChanges: { variantId: string; expected: number; actual: number }[] = [];
+    const prepared: PreparedShop[] = [];
+
+    for (const [shopId, items] of groups) {
+      const shop = shopsById.get(shopId);
+      if (!shop || shop.status !== 'ACTIVE' || shop.isHidden) {
+        throw DomainError.precondition('SHOP_NOT_ACTIVE', 'Мастерская недоступна', { shopId });
+      }
+      if (shop.ownerUserId === buyerUserId) {
+        throw DomainError.forbidden('OWN_SHOP_CHECKOUT', 'Нельзя купить у своей мастерской');
+      }
+
+      const delivery = deliveryByShop.get(shopId);
+      if (!delivery) {
+        throw DomainError.validation('DELIVERY_REQUIRED', 'Укажите способ получения', {
+          shopId,
+        });
+      }
+      if (delivery.method === 'pickup' && !shop.pickupAvailable) {
+        throw DomainError.validation('PICKUP_UNAVAILABLE', 'Самовывоз недоступен', { shopId });
+      }
+      if (delivery.method === 'shipping' && !delivery.address) {
+        throw DomainError.validation(
+          'DELIVERY_ADDRESS_REQUIRED',
+          'Для доставки нужен адрес',
+          { shopId },
+        );
+      }
+
+      const preparedItems: PreparedItem[] = [];
+      let itemsTotalMinor = 0;
+      for (const item of items) {
+        const variant = variantsById.get(item.variantId);
+        if (
+          !variant ||
+          !variant.isActive ||
+          !variant.isProductAvailable ||
+          variant.shopId !== shopId ||
+          item.qty < 1 ||
+          item.qty > 10 ||
+          (variant.availableQty !== null && variant.availableQty < item.qty)
+        ) {
+          throw DomainError.conflict('CART_ITEM_UNAVAILABLE', 'Товар недоступен', {
+            variantId: item.variantId,
+          });
+        }
+        if (variant.priceMinor !== item.priceMinorSnapshot) {
+          priceChanges.push({
+            variantId: item.variantId,
+            expected: item.priceMinorSnapshot,
+            actual: variant.priceMinor,
+          });
+          continue;
+        }
+
+        const lineTotalMinor = variant.priceMinor * item.qty;
+        itemsTotalMinor += lineTotalMinor;
+        preparedItems.push({ item, variant, lineTotalMinor });
+      }
+
+      if (priceChanges.length > 0) {
+        throw DomainError.conflict('PRICE_CHANGED', 'Цена изменилась', {
+          items: priceChanges,
+        });
+      }
+
+      const shippingCostMinor = delivery.method === 'pickup' ? 0 : shop.shippingPriceMinor;
+      prepared.push({
+        shop,
+        delivery,
+        items: preparedItems,
+        itemsTotalMinor,
+        shippingCostMinor,
+        commissionRateBps,
+        amounts: splitOrderAmounts(itemsTotalMinor, shippingCostMinor, commissionRateBps),
+      });
+    }
+
+    return prepared;
+  }
+
+  private async markPaid(order: CreateOrderData): Promise<void> {
+    await this.uow.run(async (tx) => {
+      const transitioned = await this.orders.transition(
+        {
+          orderId: order.id,
+          fromStatus: 'PENDING_PAYMENT',
+          toStatus: 'PAID',
+          actorType: 'SYSTEM',
+          actorId: null,
+          reason: 'payment succeeded',
+          data: {
+            paidAt: new Date(),
+            sellerContacts: order.sellerContacts,
+          },
+        },
+        tx,
+      );
+      if (transitioned) {
+        await this.catalog.commit(order.id, tx);
+      }
+    });
+  }
+}
+
+function requireIdempotencyKey(value: string | undefined): string {
+  const key = value?.trim();
+  if (!key) {
+    throw DomainError.validation(
+      'IDEMPOTENCY_KEY_REQUIRED',
+      'Заголовок Idempotency-Key обязателен',
+    );
+  }
+  return key;
+}
+
+function sellerContacts(shop: Shop): SellerContacts {
+  return {
+    name: shop.name,
+    phone: shop.contactPhone,
+    city: shop.city,
+    address: shop.pickupAddress,
+  };
+}
+
+function toOrderItem(orderId: string, entry: PreparedItem): CreateOrderItemData {
+  const { item, variant, lineTotalMinor } = entry;
+  return {
+    id: randomUUID(),
+    productId: item.productId,
+    variantId: item.variantId,
+    titleSnapshot: item.titleSnapshot,
+    variantTitleSnapshot: item.variantTitleSnapshot,
+    variantAttributes: variant.attributes,
+    skuSnapshot: null,
+    coverUrlSnapshot: item.coverUrlSnapshot,
+    unitPriceMinor: variant.priceMinor,
+    qty: item.qty,
+    lineTotalMinor,
+    leadTimeDays: variant.leadTimeDays ?? variant.productLeadTimeDays ?? 0,
+  };
+}
+
+function toCheckoutView(
+  order: CreateOrderData,
+  shop: Shop | undefined,
+  payment: PaymentInitResult,
+  status: 'PENDING_PAYMENT' | 'PAID',
+): CheckoutOrderView {
+  return {
+    id: order.id,
+    number: order.number,
+    shopId: order.shopId,
+    shopName: shop?.name ?? order.shopId,
+    status,
+    isPickup: order.isPickupSnapshot,
+    itemsTotalMinor: order.itemsTotalMinor,
+    shippingCostMinor: order.shippingCostMinor,
+    totalMinor: order.totalMinor,
+    platformFeeMinor: order.platformFeeMinor,
+    sellerPayoutMinor: order.sellerPayoutMinor,
+    paymentStatus: payment.status,
+    confirmationUrl: payment.confirmationUrl,
+  };
+}

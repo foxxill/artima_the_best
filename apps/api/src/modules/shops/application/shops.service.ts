@@ -73,6 +73,8 @@ export class ShopsService {
         description: body.description ?? null,
         city: body.city ?? null,
         logoUrl: body.logoUrl ?? null,
+        contactPhone: body.contactPhone ?? null,
+        pickupAddress: body.pickupAddress ?? null,
         shippingPriceMinor: body.shippingPriceMinor,
         pickupAvailable: body.pickupAvailable,
       });

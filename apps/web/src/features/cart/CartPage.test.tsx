@@ -58,6 +58,8 @@ describe('CartPage', () => {
           productSlug: 'pled',
           shopSlug: 'anna',
           shopName: 'Мастерская Анны',
+          shopShippingPriceMinor: 50_000,
+          shopPickupAvailable: true,
           title: 'Плед крупной вязки',
           variantTitle: 'Серый 130x170',
           priceMinorSnapshot: 450_000,
@@ -74,6 +76,8 @@ describe('CartPage', () => {
           productSlug: 'sharf',
           shopSlug: 'boris',
           shopName: 'Мастерская Бориса',
+          shopShippingPriceMinor: 0,
+          shopPickupAvailable: false,
           title: 'Шарф',
           variantTitle: 'Синий',
           priceMinorSnapshot: 200_000,
@@ -93,6 +97,6 @@ describe('CartPage', () => {
     expect(screen.getByText('Мастерская Бориса')).toBeInTheDocument();
     expect(screen.getAllByText('Плед крупной вязки').length).toBeGreaterThan(0);
     expect(screen.getByText(/Некоторые товары стали недоступны/)).toBeInTheDocument();
-    expect(screen.getByText('Оформить заказ')).toBeDisabled();
+    expect(screen.queryByRole('link', { name: 'Оформить заказ' })).not.toBeInTheDocument();
   });
 });

@@ -32,7 +32,10 @@ export function SellerPage() {
             {data.pickupAvailable ? 'самовывоз' : 'без самовывоза'}
           </p>
         </div>
-        <Link to={`/shops/${data.slug}`}>Открыть витрину →</Link>
+        <div className="flex flex-wrap items-center gap-4">
+          <Link to="/seller/orders">Заказы мастерской →</Link>
+          <Link to={`/shops/${data.slug}`}>Открыть витрину →</Link>
+        </div>
       </header>
 
       <section className="space-y-4">

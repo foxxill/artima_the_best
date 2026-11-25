@@ -30,6 +30,8 @@ export const createShopSchema = z.object({
   description: optionalText(2000).optional(),
   city: optionalText(100).optional(),
   logoUrl: z.httpUrl().max(500).optional(),
+  contactPhone: optionalText(30).optional(),
+  pickupAddress: optionalText(300).optional(),
   shippingPriceMinor: z.number().int().min(0).max(100_000_000).default(0),
   pickupAvailable: z.boolean().default(true),
 });
@@ -42,6 +44,8 @@ export const updateShopSchema = z
     description: optionalText(2000).nullable().optional(),
     city: optionalText(100).nullable().optional(),
     logoUrl: z.httpUrl().max(500).nullable().optional(),
+    contactPhone: optionalText(30).nullable().optional(),
+    pickupAddress: optionalText(300).nullable().optional(),
     shippingPriceMinor: z.number().int().min(0).max(100_000_000).optional(),
     pickupAvailable: z.boolean().optional(),
   })

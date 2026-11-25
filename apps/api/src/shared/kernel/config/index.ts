@@ -19,6 +19,8 @@ const schema = z.object({
   PORT: z.coerce.number().int().positive().default(3000),
   API_PREFIX: z.string().min(1).default('api'),
   APP_PUBLIC_URL: z.url(),
+  /** Адрес web-приложения: нужен для ссылки подтверждения fake-оплаты. */
+  WEB_PUBLIC_URL: z.url().default('http://localhost:5173'),
   DATABASE_URL: z.string().min(1),
 
   // MVP: единственное значение. Добавление `password` — осознанная правка схемы (§5 MVP).
@@ -31,6 +33,10 @@ const schema = z.object({
   CORS_ORIGINS: corsOrigins,
 
   PAYMENT_PROVIDER: z.enum(['fake']).default('fake'),
+  /** `auto` — заглушка сразу подтверждает оплату; `manual` — ждёт `/dev/pay/:orderId`. */
+  PAYMENT_FAKE_MODE: z.enum(['auto', 'manual']).default('auto'),
+  PAYMENT_EXPIRY_WORKER_ENABLED: z.enum(['true', 'false']).default('true'),
+  PAYMENT_TTL_MINUTES: z.coerce.number().int().positive().max(24 * 60).default(30),
   COMMISSION_RATE_BPS: z.coerce.number().int().min(0).max(10000).default(1000),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
 
@@ -64,11 +70,12 @@ type ParsedConfig = z.infer<typeof schema>;
 export interface AppConfig
   extends Omit<
     ParsedConfig,
-    'COOKIE_SECURE' | 'S3_FORCE_PATH_STYLE' | 'EMBEDDING_WORKER_ENABLED'
+    'COOKIE_SECURE' | 'S3_FORCE_PATH_STYLE' | 'EMBEDDING_WORKER_ENABLED' | 'PAYMENT_EXPIRY_WORKER_ENABLED'
   > {
   readonly COOKIE_SECURE: boolean;
   readonly S3_FORCE_PATH_STYLE: boolean;
   readonly EMBEDDING_WORKER_ENABLED: boolean;
+  readonly PAYMENT_EXPIRY_WORKER_ENABLED: boolean;
   /** Хранилище готово принимать файлы: без него медиа-эндпоинты отвечают `503 MEDIA_UNAVAILABLE`. */
   readonly isMediaConfigured: boolean;
   /** AI настроен: без него воркер не стартует, а задачи остаются `PENDING`. */
@@ -101,6 +108,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     COOKIE_SECURE: config.COOKIE_SECURE === undefined ? isProduction : config.COOKIE_SECURE === 'true',
     S3_FORCE_PATH_STYLE: config.S3_FORCE_PATH_STYLE === 'true',
     EMBEDDING_WORKER_ENABLED: config.EMBEDDING_WORKER_ENABLED === 'true',
+    PAYMENT_EXPIRY_WORKER_ENABLED: config.PAYMENT_EXPIRY_WORKER_ENABLED === 'true',
     isMediaConfigured:
       config.S3_BUCKET !== undefined &&
       config.S3_ACCESS_KEY_ID !== undefined &&

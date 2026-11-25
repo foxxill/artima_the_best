@@ -13,6 +13,8 @@ interface ShopRow {
   description: string | null;
   city: string | null;
   logoUrl: string | null;
+  contactPhone: string | null;
+  pickupAddress: string | null;
   status: string;
   isHidden: boolean;
   shippingPriceMinor: number;
@@ -84,6 +86,8 @@ export class PrismaShopRepository extends ShopRepository {
         description: patch.description,
         city: patch.city,
         logoUrl: patch.logoUrl,
+        contactPhone: patch.contactPhone,
+        pickupAddress: patch.pickupAddress,
         shippingPriceMinor: patch.shippingPriceMinor,
         pickupAvailable: patch.pickupAvailable,
       },
@@ -101,6 +105,8 @@ function toShop(row: ShopRow): Shop {
     description: row.description,
     city: row.city,
     logoUrl: row.logoUrl,
+    contactPhone: row.contactPhone,
+    pickupAddress: row.pickupAddress,
     status: row.status as ShopStatus,
     isHidden: row.isHidden,
     shippingPriceMinor: row.shippingPriceMinor,

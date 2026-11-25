@@ -39,9 +39,14 @@ export function AppLayout() {
               Кабинет мастера
             </NavLink>
             {session ? (
-              <NavLink to="/cart" className={navLinkClass}>
-                Корзина{cartCount > 0 ? ` · ${String(cartCount)}` : ''}
-              </NavLink>
+              <>
+                <NavLink to="/cart" className={navLinkClass}>
+                  Корзина{cartCount > 0 ? ` · ${String(cartCount)}` : ''}
+                </NavLink>
+                <NavLink to="/orders" className={navLinkClass}>
+                  Заказы
+                </NavLink>
+              </>
             ) : null}
           </nav>
 
@@ -100,7 +105,7 @@ export function AppLayout() {
 
       <footer className="border-t border-stone-200 bg-white">
         <div className="mx-auto max-w-6xl px-4 py-4 text-xs text-stone-500">
-          MVP: каталог с поиском, корзина, кабинет мастера и профиль. Оформление заказа — следующий этап.
+          MVP: каталог с поиском, корзина, оформление заказа, кабинет мастера и профиль.
         </div>
       </footer>
     </div>

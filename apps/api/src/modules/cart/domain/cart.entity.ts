@@ -54,6 +54,9 @@ export interface CartItemView {
   readonly productSlug: string | null;
   readonly shopSlug: string | null;
   readonly shopName: string | null;
+  /** Данные для выбора доставки на checkout: тариф и доступность самовывоза. */
+  readonly shopShippingPriceMinor: number | null;
+  readonly shopPickupAvailable: boolean | null;
   readonly title: string;
   readonly variantTitle: string;
   readonly priceMinorSnapshot: number;
@@ -68,4 +71,24 @@ export interface CartView {
   readonly items: readonly CartItemView[];
   readonly itemsTotalMinor: number;
   readonly hasUnavailable: boolean;
+}
+
+/** Внутренний снимок для checkout: снимки цен + id для очистки после оплаты. */
+export interface CheckoutCartItem {
+  readonly id: string;
+  readonly productId: string;
+  readonly variantId: string;
+  readonly shopId: string;
+  readonly qty: number;
+  readonly titleSnapshot: string;
+  readonly variantTitleSnapshot: string;
+  readonly priceMinorSnapshot: number;
+  readonly coverUrlSnapshot: string | null;
+}
+
+export interface CheckoutCart {
+  /** `null` — корзины ещё нет; items тогда пуст. */
+  readonly cartId: string | null;
+  readonly currency: string;
+  readonly items: readonly CheckoutCartItem[];
 }

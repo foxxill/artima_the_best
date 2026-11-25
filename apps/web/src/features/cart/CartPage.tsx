@@ -206,14 +206,23 @@ export function CartPage() {
           <div className="text-2xl font-semibold">{formatMinor(data.itemsTotalMinor)}</div>
         </div>
         <div className="text-right">
-          <button
-            type="button"
-            disabled
-            className="cursor-not-allowed rounded-lg bg-stone-300 px-5 py-2.5 font-medium text-stone-600"
-          >
-            Оформить заказ
-          </button>
-          <p className="mt-1 text-xs text-stone-500">Оформление заказа — этап 6 MVP.</p>
+          {data.hasUnavailable ? (
+            <span className="inline-block cursor-not-allowed rounded-lg bg-stone-300 px-5 py-2.5 font-medium text-stone-600">
+              Оформить заказ
+            </span>
+          ) : (
+            <Link
+              to="/checkout"
+              className="inline-block rounded-lg bg-stone-900 px-5 py-2.5 font-medium text-white no-underline hover:bg-stone-700"
+            >
+              Оформить заказ
+            </Link>
+          )}
+          <p className="mt-1 text-xs text-stone-500">
+            {data.hasUnavailable
+              ? 'Сначала удалите недоступные товары.'
+              : 'Один заказ на каждую мастерскую.'}
+          </p>
         </div>
       </section>
     </div>

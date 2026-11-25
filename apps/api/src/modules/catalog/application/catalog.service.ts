@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { DomainError, isDomainError } from '../../../shared/kernel/errors/domain-error.js';
+import type { DbTransaction } from '../../../shared/kernel/persistence/transaction.js';
 import { err, ok, type Result } from '../../../shared/kernel/result.js';
+import { SearchProjection } from '../../search/index.js';
 import type { Shop } from '../../shops/index.js';
 import { ShopsService } from '../../shops/index.js';
 import type { Category, CategoryNode } from '../domain/category.entity.js';
@@ -33,6 +35,7 @@ export class CatalogService {
     private readonly categories: CategoryRepository,
     private readonly stock: StockRepository,
     private readonly shops: ShopsService,
+    private readonly projection: SearchProjection,
   ) {}
 
   async listCategories(): Promise<CategoryNode[]> {
@@ -121,7 +124,10 @@ export class CatalogService {
    * того же `orderId` создаст вторую пару резервов, поэтому идемпотентность
    * обеспечивает `IdempotencyRecord` в `orders`.
    */
-  async reserve(items: readonly ReserveItem[]): Promise<Result<void>> {
+  async reserve(
+    items: readonly ReserveItem[],
+    tx?: DbTransaction,
+  ): Promise<Result<readonly string[]>> {
     if (items.length === 0) {
       return err(DomainError.validation('EMPTY_RESERVATION', 'Нет позиций для резерва'));
     }
@@ -141,8 +147,9 @@ export class CatalogService {
     }
 
     try {
-      await this.stock.reserve(items);
-      return ok(undefined);
+      const productIds = await this.stock.reserve(items, tx);
+      await this.refreshProjections(productIds, tx);
+      return ok(productIds);
     } catch (error) {
       if (isDomainError(error)) {
         return err(error);
@@ -151,11 +158,28 @@ export class CatalogService {
     }
   }
 
-  commit(orderId: string): Promise<void> {
-    return this.stock.commitReservation(orderId);
+  async commit(orderId: string, tx?: DbTransaction): Promise<void> {
+    const productIds = await this.stock.commitReservation(orderId, tx);
+    await this.refreshProjections(productIds, tx);
   }
 
-  release(orderId: string): Promise<void> {
-    return this.stock.releaseReservation(orderId);
+  async release(orderId: string, tx?: DbTransaction): Promise<void> {
+    const productIds = await this.stock.releaseReservation(orderId, tx);
+    await this.refreshProjections(productIds, tx);
+  }
+
+  /** Отмена оплаченного заказа: вернуть остаток и уменьшить `salesCount`. */
+  async restock(orderId: string, tx?: DbTransaction): Promise<void> {
+    const productIds = await this.stock.restock(orderId, tx);
+    await this.refreshProjections(productIds, tx);
+  }
+
+  private async refreshProjections(
+    productIds: readonly string[],
+    tx?: DbTransaction,
+  ): Promise<void> {
+    for (const productId of productIds) {
+      await this.projection.refresh(productId, tx);
+    }
   }
 }

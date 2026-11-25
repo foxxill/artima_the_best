@@ -84,17 +84,22 @@ export class PrismaStockRepository extends StockRepository {
     }
   }
 
-  async reserve(items: readonly ReserveItem[]): Promise<void> {
+  async reserve(
+    items: readonly ReserveItem[],
+    transaction?: DbTransaction,
+  ): Promise<readonly string[]> {
     if (items.length === 0) {
-      return;
+      return [];
     }
     const expiresAt = new Date(Date.now() + RESERVATION_TTL_MS);
 
-    await this.prisma.$transaction(async (tx) => {
+    const execute = async (tx: Prisma.TransactionClient): Promise<readonly string[]> => {
+      const productIds = new Set<string>();
+
       for (const item of items) {
         const variant = await tx.productVariant.findUnique({
           where: { id: item.variantId },
-          select: { stockQty: true, isActive: true },
+          select: { productId: true, stockQty: true, isActive: true },
         });
         if (!variant || !variant.isActive) {
           throw DomainError.conflict('OUT_OF_STOCK', 'Товар недоступен', {
@@ -102,25 +107,23 @@ export class PrismaStockRepository extends StockRepository {
           });
         }
 
-        // Безлимит (MTO) не резервируется: CHECK запрещает reservedQty > 0 при stockQty IS NULL.
-        if (variant.stockQty === null) {
-          continue;
-        }
-
-        // Атомарный резерв: при гонке второй UPDATE не пройдёт условие и вернёт 0 строк.
-        const updated = await tx.$executeRaw`
-          UPDATE "catalog"."ProductVariant"
-          SET "reservedQty" = "reservedQty" + ${item.qty},
-              "version" = "version" + 1
-          WHERE "id" = ${item.variantId}
-            AND "isActive" = true
-            AND "stockQty" IS NOT NULL
-            AND "stockQty" - "reservedQty" >= ${item.qty}
-        `;
-        if (updated === 0) {
-          throw DomainError.conflict('OUT_OF_STOCK', 'Товара не хватает', {
-            variantId: item.variantId,
-          });
+        // Безлимит (MTO) не меняет reservedQty, но строка резерва нужна для salesCount.
+        if (variant.stockQty !== null) {
+          // Атомарный резерв: при гонке второй UPDATE не пройдёт условие и вернёт 0 строк.
+          const updated = await tx.$executeRaw`
+            UPDATE "catalog"."ProductVariant"
+            SET "reservedQty" = "reservedQty" + ${item.qty},
+                "version" = "version" + 1
+            WHERE "id" = ${item.variantId}
+              AND "isActive" = true
+              AND "stockQty" IS NOT NULL
+              AND "stockQty" - "reservedQty" >= ${item.qty}
+          `;
+          if (updated === 0) {
+            throw DomainError.conflict('OUT_OF_STOCK', 'Товара не хватает', {
+              variantId: item.variantId,
+            });
+          }
         }
 
         await tx.stockReservation.create({
@@ -132,71 +135,171 @@ export class PrismaStockRepository extends StockRepository {
             expiresAt,
           },
         });
+        productIds.add(variant.productId);
       }
-    });
+
+      return [...productIds];
+    };
+
+    return transaction
+      ? execute(asTransaction(transaction))
+      : this.prisma.$transaction(execute);
   }
 
-  async commitReservation(orderId: string): Promise<void> {
-    await this.prisma.$transaction(async (tx) => {
+  async commitReservation(
+    orderId: string,
+    transaction?: DbTransaction,
+  ): Promise<readonly string[]> {
+    const execute = async (tx: Prisma.TransactionClient): Promise<readonly string[]> => {
       const reservations = await tx.stockReservation.findMany({
         where: { orderId, status: 'ACTIVE' },
+        include: { variant: { select: { productId: true, stockQty: true } } },
       });
       if (reservations.length === 0) {
-        return;
+        return [];
       }
 
+      const soldByProduct = new Map<string, number>();
       for (const reservation of reservations) {
-        await tx.$executeRaw`
-          UPDATE "catalog"."ProductVariant"
-          SET "stockQty" = "stockQty" - ${reservation.qty},
-              "reservedQty" = "reservedQty" - ${reservation.qty},
-              "version" = "version" + 1
-          WHERE "id" = ${reservation.variantId}
-            AND "stockQty" IS NOT NULL
-            AND "reservedQty" >= ${reservation.qty}
-        `;
-        await tx.stockMovement.create({
-          data: {
-            variantId: reservation.variantId,
-            delta: -reservation.qty,
-            reason: 'ORDER_PAID',
-            orderId,
-          },
-        });
+        if (reservation.variant.stockQty !== null) {
+          await tx.$executeRaw`
+            UPDATE "catalog"."ProductVariant"
+            SET "stockQty" = "stockQty" - ${reservation.qty},
+                "reservedQty" = "reservedQty" - ${reservation.qty},
+                "version" = "version" + 1
+            WHERE "id" = ${reservation.variantId}
+              AND "stockQty" IS NOT NULL
+              AND "reservedQty" >= ${reservation.qty}
+          `;
+          await tx.stockMovement.create({
+            data: {
+              variantId: reservation.variantId,
+              delta: -reservation.qty,
+              reason: 'ORDER_PAID',
+              orderId,
+            },
+          });
+        }
+
+        const productId = reservation.variant.productId;
+        soldByProduct.set(productId, (soldByProduct.get(productId) ?? 0) + reservation.qty);
       }
 
       await tx.stockReservation.updateMany({
         where: { orderId, status: 'ACTIVE' },
         data: { status: 'COMMITTED', committedAt: new Date() },
       });
-    });
-  }
 
-  async releaseReservation(orderId: string): Promise<void> {
-    await this.prisma.$transaction(async (tx) => {
-      const reservations = await tx.stockReservation.findMany({
-        where: { orderId, status: 'ACTIVE' },
-      });
-      if (reservations.length === 0) {
-        return;
+      for (const [productId, qty] of soldByProduct) {
+        await tx.product.update({
+          where: { id: productId },
+          data: { salesCount: { increment: qty } },
+        });
       }
 
+      return [...soldByProduct.keys()];
+    };
+
+    return transaction
+      ? execute(asTransaction(transaction))
+      : this.prisma.$transaction(execute);
+  }
+
+  async releaseReservation(
+    orderId: string,
+    transaction?: DbTransaction,
+  ): Promise<readonly string[]> {
+    const execute = async (tx: Prisma.TransactionClient): Promise<readonly string[]> => {
+      const reservations = await tx.stockReservation.findMany({
+        where: { orderId, status: 'ACTIVE' },
+        include: { variant: { select: { productId: true, stockQty: true } } },
+      });
+      if (reservations.length === 0) {
+        return [];
+      }
+
+      const productIds = new Set<string>();
       for (const reservation of reservations) {
         // Остаток при резерве не менялся — возвращаем только `reservedQty`.
-        await tx.$executeRaw`
-          UPDATE "catalog"."ProductVariant"
-          SET "reservedQty" = "reservedQty" - ${reservation.qty},
-              "version" = "version" + 1
-          WHERE "id" = ${reservation.variantId}
-            AND "reservedQty" >= ${reservation.qty}
-        `;
+        if (reservation.variant.stockQty !== null) {
+          await tx.$executeRaw`
+            UPDATE "catalog"."ProductVariant"
+            SET "reservedQty" = "reservedQty" - ${reservation.qty},
+                "version" = "version" + 1
+            WHERE "id" = ${reservation.variantId}
+              AND "reservedQty" >= ${reservation.qty}
+          `;
+        }
+        productIds.add(reservation.variant.productId);
       }
 
       await tx.stockReservation.updateMany({
         where: { orderId, status: 'ACTIVE' },
         data: { status: 'RELEASED', releasedAt: new Date() },
       });
-    });
+
+      return [...productIds];
+    };
+
+    return transaction
+      ? execute(asTransaction(transaction))
+      : this.prisma.$transaction(execute);
+  }
+
+  async restock(orderId: string, transaction?: DbTransaction): Promise<readonly string[]> {
+    const execute = async (tx: Prisma.TransactionClient): Promise<readonly string[]> => {
+      const reservations = await tx.stockReservation.findMany({
+        where: { orderId, status: 'COMMITTED' },
+        include: { variant: { select: { productId: true, stockQty: true } } },
+      });
+      if (reservations.length === 0) {
+        return [];
+      }
+
+      const returnedByProduct = new Map<string, number>();
+      for (const reservation of reservations) {
+        if (reservation.variant.stockQty !== null) {
+          await tx.$executeRaw`
+            UPDATE "catalog"."ProductVariant"
+            SET "stockQty" = "stockQty" + ${reservation.qty},
+                "version" = "version" + 1
+            WHERE "id" = ${reservation.variantId}
+          `;
+          await tx.stockMovement.create({
+            data: {
+              variantId: reservation.variantId,
+              delta: reservation.qty,
+              reason: 'ORDER_CANCELLED',
+              orderId,
+            },
+          });
+        }
+
+        const productId = reservation.variant.productId;
+        returnedByProduct.set(
+          productId,
+          (returnedByProduct.get(productId) ?? 0) + reservation.qty,
+        );
+      }
+
+      await tx.stockReservation.updateMany({
+        where: { orderId, status: 'COMMITTED' },
+        data: { status: 'RELEASED', releasedAt: new Date() },
+      });
+
+      for (const [productId, qty] of returnedByProduct) {
+        await tx.product.update({
+          where: { id: productId },
+          data: { salesCount: { decrement: qty } },
+        });
+      }
+
+      return [...returnedByProduct.keys()];
+    };
+
+    return transaction
+      ? execute(asTransaction(transaction))
+      : this.prisma.$transaction(execute);
   }
 }
 

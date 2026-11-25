@@ -1,0 +1,120 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  cancelOrder,
+  completeOrder,
+  createCheckout,
+  getOrder,
+  listOrders,
+  listSellerOrders,
+  payOrder,
+  shipOrder,
+} from '../../api/orders';
+import type { CheckoutInput } from '../../api/orders-types';
+import { cartKey } from '../cart/queries';
+
+export const ordersKey = ['orders'] as const;
+export const sellerOrdersKey = ['seller-orders'] as const;
+export const orderKey = (id: string) => ['order', id] as const;
+
+export function useOrders() {
+  return useQuery({
+    queryKey: ordersKey,
+    queryFn: listOrders,
+    retry: false,
+  });
+}
+
+export function useSellerOrders() {
+  return useQuery({
+    queryKey: sellerOrdersKey,
+    queryFn: listSellerOrders,
+    retry: false,
+  });
+}
+
+export function useOrder(id: string | undefined) {
+  return useQuery({
+    queryKey: orderKey(id ?? ''),
+    queryFn: () => getOrder(id ?? ''),
+    enabled: Boolean(id),
+    retry: false,
+  });
+}
+
+function useInvalidateOrders() {
+  const client = useQueryClient();
+  return async () => {
+    await Promise.all([
+      client.invalidateQueries({ queryKey: ordersKey }),
+      client.invalidateQueries({ queryKey: sellerOrdersKey }),
+      client.invalidateQueries({ queryKey: ['order'] }),
+    ]);
+  };
+}
+
+export function useCheckout() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { readonly body: CheckoutInput; readonly key: string }) =>
+      createCheckout(input.body, input.key),
+    onSuccess: async () => {
+      await Promise.all([
+        client.invalidateQueries({ queryKey: cartKey }),
+        client.invalidateQueries({ queryKey: ordersKey }),
+      ]);
+    },
+  });
+}
+
+export function usePayOrder() {
+  const invalidate = useInvalidateOrders();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: {
+      readonly orderId: string;
+      readonly action: 'approve' | 'decline';
+      readonly key: string;
+    }) => payOrder(input.orderId, input.action, input.key),
+    onSuccess: async () => {
+      await Promise.all([
+        invalidate(),
+        client.invalidateQueries({ queryKey: cartKey }),
+      ]);
+    },
+  });
+}
+
+export function useCompleteOrder() {
+  const invalidate = useInvalidateOrders();
+  return useMutation({
+    mutationFn: completeOrder,
+    onSuccess: invalidate,
+  });
+}
+
+export function useCancelOrder() {
+  const invalidate = useInvalidateOrders();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { readonly orderId: string; readonly reason?: string }) =>
+      cancelOrder(input.orderId, input.reason),
+    onSuccess: async () => {
+      await Promise.all([
+        invalidate(),
+        client.invalidateQueries({ queryKey: cartKey }),
+      ]);
+    },
+  });
+}
+
+export function useShipOrder() {
+  const invalidate = useInvalidateOrders();
+  return useMutation({
+    mutationFn: (input: {
+      readonly orderId: string;
+      readonly carrierName?: string;
+      readonly trackingNumber?: string;
+    }) => shipOrder(input.orderId, input),
+    onSuccess: invalidate,
+  });
+}

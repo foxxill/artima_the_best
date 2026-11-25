@@ -1,7 +1,7 @@
 # MVP маркетплейса handmade-товаров — срез baseline 3.0
 
 **Версия:** 1.0 · **Статус:** рабочий документ для реализации MVP · **Область:** backend (NestJS, ESM)
-**Основа:** `ARCHITECTURE-ESM.md` (baseline 3.0). Этот файл его **не заменяет**: 3.0 остаётся целевой
+**Основа:** `ARCHITECTURE-0.0.md` (baseline 3.0). Этот файл его **не заменяет**: 3.0 остаётся целевой
 архитектурой, здесь — то подмножество, которое делается сейчас, и явный список отложенного.
 
 ## 0. Зачем отдельный документ
@@ -1018,6 +1018,19 @@ SELECT d."productId", d."title", d."priceFromMinor", d."shopId",
 и проверяет цену. Позиция скрытого/снятого товара остаётся в корзине с `isAvailable: false`, пока
 пользователь её не удалит.
 
+Заказы (этап 6, только для вошедшего пользователя):
+
+| Метод | Путь | Примечание |
+|---|---|---|
+| `POST` | `/api/checkout` | обязателен `Idempotency-Key`; `delivery[]` по мастерским; `201` |
+| `GET` | `/api/orders` | свои заказы |
+| `GET` | `/api/orders/:id` | покупатель или владелец мастерской, иначе `404` |
+| `POST` | `/api/orders/:id/pay` | только `PAYMENT_FAKE_MODE=manual`, `{ action }` + ключ |
+| `POST` | `/api/orders/:id/complete` | покупатель, только `SHIPPED` |
+| `POST` | `/api/orders/:id/cancel` | покупатель до оплаты, продавец после оплаты |
+| `GET` | `/api/seller/orders` | `SELLER`, только своя мастерская |
+| `POST` | `/api/seller/orders/:id/ship` | `SELLER`, `PAID`; для доставки нужен трек |
+| `POST` | `/api/seller/orders/:id/cancel` | `SELLER`, `PAID`; остаток возвращается |
 Каталог и управление товарами (этап 2):
 
 | Метод | Путь | Примечание |
@@ -1178,6 +1191,9 @@ SELECT "id" FROM "catalog"."StockReservation"
 покупатель видит только витрину. `buyerContacts` заполняется на checkout из тела запроса
 (`{ name, phone }`), а не из профиля: профиль в MVP необязателен.
 
+Реализация этапа 6: `sellerContacts` сохраняются уже при checkout (`Shop.contactPhone`,
+`Shop.pickupAddress`, fallback на город), чтобы pending-заказ показывал мастерскую; после
+оплаты блок обновляется теми же данными. `WEB_PUBLIC_URL` задаёт адрес `/dev/pay/:id`.
 ## 9. Миграции и SQL-ограничения
 
 Правила baseline §6.4–§6.5 и §17 действуют: `prisma migrate dev --create-only`, правка только
@@ -1307,6 +1323,9 @@ Email нормализуется (trim + lowercase) **до** записи: CHECK
 | `COOKIE_DOMAIN`, `COOKIE_SECURE`, `CORS_ORIGINS` | cookie и CORS | да, если фронт на другом порту |
 | `PAYMENT_PROVIDER` | `fake` | нет, дефолт `fake` |
 | `PAYMENT_FAKE_MODE` | `auto` \| `manual` | нет |
+| `PAYMENT_EXPIRY_WORKER_ENABLED` | таймер просрочки в этом процессе | нет, дефолт `true` |
+| `PAYMENT_TTL_MINUTES` | окно оплаты и резерва (30) | нет |
+| `WEB_PUBLIC_URL` | адрес web для `/dev/pay/:id` | нет, дефолт `http://localhost:5173` |
 | `AI_BASE_URL`, `AI_API_KEY` | AITunnel, OpenAI-совместимый | да |
 | `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS` | модель и размерность (сверяется со схемой) | `EMBEDDING_DIMENSIONS` — нет, дефолт 1024; обязан совпадать с `vector(N)` |
 | `EMBEDDING_WORKER_ENABLED` | воркер в этом процессе | нет, дефолт `true` |
@@ -1544,3 +1563,15 @@ webp `full/card/thumb` и удаляет исходник с EXIF; `Product.imag
 `productTitle`/`productSlug`/`coverUrl` для снимков. UI: кнопка «В корзину» в карточке, счётчик
 в шапке, страница `/cart` с группировкой по мастерским; checkout — этап 6. Контракт и коды — §7.8,
 §10.
+**1.9** — этап 6 (`stage6.md`): checkout и заказы. `orders.prisma` (`Checkout`, `Order`,
+`OrderItem` с `coverUrlSnapshot`, `OrderStatusHistory`), `payments.prisma` (`PaymentDeal`,
+`Payment`), `platform.IdempotencyRecord`; миграция с CHECK §9.2 и seed
+`commission_rate_bps`. `StockRepository` принимает `DbTransaction`, MTO получает
+`StockReservation` и `salesCount`, `restock` возвращает остаток при отмене оплаченного
+заказа; `SearchProjection` обновляется в той же транзакции. Checkout разделяет заказы
+по мастерским, проверяет цену/остаток/видимость, пишет `IdempotencyRecord` до чтения
+корзины, вызывает `FakePaymentProvider` (`auto`/`manual`). API: `/api/checkout`,
+`/api/orders*`, `/api/seller/orders*`, `/api/orders/:id/pay`; таймер просрочки.
+Web: `/checkout`, `/orders`, `/orders/:id`, `/seller/orders`, `/dev/pay/:orderId`.
+`Shop` получил `contactPhone`/`pickupAddress`; `CartItemView` — данные доставки.
+Тесты: 159 unit, 82 e2e/integration, 20 web.

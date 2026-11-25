@@ -27,7 +27,10 @@ async function clearVolatileTables(databaseUrl: string): Promise<void> {
   await client.connect();
   try {
     await client.query(
-      'TRUNCATE TABLE "cart"."CartItem", "cart"."Cart", ' +
+      'TRUNCATE TABLE "orders"."OrderStatusHistory", "orders"."OrderItem", ' +
+        '"orders"."Order", "orders"."Checkout", "payments"."Payment", ' +
+        '"payments"."PaymentDeal", "platform"."IdempotencyRecord", ' +
+        '"cart"."CartItem", "cart"."Cart", ' +
         '"search"."EmbeddingJob", "search"."ProductEmbedding", "search"."ProductSearchDoc"',
     );
   } finally {
