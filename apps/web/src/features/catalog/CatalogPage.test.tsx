@@ -17,6 +17,12 @@ vi.mock('../../api/search', () => ({
   searchProducts: vi.fn(),
 }));
 
+vi.mock('../../api/auth', () => ({
+  getMe: vi.fn(async () => null),
+  devLogin: vi.fn(),
+  logout: vi.fn(),
+}));
+
 const listCategoriesMock = vi.mocked(listCategories);
 const listProductsMock = vi.mocked(listProducts);
 const searchProductsMock = vi.mocked(searchProducts);

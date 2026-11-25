@@ -1,6 +1,11 @@
 import type { DbTransaction } from '../../../shared/kernel/persistence/transaction.js';
 import type { EmbeddingSource } from './document-source.js';
 import type {
+  PopularRecommendationsInput,
+  RecordInteractionsInput,
+  TasteRecommendationsInput,
+} from './recommendation.entity.js';
+import type {
   SearchRow,
   SimilarSearchInput,
   TextSearchInput,
@@ -68,4 +73,20 @@ export abstract class SearchRepository {
 
   /** Существование товара: `similar` отвечает `404` только на неизвестный id. */
   abstract productExists(productId: string): Promise<boolean>;
+
+  /** Запись сигналов интереса. Дубликаты допустимы: это история, а не счётчик. */
+  abstract recordInteractions(input: RecordInteractionsInput): Promise<void>;
+
+  /**
+   * Вкусовая выдача (MVP §7.6): окно 50 товаров за 30 дней, вес `ORDER=3`/`CART=2`/`VIEW=1`,
+   * среднее векторов, исключение купленного/корзинного/просмотренного.
+   * Пустой результат — сигнал для перехода на популярное.
+   */
+  abstract findTasteRecommendations(input: TasteRecommendationsInput): Promise<SearchRow[]>;
+
+  /**
+   * Холодный старт и деградация (MVP §7.6/§7.7). Читает `catalog.Product` напрямую, а не
+   * `ProductSearchDoc`: популярное обязано работать без AI и без посчитанных векторов.
+   */
+  abstract findPopularRecommendations(input: PopularRecommendationsInput): Promise<SearchRow[]>;
 }

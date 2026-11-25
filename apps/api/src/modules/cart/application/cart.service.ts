@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { CatalogService, type SellableVariant } from '../../catalog/index.js';
+import { RecommendationService } from '../../search/index.js';
 import { ShopsService, type Shop } from '../../shops/index.js';
 import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
 import type {
@@ -19,6 +20,7 @@ export class CartService {
     private readonly carts: CartRepository,
     private readonly catalog: CatalogService,
     private readonly shops: ShopsService,
+    private readonly recommendations: RecommendationService,
   ) {}
 
   async getCart(userId: string): Promise<CartView> {
@@ -128,6 +130,7 @@ export class CartService {
     };
 
     await this.carts.addItem(userId, data);
+    await this.recommendations.recordInteraction(userId, variant.productId, 'CART');
     return this.getCart(userId);
   }
 

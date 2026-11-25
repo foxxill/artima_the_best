@@ -5,12 +5,11 @@ import { ShopsService } from '../../shops/index.js';
 import { EmbeddingProvider } from '../domain/ports/embedding-provider.port.js';
 import type {
   SearchFilters,
-  SearchItem,
   SearchResult,
-  SearchRow,
   SimilarResult,
 } from '../domain/search-result.entity.js';
 import { SearchRepository } from '../domain/search.repository.js';
+import { toSearchItems } from './search-items.js';
 import type { SearchQueryBody } from './dto/search.query.js';
 
 /** Поиск не должен ждать столько же, сколько воркер: иначе UI «висит» (MVP §7.5). */
@@ -62,7 +61,7 @@ export class SearchService {
         ? await this.search.searchByText({ ...filters, query: query.q })
         : await this.search.searchByVector({ ...filters, vector, model: this.provider.model });
 
-    return { items: await this.withShops(rows), degraded: vector === null };
+    return { items: await toSearchItems(rows, this.shops), degraded: vector === null };
   }
 
   async getSimilar(productId: string, limit: number): Promise<SimilarResult> {
@@ -89,7 +88,7 @@ export class SearchService {
       limit,
     });
 
-    return { items: await this.withShops(rows) };
+    return { items: await toSearchItems(rows, this.shops) };
   }
 
   /**
@@ -117,37 +116,6 @@ export class SearchService {
       throw DomainError.notFound('CATEGORY_NOT_FOUND', 'Категория не найдена');
     }
     return path;
-  }
-
-  /** Витринные мастерские — публичный API `shops`; гонку скрытия закрывает та же проверка. */
-  private async withShops(rows: readonly SearchRow[]): Promise<SearchItem[]> {
-    if (rows.length === 0) {
-      return [];
-    }
-
-    const shops = await this.shops.getShopsByIds([...new Set(rows.map((row) => row.shopId))]);
-    const shopsById = new Map(shops.map((shop) => [shop.id, shop]));
-
-    const items: SearchItem[] = [];
-    for (const row of rows) {
-      const shop = shopsById.get(row.shopId);
-      if (!shop || shop.status !== 'ACTIVE' || shop.isHidden) {
-        continue;
-      }
-      items.push({
-        id: row.productId,
-        slug: row.slug,
-        title: row.title,
-        shopId: row.shopId,
-        shopSlug: shop.slug,
-        shopName: shop.name,
-        priceFromMinor: row.priceFromMinor,
-        imageUrls: row.imageUrls,
-        publishedAt: row.publishedAt,
-        score: row.score,
-      });
-    }
-    return items;
   }
 }
 

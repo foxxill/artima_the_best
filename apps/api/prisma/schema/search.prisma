@@ -9,6 +9,16 @@ enum EmbeddingJobStatus {
   @@schema("search")
 }
 
+/// Сигнал интереса для персональных рекомендаций (MVP §7.6).
+/// Вес задаётся не здесь, а в SQL отбора: `ORDER=3`, `CART=2`, `VIEW=1`.
+enum InteractionKind {
+  VIEW
+  CART
+  ORDER
+
+  @@schema("search")
+}
+
 /// Проекция товара для выдачи. Содержит то, что нужно фильтрам и сортировке,
 /// и не требует JOIN с `catalog` на каждый поиск. `sourceHash` дублируется здесь,
 /// чтобы понимать «документ изменился?», не открывая таблицу векторов.
@@ -60,5 +70,20 @@ model EmbeddingJob {
   updatedAt DateTime           @updatedAt
 
   @@index([status, runAfter])
+  @@schema("search")
+}
+
+/// История взаимодействий. `userId`/`productId` — межмодульные ссылки без FK:
+/// владельцы строк живут в `identity` и `catalog` (MVP §4).
+/// Ошибка записи сигнала не должна ломать карточку, корзину или оплату (MVP §7.6).
+model UserInteraction {
+  id        String          @id @default(uuid(7))
+  userId    String
+  productId String
+  kind      InteractionKind
+  createdAt DateTime        @default(now())
+
+  @@index([userId, createdAt])
+  @@index([productId, kind, createdAt])
   @@schema("search")
 }

@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router';
 import { parseRubles } from '../../lib/money';
 import { EmptyState, ErrorBox, PageLoading } from '../../ui/PageState';
 import { useSearchProducts } from '../search/queries';
+import { RecommendationsBlock } from '../recommendations/RecommendationsBlock';
 import { CategoryTree } from './CategoryTree';
 import { ProductGrid } from './ProductGrid';
 import { useCategories, useProductList } from './queries';
@@ -108,6 +109,8 @@ export function CatalogPage() {
               : 'Цены — в рублях, оплата и корзина появятся на следующих этапах MVP.'}
           </p>
         </div>
+
+        {!searching ? <RecommendationsBlock /> : null}
 
         {searching && search.data?.degraded ? (
           <div

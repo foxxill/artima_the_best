@@ -5,6 +5,7 @@ import { UnitOfWork } from '../../../shared/kernel/persistence/unit-of-work.js';
 import { CartService } from '../../cart/index.js';
 import { CatalogService } from '../../catalog/index.js';
 import { IdempotencyService } from '../../platform/index.js';
+import { RecommendationService } from '../../search/index.js';
 import { ShopsService, type Shop } from '../../shops/index.js';
 import type { OrderDetails } from '../domain/order.entity.js';
 import { OrderRepository } from '../domain/order.repository.js';
@@ -27,6 +28,7 @@ export class OrderService {
     private readonly shops: ShopsService,
     private readonly idempotency: IdempotencyService,
     private readonly paymentProvider: PaymentProvider,
+    private readonly recommendations: RecommendationService,
     private readonly uow: UnitOfWork,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
@@ -117,8 +119,9 @@ export class OrderService {
 
     const confirmation = await this.paymentProvider.confirmPayment(orderId, body.action);
     if (confirmation.status === 'SUCCEEDED') {
+      let transitioned = false;
       await this.uow.run(async (tx) => {
-        const transitioned = await this.orders.transition(
+        transitioned = await this.orders.transition(
           {
             orderId,
             fromStatus: 'PENDING_PAYMENT',
@@ -134,6 +137,13 @@ export class OrderService {
           await this.catalog.commit(orderId, tx);
         }
       });
+      if (transitioned) {
+        await this.recommendations.recordInteractions(
+          buyerUserId,
+          order.items.map((item) => item.productId),
+          'ORDER',
+        );
+      }
       await this.removePaidItems(buyerUserId, order);
     } else {
       await this.uow.run(async (tx) => {

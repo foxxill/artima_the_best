@@ -4,6 +4,11 @@ import { PrismaService } from '../../../shared/database/prisma.service.js';
 import type { DbTransaction } from '../../../shared/kernel/persistence/transaction.js';
 import type { EmbeddingSource } from '../domain/document-source.js';
 import type {
+  PopularRecommendationsInput,
+  RecordInteractionsInput,
+  TasteRecommendationsInput,
+} from '../domain/recommendation.entity.js';
+import type {
   SearchRow,
   SimilarSearchInput,
   TextSearchInput,
@@ -377,6 +382,169 @@ export class PrismaSearchRepository extends SearchRepository {
        ORDER BY e."embedding" <=> source."vector" ASC,
                 d."publishedAt" DESC NULLS LAST,
                 d."productId" ASC
+       LIMIT ${input.limit}
+    `;
+
+    return rows.map(toSearchRow);
+  }
+
+  async recordInteractions(input: RecordInteractionsInput): Promise<void> {
+    if (input.productIds.length === 0) {
+      return;
+    }
+
+    // Дубликаты не схлопываем: это история. Окно и «лучший сигнал на товар»
+    // применяются при чтении (MVP §7.6).
+    await this.prisma.userInteraction.createMany({
+      data: input.productIds.map((productId) => ({
+        userId: input.userId,
+        productId,
+        kind: input.kind,
+      })),
+    });
+  }
+
+  async findTasteRecommendations(input: TasteRecommendationsInput): Promise<SearchRow[]> {
+    if (input.shopIds.length === 0) {
+      return [];
+    }
+
+    // MVP: cross-module read — `cart.*` и `orders.*` читаются только `search` (MVP §4).
+    // Веса влияют на отбор товаров в окно, а не на усреднение: pgvector не умеет
+    // взвешенное среднее, а свой агрегат ради MVP не нужен (MVP §7.6).
+    const rows = await this.prisma.$queryRaw<RawSearchRow[]>`
+      WITH ranked AS (
+        SELECT ui."productId",
+               ui."createdAt",
+               (CASE ui."kind" WHEN 'ORDER' THEN 3 WHEN 'CART' THEN 2 ELSE 1 END) AS "w",
+               ROW_NUMBER() OVER (
+                 PARTITION BY ui."productId"
+                 ORDER BY (CASE ui."kind" WHEN 'ORDER' THEN 3 WHEN 'CART' THEN 2 ELSE 1 END) DESC,
+                          ui."createdAt" DESC
+               ) AS "rn"
+          FROM "search"."UserInteraction" ui
+         WHERE ui."userId" = ${input.userId}
+           AND ui."createdAt" > now() - interval '30 days'
+      ),
+      recent AS (
+        SELECT "productId", "w", "createdAt"
+          FROM ranked
+         WHERE "rn" = 1
+         ORDER BY "w" DESC, "createdAt" DESC
+         LIMIT 50
+      ),
+      taste AS (
+        SELECT avg(e."embedding") AS "vector"
+          FROM recent r
+          JOIN "search"."ProductEmbedding" e
+            ON e."productId" = r."productId" AND e."model" = ${input.model}
+      ),
+      excluded AS (
+        SELECT "productId" FROM recent
+        UNION
+        SELECT ci."productId"
+          FROM "cart"."CartItem" ci
+          JOIN "cart"."Cart" c ON c."id" = ci."cartId"
+         WHERE c."userId" = ${input.userId}
+        UNION
+        SELECT oi."productId"
+          FROM "orders"."OrderItem" oi
+          JOIN "orders"."Order" o ON o."id" = oi."orderId"
+         WHERE o."buyerUserId" = ${input.userId}
+           AND o."status" IN ('PAID', 'SHIPPED', 'COMPLETED')
+      )
+      SELECT d."productId"      AS "productId",
+             d."shopId"         AS "shopId",
+             d."title"          AS "title",
+             p."slug"           AS "slug",
+             d."priceFromMinor" AS "priceFromMinor",
+             p."imageUrls"      AS "imageUrls",
+             d."publishedAt"    AS "publishedAt",
+             1 - (e."embedding" <=> t."vector") AS "score"
+        FROM taste t
+        JOIN "search"."ProductEmbedding" e ON e."model" = ${input.model}
+        JOIN "search"."ProductSearchDoc" d ON d."productId" = e."productId"
+        JOIN "catalog"."Product" p ON p."id" = d."productId"
+       WHERE t."vector" IS NOT NULL
+         AND d."isPublished"
+         AND NOT d."isHidden"
+         AND d."inStock"
+         AND d."shopId" IN (${Prisma.join(input.shopIds)})
+         AND d."productId" NOT IN (SELECT "productId" FROM excluded)
+       ORDER BY e."embedding" <=> t."vector" ASC,
+                d."publishedAt" DESC NULLS LAST,
+                d."productId" ASC
+       LIMIT ${input.limit}
+    `;
+
+    return rows.map(toSearchRow);
+  }
+
+  async findPopularRecommendations(input: PopularRecommendationsInput): Promise<SearchRow[]> {
+    if (input.shopIds.length === 0) {
+      return [];
+    }
+
+    // Популярное читает `catalog.Product`, а не проекцию: при выключенном AI
+    // документов и векторов может не быть, но витрина обязана работать (MVP §7.7).
+    const rows = await this.prisma.$queryRaw<RawSearchRow[]>`
+      WITH ranked AS (
+        SELECT ui."productId",
+               ui."createdAt",
+               (CASE ui."kind" WHEN 'ORDER' THEN 3 WHEN 'CART' THEN 2 ELSE 1 END) AS "w",
+               ROW_NUMBER() OVER (
+                 PARTITION BY ui."productId"
+                 ORDER BY (CASE ui."kind" WHEN 'ORDER' THEN 3 WHEN 'CART' THEN 2 ELSE 1 END) DESC,
+                          ui."createdAt" DESC
+               ) AS "rn"
+          FROM "search"."UserInteraction" ui
+         WHERE ui."userId" = ${input.userId}
+           AND ui."createdAt" > now() - interval '30 days'
+      ),
+      recent AS (
+        SELECT "productId"
+          FROM ranked
+         WHERE "rn" = 1
+         ORDER BY "w" DESC, "createdAt" DESC
+         LIMIT 50
+      ),
+      excluded AS (
+        SELECT "productId" FROM recent
+        UNION
+        SELECT ci."productId"
+          FROM "cart"."CartItem" ci
+          JOIN "cart"."Cart" c ON c."id" = ci."cartId"
+         WHERE c."userId" = ${input.userId}
+        UNION
+        SELECT oi."productId"
+          FROM "orders"."OrderItem" oi
+          JOIN "orders"."Order" o ON o."id" = oi."orderId"
+         WHERE o."buyerUserId" = ${input.userId}
+           AND o."status" IN ('PAID', 'SHIPPED', 'COMPLETED')
+      )
+      SELECT p."id"             AS "productId",
+             p."shopId"         AS "shopId",
+             p."title"          AS "title",
+             p."slug"           AS "slug",
+             p."priceFromMinor" AS "priceFromMinor",
+             p."imageUrls"      AS "imageUrls",
+             p."publishedAt"    AS "publishedAt",
+             0::float8          AS "score"
+        FROM "catalog"."Product" p
+       WHERE p."status" = 'PUBLISHED'
+         AND NOT p."isHidden"
+         AND p."shopId" IN (${Prisma.join(input.shopIds)})
+         AND EXISTS (
+           SELECT 1
+             FROM "catalog"."ProductVariant" v
+            WHERE v."productId" = p."id"
+              AND v."isActive"
+              AND (v."stockQty" IS NULL OR v."stockQty" - v."reservedQty" > 0)
+         )
+         AND p."id" NOT IN (SELECT "productId" FROM excluded)
+       ORDER BY p."salesCount" DESC,
+                p."publishedAt" DESC NULLS LAST,
+                p."id" ASC
        LIMIT ${input.limit}
     `;
 

@@ -19,7 +19,7 @@ npm run web:check    # eslint + tsc + vitest
 src/
 ├── api/        # клиент (fetch + cookie), типы ответов, модули эндпоинтов
 ├── app/        # маршруты, layout, сессия, query-client
-├── features/   # auth, cart, catalog, product, search, shop, profile, seller, orders, not-found
+├── features/   # auth, cart, catalog, product, search, recommendations, shop, profile, seller, orders, not-found
 ├── lib/        # деньги: копейки ↔ рубли, Intl.NumberFormat
 ├── ui/         # небольшие презентационные компоненты
 └── test/       # setup для Testing Library
@@ -29,7 +29,7 @@ src/
 
 | Путь | Страница | API |
 |---|---|---|
-| `/` | каталог: категории, цена, наличие, «показать ещё» | `GET /api/categories`, `GET /api/products` |
+| `/` | каталог: категории, цена, наличие, «показать ещё», блок рекомендаций | `GET /api/categories`, `GET /api/products`, `GET /api/recommendations` |
 | `/shops/:shopSlug` | витрина мастерской | `GET /api/shops/:slug`, `GET /api/products?shop=` |
 | `/shops/:shopSlug/products/:productSlug` | карточка товара и варианты | `GET /api/shops/:shopSlug/products/:slug` |
 | `/login` | вход по email (MVP-заглушка) | `POST /api/auth/dev-login` |
@@ -58,7 +58,6 @@ src/
 ## Чего в этом срезе нет
 
 - реальной оплаты: `/dev/pay` — заглушка, деньги не списываются;
-- рекомендаций (этап 7); поиск и «похожие» уже есть (этапы 3–4);
 - редактирования галереи после создания товара: при создании фото загружаются в MinIO
   или задаются внешними URL (до 10);
 - редактирования и архивации товара, настроек мастерской (API готов, формы появятся позже).
@@ -67,5 +66,5 @@ src/
 
 `vitest` + `jsdom`: разбор денег и конверта ошибок API, страница корзины (пустое состояние,
 группировка по мастерским, недоступный товар), checkout (мастерские, контакты, delivery и
-`Idempotency-Key`). Запросы в компонентных тестах подменяются через `vi.mock` модулей
-`src/api`; MSW не нужен.
+`Idempotency-Key`), блок рекомендаций («Для вас» / «Популярное»). Запросы в компонентных тестах
+подменяются через `vi.mock` модулей `src/api`; MSW не нужен.

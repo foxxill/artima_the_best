@@ -7,6 +7,7 @@ import { UnitOfWork } from '../../../shared/kernel/persistence/unit-of-work.js';
 import { CartService, type CheckoutCart, type CheckoutCartItem } from '../../cart/index.js';
 import { CatalogService, type SellableVariant } from '../../catalog/index.js';
 import { IdempotencyService, PlatformSettingsService } from '../../platform/index.js';
+import { RecommendationService } from '../../search/index.js';
 import { ShopsService, type Shop } from '../../shops/index.js';
 import type { CreateOrderData, CreateOrderItemData, SellerContacts } from '../domain/order.entity.js';
 import { OrderRepository } from '../domain/order.repository.js';
@@ -74,6 +75,7 @@ export class CheckoutService {
     private readonly platform: PlatformSettingsService,
     private readonly idempotency: IdempotencyService,
     private readonly paymentProvider: PaymentProvider,
+    private readonly recommendations: RecommendationService,
     private readonly uow: UnitOfWork,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
@@ -143,7 +145,7 @@ export class CheckoutService {
       const status = payment.status === 'SUCCEEDED' ? 'PAID' : 'PENDING_PAYMENT';
 
       if (payment.status === 'SUCCEEDED') {
-        await this.markPaid(order);
+        await this.markPaid(order, buyerUserId);
         for (const item of order.items) {
           paidVariantIds.add(item.variantId);
         }
@@ -371,9 +373,10 @@ export class CheckoutService {
     return prepared;
   }
 
-  private async markPaid(order: CreateOrderData): Promise<void> {
+  private async markPaid(order: CreateOrderData, buyerUserId: string): Promise<void> {
+    let transitioned = false;
     await this.uow.run(async (tx) => {
-      const transitioned = await this.orders.transition(
+      transitioned = await this.orders.transition(
         {
           orderId: order.id,
           fromStatus: 'PENDING_PAYMENT',
@@ -392,6 +395,16 @@ export class CheckoutService {
         await this.catalog.commit(order.id, tx);
       }
     });
+
+    // Сигнал пишется после коммита и только один раз: повтор идемпотентного
+    // checkout не создаёт второй `ORDER` (MVP §7.6).
+    if (transitioned) {
+      await this.recommendations.recordInteractions(
+        buyerUserId,
+        order.items.map((item) => item.productId),
+        'ORDER',
+      );
+    }
   }
 }
 

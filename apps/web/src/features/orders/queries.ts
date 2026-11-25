@@ -11,6 +11,7 @@ import {
 } from '../../api/orders';
 import type { CheckoutInput } from '../../api/orders-types';
 import { cartKey } from '../cart/queries';
+import { recommendationsKey } from '../recommendations/queries';
 
 export const ordersKey = ['orders'] as const;
 export const sellerOrdersKey = ['seller-orders'] as const;
@@ -48,6 +49,7 @@ function useInvalidateOrders() {
       client.invalidateQueries({ queryKey: ordersKey }),
       client.invalidateQueries({ queryKey: sellerOrdersKey }),
       client.invalidateQueries({ queryKey: ['order'] }),
+      client.invalidateQueries({ queryKey: recommendationsKey }),
     ]);
   };
 }
@@ -61,6 +63,7 @@ export function useCheckout() {
       await Promise.all([
         client.invalidateQueries({ queryKey: cartKey }),
         client.invalidateQueries({ queryKey: ordersKey }),
+        client.invalidateQueries({ queryKey: recommendationsKey }),
       ]);
     },
   });

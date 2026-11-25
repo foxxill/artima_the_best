@@ -3,6 +3,7 @@ import { PlatformModule } from '../platform/index.js';
 import { ShopsModule } from '../shops/index.js';
 import { EmbeddingQueue } from './application/embedding-queue.js';
 import { EmbeddingWorker } from './application/embedding.worker.js';
+import { RecommendationService } from './application/recommendation.service.js';
 import { SearchProjection } from './application/search-projection.js';
 import { SearchService } from './application/search.service.js';
 import { EmbeddingProvider } from './domain/ports/embedding-provider.port.js';
@@ -10,16 +11,19 @@ import { SearchRepository } from './domain/search.repository.js';
 import { AiTunnelEmbeddingProvider } from './infrastructure/ai-tunnel-embedding.provider.js';
 import { PrismaSearchRepository } from './infrastructure/prisma-search.repository.js';
 import { SearchSchemaGuard } from './infrastructure/search-schema.guard.js';
+import { RecommendationsController } from './presentation/recommendations.controller.js';
 import { SearchController } from './presentation/search.controller.js';
 
 /**
  * `search` не импортирует `catalog`: документ и проекция читаются из `catalog.*`
- * напрямую (MVP §4). Обратная зависимость — `catalog` вызывает `EmbeddingQueue`
- * и `SearchProjection` в своих транзакциях. `shops` и `platform` — публичные API.
+ * напрямую (MVP §4). Рекомендации также читают `cart.*`/`orders.*` в своих SQL
+ * (`MVP: cross-module read`). Обратная зависимость — `catalog`/`cart`/`orders`
+ * вызывают публичные `EmbeddingQueue`, `SearchProjection` и `RecommendationService`.
+ * `shops` и `platform` — публичные API.
  */
 @Module({
   imports: [PlatformModule, ShopsModule],
-  controllers: [SearchController],
+  controllers: [SearchController, RecommendationsController],
   providers: [
     PrismaSearchRepository,
     AiTunnelEmbeddingProvider,
@@ -28,6 +32,7 @@ import { SearchController } from './presentation/search.controller.js';
     EmbeddingQueue,
     SearchProjection,
     SearchService,
+    RecommendationService,
     { provide: SearchRepository, useExisting: PrismaSearchRepository },
     { provide: EmbeddingProvider, useExisting: AiTunnelEmbeddingProvider },
   ],
@@ -36,6 +41,7 @@ import { SearchController } from './presentation/search.controller.js';
     SearchProjection,
     EmbeddingWorker,
     SearchService,
+    RecommendationService,
     SearchRepository,
     EmbeddingProvider,
   ],

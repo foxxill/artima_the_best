@@ -1,5 +1,9 @@
-import { Controller, Get, Param, Query } from '@nestjs/common';
+import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
 import { ZodValidationPipe } from '../../../shared/kernel/web/zod-validation.pipe.js';
+import { CurrentPrincipalOptional } from '../../../shared/kernel/web/auth/current-principal.decorator.js';
+import { OptionalAuthGuard } from '../../../shared/kernel/web/auth/optional-auth.guard.js';
+import type { AuthenticatedPrincipal } from '../../../shared/kernel/web/auth/principal.js';
+import { RecommendationService } from '../../search/index.js';
 import { CatalogService } from '../application/catalog.service.js';
 import {
   listProductsQuerySchema,
@@ -41,7 +45,10 @@ export interface ProductCardResponse {
 
 @Controller()
 export class CatalogController {
-  constructor(private readonly catalog: CatalogService) {}
+  constructor(
+    private readonly catalog: CatalogService,
+    private readonly recommendations: RecommendationService,
+  ) {}
 
   @Get('products')
   list(
@@ -51,11 +58,19 @@ export class CatalogController {
   }
 
   @Get('shops/:shopSlug/products/:slug')
+  @UseGuards(OptionalAuthGuard)
   async card(
     @Param('shopSlug') shopSlug: string,
     @Param('slug') slug: string,
+    @CurrentPrincipalOptional() principal: AuthenticatedPrincipal | undefined,
   ): Promise<ProductCardResponse> {
     const { product, category, shop } = await this.catalog.getProduct(shopSlug, slug);
+
+    // Просмотр залогиненным не-владельцем — сигнал рекомендаций (MVP §7.6).
+    // Ошибка записи проглатывается внутри сервиса: карточка не должна падать.
+    if (principal && principal.userId !== shop.ownerUserId) {
+      await this.recommendations.recordInteraction(principal.userId, product.id, 'VIEW');
+    }
 
     return {
       id: product.id,

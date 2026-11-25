@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { CartModule } from '../cart/index.js';
 import { CatalogModule } from '../catalog/index.js';
 import { PlatformModule } from '../platform/index.js';
+import { SearchModule } from '../search/index.js';
 import { ShopsModule } from '../shops/index.js';
 import { CheckoutService } from './application/checkout.service.js';
 import { OrderExpiryWorker } from './application/order-expiry.worker.js';
@@ -17,7 +18,7 @@ import { SellerOrdersController } from './presentation/seller-orders.controller.
  * `orders` не импортирует инфраструктуру платежей.
  */
 @Module({
-  imports: [CartModule, CatalogModule, PlatformModule, ShopsModule],
+  imports: [CartModule, CatalogModule, PlatformModule, SearchModule, ShopsModule],
   controllers: [CheckoutController, OrdersController, SellerOrdersController],
   providers: [
     CheckoutService,

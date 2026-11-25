@@ -6,6 +6,7 @@ import {
   removeCartItem,
   updateCartItemQty,
 } from '../../api/cart';
+import { recommendationsKey } from '../recommendations/queries';
 
 export const cartKey = ['cart'] as const;
 
@@ -28,7 +29,10 @@ export function useAddToCart() {
   return useMutation({
     mutationFn: (input: AddToCartInput) => addCartItem(input.variantId, input.qty ?? 1),
     onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: cartKey });
+      await Promise.all([
+        client.invalidateQueries({ queryKey: cartKey }),
+        client.invalidateQueries({ queryKey: recommendationsKey }),
+      ]);
     },
   });
 }
@@ -43,7 +47,10 @@ export function useUpdateCartQty() {
   return useMutation({
     mutationFn: (input: UpdateCartQtyInput) => updateCartItemQty(input.itemId, input.qty),
     onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: cartKey });
+      await Promise.all([
+        client.invalidateQueries({ queryKey: cartKey }),
+        client.invalidateQueries({ queryKey: recommendationsKey }),
+      ]);
     },
   });
 }
@@ -53,7 +60,10 @@ export function useRemoveCartItem() {
   return useMutation({
     mutationFn: removeCartItem,
     onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: cartKey });
+      await Promise.all([
+        client.invalidateQueries({ queryKey: cartKey }),
+        client.invalidateQueries({ queryKey: recommendationsKey }),
+      ]);
     },
   });
 }
@@ -63,7 +73,10 @@ export function useClearCart() {
   return useMutation({
     mutationFn: clearCart,
     onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: cartKey });
+      await Promise.all([
+        client.invalidateQueries({ queryKey: cartKey }),
+        client.invalidateQueries({ queryKey: recommendationsKey }),
+      ]);
     },
   });
 }

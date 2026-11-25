@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { CatalogService, SellableVariant } from '../../catalog/index.js';
+import type { RecommendationService } from '../../search/index.js';
 import type { Shop, ShopsService } from '../../shops/index.js';
 import { CartService } from './cart.service.js';
 import type { CartItemRecord, CartRecord } from '../domain/cart.entity.js';
@@ -92,16 +93,21 @@ function build(
   const shops = {
     getShopsByIds: vi.fn(async () => [...(options.shops ?? [shop()])]),
   };
+  const recommendations = {
+    recordInteraction: vi.fn(async () => undefined),
+  };
 
   return {
     service: new CartService(
       repository as unknown as CartRepository,
       catalog as unknown as CatalogService,
       shops as unknown as ShopsService,
+      recommendations as unknown as RecommendationService,
     ),
     repository,
     catalog,
     shops,
+    recommendations,
   };
 }
 
@@ -119,10 +125,11 @@ describe('CartService', () => {
   });
 
   it('добавляет позицию со снимками текущего каталога', async () => {
-    const { service, repository } = build();
+    const { service, repository, recommendations } = build();
 
     await service.addItem('u1', 'v1', 2);
 
+    expect(recommendations.recordInteraction).toHaveBeenCalledWith('u1', 'p1', 'CART');
     expect(repository.addItem).toHaveBeenCalledWith('u1', {
       productId: 'p1',
       variantId: 'v1',

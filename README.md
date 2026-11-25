@@ -11,7 +11,7 @@
 
 - `docs/ARCHITECTURE-MVP.md` — объём MVP, схема данных, этапы 0–7 и их DoD;
 - `docs/ARCHITECTURE-0.0.md` — целевая архитектура (baseline 3.0);
-- `docs/dev_stages/stage0.md` … `stage6.md` — отчёты по закрытым этапам.
+- `docs/dev_stages/stage0.md` … `stage7.md` — отчёты по закрытым этапам.
 
 **Пути в документации указаны относительно `apps/api`** (`src/`, `prisma/`, `test/`), потому что она
 писалась до переноса в монорепозиторий.
@@ -31,7 +31,7 @@ Copy-Item apps/api/.env.example apps/api/.env    # затем вписать с�
 npm run api:build                                # prisma generate + tsc
 npm run migrate:deploy
 npm run seed:categories
-npm run seed:demo                                # 3 мастерские и 9 товаров для UI
+npm run seed:demo                                # 3 мастерские и 30 товаров для UI
 npm run dev                                      # API :3000 + web :5173
 ```
 
@@ -117,7 +117,7 @@ npm run embeddings:backfill    # задачи всем опубликованн�
 npm run embeddings:status      # DONE, число векторов, ошибки
 ```
 
-Поиск и «похожие» — этап 4, ниже; рекомендации — этап 7.
+Поиск и «похожие» — этап 4, ниже; рекомендации — этап 7, в конце.
 
 ## Поиск и «похожие» (этап 4)
 
@@ -185,3 +185,20 @@ Checkout требует входа и заголовок `Idempotency-Key`. Од
 
 UI: `/checkout`, `/orders`, `/orders/:id`, `/seller/orders`, `/dev/pay/:orderId`.
 Полный отчёт — `docs/dev_stages/stage6.md`.
+
+## Рекомендации (этап 7)
+
+`GET /api/recommendations` доступен только вошедшему: для анонима — `401`. В ответе
+`{ items, degraded }`, до 12 товаров.
+
+- сигналы пишутся в `search.UserInteraction`: `VIEW` — открытие карточки вошедшим
+  не-владельцем, `CART` — добавление в корзину, `ORDER` — переход заказа в `PAID`;
+- вкусовая выдача: окно 50 товаров за 30 дней, одна запись на товар, вес `ORDER=3`/`CART=2`/`VIEW=1`,
+  среднее сохранённых векторов; просмотренное, лежащее в корзине и купленное исключено;
+- холодный старт и недоступные векторы: популярное по `salesCount`/`publishedAt` и
+  `degraded: true`; популярное читает `catalog.Product`, поэтому работает без AI;
+- ошибка записи сигнала не ломает карточку, корзину или оплату;
+- UI: блок «Для вас»/«Популярное» на главной. Для персональной выдачи нужны векторы:
+  после `seed:demo` выполните `npm run embeddings:backfill` или дождитесь воркера.
+
+Полный отчёт — `docs/dev_stages/stage7.md`.
