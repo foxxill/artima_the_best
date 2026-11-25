@@ -1,0 +1,27 @@
+enum ShopStatus {
+  DRAFT
+  ACTIVE
+  SUSPENDED
+  CLOSED
+
+  @@schema("shops")
+}
+
+model Shop {
+  id                 String     @id @default(uuid(7))
+  ownerUserId        String     @unique
+  slug               String     @unique
+  name               String
+  description        String?
+  city               String?
+  logoUrl            String?
+  status             ShopStatus @default(ACTIVE)
+  isHidden           Boolean    @default(false)
+  shippingPriceMinor Int        @default(0)
+  pickupAvailable    Boolean    @default(true)
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+
+  @@index([status, isHidden])
+  @@schema("shops")
+}

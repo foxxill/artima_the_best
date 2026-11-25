@@ -1,0 +1,52 @@
+import { z } from 'zod';
+
+/** Тот же формат, что проверяет `Shop_slug_format_chk` (MVP §9.2). */
+const SHOP_SLUG_PATTERN = /^[a-z0-9-]{3,60}$/;
+
+const trimmed = (min: number, max: number) =>
+  z
+    .string()
+    .transform((value) => value.trim())
+    .pipe(z.string().min(min).max(max));
+
+/** Пустая строка превращается в `null`: в БД «нет описания» — это NULL, а не `''`. */
+const optionalText = (max: number) =>
+  z
+    .string()
+    .transform((value) => value.trim())
+    .pipe(z.string().max(max))
+    .transform((value) => (value.length === 0 ? null : value));
+
+export const createShopSchema = z.object({
+  name: trimmed(2, 100),
+  slug: z
+    .string()
+    .min(3)
+    .max(60)
+    .transform((value) => value.trim().toLowerCase())
+    .refine((value) => SHOP_SLUG_PATTERN.test(value), {
+      message: 'Адрес: 3–60 символов, латиница, цифры и дефис',
+    }),
+  description: optionalText(2000).optional(),
+  city: optionalText(100).optional(),
+  logoUrl: z.httpUrl().max(500).optional(),
+  shippingPriceMinor: z.number().int().min(0).max(100_000_000).default(0),
+  pickupAvailable: z.boolean().default(true),
+});
+
+export type CreateShopBody = z.infer<typeof createShopSchema>;
+
+export const updateShopSchema = z
+  .object({
+    name: trimmed(2, 100).optional(),
+    description: optionalText(2000).nullable().optional(),
+    city: optionalText(100).nullable().optional(),
+    logoUrl: z.httpUrl().max(500).nullable().optional(),
+    shippingPriceMinor: z.number().int().min(0).max(100_000_000).optional(),
+    pickupAvailable: z.boolean().optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, {
+    message: 'Нужно хотя бы одно поле',
+  });
+
+export type UpdateShopBody = z.infer<typeof updateShopSchema>;

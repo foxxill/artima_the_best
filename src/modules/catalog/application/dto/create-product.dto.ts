@@ -1,0 +1,87 @@
+import { z } from 'zod';
+import {
+  MAX_PRODUCT_IMAGES,
+  MAX_PRODUCT_VARIANTS,
+  isValidProductSlug,
+  normalizeProductSlug,
+} from '../../domain/slug.js';
+
+const trimmed = (min: number, max: number) =>
+  z
+    .string()
+    .transform((value) => value.trim())
+    .pipe(z.string().min(min).max(max));
+
+const imageUrl = z.httpUrl().max(500);
+
+export const productSlugSchema = z
+  .string()
+  .min(3)
+  .max(120)
+  .transform(normalizeProductSlug)
+  .refine(isValidProductSlug, {
+    message: 'Адрес: 3–120 символов, латиница, цифры и дефис',
+  });
+
+const variantSchema = z.object({
+  title: trimmed(1, 80),
+  priceMinor: z.number().int().min(1).max(100_000_000),
+  /** `null` — изготовление на заказ (безлимит). */
+  stockQty: z.number().int().min(0).max(1_000_000).nullable().default(null),
+  attributes: z.record(z.string().max(40), z.string().max(80)).default({}),
+  isDefault: z.boolean().optional(),
+  leadTimeDays: z.number().int().min(0).max(60).nullable().optional(),
+});
+
+export const createProductSchema = z
+  .object({
+    categoryId: z.uuid(),
+    slug: productSlugSchema,
+    title: trimmed(3, 160),
+    description: trimmed(10, 5000),
+    materials: z.array(trimmed(1, 60)).max(20).default([]),
+    tags: z.array(trimmed(1, 40)).max(20).default([]),
+    imageUrls: z.array(imageUrl).max(MAX_PRODUCT_IMAGES).default([]),
+    leadTimeDays: z.number().int().min(0).max(60).nullable().optional(),
+    variants: z.array(variantSchema).min(1).max(MAX_PRODUCT_VARIANTS),
+  })
+  .superRefine((value, context) => {
+    const markedDefault = value.variants.filter((variant) => variant.isDefault === true).length;
+    if (markedDefault > 1) {
+      context.addIssue({
+        code: 'custom',
+        path: ['variants'],
+        message: 'Вариант по умолчанию может быть только один',
+      });
+    }
+
+    const titles = new Set<string>();
+    for (const variant of value.variants) {
+      const key = variant.title.toLowerCase();
+      if (titles.has(key)) {
+        context.addIssue({
+          code: 'custom',
+          path: ['variants'],
+          message: `Повтор названия варианта: ${variant.title}`,
+        });
+      }
+      titles.add(key);
+    }
+  });
+
+export type CreateProductBody = z.infer<typeof createProductSchema>;
+export type CreateVariantBody = CreateProductBody['variants'][number];
+
+export const updateProductSchema = z
+  .object({
+    categoryId: z.uuid().optional(),
+    title: trimmed(3, 160).optional(),
+    description: trimmed(10, 5000).optional(),
+    materials: z.array(trimmed(1, 60)).max(20).optional(),
+    tags: z.array(trimmed(1, 40)).max(20).optional(),
+    imageUrls: z.array(imageUrl).max(MAX_PRODUCT_IMAGES).optional(),
+    leadTimeDays: z.number().int().min(0).max(60).nullable().optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, { message: 'Нужно хотя бы одно поле' });
+
+export type UpdateProductBody = z.infer<typeof updateProductSchema>;

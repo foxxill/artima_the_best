@@ -1,0 +1,20 @@
+export { CatalogModule } from './catalog.module.js';
+export { CatalogService } from './application/catalog.service.js';
+export type { ProductCard } from './application/catalog.service.js';
+export type { ListProductsQueryBody } from './application/dto/list-products.query.js';
+export type {
+  CreateProductBody,
+  UpdateProductBody,
+} from './application/dto/create-product.dto.js';
+export type { AdjustStockBody } from './application/dto/adjust-stock.dto.js';
+export type { Category, CategoryNode } from './domain/category.entity.js';
+export type {
+  Product,
+  ProductListItem,
+  ProductPage,
+  ProductStatus,
+  ProductVariant,
+  ProductWithVariants,
+  SellableVariant,
+} from './domain/product.entity.js';
+export type { ReserveItem } from './domain/stock.entity.js';

@@ -1,0 +1,21 @@
+node_modules/
+dist/
+coverage/
+.vite/
+*.tsbuildinfo
+*.log
+
+# Секреты: у каждого приложения свой .env, в репозиторий попадает только пример.
+.env
+.env.*
+!.env.example
+
+# Генерируемый Prisma-клиент (создаётся `prisma generate`).
+src/generated/
+apps/api/src/generated/
+
+# IDE и OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

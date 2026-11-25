@@ -1,0 +1,34 @@
+import { execSync } from 'node:child_process';
+import pg from 'pg';
+import './env.js';
+
+/**
+ * Тестовая БД создаётся и мигрирует один раз на прогон: e2e проверяют настоящий SQL,
+ * включая CHECK-ограничения, поэтому моки Prisma не используются (MVP §11.2).
+ */
+export default async function setup(): Promise<void> {
+  const databaseUrl = process.env.DATABASE_URL;
+  if (!databaseUrl) {
+    throw new Error('DATABASE_URL не задан для e2e');
+  }
+
+  await ensureDatabase(databaseUrl);
+  execSync('npx prisma migrate deploy', { stdio: 'inherit', env: process.env });
+}
+
+async function ensureDatabase(databaseUrl: string): Promise<void> {
+  const parsed = new URL(databaseUrl);
+  const database = parsed.pathname.replace(/^\//, '');
+  parsed.pathname = '/postgres';
+
+  const client = new pg.Client({ connectionString: parsed.toString() });
+  await client.connect();
+  try {
+    const existing = await client.query('SELECT 1 FROM pg_database WHERE datname = $1', [database]);
+    if (existing.rowCount === 0) {
+      await client.query(`CREATE DATABASE "${database}"`);
+    }
+  } finally {
+    await client.end();
+  }
+}

@@ -1,0 +1,39 @@
+enum AccountStatus {
+  ACTIVE
+  BLOCKED
+  DELETED
+
+  @@schema("identity")
+}
+
+enum Role {
+  BUYER
+  SELLER
+  ADMIN
+
+  @@schema("identity")
+}
+
+model Account {
+  id          String        @id @default(uuid(7))
+  email       String        @unique
+  status      AccountStatus @default(ACTIVE)
+  lastLoginAt DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  roles AccountRole[]
+
+  @@index([status])
+  @@schema("identity")
+}
+
+model AccountRole {
+  accountId String
+  role      Role
+  grantedAt DateTime @default(now())
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@id([accountId, role])
+  @@schema("identity")
+}
