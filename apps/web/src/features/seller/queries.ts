@@ -1,12 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { createShop, getMyShop } from '../../api/shops';
+import { createShop, getMyShop, updateMyShop } from '../../api/shops';
 import {
   adjustStock,
   createProduct,
   listSellerProducts,
   publishProduct,
+  updateProduct,
   type AdjustStockBody,
 } from '../../api/seller';
+import type { UpdateProductInput } from '../../api/types';
 
 export const myShopKey = ['my-shop'] as const;
 export const sellerProductsKey = ['seller-products'] as const;
@@ -41,6 +43,19 @@ export function useCreateShop() {
   });
 }
 
+export function useUpdateMyShop() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: updateMyShop,
+    onSuccess: async () => {
+      await Promise.all([
+        client.invalidateQueries({ queryKey: myShopKey }),
+        client.invalidateQueries({ queryKey: ['shop'] }),
+      ]);
+    },
+  });
+}
+
 export function useCreateProduct() {
   const client = useQueryClient();
   return useMutation({
@@ -59,6 +74,21 @@ export function usePublishProduct() {
       await Promise.all([
         client.invalidateQueries({ queryKey: sellerProductsKey }),
         client.invalidateQueries({ queryKey: ['products'] }),
+      ]);
+    },
+  });
+}
+
+export function useUpdateProduct() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { readonly productId: string; readonly body: UpdateProductInput }) =>
+      updateProduct(input.productId, input.body),
+    onSuccess: async () => {
+      await Promise.all([
+        client.invalidateQueries({ queryKey: sellerProductsKey }),
+        client.invalidateQueries({ queryKey: ['products'] }),
+        client.invalidateQueries({ queryKey: ['product'] }),
       ]);
     },
   });

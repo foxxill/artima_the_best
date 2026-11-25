@@ -13,6 +13,7 @@
     "migrate:dev": "prisma migrate dev",
     "migrate:deploy": "prisma migrate deploy",
     "prisma:generate": "prisma generate",
+    "prisma:validate": "prisma validate",
     "seed:categories": "node scripts/seed-categories.mjs",
     "seed:demo": "node scripts/seed-demo.mjs",
     "media:init": "node scripts/media-init.mjs",

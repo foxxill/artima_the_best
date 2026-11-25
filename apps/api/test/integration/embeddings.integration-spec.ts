@@ -165,6 +165,24 @@ describe('Этап 3: векторы — задача, воркер, проек�
     expect(rows[0]?.hash).toBe(saved?.sourceHash);
   });
 
+  it('зависшая RUNNING-задача восстанавливается после рестарта', async () => {
+    const { id } = await createProduct(`e2e-embed-recovery${suffix}`);
+    await publish(id);
+
+    await prisma.$executeRaw`
+      UPDATE "search"."EmbeddingJob"
+         SET "status" = 'RUNNING'::"search"."EmbeddingJobStatus",
+             "updatedAt" = now() - interval '11 minutes'
+       WHERE "dedupeKey" = ${jobKey(id)}
+    `;
+
+    expect(await worker.recoverStaleJobs()).toBeGreaterThanOrEqual(1);
+    expect((await job(id))?.status).toBe('PENDING');
+
+    await worker.runOnce();
+    expect((await job(id))?.status).toBe('DONE');
+  });
+
   it('повторный пересчёт не вызывает модель', async () => {
     const { id } = await createProduct(`e2e-embed-repeat${suffix}`);
     await publish(id);

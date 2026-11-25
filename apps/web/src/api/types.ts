@@ -1,4 +1,4 @@
-export type Role = 'BUYER' | 'SELLER';
+export type Role = 'BUYER' | 'SELLER' | 'ADMIN';
 export type AccountStatus = 'ACTIVE' | 'BLOCKED' | 'DELETED';
 
 export interface AuthUser {
@@ -167,6 +167,25 @@ export interface CreateProductInput {
     readonly isDefault?: boolean;
     readonly leadTimeDays?: number | null;
   }>;
+}
+
+export interface UpdateProductVariantInput {
+  readonly id?: string;
+  readonly title: string;
+  readonly priceMinor: number;
+  readonly stockQty?: number | null;
+  readonly attributes?: Readonly<Record<string, string>>;
+  readonly isDefault?: boolean;
+  readonly leadTimeDays?: number | null;
+}
+
+export interface UpdateProductInput {
+  readonly title?: string;
+  readonly description?: string;
+  readonly materials?: readonly string[];
+  readonly tags?: readonly string[];
+  readonly leadTimeDays?: number | null;
+  readonly variants?: readonly UpdateProductVariantInput[];
 }
 
 export interface CreateShopInput {

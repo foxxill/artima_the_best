@@ -117,63 +117,72 @@ export class OrderService {
       throw error;
     }
 
-    const confirmation = await this.paymentProvider.confirmPayment(orderId, body.action);
-    if (confirmation.status === 'SUCCEEDED') {
-      let transitioned = false;
-      await this.uow.run(async (tx) => {
-        transitioned = await this.orders.transition(
-          {
-            orderId,
-            fromStatus: 'PENDING_PAYMENT',
-            toStatus: 'PAID',
-            actorType: 'SYSTEM',
-            actorId: null,
-            reason: 'manual payment approved',
-            data: { paidAt: new Date() },
-          },
-          tx,
-        );
+    try {
+      const confirmation = await this.paymentProvider.confirmPayment(orderId, body.action);
+      if (confirmation.status === 'SUCCEEDED') {
+        let transitioned = false;
+        await this.uow.run(async (tx) => {
+          transitioned = await this.orders.transition(
+            {
+              orderId,
+              fromStatus: 'PENDING_PAYMENT',
+              toStatus: 'PAID',
+              actorType: 'SYSTEM',
+              actorId: null,
+              reason: 'manual payment approved',
+              data: { paidAt: new Date() },
+            },
+            tx,
+          );
+          if (transitioned) {
+            await this.catalog.commit(orderId, tx);
+          }
+        });
         if (transitioned) {
-          await this.catalog.commit(orderId, tx);
+          await this.recommendations.recordInteractions(
+            buyerUserId,
+            order.items.map((item) => item.productId),
+            'ORDER',
+          );
         }
-      });
-      if (transitioned) {
-        await this.recommendations.recordInteractions(
-          buyerUserId,
-          order.items.map((item) => item.productId),
-          'ORDER',
-        );
+        await this.removePaidItems(buyerUserId, order);
+      } else {
+        await this.uow.run(async (tx) => {
+          const transitioned = await this.orders.transition(
+            {
+              orderId,
+              fromStatus: 'PENDING_PAYMENT',
+              toStatus: 'CANCELLED',
+              actorType: 'SYSTEM',
+              actorId: null,
+              reason: 'manual payment declined',
+              data: { cancelledAt: new Date(), cancelReason: 'Оплата отклонена' },
+            },
+            tx,
+          );
+          if (transitioned) {
+            await this.catalog.release(orderId, tx);
+          }
+        });
       }
-      await this.removePaidItems(buyerUserId, order);
-    } else {
-      await this.uow.run(async (tx) => {
-        const transitioned = await this.orders.transition(
-          {
-            orderId,
-            fromStatus: 'PENDING_PAYMENT',
-            toStatus: 'CANCELLED',
-            actorType: 'SYSTEM',
-            actorId: null,
-            reason: 'manual payment declined',
-            data: { cancelledAt: new Date(), cancelReason: 'Оплата отклонена' },
-          },
-          tx,
-        );
-        if (transitioned) {
-          await this.catalog.release(orderId, tx);
-        }
-      });
-    }
 
-    const response: PayResponse = {
-      orderId,
-      status: confirmation.status === 'SUCCEEDED' ? 'PAID' : 'CANCELLED',
-      paymentStatus: confirmation.status,
-    };
-    if (began.state === 'new') {
-      await this.idempotency.complete(began.recordId, 200, response);
+      const response: PayResponse = {
+        orderId,
+        status: confirmation.status === 'SUCCEEDED' ? 'PAID' : 'CANCELLED',
+        paymentStatus: confirmation.status,
+      };
+      if (began.state === 'new') {
+        await this.idempotency.complete(began.recordId, 200, response);
+      }
+      return response;
+    } catch (error) {
+      // Подтверждение платежа могло уже произойти; повтор с тем же ключом
+      // должен быть возможен, а не упираться в `IDEMPOTENCY_IN_PROGRESS`.
+      if (began.state === 'new') {
+        await this.idempotency.abort(began.recordId);
+      }
+      throw error;
     }
-    return response;
   }
 
   /**
@@ -332,6 +341,11 @@ export class OrderService {
       await this.paymentProvider.cancelPayment(order.id);
     }
     return cancelled;
+  }
+
+  /** Страховка от резервов, потерянных после сбоя/рестарта. */
+  releaseExpiredReservations(limit = 100): Promise<number> {
+    return this.catalog.releaseExpiredReservations(limit);
   }
 
   private async cancelPending(

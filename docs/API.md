@@ -1,0 +1,173 @@
+# HTTP API MVP
+
+Базовый путь — `/api` (переменная `API_PREFIX`). Формат — JSON, деньги — целые копейки
+(`*Minor`). Cookie `access_token` (`httpOnly`, `SameSite=Lax`) обязателен для закрытых
+маршрутов; фронтенд ходит на тот же origin через прокси `/api`.
+
+## Ошибки
+
+Единый конверт:
+
+```json
+{ "code": "VALIDATION_ERROR", "message": "…", "details": {}, "requestId": "…" }
+```
+
+`requestId` — из `x-request-id` или сгенерирован сервером. `422` — валидация (zod),
+`400` — пустой поисковый запрос, `401/403` — вход/роль, `404` — ресурс не найден или
+чужой, `409` — конфликт, `412` — недопустимый переход, `413` — файл больше лимита,
+`503` — медиа недоступно. Полный реестр кодов — `docs/ARCHITECTURE-MVP.md` §10.
+
+## Аутентификация
+
+| Метод | Путь | Описание |
+|---|---|---|
+| `POST` | `/api/auth/dev-login` | `{ email }` → `{ user, profile }`, ставит cookie |
+| `POST` | `/api/auth/logout` | `204`, очищает cookie |
+| `GET` | `/api/auth/me` | текущий аккаунт с ролями и статусом |
+| `GET/PATCH` | `/api/profile` | профиль текущего аккаунта |
+
+`dev-login` создаёт аккаунт при первом входе и выдаёт роль `BUYER`. Создание мастерской
+перевыпускает cookie с ролью `SELLER`. В production `AUTH_MODE=dev` запрещён.
+
+## Health
+
+| Метод | Путь | Описание |
+|---|---|---|
+| `GET` | `/api/health` | liveness: `{ status, uptimeSeconds }` |
+| `GET` | `/api/health/ready` | readiness: `SELECT 1`, `{ status, db }` |
+
+## Каталог и поиск
+
+| Метод | Путь | Примечание |
+|---|---|---|
+| `GET` | `/api/categories` | дерево категорий |
+| `GET` | `/api/products` | `category`, `shop`, `minPriceMinor`, `maxPriceMinor`, `inStock`, `cursor`, `limit ≤ 48` |
+| `GET` | `/api/shops/:shopSlug/products/:slug` | карточка; публичная, `OptionalAuthGuard` пишет `VIEW` |
+| `GET` | `/api/products/:productId/similar` | «похожие» по сохранённому вектору, `limit ≤ 24` (6) |
+| `GET` | `/api/search` | `q`, `category`, `minPriceMinor`, `maxPriceMinor`, `inStock`, `limit ≤ 48`; пустой `q` → `400` |
+| `GET` | `/api/recommendations` | только для вошедшего; до 12 товаров; `degraded: true` — популярное |
+
+Листинг — keyset-курсор по `(publishedAt, id)`, ответ `{ items, nextCursor }`.
+Поиск — top-N по косинусу без пагинации, ответ `{ items, degraded }`. При недоступном AI
+выдача строится по FTS и помечается `degraded: true`. `score` в FTS — `ts_rank_cd`,
+в векторном поиске — косинус; UI его не показывает.
+
+## Мастерская (нужен вход)
+
+| Метод | Путь | Роль | Примечание |
+|---|---|---|---|
+| `POST` | `/api/shops` | вошедший | создание; выдаёт `SELLER`, повтор → `409 SHOP_ALREADY_EXISTS` |
+| `GET` | `/api/shops/me` | вошедший | `404 SHOP_NOT_FOUND` = мастерской ещё нет |
+| `PATCH` | `/api/shops/me` | `SELLER` | название, город, контакты, доставка |
+| `GET` | `/api/shops/:slug` | — | только `ACTIVE` и не скрытая |
+
+## Товары продавца (роль `SELLER`)
+
+| Метод | Путь | Примечание |
+|---|---|---|
+| `GET` | `/api/seller/products` | свои товары, включая черновики |
+
+## Checkout и заказы
+
+`POST /api/checkout` требует заголовок `Idempotency-Key`.
+
+```json
+{
+  "contactName": "Иван Петров",
+  "contactPhone": "+7 900 000-00-00",
+  "delivery": [
+    { "shopId": "…", "method": "pickup" },
+    { "shopId": "…", "method": "shipping", "address": "Город, улица, дом" }
+  ],
+  "notes": "Пожелания"
+}
+```
+
+Ответ `201`:
+
+```json
+{
+  "checkoutId": "…",
+  "status": "COMPLETED",
+  "totalMinor": 123400,
+  "orders": [
+    { "id": "…", "number": "HM-2026-000001", "status": "PAID", "paymentStatus": "SUCCEEDED" }
+  ]
+}
+```
+
+Один checkout создаёт один заказ на мастерскую. Позиции и цены перечитываются из каталога:
+`409 PRICE_CHANGED`, `409 OUT_OF_STOCK`, `409 CART_ITEM_UNAVAILABLE` блокируют оформление.
+Повтор с тем же `Idempotency-Key` и телом возвращает сохранённый ответ, другое тело —
+`409 IDEMPOTENCY_KEY_REUSED`.
+
+| Метод | Путь | Доступ |
+|---|---|---|
+| `GET` | `/api/orders` | свои заказы |
+| `GET` | `/api/orders/:id` | покупатель или владелец мастерской |
+| `POST` | `/api/orders/:id/pay` | покупатель, только `PAYMENT_FAKE_MODE=manual`, `Idempotency-Key` |
+| `POST` | `/api/orders/:id/complete` | покупатель, только `SHIPPED` |
+| `POST` | `/api/orders/:id/cancel` | покупатель до оплаты, продавец после оплаты |
+| `GET` | `/api/seller/orders` | `SELLER`, только своя мастерская |
+| `GET` | `/api/seller/orders/:id` | `SELLER`, только свой заказ |
+| `POST` | `/api/seller/orders/:id/ship` | `SELLER`, `PAID`; доставка требует трек |
+| `POST` | `/api/seller/orders/:id/cancel` | `SELLER`, `PAID`; возвращает остаток |
+
+Статусы: `PENDING_PAYMENT → PAID → SHIPPED → COMPLETED`; отмена — из `PENDING_PAYMENT`
+(покупатель/таймер) и `PAID` (продавец). `PAYMENT_PROVIDER=fake`: `auto` подтверждает
+сразу, `manual` ждёт `/dev/pay/:orderId`.
+
+## Медиа (нужен вход)
+
+Двухфазная загрузка, файл не идёт через API:
+
+1. `POST /api/media/uploads` `{ contentType, sizeBytes }` →
+   `{ mediaId, uploadUrl, expiresAt, maxBytes }`;
+2. `PUT <uploadUrl>` с файлом и тем же `content-type`;
+3. `POST /api/media/:mediaId/complete` →
+   `{ id, status: "READY", width, height, urls: { full, card, thumb } }`.
+
+Сервер проверяет реальный формат через `sharp`, перекодирует в webp и удаляет исходник.
+Лимиты: 10 МБ, 10 фото на товар, JPEG/PNG/WebP/AVIF. Без `S3_*` — `503 MEDIA_UNAVAILABLE`.
+
+## Реестр кодов ошибок
+
+`VALIDATION_ERROR`, `INVALID_EMAIL`, `INVALID_CURSOR`, `INVALID_QTY`, `EMPTY_RESERVATION`,
+`NO_ACTIVE_VARIANTS`, `UNAUTHORIZED`, `INVALID_TOKEN`, `ROLE_REQUIRED`, `ACCOUNT_BLOCKED`,
+`SHOP_NOT_FOUND`, `PRODUCT_NOT_FOUND`, `VARIANT_NOT_FOUND`, `CATEGORY_NOT_FOUND`,
+`PROFILE_NOT_FOUND`, `ACCOUNT_NOT_FOUND`, `CART_ITEM_NOT_FOUND`, `MEDIA_NOT_FOUND`,
+`ORDER_NOT_FOUND`, `SHOP_ALREADY_EXISTS`, `SLUG_TAKEN`, `PRODUCT_SLUG_TAKEN`,
+`VARIANT_CONFLICT`, `OUT_OF_STOCK`, `MTO_WITH_ACTIVE_RESERVATIONS`, `STOCK_BELOW_RESERVED`,
+`PRICE_CHANGED`, `CART_ITEM_UNAVAILABLE`, `CART_EMPTY`, `IDEMPOTENCY_KEY_REQUIRED`,
+`IDEMPOTENCY_IN_PROGRESS`, `IDEMPOTENCY_KEY_REUSED`, `SHOP_NOT_ACTIVE`,
+`PICKUP_UNAVAILABLE`, `DELIVERY_ADDRESS_REQUIRED`, `DELIVERY_REQUIRED`,
+`DELIVERY_SHOP_MISMATCH`, `DUPLICATE_DELIVERY`, `TRACKING_REQUIRED`,
+`PAYMENT_NOT_REQUIRED`, `INVALID_STATUS_TRANSITION`, `INVALID_PAYMENT_STATUS`,
+`MEDIA_UNAVAILABLE`, `MEDIA_TOO_LARGE`, `MEDIA_INVALID_IMAGE`, `MEDIA_UPLOAD_MISSING`,
+`MEDIA_NOT_READY`, `EMBEDDING_DIMENSIONS_MISMATCH`, `INTERNAL_ERROR`.
+
+`CATEGORY_NOT_FOUND` бывает `404` в фильтре листинга и `422` в теле создания товара.
+`CHECKOUT_PAYMENT_FAILED` сохранён в `IdempotencyRecord`: повтор с тем же ключом вернёт
+ошибку, а не создаст второй checkout.
+
+| `POST` | `/api/seller/products` | черновик с вариантами; `priceFromMinor` считается по активным |
+| `PATCH` | `/api/seller/products/:id` | поля товара, галерея, полная замена `variants` |
+| `POST` | `/api/seller/products/:id/publish` | идемпотентная публикация |
+| `PATCH` | `/api/seller/products/:id/variants/:variantId/stock` | остаток или `null` (безлимит) |
+
+Галерея: `imageMediaIds` (загруженные файлы) идут перед `imageUrls` (legacy-ссылки), всего
+≤ 10. Первый элемент — обложка. Правка цены/остатка не создаёт задачу эмбеддинга;
+правка названия, описания, категории, материалов, тегов или названий вариантов — создаёт.
+
+## Корзина (нужен вход)
+
+| Метод | Путь | Примечание |
+|---|---|---|
+| `GET` | `/api/cart` | `CartView`; пустая корзина — `200`, не `404` |
+| `POST` | `/api/cart/items` | `{ variantId, qty }`, увеличивает существующую позицию |
+| `PATCH` | `/api/cart/items/:itemId` | `{ qty }` — точное количество |
+| `DELETE` | `/api/cart/items/:itemId` | удалить позицию |
+| `DELETE` | `/api/cart` | очистить, `204` |
+
+Корзина не резервирует остатки. Позиция скрытого/снятого товара остаётся с
+`isAvailable: false`; checkout её отклонит. Снимки названия/цены/обложки — для рендера.

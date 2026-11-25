@@ -127,6 +127,7 @@ export class CatalogService {
   async reserve(
     items: readonly ReserveItem[],
     tx?: DbTransaction,
+    ttlMs?: number,
   ): Promise<Result<readonly string[]>> {
     if (items.length === 0) {
       return err(DomainError.validation('EMPTY_RESERVATION', 'Нет позиций для резерва'));
@@ -147,7 +148,7 @@ export class CatalogService {
     }
 
     try {
-      const productIds = await this.stock.reserve(items, tx);
+      const productIds = await this.stock.reserve(items, tx, ttlMs);
       await this.refreshProjections(productIds, tx);
       return ok(productIds);
     } catch (error) {
@@ -172,6 +173,16 @@ export class CatalogService {
   async restock(orderId: string, tx?: DbTransaction): Promise<void> {
     const productIds = await this.stock.restock(orderId, tx);
     await this.refreshProjections(productIds, tx);
+  }
+
+  /**
+   * Страховка от потерянных резервов: освобождает истёкшие `ACTIVE`-резервы.
+   * Заказы отменяет `orders`; сюда попадают только «осиротевшие» строки.
+   */
+  async releaseExpiredReservations(limit = 100, tx?: DbTransaction): Promise<number> {
+    const productIds = await this.stock.releaseExpiredReservations(limit, tx);
+    await this.refreshProjections(productIds, tx);
+    return productIds.length;
   }
 
   private async refreshProjections(

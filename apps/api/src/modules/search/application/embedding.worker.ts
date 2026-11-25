@@ -13,6 +13,9 @@ import { hashDocument } from '../domain/source-hash.js';
 /** Пачка и интервал цикла: rate limit провайдера важнее скорости (MVP §7.3). */
 const BATCH_SIZE = 5;
 const POLL_INTERVAL_MS = 2_000;
+/** `RUNNING` дольше этого считается зависшей после падения процесса. */
+const STALE_RUNNING_MS = 10 * 60 * 1000;
+const RECOVERY_BATCH = 100;
 
 /**
  * Воркер пересчёта в процессе API: отдельный процесс в MVP не нужен (§7.1).
@@ -31,7 +34,7 @@ export class EmbeddingWorker implements OnModuleInit, OnModuleDestroy {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
-  onModuleInit(): void {
+  async onModuleInit(): Promise<void> {
     if (!this.config.EMBEDDING_WORKER_ENABLED) {
       this.logger.log('воркер выключен: EMBEDDING_WORKER_ENABLED=false');
       return;
@@ -40,8 +43,20 @@ export class EmbeddingWorker implements OnModuleInit, OnModuleDestroy {
       this.logger.warn('воркер не запущен: нет AI_BASE_URL, AI_API_KEY или EMBEDDING_MODEL');
       return;
     }
+    const recovered = await this.recoverStaleJobs();
+    if (recovered > 0) {
+      this.logger.warn(`восстановлено зависших задач: ${recovered}`);
+    }
     this.logger.log(`воркер запущен: модель ${this.provider.model}, пачка ${BATCH_SIZE}`);
     this.schedule();
+  }
+
+  /** Публично для тестов и ручного восстановления после аварийного рестарта. */
+  async recoverStaleJobs(): Promise<number> {
+    return this.search.recoverStaleRunning(
+      new Date(Date.now() - STALE_RUNNING_MS),
+      RECOVERY_BATCH,
+    );
   }
 
   onModuleDestroy(): void {

@@ -28,6 +28,7 @@
     "migrate:dev": "npm run migrate:dev -w art-shop-backend",
     "migrate:deploy": "npm run migrate:deploy -w art-shop-backend",
     "prisma:generate": "npm run prisma:generate -w art-shop-backend",
+    "prisma:validate": "npm run prisma:validate -w art-shop-backend",
     "seed:categories": "npm run seed:categories -w art-shop-backend",
     "seed:demo": "npm run seed:demo -w art-shop-backend",
     "media:init": "npm run media:init -w art-shop-backend",

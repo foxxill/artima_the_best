@@ -92,6 +92,9 @@ export class CheckoutService {
     // сохранённый ответ, а не `CART_EMPTY` (MVP §8.2).
     const began = await this.idempotency.begin('checkout', key, requestHash);
     if (began.state === 'replay') {
+      if (began.record.statusCode >= 400) {
+        throw replayFailure(began.record.response);
+      }
       return began.record.response as CheckoutResponse;
     }
     if (began.state === 'in_progress') {
@@ -133,35 +136,45 @@ export class CheckoutService {
 
     const paidVariantIds = new Set<string>();
     const views: CheckoutOrderView[] = [];
-    for (const order of run.orders) {
-      const payment = await this.paymentProvider.createPayment({
-        orderId: order.id,
-        amountMinor: order.totalMinor,
-        platformFeeMinor: order.platformFeeMinor,
-        sellerPayoutMinor: order.sellerPayoutMinor,
-        expiresAt: run.expiresAt,
-      });
-      const shop = prepared.find((entry) => entry.shop.id === order.shopId)?.shop;
-      const status = payment.status === 'SUCCEEDED' ? 'PAID' : 'PENDING_PAYMENT';
+    try {
+      for (const order of run.orders) {
+        const payment = await this.paymentProvider.createPayment({
+          orderId: order.id,
+          amountMinor: order.totalMinor,
+          platformFeeMinor: order.platformFeeMinor,
+          sellerPayoutMinor: order.sellerPayoutMinor,
+          expiresAt: run.expiresAt,
+        });
+        const shop = prepared.find((entry) => entry.shop.id === order.shopId)?.shop;
+        const status = payment.status === 'SUCCEEDED' ? 'PAID' : 'PENDING_PAYMENT';
 
-      if (payment.status === 'SUCCEEDED') {
-        await this.markPaid(order, buyerUserId);
-        for (const item of order.items) {
-          paidVariantIds.add(item.variantId);
+        if (payment.status === 'SUCCEEDED') {
+          await this.markPaid(order, buyerUserId);
+          for (const item of order.items) {
+            paidVariantIds.add(item.variantId);
+          }
         }
+
+        views.push(toCheckoutView(order, shop, payment, status));
       }
 
-      views.push(toCheckoutView(order, shop, payment, status));
-    }
-
-    if (paidVariantIds.size > 0) {
-      const currentCart = await this.carts.getCheckoutCart(buyerUserId);
-      await this.carts.removeItems(
-        buyerUserId,
-        currentCart.items
-          .filter((item) => paidVariantIds.has(item.variantId))
-          .map((item) => item.id),
-      );
+      if (paidVariantIds.size > 0) {
+        const currentCart = await this.carts.getCheckoutCart(buyerUserId);
+        await this.carts.removeItems(
+          buyerUserId,
+          currentCart.items
+            .filter((item) => paidVariantIds.has(item.variantId))
+            .map((item) => item.id),
+        );
+      }
+    } catch (error) {
+      // Заказы и резервы уже созданы. Не оставляем ключ в `IN_PROGRESS` навсегда:
+      // сохраняем ошибку, чтобы повтор с тем же ключом не создал второй checkout.
+      await this.idempotency.complete(began.recordId, 500, {
+        code: 'CHECKOUT_PAYMENT_FAILED',
+        message: describe(error),
+      });
+      throw error;
     }
 
     const response: CheckoutResponse = {
@@ -235,6 +248,7 @@ export class CheckoutService {
           })),
         ),
         tx,
+        this.config.PAYMENT_TTL_MINUTES * 60_000,
       );
       if (!reservation.ok) {
         throw reservation.error;
@@ -417,6 +431,24 @@ function requireIdempotencyKey(value: string | undefined): string {
     );
   }
   return key;
+}
+
+/** Повтор уже упавшего checkout не должен притворяться успешным. */
+function replayFailure(response: unknown): DomainError {
+  const payload = typeof response === 'object' && response !== null ? response : {};
+  const code =
+    'code' in payload && typeof payload.code === 'string'
+      ? payload.code
+      : 'CHECKOUT_PAYMENT_FAILED';
+  const message =
+    'message' in payload && typeof payload.message === 'string'
+      ? payload.message
+      : 'Checkout завершился ошибкой, повторите с новым Idempotency-Key';
+  return new DomainError(code, message, undefined, 500);
+}
+
+function describe(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 function sellerContacts(shop: Shop): SellerContacts {

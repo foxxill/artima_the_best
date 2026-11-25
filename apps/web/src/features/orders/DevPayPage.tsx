@@ -12,7 +12,12 @@ export function DevPayPage() {
   const pay = usePayOrder();
   const navigate = useNavigate();
   const [error, setError] = useState<unknown>(null);
-  const [idempotencyKey] = useState(() => crypto.randomUUID());
+  // Ключи разные для approve/decline: requestHash включает action, иначе смена
+  // решения после ошибки даёт `IDEMPOTENCY_KEY_REUSED`.
+  const [idempotencyKeys] = useState(() => ({
+    approve: crypto.randomUUID(),
+    decline: crypto.randomUUID(),
+  }));
 
   if (order.isPending) {
     return <PageLoading />;
@@ -28,7 +33,7 @@ export function DevPayPage() {
 
   async function submit(action: 'approve' | 'decline') {
     try {
-      await pay.mutateAsync({ orderId: data.id, action, key: idempotencyKey });
+      await pay.mutateAsync({ orderId: data.id, action, key: idempotencyKeys[action] });
       setError(null);
       void navigate(`/orders/${data.id}`);
     } catch (payError) {

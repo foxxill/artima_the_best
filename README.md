@@ -11,32 +11,69 @@
 
 - `docs/ARCHITECTURE-MVP.md` — объём MVP, схема данных, этапы 0–7 и их DoD;
 - `docs/ARCHITECTURE-0.0.md` — целевая архитектура (baseline 3.0);
-- `docs/dev_stages/stage0.md` … `stage7.md` — отчёты по закрытым этапам.
+- `docs/API.md` — контракт HTTP API, ошибки и идемпотентность;
+- `docs/DEPLOYMENT.md` — запуск, Docker, reverse proxy и ограничения деплоя;
+- `docs/TESTING.md` — уровни тестов и тестовая БД;
+- `docs/TROUBLESHOOTING.md` — типовые ошибки окружения;
+- `docs/SECURITY.md` — модель безопасности MVP;
+- `docs/DATA-MODEL.md` — карта схем и таблиц;
+- `docs/ROADMAP.md` — что делать после MVP;
+- `docs/dev_stages/stage0.md` … `stage7.md` — отчёты по закрытым этапам;
+- `CONTRIBUTING.md` — правила кода, миграций и проверок.
 
 **Пути в документации указаны относительно `apps/api`** (`src/`, `prisma/`, `test/`), потому что она
 писалась до переноса в монорепозиторий.
 
 ## Требования
 
-- Node.js `>=22.12 <25` (проверено на 22.16.0), npm 11+;
-- Docker с Postgres 18 + pgvector на порту `5433` (контейнер `art_shop_pg`);
+- Node.js `>=22.12 <25` (проверено на 22.16.0; для прода/CI рекомендуется Node 24 LTS);
+- npm 11+;
+- Docker (Compose) с Postgres 18 + pgvector на порту `5433` (контейнер `art_shop_pg`);
 - Docker-контейнер MinIO `art_shop_minio` на портах `9000/9001` — для загрузки фото товара.
+
+> **Важно:** MVP работает только в development/demo. `NODE_ENV=production`
+> намеренно завершается ошибкой, пока не реализованы настоящий вход и платежи
+> (`DEV_AUTH_FORBIDDEN_IN_PRODUCTION`, `FAKE_PAYMENTS_FORBIDDEN_IN_PRODUCTION`).
+> Не используйте `npm run api:start` как production-деплой.
 
 ## Первый запуск
 
 ```powershell
+# 1. Инфраструктура: Postgres 18 + pgvector и MinIO
+docker compose up -d postgres minio
+```
+
+Если контейнер `art_shop_pg` уже создан вручную (старый README), compose с тем же именем
+не запустится. В этом случае используйте существующий Postgres и отдельно поднимите MinIO:
+
+```powershell
 docker start art_shop_pg
+docker compose up -d minio
+```
+
+```powershell
+# 2. Зависимости и конфиг
 npm install
 Copy-Item apps/api/.env.example apps/api/.env    # затем вписать секреты
+
+# 3. Схема и справочники
 npm run api:build                                # prisma generate + tsc
 npm run migrate:deploy
 npm run seed:categories
-npm run seed:demo                                # 3 мастерские и 30 товаров для UI
-npm run dev                                      # API :3000 + web :5173
+
+# 4. API + web (в первом терминале)
+npm run dev
+
+# 5. Демо-данные (во втором терминале; нужен запущенный API)
+npm run seed:demo                                # 3 мастерских и 30 товаров
+
+# 6. Медиа: бакет, CORS и публичное чтение производных
+npm run media:init
 ```
 
 Медиа (фото товара) поднимается отдельно — см. раздел «Медиа» ниже: контейнер MinIO и
-`npm run media:init` до первой загрузки.
+`npm run media:init` до первой загрузки. Без `S3_*` API стартует, но эндпоинты загрузки
+отвечают `503 MEDIA_UNAVAILABLE`.
 
 `apps/api/.env` — единственное место секретов (`DATABASE_URL`, `AUTH_DEV_JWT_SECRET`, ключи AI).
 В git он не попадает, в репозитории лежит только `apps/api/.env.example`.
@@ -44,7 +81,7 @@ npm run dev                                      # API :3000 + web :5173
 Frontend ходит на `/api` через прокси Vite (`apps/web/vite.config.ts`), поэтому cookie остаётся
 same-origin и CORS в разработке не участвует. Страницы: каталог с фильтрами, поиском и курсором,
 карточка товара с «похожими», витрина мастерской, вход по email, профиль, кабинет мастера
-(товары с загрузкой фото, публикация, остатки).
+(товары с загрузкой фото, публикация, остатки, редактирование товара и настроек).
 
 ## Команды (из корня)
 
@@ -52,12 +89,15 @@ same-origin и CORS в разработке не участвует. Стран�
 |---|---|
 | `npm run dev` | API (watch) и Vite dev-сервер одновременно |
 | `npm run api:dev` / `npm run web:dev` | только API / только фронтенд |
-| `npm run api:build` / `npm run api:start` | прод-сборка и запуск собранного API |
+| `npm run api:build` / `npm run api:start` | сборка и запуск собранного API (development/demo; не production) |
 | `npm run web:build` | `tsc --noEmit` + `vite build` в `apps/web/dist` |
 | `npm run check` | lint + depcruise + `tsc` + unit + e2e/integration API (нужна БД) |
 | `npm run check:all` | `check` для API и `web:check` (lint + tsc + vitest) |
+| `npm run api:test` / `npm run web:test` | тесты только API / только web |
 | `npm run lint`, `npm run typecheck` | статические проверки обоих приложений |
+| `npm run prisma:generate` | пересобрать Prisma Client |
 | `npm run migrate:dev` / `npm run migrate:deploy` | миграции Prisma |
+| `npm run prisma:validate` | проверка схемы без применения миграций |
 | `npm run seed:categories` | идемпотентный справочник категорий |
 | `npm run seed:demo` | демо-мастерские и товары (идемпотентно, нужен запущенный API) |
 | `npm run media:init` | бакет MinIO, CORS для загрузки и публичное чтение производных |
@@ -66,12 +106,14 @@ same-origin и CORS в разработке не участвует. Стран�
 | `npm run smoke:stage1` / `npm run smoke:stage2` | ручные smoke-проверки на запущенном API |
 
 e2e и интеграционные тесты используют отдельную базу `art_shop_test`: она создаётся и мигрирует
-автоматически в `globalSetup` (`TEST_DATABASE_URL` переопределяет адрес).
+автоматически в `globalSetup` (`TEST_DATABASE_URL` переопределяет адрес). Не направляйте
+`TEST_DATABASE_URL` на dev-базу `art_shop`: перед прогоном таблицы очищаются.
 
 ## Авторизация и cookie
 
 MVP работает с `AUTH_MODE=dev`: вход по email без пароля, JWT в `httpOnly` cookie `access_token`
-(`SameSite=Lax`, 7 дней). В dev фронтенд проксирует `/api` на `http://localhost:3000`, поэтому
+(`SameSite=Lax`, 7 дней). Это **не production-вход**: `NODE_ENV=production` с `AUTH_MODE=dev`
+намеренно не стартует. В dev фронтенд проксирует `/api` на `http://localhost:3000`, поэтому
 cookie остаётся same-origin и CORS не нужен. В проде фронт и API должны жить на одном сайте
 (`/api` за реверс-прокси), иначе браузер не отправит cookie.
 
@@ -82,18 +124,17 @@ cookie остаётся same-origin и CORS не нужен. В проде фр�
 реальный формат через `sharp`, перекодирует в webp (`full` ≤ 2000 px, `card` 800, `thumb` 320) и
 удаляет исходник, чтобы не раздавать EXIF.
 
-MinIO в разработке:
+MinIO в разработке (уже описано в `docker-compose.yml`):
 
 ```powershell
-docker run -d --name art_shop_minio -p 9000:9000 -p 9001:9001 `
-  -e MINIO_ROOT_USER=art-shop -e MINIO_ROOT_PASSWORD=art-shop-secret `
-  minio/minio server /data --console-address :9001
+docker compose up -d minio
 npm run media:init    # бакет, CORS для PUT с :5173, публичное чтение media/public/*
 ```
 
 Переменные `S3_*`, `MEDIA_PUBLIC_BASE_URL` — в `apps/api/.env.example`; без них API стартует, но
 эндпоинты загрузки отвечают `503 MEDIA_UNAVAILABLE`. Лимиты: 10 МБ на файл, 10 фото на товар,
 JPEG/PNG/WebP/AVIF. Внешние ссылки (`imageUrls`) остаются как legacy: сервер по ним не ходит.
+Полный контракт — `docs/API.md`.
 
 ## Векторы (этап 3)
 

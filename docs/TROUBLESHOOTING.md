@@ -1,0 +1,85 @@
+# Troubleshooting
+
+## `401 UNAUTHORIZED` в браузере, хотя вход прошёл
+
+- фронт и API должны быть на одном origin: в dev — через Vite-прокси `/api`,
+  в проде — `/api` за reverse proxy;
+- проверьте, что браузер отправляет cookie `access_token` (`HttpOnly`, `SameSite=Lax`);
+- `CORS_ORIGINS` должен содержать origin фронта, если запросы идут напрямую;
+- `AUTH_DEV_JWT_SECRET` не менялся между перезапусками? Иначе старые токены невалидны.
+
+## `503 MEDIA_UNAVAILABLE`
+
+- не заданы `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` или
+  `MEDIA_PUBLIC_BASE_URL`;
+- контейнер MinIO не запущен: `docker compose up -d minio`, затем `npm run media:init`;
+- проверьте `S3_ENDPOINT=http://localhost:9000` и `S3_FORCE_PATH_STYLE=true` для MinIO.
+
+## Загрузка фото падает на `PUT` в браузере
+
+- не выполнен `npm run media:init` — нет CORS-правила для `PUT` с `http://localhost:5173`;
+- `content-type` в `PUT` не совпадает с тем, что был в `POST /api/media/uploads`;
+- presigned URL истёк (`MEDIA_UPLOAD_TTL_SECONDS`, 600 с) — запросите новый intent.
+
+## `EMBEDDING_DIMENSIONS_MISMATCH`
+
+- `EMBEDDING_DIMENSIONS` в `.env` не совпадает с `vector(N)` в БД;
+- после миграции `embeddings_1024` должно быть `1024`;
+- менять размерность можно только миграцией `ALTER TYPE vector(N)` с удалением старых
+  векторов и повторным backfill.
+
+## Поиск работает, но `degraded: true`
+
+- нет `AI_BASE_URL`, `AI_API_KEY` или `EMBEDDING_MODEL`;
+- AITunnel недоступен/таймаут 5 с/вернул неверную размерность;
+- это штатная деградация до FTS, а не падение: проверьте ключи и сеть.
+
+## «Похожие» пустые
+
+- у товара ещё нет вектора: `npm run embeddings:backfill`, затем `npm run embeddings:status`;
+- товар/мастерская скрыты или нет остатка — такие товары исключаются;
+- порог `similar_threshold` в `platform.PlatformSetting` может быть слишком высоким
+  (seed 0.55).
+
+## `FAILED` у EmbeddingJob
+
+`npm run embeddings:status` покажет `lastError`. После исправления причины:
+`npm run embeddings:backfill` сбрасывает задачу в `PENDING`. 5 неудачных попыток —
+задача `FAILED`, повторная правка товара создаёт новую.
+
+## Prisma: `P1012` или клиент не туда сгенерировался
+
+- URL базы живёт только в `prisma.config.ts`, не в `datasource`;
+- `output` генератора считается от каталога схемы: из `prisma/schema/` нужен
+  `../../src/generated/prisma`;
+- `npm run prisma:generate`, затем `npm run build`.
+
+## `EBADENGINE` при `npm install`
+
+На Node 22.16 `@nestjs/schematics@12` объявляет более новый patch. На работу не влияет;
+для CI/прода используйте Node 24 LTS. Не понижайте Prisma/Vitest ради предупреждения.
+
+## e2e падают или очищают не ту базу
+
+- `test/env.ts` всегда подставляет `TEST_DATABASE_URL` или `art_shop_test`;
+- не задавайте `TEST_DATABASE_URL` на `art_shop`;
+- проверьте, что Postgres слушает `5433`: `docker compose ps`;
+- `globalSetup` делает `TRUNCATE` тестовых таблиц — это ожидаемо.
+
+## `docker compose up` не стартует Postgres
+
+- уже существует контейнер `art_shop_pg` с тем же именем:
+  `docker stop art_shop_pg; docker rm art_shop_pg` (данные в volume сохранятся, если
+  использовался именованный volume);
+- порт `5433` занят другим процессом: `Get-NetTCPConnection -LocalPort 5433`.
+
+## API не видит `.env`
+
+`dotenv` читает `.env` из **cwd воркспейса** `apps/api`. Запускайте команды из корня через
+`npm run ... -w art-shop-backend` или из `apps/api`; не копируйте `.env` в корень.
+
+## Windows/PowerShell
+
+- команды с `$` (например, имена файлов Word) берите в одинарные кавычки;
+- `Copy-Item`, `Remove-Item -LiteralPath` надёжнее `cmd /c`;
+- в README команды даны для PowerShell, в отчётах этапов встречается bash.

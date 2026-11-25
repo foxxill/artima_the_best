@@ -43,6 +43,12 @@ export abstract class SearchRepository {
   /** `sourceHash` сохранённого документа: совпал — модель не вызывается. */
   abstract findDocSourceHash(productId: string): Promise<string | null>;
 
+  /** Модель сохранённого вектора товара: «похожие» не зависят от текущего AI-конфига. */
+  abstract findEmbeddingModel(productId: string): Promise<string | null>;
+
+  /** Возвращает `RUNNING`-задачи старше порога в `PENDING`, чтобы рестарт не терял пересчёт. */
+  abstract recoverStaleRunning(olderThan: Date, limit: number): Promise<number>;
+
   /** Документ и вектор пишутся одной транзакцией: проекция не расходится с вектором. */
   abstract saveDocAndEmbedding(input: SaveEmbeddingInput): Promise<void>;
 

@@ -18,7 +18,8 @@ const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(3000),
   API_PREFIX: z.string().min(1).default('api'),
-  APP_PUBLIC_URL: z.url(),
+  /** Публичный URL API. Пока не используется в ответах; оставлен как задел. */
+  APP_PUBLIC_URL: z.url().optional(),
   /** Адрес web-приложения: нужен для ссылки подтверждения fake-оплаты. */
   WEB_PUBLIC_URL: z.url().default('http://localhost:5173'),
   DATABASE_URL: z.string().min(1),
@@ -38,6 +39,7 @@ const schema = z.object({
   PAYMENT_EXPIRY_WORKER_ENABLED: z.enum(['true', 'false']).default('true'),
   PAYMENT_TTL_MINUTES: z.coerce.number().int().positive().max(24 * 60).default(30),
   COMMISSION_RATE_BPS: z.coerce.number().int().min(0).max(10000).default(1000),
+  /** Зарезервировано под структурированные логи; сейчас Nest Logger уровнем не управляет. */
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
 
   AI_BASE_URL: z.url().optional(),

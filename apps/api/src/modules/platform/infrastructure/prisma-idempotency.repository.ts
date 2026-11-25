@@ -54,7 +54,14 @@ export class PrismaIdempotencyRepository extends IdempotencyRepository {
     const db = transaction ? asTransaction(transaction) : this.prisma;
     const row = await db.idempotencyRecord.findUnique({
       where: { scope_key: { scope, key } },
-      select: { id: true, requestHash: true, response: true, statusCode: true },
+      select: {
+        id: true,
+        requestHash: true,
+        response: true,
+        statusCode: true,
+        createdAt: true,
+        expiresAt: true,
+      },
     });
     return row
       ? {
@@ -62,6 +69,8 @@ export class PrismaIdempotencyRepository extends IdempotencyRepository {
           requestHash: row.requestHash,
           response: row.response,
           statusCode: row.statusCode,
+          createdAt: row.createdAt,
+          expiresAt: row.expiresAt,
         }
       : null;
   }
@@ -82,6 +91,19 @@ export class PrismaIdempotencyRepository extends IdempotencyRepository {
   async abort(id: string, transaction?: DbTransaction): Promise<void> {
     const db = transaction ? asTransaction(transaction) : this.prisma;
     await db.idempotencyRecord.deleteMany({ where: { id, statusCode: 0 } });
+  }
+
+  async delete(id: string, transaction?: DbTransaction): Promise<void> {
+    const db = transaction ? asTransaction(transaction) : this.prisma;
+    await db.idempotencyRecord.deleteMany({ where: { id } });
+  }
+
+  async deleteExpired(before: Date, transaction?: DbTransaction): Promise<number> {
+    const db = transaction ? asTransaction(transaction) : this.prisma;
+    const result = await db.idempotencyRecord.deleteMany({
+      where: { expiresAt: { lt: before } },
+    });
+    return result.count;
   }
 }
 

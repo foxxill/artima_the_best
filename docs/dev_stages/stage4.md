@@ -35,7 +35,7 @@ apps/web/src/features/catalog/CatalogPage.tsx      + CatalogPage.test.tsx
 apps/web/src/features/catalog/ProductGrid.tsx      (минимальный ProductGridItem)
 apps/web/src/features/product/ProductPage.tsx
 apps/web/src/app/AppLayout.tsx
-docs/stage4.md
+docs/dev_stages/stage4.md
 ```
 
 Правки: `catalog.e2e-spec.ts` и `media.e2e-spec.ts` (чистят задачи/документы/векторы после себя —

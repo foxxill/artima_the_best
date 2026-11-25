@@ -1,0 +1,121 @@
+# Запуск и деплой MVP
+
+## 1. Режимы
+
+| Режим | Что работает | Ограничение |
+|---|---|---|
+| `development` / `test` | всё, что описано в README | `AUTH_MODE=dev`, `PAYMENT_PROVIDER=fake` |
+| `production` | **не запускается** | `loadConfig` намеренно бросает `DEV_AUTH_FORBIDDEN_IN_PRODUCTION` и `FAKE_PAYMENTS_FORBIDDEN_IN_PRODUCTION` |
+
+MVP — демонстрационный стенд. Для настоящего деплоя нужны: пароли/refresh/CSRF,
+реальный `PaymentProvider`, HTTPS, rate limit, бэкапы и секреты в vault. До этого
+`NODE_ENV=production` использовать нельзя.
+
+## 2. Локальная инфраструктура
+
+`docker-compose.yml` в корне поднимает Postgres 18 + pgvector (`art_shop_pg`) и MinIO
+(`art_shop_minio`):
+
+```powershell
+docker compose up -d postgres minio
+docker compose ps
+```
+
+Если контейнер `art_shop_pg` уже создан вручную (старый README), сначала остановите и
+удалите его либо используйте `docker start art_shop_pg`. Compose и ручной контейнер с
+одним именем одновременно не запустятся.
+
+## 3. Переменные и секреты
+
+- шаблон: `apps/api/.env.example`;
+- единственное место секретов: `apps/api/.env` (в git не попадает);
+- `AUTH_DEV_JWT_SECRET` — не короче 32 символов;
+- `DATABASE_URL` — PostgreSQL с pgvector, порт `5433` в dev;
+- `TEST_DATABASE_URL` — отдельная БД для e2e (по умолчанию `art_shop_test`);
+- `S3_*` + `MEDIA_PUBLIC_BASE_URL` — обязательны для загрузки фото;
+- `AI_BASE_URL`, `AI_API_KEY`, `EMBEDDING_MODEL` — без них поиск деградирует в FTS,
+  воркер не запускается, `similar` работает по уже сохранённым векторам.
+
+## 4. Порядок выкладки (demo)
+
+```powershell
+docker compose up -d postgres minio
+npm ci
+npm run api:build
+npm run migrate:deploy
+npm run seed:categories
+npm run media:init          # один раз на бакет
+npm run api:start           # API :3000
+# отдельный процесс/терминал:
+npm run web:build           # статика в apps/web/dist
+npm run seed:demo           # требует запущенного API
+```
+
+Для разработки вместо `api:start` + отдельного web — `npm run dev` (concurrently).
+
+## 5. Reverse proxy
+
+Фронт и API обязаны быть на одном сайте, иначе браузер не отправит `SameSite=Lax` cookie.
+Минимальный Nginx:
+
+```nginx
+server {
+  listen 443 ssl;
+  server_name shop.example.com;
+
+  location /api/ {
+    proxy_pass http://127.0.0.1:3000;
+    proxy_set_header Host $host;
+    proxy_set_header X-Request-Id $request_id;
+  }
+
+  location / {
+    root /var/www/art-shop;
+    try_files $uri /index.html;
+  }
+}
+```
+
+SPA собрана в `apps/web/dist`, API слушает `:3000`. `CORS_ORIGINS` в проде нужен только
+если фронт обращается к API напрямую с другого origin (обычно не нужен).
+
+## 6. Медиа
+
+- `npm run media:init` создаёт бакет, CORS для `PUT` с `CORS_ORIGINS` и публичное чтение
+  `media/public/*`;
+- исходники (`media/source/*`) приватны и удаляются после `READY`;
+- производные (`full/card/thumb`) публичны через `MEDIA_PUBLIC_BASE_URL`;
+- presigned `PUT` не ограничивает `content-length`: лимит 10 МБ проверяется на `complete`
+  по `HEAD`; в проде дополнительно нужен bucket policy/лимит на стороне хранилища;
+- нет удаления и очистки PENDING-сирот — это в `docs/ROADMAP.md`.
+
+## 7. Воркеры
+
+- `EmbeddingWorker` живёт в процессе API, пачка 5, интервал 2 с, `SKIP LOCKED`;
+  `EMBEDDING_WORKER_ENABLED=false` отключает его на лишних инстансах;
+- при рестарте задачи `RUNNING` старше 10 минут возвращаются в `PENDING`;
+- `OrderExpiryWorker` раз в минуту отменяет `PENDING_PAYMENT` старше
+  `PAYMENT_TTL_MINUTES` и освобождает «осиротевшие» резервы;
+- `PAYMENT_EXPIRY_WORKER_ENABLED=false` — для тестов/ручных прогонов.
+
+## 8. Миграции и векторы
+
+- `npm run migrate:deploy` — только вперёд, `db push` запрещён;
+- `prisma migrate dev --create-only`, затем ручная правка своей миграции;
+- `EMBEDDING_DIMENSIONS` должен совпадать с `vector(N)` в БД; расхождение — отказ старта;
+- смена модели/размерности: миграция `ALTER TYPE vector(N)`, удаление старых векторов,
+  повторная постановка задач (`npm run embeddings:backfill`);
+- после `seed:demo` — `npm run embeddings:backfill` или ожидание воркера.
+
+## 9. Наблюдаемость и сбои
+
+- `/api/health` — процесс жив; `/api/health/ready` — доступна БД;
+- логи Nest Logger; `LOG_LEVEL` пока зарезервирован, структурированные pino-логи — после MVP;
+- при падении процесса checkout/idempotency: просроченные `IdempotencyRecord` сбрасываются
+  через `IN_PROGRESS_TTL` (10 минут) и чистятся раз в минуту;
+- `npm run embeddings:status` — счётчики задач/векторов и последние `FAILED`.
+
+## 10. Бэкапы
+
+Минимум: ежедневный `pg_dump` базы `art_shop` и версионирование S3-бакета. Векторы можно
+пересчитать из документов, но заказы, остатки и платежи — нет.

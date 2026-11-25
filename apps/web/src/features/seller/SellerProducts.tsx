@@ -3,12 +3,14 @@ import { Link } from 'react-router';
 import type { SellerProduct, SellerVariant } from '../../api/types';
 import { formatMinor } from '../../lib/money';
 import { EmptyState, ErrorBox, PageLoading } from '../../ui/PageState';
+import { ProductEditForm } from './ProductEditForm';
 import { useAdjustStock, usePublishProduct, useSellerProducts } from './queries';
 
 export function SellerProducts({ shopSlug }: { shopSlug: string }) {
   const products = useSellerProducts(true);
   const publish = usePublishProduct();
   const [actionError, setActionError] = useState<unknown>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   if (products.isPending) {
     return <PageLoading />;
@@ -43,7 +45,7 @@ export function SellerProducts({ shopSlug }: { shopSlug: string }) {
                   {product.status} · от {formatMinor(product.priceFromMinor)} · slug: {product.slug}
                 </p>
               </div>
-              <div className="text-sm">
+              <div className="flex flex-col items-end gap-2 text-sm">
                 {product.status === 'PUBLISHED' ? (
                   <Link to={`/shops/${shopSlug}/products/${product.slug}`}>На витрине</Link>
                 ) : (
@@ -56,6 +58,13 @@ export function SellerProducts({ shopSlug }: { shopSlug: string }) {
                     Опубликовать
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={() => setEditingId(editingId === product.id ? null : product.id)}
+                  className="rounded-md border border-stone-300 px-3 py-1 text-stone-700 hover:bg-stone-100"
+                >
+                  {editingId === product.id ? 'Скрыть форму' : 'Изменить'}
+                </button>
               </div>
             </div>
 
@@ -69,6 +78,10 @@ export function SellerProducts({ shopSlug }: { shopSlug: string }) {
                 />
               ))}
             </ul>
+
+            {editingId === product.id ? (
+              <ProductEditForm product={product} onClose={() => setEditingId(null)} />
+            ) : null}
           </li>
         ))}
       </ul>

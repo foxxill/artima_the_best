@@ -87,11 +87,12 @@ export class PrismaStockRepository extends StockRepository {
   async reserve(
     items: readonly ReserveItem[],
     transaction?: DbTransaction,
+    ttlMs: number = RESERVATION_TTL_MS,
   ): Promise<readonly string[]> {
     if (items.length === 0) {
       return [];
     }
-    const expiresAt = new Date(Date.now() + RESERVATION_TTL_MS);
+    const expiresAt = new Date(Date.now() + ttlMs);
 
     const execute = async (tx: Prisma.TransactionClient): Promise<readonly string[]> => {
       const productIds = new Set<string>();
@@ -295,6 +296,56 @@ export class PrismaStockRepository extends StockRepository {
       }
 
       return [...returnedByProduct.keys()];
+    };
+
+    return transaction
+      ? execute(asTransaction(transaction))
+      : this.prisma.$transaction(execute);
+  }
+
+  /**
+   * Страховка от потерянных резервов: истёкшие `ACTIVE`-строки освобождают
+   * `reservedQty` и получают `EXPIRED`. Заказы отменяет `orders`; этот метод
+   * закрывает только те резервы, которые остались после сбоя/рестарта.
+   */
+  async releaseExpiredReservations(
+    limit: number,
+    transaction?: DbTransaction,
+  ): Promise<readonly string[]> {
+    const execute = async (tx: Prisma.TransactionClient): Promise<readonly string[]> => {
+      const reservations = await tx.stockReservation.findMany({
+        where: { status: 'ACTIVE', expiresAt: { lt: new Date() } },
+        include: { variant: { select: { productId: true, stockQty: true } } },
+        orderBy: { expiresAt: 'asc' },
+        take: limit,
+      });
+      if (reservations.length === 0) {
+        return [];
+      }
+
+      const productIds = new Set<string>();
+      for (const reservation of reservations) {
+        if (reservation.variant.stockQty !== null) {
+          await tx.$executeRaw`
+            UPDATE "catalog"."ProductVariant"
+            SET "reservedQty" = "reservedQty" - ${reservation.qty},
+                "version" = "version" + 1
+            WHERE "id" = ${reservation.variantId}
+              AND "reservedQty" >= ${reservation.qty}
+          `;
+        }
+        productIds.add(reservation.variant.productId);
+      }
+
+      await tx.stockReservation.updateMany({
+        where: {
+          id: { in: reservations.map((reservation) => reservation.id) },
+          status: 'ACTIVE',
+        },
+        data: { status: 'EXPIRED', releasedAt: new Date() },
+      });
+
+      return [...productIds];
     };
 
     return transaction

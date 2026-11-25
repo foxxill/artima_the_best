@@ -296,4 +296,35 @@ describe('stock: атомарный резерв и ограничения БД'
     await catalog.restock(orderId);
     expect((await variantState(variantId)).stockQty).toBe(4);
   });
+
+  it('TTL резерва берётся из checkout, а не из константы 30 минут', async () => {
+    const variantId = await createVariant(2);
+    const orderId = `order-ttl-${runId}`;
+    const ttlMs = 45 * 60 * 1000;
+
+    expect((await catalog.reserve([orderItem(orderId, 1, variantId)], undefined, ttlMs)).ok).toBe(
+      true,
+    );
+
+    const reservation = await prisma.stockReservation.findFirstOrThrow({ where: { orderId } });
+    const actualTtl = reservation.expiresAt.getTime() - reservation.createdAt.getTime();
+    expect(actualTtl).toBeGreaterThanOrEqual(ttlMs - 5_000);
+    expect(actualTtl).toBeLessThanOrEqual(ttlMs + 5_000);
+  });
+
+  it('просроченный резерв освобождается maintenance-циклом', async () => {
+    const variantId = await createVariant(1);
+    const orderId = `order-expired-${runId}`;
+
+    expect((await catalog.reserve([orderItem(orderId, 1, variantId)], undefined, 1)).ok).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    const released = await catalog.releaseExpiredReservations(10);
+
+    expect(released).toBeGreaterThanOrEqual(1);
+    expect((await variantState(variantId)).reservedQty).toBe(0);
+    expect(
+      (await prisma.stockReservation.findFirstOrThrow({ where: { orderId } })).status,
+    ).toBe('EXPIRED');
+  });
 });

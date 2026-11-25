@@ -13,6 +13,11 @@ export type IdempotencyBegin =
   | { readonly state: 'in_progress' };
 
 const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
+/**
+ * Сколько «выполняющийся» placeholder считается живым. Checkout/оплата в MVP
+ * укладываются в секунды; если процесс упал, ключ не должен быть занят 24 часа.
+ */
+const IN_PROGRESS_TTL_MS = 10 * 60 * 1000;
 
 /**
  * Placeholder `statusCode = 0` — операция уже выполняется. Уникальный
@@ -34,6 +39,8 @@ export class IdempotencyService {
     requestHash: string,
     tx?: DbTransaction,
   ): Promise<IdempotencyBegin> {
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + IDEMPOTENCY_TTL_MS);
     const created = await this.records.create(
       {
         scope,
@@ -41,7 +48,7 @@ export class IdempotencyService {
         requestHash,
         response: {},
         statusCode: 0,
-        expiresAt: new Date(Date.now() + IDEMPOTENCY_TTL_MS),
+        expiresAt,
       },
       tx,
     );
@@ -50,11 +57,43 @@ export class IdempotencyService {
       return { state: 'new', recordId: await this.findId(scope, key, tx) };
     }
 
-    const record = await this.records.find(scope, key, tx);
+    let record = await this.records.find(scope, key, tx);
     if (!record) {
       // Гонка с удалением/истечением: просим повторить запрос.
       return { state: 'in_progress' };
     }
+
+    // Просроченный ключ можно использовать снова. Иначе повтор после падения
+    // процесса получал бы `IDEMPOTENCY_IN_PROGRESS` до истечения суток.
+    if (isStale(record, now)) {
+      this.logger.warn(
+        `idempotency ${scope}:${key} просрочен, запись сбрасывается`,
+      );
+      await this.records.delete(record.id, tx);
+      const retried = await this.records.create(
+        {
+          scope,
+          key,
+          requestHash,
+          response: {},
+          statusCode: 0,
+          expiresAt,
+        },
+        tx,
+      );
+      if (retried) {
+        return { state: 'new', recordId: await this.findId(scope, key, tx) };
+      }
+
+      record = await this.records.find(scope, key, tx);
+      if (!record) {
+        return { state: 'in_progress' };
+      }
+      if (isStale(record, now)) {
+        return { state: 'in_progress' };
+      }
+    }
+
     if (record.requestHash !== requestHash) {
       throw DomainError.conflict(
         'IDEMPOTENCY_KEY_REUSED',
@@ -80,6 +119,11 @@ export class IdempotencyService {
     await this.records.abort(recordId, tx);
   }
 
+  /** Maintenance: удаляет записи, срок которых истёк. */
+  async pruneExpired(before: Date = new Date()): Promise<number> {
+    return this.records.deleteExpired(before);
+  }
+
   private async findId(
     scope: string,
     key: string,
@@ -93,4 +137,14 @@ export class IdempotencyService {
     }
     return record.id;
   }
+}
+
+function isStale(record: IdempotencyRecordView, now: Date): boolean {
+  if (record.expiresAt.getTime() <= now.getTime()) {
+    return true;
+  }
+  return (
+    record.statusCode === 0 &&
+    record.createdAt.getTime() + IN_PROGRESS_TTL_MS <= now.getTime()
+  );
 }

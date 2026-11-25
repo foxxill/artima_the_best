@@ -73,8 +73,8 @@ BullMQ, Redis, метрики Prometheus, k6, деплой в РФ. `media` по
 ```
 art_shop/
 ├── prisma.config.ts
-├── prisma/schema/{base,identity,users,shops,catalog,cart,orders,payments,search,platform}.prisma
-├── scripts/{embeddings-backfill.mjs,seed-demo.mjs}
+├── prisma/schema/{base,identity,users,shops,catalog,media,cart,orders,payments,search,platform}.prisma
+├── scripts/{embeddings-backfill,embeddings-status,media-init,seed-categories,seed-demo,smoke-stage1,smoke-stage2}.mjs
 ├── src/
 │   ├── main.ts
 │   ├── app.module.ts
@@ -423,9 +423,8 @@ model StockMovement {
 }
 ```
 
-`ProductImage` заменён на `imageUrls`: отдельная таблица нужна ради порядка, обложки и миниатюр,
-а на MVP достаточно массива, где первый элемент — обложка. Переход на `ProductImage` не меняет
-ни одной бизнес-операции.
+`ProductImage` (этап 2.3) — источник истины галереи: порядок, обложка и миниатюры.
+`Product.imageUrls` остаётся проекцией итоговых URL для листинга; первый элемент — обложка.
 
 `Category.path` — материализованный путь со слэшами по краям (`/dom-i-interer/tekstil/pledy/`):
 фильтр по поддереву — один `LIKE '/dom-i-interer/%'`, без рекурсивных CTE. `priceFromMinor`
@@ -1036,8 +1035,12 @@ SELECT d."productId", d."title", d."priceFromMinor", d."shopId",
 | `POST` | `/api/orders/:id/complete` | покупатель, только `SHIPPED` |
 | `POST` | `/api/orders/:id/cancel` | покупатель до оплаты, продавец после оплаты |
 | `GET` | `/api/seller/orders` | `SELLER`, только своя мастерская |
+| `GET` | `/api/seller/orders/:id` | `SELLER`, только свой заказ |
 | `POST` | `/api/seller/orders/:id/ship` | `SELLER`, `PAID`; для доставки нужен трек |
 | `POST` | `/api/seller/orders/:id/cancel` | `SELLER`, `PAID`; остаток возвращается |
+
+Медиа (этап 2.3): `POST /api/media/uploads` → `PUT` в presigned URL →
+`POST /api/media/:id/complete`. Полный контракт — `docs/API.md`.
 Каталог и управление товарами (этап 2):
 
 | Метод | Путь | Примечание |
@@ -1058,7 +1061,7 @@ SELECT d."productId", d."title", d."priceFromMinor", d."shopId",
 | `PATCH` | `/api/shops/me` | правка; требуется роль `SELLER` |
 | `GET` | `/api/shops/:slug` | витрина; только `ACTIVE` и не скрытая, иначе `404` |
 
-`VIEW` пишется «выстрелил и забыл»: ошибка записи сигнала не должна ломать выдачу карточки.
+`VIEW` пишется awaited-вызовом; ошибка записи сигнала проглатывается и не должна ломать выдачу карточки.
 
 ## 8. Заказ, корзина и заглушка оплаты
 
@@ -1157,16 +1160,18 @@ export abstract class PaymentProvider {
 
 Запрет: `NODE_ENV=production` + `PAYMENT_PROVIDER=fake` → отказ старта (baseline §10.3).
 Провайдер выбирается конфигом, а не ветвлением в коде: `AppModule` — единственное место,
-где `fake` и `yookassa` встречаются.
+где могут встретиться `fake` и `yookassa`; в MVP зарегистрирован только `fake`.
 
 ### 8.4. Таймеры
 
-Один цикл в процессе API, раз в 60 секунд, пачками до 100:
+Один цикл в процессе API, раз в 60 секунд, пачками до 100. Реализация:
+`OrderExpiryWorker` → `OrderService.expirePending` + `releaseExpiredReservations` +
+`IdempotencyService.pruneExpired`.
 
 ```sql
--- 1. просроченные заказы
+-- 1. просроченные заказы: окно = PAYMENT_TTL_MINUTES
 SELECT "id" FROM "orders"."Order"
- WHERE "status" = 'PENDING_PAYMENT' AND "createdAt" < now() - interval '30 minutes'
+ WHERE "status" = 'PENDING_PAYMENT' AND "createdAt" < now() - ($1 || ' minutes')::interval
  LIMIT 100;
 
 -- 2. страховка от потерянных резервов
@@ -1175,9 +1180,11 @@ SELECT "id" FROM "catalog"."StockReservation"
  LIMIT 100;
 ```
 
-Для каждой строки — тот же use-case `cancel`, что и для кнопки покупателя: `CANCELLED`, резерв
-`RELEASED`, `StockMovement` не пишется (остаток не менялся). Цикл идемпотентен и безопасен при
-двух инстансах (условный UPDATE по статусу).
+Для заказа — тот же use-case `cancel`, что и для кнопки покупателя: `CANCELLED`, резерв
+`RELEASED`, `StockMovement` не пишется (остаток не менялся). Для «осиротевшего» резерва
+без активного заказа — `reservedQty -= qty`, статус `EXPIRED`. TTL резерва при checkout
+берётся из `PAYMENT_TTL_MINUTES`, поэтому окна совпадают. Цикл идемпотентен и безопасен
+при двух инстансах (условный UPDATE по статусу).
 
 Когда появится Redis/BullMQ, оба цикла заменяются на repeatable jobs, а use-case не меняется.
 
@@ -1190,7 +1197,10 @@ SELECT "id" FROM "catalog"."StockReservation"
 | `POST /api/orders/:id/ship` | нет | — (переход по статусу идемпотентен сам) |
 
 `IdempotencyRecord` — единственный механизм (baseline T8). Второго «поля `idempotencyKey` в заказе»
-нет: два источника дают два разных ответа на повтор.
+нет: два источника дают два разных ответа на повтор. Просроченные записи и «выполняющиеся»
+дольше 10 минут сбрасываются, а `expiresAt < now()` чистятся maintenance-циклом; ошибка
+checkout после создания заказов сохраняется с `statusCode = 500`, чтобы повтор не создал
+второй checkout.
 
 ### 8.6. Контакты
 
@@ -1224,8 +1234,10 @@ CREATE SCHEMA IF NOT EXISTS platform;
 CREATE SEQUENCE IF NOT EXISTS "orders"."order_number_seq" START WITH 1 INCREMENT BY 1;
 ```
 
+`media` появилась отдельной миграцией этапа 2.3; итого в БД **10 схем**.
+
 Расширение — **первым стейтментом**: иначе `CREATE TABLE "search"."ProductEmbedding" …
-vector(1536)` падает и в основной БД, и в shadow-базе (baseline §6.4).
+vector(N)` падает и в основной БД, и в shadow-базе (baseline §6.4).
 
 ### 9.2. Ограничения MVP
 
@@ -1292,7 +1304,7 @@ ALTER TABLE "payments"."Payment"
   ADD CONSTRAINT "Payment_split_chk"
     CHECK ("platformFeeMinor" + "sellerPayoutMinor" = "amountMinor");
 
-CREATE INDEX "ProductSearchDoc_fts_idx"
+CREATE INDEX "ProductSearchDoc_document_fts_idx"
   ON "search"."ProductSearchDoc" USING gin (to_tsvector('russian', "document"));
 ```
 
@@ -1320,27 +1332,28 @@ Email нормализуется (trim + lowercase) **до** записи: CHECK
 
 | Переменная | Назначение | Обязательна |
 |---|---|---|
-| `NODE_ENV` | `development` \| `test` \| `production` | да |
+| `NODE_ENV` | `development` \| `test` \| `production`; `production` в MVP запрещён | да |
 | `PORT`, `API_PREFIX` | порт, префикс (`api`) | нет, дефолты |
-| `APP_PUBLIC_URL` | ссылки в ответах и `returnUrl` | да |
+| `APP_PUBLIC_URL` | зарезервировано; сейчас не используется в ответах | нет |
 | `DATABASE_URL` | Postgres с pgvector | да |
+| `TEST_DATABASE_URL` | отдельная БД для e2e/интеграции (`art_shop_test`) | нет |
 | `AUTH_MODE` | `dev` | нет, дефолт `dev` |
 | `AUTH_DEV_JWT_SECRET` | подпись токена | да |
 | `AUTH_ACCESS_TTL` | TTL access-токена (`7d`) | нет |
 | `COOKIE_DOMAIN`, `COOKIE_SECURE`, `CORS_ORIGINS` | cookie и CORS | да, если фронт на другом порту |
-| `PAYMENT_PROVIDER` | `fake` | нет, дефолт `fake` |
+| `PAYMENT_PROVIDER` | только `fake` в MVP; адаптер выбирается в `PaymentsModule` | нет, дефолт `fake` |
 | `PAYMENT_FAKE_MODE` | `auto` \| `manual` | нет |
 | `PAYMENT_EXPIRY_WORKER_ENABLED` | таймер просрочки в этом процессе | нет, дефолт `true` |
 | `PAYMENT_TTL_MINUTES` | окно оплаты и резерва (30) | нет |
 | `WEB_PUBLIC_URL` | адрес web для `/dev/pay/:id` | нет, дефолт `http://localhost:5173` |
-| `AI_BASE_URL`, `AI_API_KEY` | AITunnel, OpenAI-совместимый | да |
-| `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS` | модель и размерность (сверяется со схемой) | `EMBEDDING_DIMENSIONS` — нет, дефолт 1024; обязан совпадать с `vector(N)` |
+| `AI_BASE_URL`, `AI_API_KEY`, `EMBEDDING_MODEL` | AITunnel, OpenAI-совместимый | нет; без них поиск деградирует в FTS, воркер не стартует |
+| `EMBEDDING_DIMENSIONS` | размерность (сверяется со схемой) | нет, дефолт 1024; обязан совпадать с `vector(N)` |
 | `EMBEDDING_WORKER_ENABLED` | воркер в этом процессе | нет, дефолт `true` |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE` | объектное хранилище (MinIO в dev) | да для медиа |
 | `MEDIA_PUBLIC_BASE_URL` | публичный адрес производных (MinIO/CDN) | да для медиа |
 | `MEDIA_MAX_BYTES`, `MEDIA_UPLOAD_TTL_SECONDS` | лимит файла и TTL presigned URL | нет, дефолты 10 МБ / 600 с |
 | `COMMISSION_RATE_BPS` | начальное значение `PlatformSetting` (1000 = 10%) | нет |
-| `LOG_LEVEL` | pino | нет |
+| `LOG_LEVEL` | зарезервировано; сейчас Nest Logger, pino не подключён | нет |
 
 `similar_threshold` — не переменная окружения: seed `0.55` (подобран на демо-данных, §7.5),
 чтение и зажим в `[0, 1]` — `PlatformSettingsService`.
@@ -1492,16 +1505,28 @@ MVP не тупик: каждый отложенный блок возвраща
 
 ## 14. Открытые вопросы MVP
 
-1. **Модель эмбеддингов и размерность** (S1). До ответа в схеме стоит `vector(1536)` как заглушка
-   значения, а не как решение.
-2. **Картинки товаров.** Внешние URL или локальная раздача статики? В MVP заложены URL; если нужна
-   загрузка — это `media` и этап 2 baseline, то есть расширение объёма.
-3. **Реальные продажи.** Если на этом MVP есть настоящие покупатели, то `AUTH_MODE=dev`
-   и `PAYMENT_PROVIDER=fake` — блокеры, и в объём входят этапы 1 и 8 baseline.
-4. **Фронтенд.** Документ описывает только API. Для демонстрации нужен минимальный клиент
-   (каталог, карточка, корзина, заказ) — его объём здесь не зафиксирован.
-5. **Порог «похожих».** 0.75 — гипотеза; проверить на 30–50 реальных товарах и вынести
-   в `PlatformSetting`.
+### Закрыто после этапов 2.3–7
+
+1. **Модель эмбеддингов и размерность** — `embed-5-fast` с `dimensions: 1024`,
+   схема `vector(1024)`; спайк S1 подтвердил 2048 по умолчанию, этап 4 перешёл на 1024.
+2. **Картинки товаров** — presigned upload в S3/MinIO, `sharp` → webp `full/card/thumb`,
+   `ProductImage` как источник истины, внешние URL остались legacy.
+3. **Фронтенд** — `apps/web` (Vite + React): каталог, карточка, поиск, корзина, checkout,
+   заказы, кабинет мастера, профиль, рекомендации. Маршруты — `apps/web/README.md`.
+4. **Порог «похожих»** — `platform.similar_threshold`, seed `0.55`, зажим `[0, 1]`.
+
+### Остаётся до production
+
+1. **Реальные продажи.** `AUTH_MODE=dev` и `PAYMENT_PROVIDER=fake` — блокеры; нужны
+   пароли/refresh, ЮKassa, CSRF, rate limit. `NODE_ENV=production` в MVP запрещён.
+2. **Компенсация частичного checkout.** Если платёжный провайдер упадёт после создания
+   заказов, часть заказов может остаться `PAID`, а ответ — ошибкой. Для fake-провайдера
+   сценарий не достигается, для реального нужен reconciliation.
+3. **Медиа-очистка.** Нет `DELETE /api/media/:id` и TTL-очистки сирот.
+4. **UI мастера.** Редактирование товара (название, описание, материалы, теги, срок, варианты,
+   цена/остаток) и настроек мастерской уже есть. Осталось: редактирование галереи после
+   создания, снятие с публикации, архив/скрытие.
+5. **Структурированные логи.** `LOG_LEVEL` зарезервирован, pino не подключён.
 
 ## 15. Changelog
 
@@ -1591,3 +1616,15 @@ Web: `/checkout`, `/orders`, `/orders/:id`, `/seller/orders`, `/dev/pay/:orderId
 Популярное читает `catalog.Product` напрямую, поэтому работает без AI. Публичная карточка получила
 `OptionalAuthGuard`, владелец мастерской `VIEW` не пишет. UI: блок «Для вас»/«Популярное» на
 главной; `seed:demo` — 3 мастерских и 30 товаров. Тесты: 168 unit, 87 e2e/integration, 22 web.
+
+**1.11** — аудит MVP и P0-исправления: TTL резервов берётся из `PAYMENT_TTL_MINUTES`,
+просроченные `StockReservation` освобождаются maintenance-циклом и получают `EXPIRED`;
+`IdempotencyRecord` получил `createdAt`/`expiresAt`, сброс зависших `IN_PROGRESS` (10 минут),
+очистку просроченных записей и сохранение ошибки checkout, чтобы повтор не создавал второй
+checkout; `EmbeddingWorker` возвращает зависшие `RUNNING`-задачи в `PENDING`; «похожие»
+используют модель сохранённого вектора и не зависят от текущего AI-ключа. Добавлены
+`docker-compose.yml`, `.nvmrc`, `docs/API.md`, `docs/DEPLOYMENT.md`, `docs/TESTING.md`,
+`docs/TROUBLESHOOTING.md`, `docs/SECURITY.md`, `docs/DATA-MODEL.md`, `docs/ROADMAP.md`,
+`docs/dev_stages/README.md`, `CONTRIBUTING.md`; исправлены устаревшие места §3/§6.3/§9.1/§9.2/§14.
+В кабинете мастера добавлены формы редактирования товара и настроек мастерской.
+Тесты: 174 unit, 90 e2e/integration, 24 web.

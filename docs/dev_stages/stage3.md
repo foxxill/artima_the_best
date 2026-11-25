@@ -27,7 +27,7 @@ apps/api/scripts/embeddings-backfill.mjs
 apps/api/scripts/embeddings-status.mjs
 apps/api/test/support/fake-embedding-provider.ts
 apps/api/test/integration/embeddings.integration-spec.ts
-docs/stage3.md
+docs/dev_stages/stage3.md
 ```
 
 Правки: `config` (`EMBEDDING_DIMENSIONS`, `EMBEDDING_WORKER_ENABLED`, `isEmbeddingConfigured`),
@@ -131,4 +131,4 @@ PATCH /api/seller/products/:id
 веб-страница поиска и блок «похожие» в карточке.
 
 Этап 4 выполнен: стартовый порог 0.75 на живых векторах отсекал всё, seed снижен до `0.55`
-(`docs/stage4.md`).
+(`docs/dev_stages/stage4.md`).

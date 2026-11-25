@@ -69,6 +69,12 @@ export class SearchService {
       throw DomainError.notFound('PRODUCT_NOT_FOUND', 'Товар не найден');
     }
 
+    const model = await this.search.findEmbeddingModel(productId);
+    if (!model) {
+      // Вектора ещё нет: товар существует, но «похожих» на него не посчитать.
+      return { items: [] };
+    }
+
     const shopIds = await this.shops.listActiveShopIds();
     if (shopIds.length === 0) {
       return { items: [] };
@@ -81,7 +87,7 @@ export class SearchService {
     );
     const rows = await this.search.findSimilar({
       productId,
-      model: this.provider.model,
+      model,
       threshold,
       shopIds,
       inStock: true,

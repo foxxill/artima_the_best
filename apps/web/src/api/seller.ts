@@ -1,5 +1,10 @@
 import { apiRequest } from './client';
-import type { CreateProductInput, SellerProduct, SellerVariant } from './types';
+import type {
+  CreateProductInput,
+  SellerProduct,
+  SellerVariant,
+  UpdateProductInput,
+} from './types';
 
 export function listSellerProducts(): Promise<SellerProduct[]> {
   return apiRequest<SellerProduct[]>('/seller/products');
@@ -15,6 +20,16 @@ export function createProduct(body: CreateProductInput): Promise<SellerProduct> 
 export function publishProduct(productId: string): Promise<SellerProduct> {
   return apiRequest<SellerProduct>(`/seller/products/${encodeURIComponent(productId)}/publish`, {
     method: 'POST',
+  });
+}
+
+export function updateProduct(
+  productId: string,
+  body: UpdateProductInput,
+): Promise<SellerProduct> {
+  return apiRequest<SellerProduct>(`/seller/products/${encodeURIComponent(productId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
   });
 }
 

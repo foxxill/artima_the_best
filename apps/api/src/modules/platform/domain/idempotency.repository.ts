@@ -6,6 +6,8 @@ export interface IdempotencyRecordView {
   readonly requestHash: string;
   readonly response: unknown;
   readonly statusCode: number;
+  readonly createdAt: Date;
+  readonly expiresAt: Date;
 }
 
 export abstract class IdempotencyRepository {
@@ -37,4 +39,10 @@ export abstract class IdempotencyRepository {
 
   /** Удаляет placeholder, если запрос упал до создания заказов/платежа. */
   abstract abort(id: string, tx?: DbTransaction): Promise<void>;
+
+  /** Удаляет просроченную запись, чтобы ключ можно было использовать снова. */
+  abstract delete(id: string, tx?: DbTransaction): Promise<void>;
+
+  /** Удаляет все записи с истёкшим `expiresAt`; возвращает количество. */
+  abstract deleteExpired(before: Date, tx?: DbTransaction): Promise<number>;
 }

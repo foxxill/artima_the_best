@@ -169,6 +169,36 @@ export class PrismaSearchRepository extends SearchRepository {
     return rows[0]?.sourceHash ?? null;
   }
 
+  async findEmbeddingModel(productId: string): Promise<string | null> {
+    const rows = await this.prisma.$queryRaw<{ model: string }[]>`
+      SELECT "model" FROM "search"."ProductEmbedding"
+       WHERE "productId" = ${productId}
+       ORDER BY "updatedAt" DESC
+       LIMIT 1
+    `;
+    return rows[0]?.model ?? null;
+  }
+
+  async recoverStaleRunning(olderThan: Date, limit: number): Promise<number> {
+    const rows = await this.prisma.$queryRaw<{ id: string }[]>`
+      UPDATE "search"."EmbeddingJob"
+         SET "status" = 'PENDING'::"search"."EmbeddingJobStatus",
+             "runAfter" = now(),
+             "lastError" = 'recovered after stale RUNNING',
+             "updatedAt" = now()
+       WHERE "id" IN (
+         SELECT "id" FROM "search"."EmbeddingJob"
+          WHERE "status" = 'RUNNING'::"search"."EmbeddingJobStatus"
+            AND "updatedAt" < ${olderThan}
+          ORDER BY "updatedAt" ASC
+          LIMIT ${limit}
+          FOR UPDATE SKIP LOCKED
+       )
+      RETURNING "id"
+    `;
+    return rows.length;
+  }
+
   async saveDocAndEmbedding(input: SaveEmbeddingInput): Promise<void> {
     const { source } = input;
 

@@ -1,13 +1,16 @@
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { formatMinor } from '../../lib/money';
 import { ErrorBox, PageLoading } from '../../ui/PageState';
 import { ProductForm } from './ProductForm';
 import { SellerProducts } from './SellerProducts';
 import { ShopCreateForm } from './ShopCreateForm';
+import { ShopSettingsForm } from './ShopSettingsForm';
 import { useMyShop } from './queries';
 
 export function SellerPage() {
   const shop = useMyShop();
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   if (shop.isPending) {
     return <PageLoading />;
@@ -35,8 +38,19 @@ export function SellerPage() {
         <div className="flex flex-wrap items-center gap-4">
           <Link to="/seller/orders">Заказы мастерской →</Link>
           <Link to={`/shops/${data.slug}`}>Открыть витрину →</Link>
+          <button
+            type="button"
+            onClick={() => setSettingsOpen((open) => !open)}
+            className="rounded-md border border-stone-300 px-3 py-1.5 text-sm hover:bg-stone-100"
+          >
+            {settingsOpen ? 'Скрыть настройки' : 'Настройки мастерской'}
+          </button>
         </div>
       </header>
+
+      {settingsOpen ? (
+        <ShopSettingsForm shop={data} onClose={() => setSettingsOpen(false)} />
+      ) : null}
 
       <section className="space-y-4">
         <h2 className="text-xl font-semibold tracking-tight">Мои товары</h2>

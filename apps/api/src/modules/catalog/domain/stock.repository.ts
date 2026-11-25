@@ -19,9 +19,14 @@ export abstract class StockRepository {
    * Атомарный резерв: `UPDATE … WHERE stockQty IS NULL OR stockQty - reservedQty >= qty`.
    * Ноль обновлённых строк — `409 OUT_OF_STOCK`. MTO-вариант тоже получает строку
    * резерва (с `qty`), но без изменения `reservedQty`: иначе `salesCount` не вырастет.
+   * `ttlMs` — окно оплаты; по умолчанию совпадает с `PAYMENT_TTL_MINUTES`.
    * Возвращает id товаров, затронутых резервом, для обновления проекции поиска.
    */
-  abstract reserve(items: readonly ReserveItem[], tx?: DbTransaction): Promise<readonly string[]>;
+  abstract reserve(
+    items: readonly ReserveItem[],
+    tx?: DbTransaction,
+    ttlMs?: number,
+  ): Promise<readonly string[]>;
 
   /**
    * Оплата: списывает `stockQty` и `reservedQty`, пишет `StockMovement(ORDER_PAID)`,
@@ -40,4 +45,10 @@ export abstract class StockRepository {
    * и уменьшает `salesCount`. Работает только с `COMMITTED`-резервами, идемпотентно.
    */
   abstract restock(orderId: string, tx?: DbTransaction): Promise<readonly string[]>;
+
+  /**
+   * Освобождает `ACTIVE`-резервы с истёкшим `expiresAt` и помечает их `EXPIRED`.
+   * Нужен как страховка от потерянных резервов, даже если заказ уже не PENDING.
+   */
+  abstract releaseExpiredReservations(limit: number, tx?: DbTransaction): Promise<readonly string[]>;
 }

@@ -47,6 +47,7 @@ function setup(
     searchByVector: vi.fn(async () => [row()]),
     searchByText: vi.fn(async () => [row({ score: 0.1 })]),
     findSimilar: vi.fn(async () => [row({ productId: 'p2', slug: 'pled-b' })]),
+    findEmbeddingModel: vi.fn(async (): Promise<string | null> => 'fake-model'),
     findCategoryPath: vi.fn(async (): Promise<string | null> => '/dom-i-interier/tekstil/'),
     productExists: vi.fn(async () => true),
   };
@@ -211,6 +212,16 @@ describe('SearchService.getSimilar', () => {
     expect(repository.findSimilar).toHaveBeenLastCalledWith(
       expect.objectContaining({ threshold: 0 }),
     );
+  });
+
+  it('товар без вектора — пустой список, а не 404', async () => {
+    const { service, repository } = setup();
+    repository.findEmbeddingModel.mockResolvedValueOnce(null);
+
+    const result = await service.getSimilar('p1', 6);
+
+    expect(result.items).toEqual([]);
+    expect(repository.findSimilar).not.toHaveBeenCalled();
   });
 
   it('неизвестный товар — 404', async () => {
