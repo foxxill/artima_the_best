@@ -2,6 +2,7 @@ import { Route, Routes } from 'react-router';
 import { AppLayout } from './AppLayout';
 import { RequireAuth } from './RequireAuth';
 import { LoginPage } from '../features/auth/LoginPage';
+import { CartPage } from '../features/cart/CartPage';
 import { CatalogPage } from '../features/catalog/CatalogPage';
 import { NotFoundPage } from '../features/not-found/NotFoundPage';
 import { ProductPage } from '../features/product/ProductPage';
@@ -17,6 +18,14 @@ export function App() {
         <Route path="shops/:shopSlug" element={<ShopPage />} />
         <Route path="shops/:shopSlug/products/:productSlug" element={<ProductPage />} />
         <Route path="login" element={<LoginPage />} />
+        <Route
+          path="cart"
+          element={
+            <RequireAuth>
+              <CartPage />
+            </RequireAuth>
+          }
+        />
         <Route
           path="profile"
           element={

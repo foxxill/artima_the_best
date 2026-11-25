@@ -19,7 +19,7 @@ npm run web:check    # eslint + tsc + vitest
 src/
 ├── api/        # клиент (fetch + cookie), типы ответов, модули эндпоинтов
 ├── app/        # маршруты, layout, сессия, query-client
-├── features/   # auth, catalog, product, shop, profile, seller, not-found
+├── features/   # auth, cart, catalog, product, search, shop, profile, seller, not-found
 ├── lib/        # деньги: копейки ↔ рубли, Intl.NumberFormat
 ├── ui/         # небольшие презентационные компоненты
 └── test/       # setup для Testing Library
@@ -33,6 +33,7 @@ src/
 | `/shops/:shopSlug` | витрина мастерской | `GET /api/shops/:slug`, `GET /api/products?shop=` |
 | `/shops/:shopSlug/products/:productSlug` | карточка товара и варианты | `GET /api/shops/:shopSlug/products/:slug` |
 | `/login` | вход по email (MVP-заглушка) | `POST /api/auth/dev-login` |
+| `/cart` | корзина: группировка по мастерским, количество, удаление | `GET /api/cart`, `POST/PATCH/DELETE /api/cart/items*` |
 | `/profile` | имя, телефон, аватар | `GET/PATCH /api/profile` |
 | `/seller` | создание мастерской, товары, публикация, остатки | `POST /api/shops`, `/api/shops/me`, `/api/seller/products*` |
 
@@ -51,12 +52,13 @@ src/
 
 ## Чего в этом срезе нет
 
-- корзины и оформления заказа (этапы 5–6 бэкенда) — кнопка «В корзину» отключена;
-- поиска, «похожих» и рекомендаций (этапы 3–4, 7);
+- оформления заказа и оплаты (этап 6 бэкенда) — кнопка «Оформить заказ» отключена;
+- рекомендаций (этап 7); поиск и «похожие» уже есть (этапы 3–4);
 - загрузки файлов: фото товара — только внешние URL (до 10);
 - редактирования и архивации товара, настроек мастерской (API готов, формы появятся позже).
 
 ## Тесты
 
-`vitest` + `jsdom`: разбор денег и конверта ошибок API. Компонентные тесты появятся вместе
-с корзиной, когда появится стабильный сценарий с моками (MSW).
+`vitest` + `jsdom`: разбор денег и конверта ошибок API, страница корзины (пустое состояние,
+группировка по мастерским, недоступный товар). Запросы в компонентных тестах подменяются через
+`vi.mock` модулей `src/api`; MSW не нужен.

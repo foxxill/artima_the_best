@@ -14,19 +14,21 @@ export default async function setup(): Promise<void> {
 
   await ensureDatabase(databaseUrl);
   execSync('npx prisma migrate deploy', { stdio: 'inherit', env: process.env });
-  await clearSearchTables(databaseUrl);
+  await clearVolatileTables(databaseUrl);
 }
 
 /**
  * `search.EmbeddingJob` переживает удаление товара: воркер в тестах выключен.
- * Без очистки задачи прошлых прогонов занимают пачку воркера и ломают ожидания.
+ * `cart.Cart` не имеет FK на товар, поэтому позиции прошлых прогонов тоже
+ * чистятся перед запуском. Без этого тесты видят чужие корзины.
  */
-async function clearSearchTables(databaseUrl: string): Promise<void> {
+async function clearVolatileTables(databaseUrl: string): Promise<void> {
   const client = new pg.Client({ connectionString: databaseUrl });
   await client.connect();
   try {
     await client.query(
-      'TRUNCATE TABLE "search"."EmbeddingJob", "search"."ProductEmbedding", "search"."ProductSearchDoc"',
+      'TRUNCATE TABLE "cart"."CartItem", "cart"."Cart", ' +
+        '"search"."EmbeddingJob", "search"."ProductEmbedding", "search"."ProductSearchDoc"',
     );
   } finally {
     await client.end();

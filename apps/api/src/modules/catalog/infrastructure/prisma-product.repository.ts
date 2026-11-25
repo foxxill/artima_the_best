@@ -401,7 +401,16 @@ export class PrismaProductRepository extends ProductRepository {
         stockQty: true,
         reservedQty: true,
         isActive: true,
-        product: { select: { shopId: true, status: true, isHidden: true } },
+        product: {
+          select: {
+            shopId: true,
+            status: true,
+            isHidden: true,
+            title: true,
+            slug: true,
+            imageUrls: true,
+          },
+        },
       },
     });
 
@@ -410,6 +419,9 @@ export class PrismaProductRepository extends ProductRepository {
       productId: row.productId,
       shopId: row.product.shopId,
       title: row.title,
+      productTitle: row.product.title,
+      productSlug: row.product.slug,
+      coverUrl: row.product.imageUrls[0] ?? null,
       priceMinor: row.priceMinor,
       availableQty: row.stockQty === null ? null : Math.max(row.stockQty - row.reservedQty, 0),
       isActive: row.isActive,

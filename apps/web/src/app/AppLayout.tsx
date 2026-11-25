@@ -1,5 +1,6 @@
 import type { FormEvent } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import { useCart } from '../features/cart/queries';
 import { useLogout, useSession } from './session';
 
 const navLinkClass = ({ isActive }: { isActive: boolean }): string =>
@@ -7,6 +8,8 @@ const navLinkClass = ({ isActive }: { isActive: boolean }): string =>
 
 export function AppLayout() {
   const { data: session, isPending } = useSession();
+  const { data: cart } = useCart(Boolean(session));
+  const cartCount = cart?.items.reduce((sum, item) => sum + item.qty, 0) ?? 0;
   const logout = useLogout();
   const navigate = useNavigate();
   const location = useLocation();
@@ -35,6 +38,11 @@ export function AppLayout() {
             <NavLink to="/seller" className={navLinkClass}>
               Кабинет мастера
             </NavLink>
+            {session ? (
+              <NavLink to="/cart" className={navLinkClass}>
+                Корзина{cartCount > 0 ? ` · ${String(cartCount)}` : ''}
+              </NavLink>
+            ) : null}
           </nav>
 
           <form
@@ -92,7 +100,7 @@ export function AppLayout() {
 
       <footer className="border-t border-stone-200 bg-white">
         <div className="mx-auto max-w-6xl px-4 py-4 text-xs text-stone-500">
-          MVP: каталог с поиском, кабинет мастера и профиль. Корзина и заказы появятся на следующих этапах.
+          MVP: каталог с поиском, корзина, кабинет мастера и профиль. Оформление заказа — следующий этап.
         </div>
       </footer>
     </div>

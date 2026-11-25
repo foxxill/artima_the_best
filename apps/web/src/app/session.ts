@@ -18,7 +18,10 @@ export function useLogin() {
   return useMutation({
     mutationFn: devLogin,
     onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: sessionKey });
+      await Promise.all([
+        client.invalidateQueries({ queryKey: sessionKey }),
+        client.invalidateQueries({ queryKey: ['cart'] }),
+      ]);
     },
   });
 }

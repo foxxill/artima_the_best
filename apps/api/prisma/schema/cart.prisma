@@ -1,0 +1,34 @@
+/// Корзина пользователя. Строки живут в БД, слияния с `localStorage` в MVP нет.
+model Cart {
+  id        String     @id @default(uuid(7))
+  userId    String     @unique
+  currency  String     @default("RUB")
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  items     CartItem[]
+
+  @@schema("cart")
+}
+
+/// Снимок нужен для быстрого рендера; checkout всегда перечитывает каталог.
+/// `productId`/`variantId`/`shopId` — межмодульные ссылки без `@relation` (MVP §4).
+model CartItem {
+  id                   String   @id @default(uuid(7))
+  cartId               String
+  productId            String
+  variantId            String
+  shopId               String
+  qty                  Int
+  titleSnapshot        String
+  variantTitleSnapshot String
+  priceMinorSnapshot   Int
+  coverUrlSnapshot     String?
+  isAvailable          Boolean  @default(true)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+  cart                 Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
+
+  @@unique([cartId, variantId])
+  @@index([shopId])
+  @@schema("cart")
+}

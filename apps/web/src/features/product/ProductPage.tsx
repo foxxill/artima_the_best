@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { getProductCard } from '../../api/catalog';
 import type { ProductCardVariant } from '../../api/types';
+import { useSession } from '../../app/session';
 import { formatMinor } from '../../lib/money';
 import { ErrorBox, PageLoading } from '../../ui/PageState';
+import { useAddToCart } from '../cart/queries';
 import { ProductGrid } from '../catalog/ProductGrid';
 import { useSimilarProducts } from '../search/queries';
 
@@ -21,6 +23,12 @@ export function ProductPage() {
     retry: false,
   });
   const [variantId, setVariantId] = useState<string | null>(null);
+  const [cartError, setCartError] = useState<unknown>(null);
+  const [added, setAdded] = useState(false);
+  const session = useSession();
+  const addToCart = useAddToCart();
+  const navigate = useNavigate();
+  const location = useLocation();
   // Хук вызывается до ранних возвратов: `id` появится после загрузки карточки.
   const similar = useSimilarProducts(card.data?.id ?? '');
 
@@ -40,6 +48,27 @@ export function ProductPage() {
     product.variants.find((variant) => variant.id === variantId) ??
     product.variants.find((variant) => variant.isDefault) ??
     product.variants[0];
+
+  async function addSelected() {
+    if (!selected) {
+      return;
+    }
+    if (!session.data) {
+      void navigate('/login', {
+        state: { from: `${location.pathname}${location.search}` },
+      });
+      return;
+    }
+
+    try {
+      await addToCart.mutateAsync({ variantId: selected.id });
+      setAdded(true);
+      setCartError(null);
+    } catch (error) {
+      setAdded(false);
+      setCartError(error);
+    }
+  }
 
   return (
     <div className="space-y-8">
@@ -126,14 +155,29 @@ export function ProductPage() {
           <div className="space-y-2">
             <button
               type="button"
-              disabled
-              className="w-full cursor-not-allowed rounded-lg bg-stone-300 px-4 py-3 font-medium text-stone-600"
+              disabled={
+                !selected ||
+                addToCart.isPending ||
+                session.isPending ||
+                (selected.availableQty !== null && selected.availableQty <= 0)
+              }
+              onClick={() => void addSelected()}
+              className="w-full rounded-lg bg-stone-900 px-4 py-3 font-medium text-white hover:bg-stone-700 disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-600"
             >
-              В корзину
+              {addToCart.isPending ? 'Добавляем…' : 'В корзину'}
             </button>
-            <p className="text-xs text-stone-500">
-              Корзина и оформление заказа — этапы 5–6 MVP. Сейчас доступен просмотр каталога.
-            </p>
+            {cartError ? <ErrorBox error={cartError} /> : null}
+            {added ? (
+              <p className="text-sm text-green-700">
+                Товар в корзине. <Link to="/cart">Перейти →</Link>
+              </p>
+            ) : (
+              <p className="text-xs text-stone-500">
+                {session.data
+                  ? 'Можно добавить несколько штук — количество меняется в корзине.'
+                  : 'Войдите, чтобы добавить товар в корзину.'}
+              </p>
+            )}
           </div>
 
           <section className="rounded-xl border border-stone-200 bg-white p-4">

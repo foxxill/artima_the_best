@@ -95,6 +95,9 @@ export interface SellableVariant {
   readonly productId: string;
   readonly shopId: string;
   readonly title: string;
+  readonly productTitle: string;
+  readonly productSlug: string;
+  readonly coverUrl: string | null;
   readonly priceMinor: number;
   /** `null` — безлимит. */
   readonly availableQty: number | null;

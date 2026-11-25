@@ -434,6 +434,42 @@ model StockMovement {
 ### 6.4. cart, orders
 
 `Cart`/`CartItem` — как в baseline §16.8, с одной заменой: `coverMediaIdSnapshot` → `coverUrlSnapshot`.
+Межмодульных FK нет: `productId`/`variantId`/`shopId` — просто строковые id (правило §4).
+
+```prisma
+model Cart {
+  id        String     @id @default(uuid(7))
+  userId    String     @unique
+  currency  String     @default("RUB")
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  items     CartItem[]
+
+  @@schema("cart")
+}
+
+model CartItem {
+  id                   String   @id @default(uuid(7))
+  cartId               String
+  productId            String
+  variantId            String
+  shopId               String
+  qty                  Int
+  titleSnapshot        String
+  variantTitleSnapshot String
+  priceMinorSnapshot   Int
+  coverUrlSnapshot     String?
+  isAvailable          Boolean  @default(true)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+  cart                 Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
+
+  @@unique([cartId, variantId])
+  @@index([shopId])
+  @@schema("cart")
+}
+```
+
 `Checkout`, `Order`, `OrderItem`, `OrderStatusHistory` — как в §16.9, без полей выплат:
 у `Order` нет `payoutStatus`, `payoutHold`, `payoutHoldReason`, `shipDeadlineAt`, `autoCompleteAt`.
 Остальные поля, включая `commissionRateBps`, `platformFeeMinor`, `sellerPayoutMinor`,
@@ -968,6 +1004,20 @@ SELECT d."productId", d."title", d."priceFromMinor", d."shopId",
 | `GET` | `/api/search?q=` | §7.5; фильтры `category`/`minPriceMinor`/`maxPriceMinor`/`inStock`, `limit` ≤ 48; при пустом `q` — `400`, неизвестная категория — `404` |
 | `GET` | `/api/recommendations` | §7.6, требует авторизации; для анонима `401` |
 
+Корзина (этап 5, только для вошедшего пользователя):
+
+| Метод | Путь | Примечание |
+|---|---|---|
+| `GET` | `/api/cart` | позиции, снимки, актуальная доступность; пустая корзина — `200`, не `404` |
+| `POST` | `/api/cart/items` | `{ variantId, qty }`; существующая позиция увеличивается, qty 1–10 |
+| `PATCH` | `/api/cart/items/:itemId` | `{ qty }` — точное количество; чужая позиция → `404` |
+| `DELETE` | `/api/cart/items/:itemId` | удалить позицию; чужая позиция → `404` |
+| `DELETE` | `/api/cart` | очистить корзину, `204` |
+
+Корзина не резервирует остатки. Снимки нужны для рендера, checkout этапа 6 перечитывает каталог
+и проверяет цену. Позиция скрытого/снятого товара остаётся в корзине с `isAvailable: false`, пока
+пользователь её не удалит.
+
 Каталог и управление товарами (этап 2):
 
 | Метод | Путь | Примечание |
@@ -1309,14 +1359,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
 список фильтров перед применением, поэтому catch-all регистрируется **первым**; доменные ошибки
 он тоже умеет отдавать, чтобы порядок регистрации не влиял на ответ.
 
-Коды этапов 1–2 (проверяется тестами, реестр ниже — источник для клиентов):
+Коды этапов 1–5 (проверяется тестами, реестр ниже — источник для клиентов):
 
 | HTTP | Коды |
 |---|---|
 | 400 | `VALIDATION_ERROR` — пустой `q` в `GET /api/search` (контракт §7.8; остальная валидация — `422`) |
 | 401 | `UNAUTHORIZED`, `INVALID_TOKEN` |
 | 403 | `ROLE_REQUIRED`, `ACCOUNT_BLOCKED` |
-| 404 | `SHOP_NOT_FOUND`, `PRODUCT_NOT_FOUND`, `VARIANT_NOT_FOUND`, `CATEGORY_NOT_FOUND`, `PROFILE_NOT_FOUND`, `ACCOUNT_NOT_FOUND` |
+| 404 | `SHOP_NOT_FOUND`, `PRODUCT_NOT_FOUND`, `VARIANT_NOT_FOUND`, `CATEGORY_NOT_FOUND`, `PROFILE_NOT_FOUND`, `ACCOUNT_NOT_FOUND`, `CART_ITEM_NOT_FOUND` |
 | 409 | `SHOP_ALREADY_EXISTS`, `SLUG_TAKEN`, `PRODUCT_SLUG_TAKEN`, `VARIANT_CONFLICT`, `OUT_OF_STOCK`, `MTO_WITH_ACTIVE_RESERVATIONS`, `STOCK_BELOW_RESERVED` |
 | 412 | `SHOP_NOT_ACTIVE` |
 | 422 | `VALIDATION_ERROR`, `INVALID_EMAIL`, `INVALID_CURSOR`, `INVALID_QTY`, `EMPTY_RESERVATION`, `NO_ACTIVE_VARIANTS`; `CATEGORY_NOT_FOUND` — в теле `POST /api/seller/products` (неизвестная ссылка во входе) |
@@ -1485,3 +1535,12 @@ webp `full/card/thumb` и удаляет исходник с EXIF; `Product.imag
 `model:dimensions`, поэтому воркер гарантированно пересчитывает документы. Конфиг и `.env.example`
 по умолчанию 1024; `similar_threshold` перепроверяется на новых векторах. HNSW для 1024 технически
 доступен, но до 5–10k товаров оставлен точный перебор.
+
+**1.8** — этап 5 (`stage5.md`): корзина в БД (`cart.Cart`/`cart.CartItem`, CHECK qty 1–10,
+`coverUrlSnapshot`). API `GET/POST/PATCH/DELETE /api/cart*` только для вошедшего пользователя;
+добавление увеличивает qty, лимит 10; снимки не пересчитываются при чтении, доступность
+пересчитывается по публичным API `catalog`/`shops` и сохраняется в `isAvailable`. Скрытый товар
+остаётся в корзине недоступным, корзина не резервирует остатки. `SellableVariant` расширен
+`productTitle`/`productSlug`/`coverUrl` для снимков. UI: кнопка «В корзину» в карточке, счётчик
+в шапке, страница `/cart` с группировкой по мастерским; checkout — этап 6. Контракт и коды — §7.8,
+§10.
