@@ -832,7 +832,7 @@ SELECT d."productId", d."title", d."priceFromMinor", d."shopId",
 
 | Метод | Путь | Примечание |
 |---|---|---|
-| `GET` | `/api/products` | листинг: курсор по `(publishedAt, id)`, фильтры категория/цена/в наличии |
+| `GET` | `/api/products` | листинг: курсор по `(publishedAt, id)`, фильтры категория/мастерская/цена/в наличии |
 | `GET` | `/api/shops/:shopSlug/products/:slug` | карточка; slug уникален внутри мастерской (§6.3), поэтому путь вложенный. `VIEW` появится на этапе 7 |
 | `GET` | `/api/products/:productId/similar` | §7.5, без авторизации |
 | `GET` | `/api/search?q=` | §7.5; при пустом `q` — `400` |

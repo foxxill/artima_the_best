@@ -8,6 +8,7 @@ describe('listProductsQuerySchema', () => {
     expect(parsed.limit).toBe(24);
     expect(parsed.inStock).toBe('false');
     expect(parsed.category).toBeUndefined();
+    expect(parsed.shop).toBeUndefined();
   });
 
   it('приводит числа из query-строки', () => {
@@ -17,6 +18,7 @@ describe('listProductsQuerySchema', () => {
       limit: '12',
       inStock: 'true',
       category: ' pledy ',
+      shop: ' masterskaya-1 ',
     });
 
     expect(parsed).toMatchObject({
@@ -25,6 +27,7 @@ describe('listProductsQuerySchema', () => {
       limit: 12,
       inStock: 'true',
       category: 'pledy',
+      shop: 'masterskaya-1',
     });
   });
 

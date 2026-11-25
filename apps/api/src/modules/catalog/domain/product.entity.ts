@@ -61,6 +61,7 @@ export interface ProductPage {
 
 export interface ProductListQuery {
   readonly categoryPath?: string;
+  readonly shopId?: string;
   readonly minPriceMinor?: number;
   readonly maxPriceMinor?: number;
   readonly inStock: boolean;

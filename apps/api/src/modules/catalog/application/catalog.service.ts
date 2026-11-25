@@ -53,8 +53,16 @@ export class CatalogService {
       throw DomainError.validation('INVALID_CURSOR', 'Некорректный курсор страницы');
     }
 
+    // Витрина мастерской: скрытая или неактивная мастерская даёт тот же 404,
+    // что и `GET /api/shops/:slug`, — до запроса листинга.
+    let shopId: string | undefined;
+    if (query.shop) {
+      shopId = (await this.shops.getShopBySlug(query.shop)).id;
+    }
+
     return this.products.listPublished({
       ...(categoryPath ? { categoryPath } : {}),
+      ...(shopId ? { shopId } : {}),
       ...(query.minPriceMinor !== undefined ? { minPriceMinor: query.minPriceMinor } : {}),
       ...(query.maxPriceMinor !== undefined ? { maxPriceMinor: query.maxPriceMinor } : {}),
       inStock: query.inStock === 'true',

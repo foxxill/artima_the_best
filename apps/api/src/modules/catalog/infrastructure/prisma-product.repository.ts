@@ -73,6 +73,7 @@ export class PrismaProductRepository extends ProductRepository {
 
   async listPublished(query: ProductListQuery): Promise<ProductPage> {
     const categoryPath = query.categoryPath ?? null;
+    const shopId = query.shopId ?? null;
     const minPriceMinor = query.minPriceMinor ?? null;
     const maxPriceMinor = query.maxPriceMinor ?? null;
     const cursorPublishedAt = query.cursor?.publishedAt ?? null;
@@ -99,6 +100,7 @@ export class PrismaProductRepository extends ProductRepository {
         AND s."status" = 'ACTIVE'::"shops"."ShopStatus"
         AND s."isHidden" = false
         AND (${categoryPath}::text IS NULL OR c."path" LIKE ${categoryPath}::text || '%')
+        AND (${shopId}::text IS NULL OR p."shopId" = ${shopId}::text)
         AND (${minPriceMinor}::int IS NULL OR p."priceFromMinor" >= ${minPriceMinor}::int)
         AND (${maxPriceMinor}::int IS NULL OR p."priceFromMinor" <= ${maxPriceMinor}::int)
         AND (${!query.inStock}::boolean OR EXISTS (

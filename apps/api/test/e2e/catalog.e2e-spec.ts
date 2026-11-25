@@ -321,4 +321,26 @@ describe('Этап 2: каталог, листинг, публикация', () 
       .expect(422);
     expect(badCategory.body.code).toBe('CATEGORY_NOT_FOUND');
   });
+
+  it('фильтр по мастерской отдаёт только её опубликованные товары', async () => {
+    await seller2.post(`/api/seller/products/${productIds['pled-a-shop2']}/publish`).expect(201);
+
+    const shop2List = await request(server)
+      .get(`/api/products?shop=${shop2.slug}&limit=48`)
+      .expect(200);
+    expect(shop2List.body.items.map((item: { slug: string }) => item.slug)).toEqual(['pled-a']);
+    expect(shop2List.body.items[0].shopSlug).toBe(shop2.slug);
+
+    const shop1List = await request(server)
+      .get(`/api/products?shop=${shop1.slug}&limit=48`)
+      .expect(200);
+    expect(shop1List.body.items.map((item: { slug: string }) => item.slug).sort()).toEqual([
+      'pled-a',
+      'pled-b',
+      'pled-c',
+    ]);
+
+    const unknown = await request(server).get('/api/products?shop=no-such-shop').expect(404);
+    expect(unknown.body.code).toBe('SHOP_NOT_FOUND');
+  });
 });
