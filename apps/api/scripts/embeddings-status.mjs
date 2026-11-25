@@ -24,6 +24,12 @@ try {
   `);
   const docs = await client.query('SELECT count(*)::int AS "count" FROM "search"."ProductSearchDoc"');
   const vectors = await client.query('SELECT count(*)::int AS "count" FROM "search"."ProductEmbedding"');
+  const dims = await client.query(`
+    SELECT atttypmod AS "dims"
+      FROM pg_attribute
+     WHERE attrelid = '"search"."ProductEmbedding"'::regclass
+       AND attname = 'embedding'
+  `);
   const failed = await client.query(`
     SELECT "productId", "attempts", "lastError", "updatedAt"
       FROM "search"."EmbeddingJob"
@@ -33,7 +39,8 @@ try {
   `);
 
   console.log(`model:    ${process.env.EMBEDDING_MODEL ?? '(не задана)'}`);
-  console.log(`dims:     ${process.env.EMBEDDING_DIMENSIONS ?? '2048'}`);
+  console.log(`dims:     ${dims.rows[0]?.dims ?? '(нет колонки)'} в БД, ` +
+    `${process.env.EMBEDDING_DIMENSIONS ?? '1024'} в конфиге`);
   console.log(`docs:     ${docs.rows[0].count}`);
   console.log(`vectors:  ${vectors.rows[0].count}`);
   console.log('');

@@ -90,7 +90,7 @@ describe('loadConfig', () => {
     const config = loadConfig({ ...baseEnv });
 
     expect(config.isEmbeddingConfigured).toBe(false);
-    expect(config.EMBEDDING_DIMENSIONS).toBe(2048);
+    expect(config.EMBEDDING_DIMENSIONS).toBe(1024);
     expect(config.EMBEDDING_WORKER_ENABLED).toBe(true);
   });
 
@@ -100,13 +100,13 @@ describe('loadConfig', () => {
       AI_BASE_URL: 'https://api.aitunnel.ru/v1',
       AI_API_KEY: 'key',
       EMBEDDING_MODEL: 'embed-5-fast',
-      EMBEDDING_DIMENSIONS: '2048',
+      EMBEDDING_DIMENSIONS: '1024',
       EMBEDDING_WORKER_ENABLED: 'false',
     });
 
     expect(config.isEmbeddingConfigured).toBe(true);
     expect(config.EMBEDDING_WORKER_ENABLED).toBe(false);
-    expect(config.EMBEDDING_DIMENSIONS).toBe(2048);
+    expect(config.EMBEDDING_DIMENSIONS).toBe(1024);
   });
 
   it('не включает эмбеддинги без ключа и отклоняет нечисловую размерность', () => {

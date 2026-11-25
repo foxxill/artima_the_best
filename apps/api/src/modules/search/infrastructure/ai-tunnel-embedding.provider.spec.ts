@@ -60,6 +60,7 @@ describe('AiTunnelEmbeddingProvider', () => {
     expect(JSON.parse(String(init.body))).toEqual({
       model: 'embed-5-fast',
       input: ['плед', 'свеча'],
+      dimensions: 3,
     });
   });
 

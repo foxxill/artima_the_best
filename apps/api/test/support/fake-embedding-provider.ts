@@ -19,12 +19,11 @@ export class FakeEmbeddingProvider extends EmbeddingProvider {
    */
   nextVector: number[] | null = null;
 
-  constructor(dimensions = 2048) {
+  constructor(dimensions = 1024) {
     super();
     this.dimensions = dimensions;
   }
 
-  // eslint-disable-next-line @typescript-eslint/require-await
   async embed(texts: readonly string[], _options?: EmbedOptions): Promise<number[][]> {
     this.calls.push([...texts]);
     if (this.failure) {

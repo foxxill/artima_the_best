@@ -91,7 +91,7 @@ export class EmbeddingWorker implements OnModuleInit, OnModuleDestroy {
       }
 
       const document = buildDocument(source);
-      const sourceHash = hashDocument(document, this.provider.model);
+      const sourceHash = hashDocument(document, this.provider.model, this.provider.dimensions);
 
       if ((await this.search.findDocSourceHash(job.productId)) === sourceHash) {
         // Документ не изменился: повторный пересчёт не тратит токены (§7.7).

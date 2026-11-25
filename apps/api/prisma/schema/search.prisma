@@ -32,13 +32,13 @@ model ProductSearchDoc {
 }
 
 /// Вектор документа. Размерность зафиксирована в типе колонки: `embed-5-fast`
-/// возвращает 2048 измерений (спайк S1). Prisma не умеет `vector` в параметрах,
-/// поэтому запись — сырым SQL с приведением `$1::vector`.
+/// возвращает 1024 измерения при `dimensions: 1024` (2048 — полная, избыточная длина).
+/// Prisma не умеет `vector` в параметрах, поэтому запись — сырым SQL с приведением `$1::vector`.
 model ProductEmbedding {
   productId  String
   model      String
   sourceHash String
-  embedding  Unsupported("vector(2048)")?
+  embedding  Unsupported("vector(1024)")?
   updatedAt  DateTime @updatedAt
 
   @@id([productId, model])

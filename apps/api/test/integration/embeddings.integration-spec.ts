@@ -160,7 +160,7 @@ describe('Этап 3: векторы — задача, воркер, проек�
        WHERE "productId" = ${id}
     `;
     expect(rows).toHaveLength(1);
-    expect(rows[0]?.dims).toBe(2048);
+    expect(rows[0]?.dims).toBe(1024);
     expect(rows[0]?.model).toBe('fake-embed-5-fast');
     expect(rows[0]?.hash).toBe(saved?.sourceHash);
   });

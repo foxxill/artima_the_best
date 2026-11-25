@@ -42,7 +42,7 @@ export class AiTunnelEmbeddingProvider extends EmbeddingProvider {
         authorization: `Bearer ${apiKey}`,
         'content-type': 'application/json',
       },
-      body: JSON.stringify({ model: this.model, input: texts }),
+      body: JSON.stringify({ model: this.model, input: texts, dimensions: this.dimensions }),
       signal: AbortSignal.timeout(options?.timeoutMs ?? 30_000),
     });
 

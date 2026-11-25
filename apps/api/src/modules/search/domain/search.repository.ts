@@ -54,7 +54,7 @@ export abstract class SearchRepository {
   /** Сверяет `vector(N)` в БД с конфигом: расхождение — отказ старта, а не битые векторы. */
   abstract assertEmbeddingDimensions(expected: number): Promise<void>;
 
-  /** Векторная выдача: точный перебор по косинусу (HNSW недоступен для `vector(2048)`). */
+  /** Векторная выдача: точный перебор по косинусу (HNSW для `vector(1024)` возможен, но не включён до 5–10k). */
   abstract searchByVector(input: VectorSearchInput): Promise<SearchRow[]>;
 
   /** Деградация без AI: `plainto_tsquery('russian')` по индексу на выражении (MVP §7.5). */

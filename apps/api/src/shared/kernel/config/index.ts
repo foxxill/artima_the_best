@@ -38,7 +38,7 @@ const schema = z.object({
   AI_API_KEY: z.string().min(1).optional(),
   EMBEDDING_MODEL: z.string().min(1).optional(),
   /** Должно совпадать с `vector(N)` в схеме; расхождение ловит проверка на старте (§10 MVP). */
-  EMBEDDING_DIMENSIONS: z.coerce.number().int().positive().max(16_000).default(2048),
+  EMBEDDING_DIMENSIONS: z.coerce.number().int().positive().max(16_000).default(1024),
   EMBEDDING_WORKER_ENABLED: z.enum(['true', 'false']).default('true'),
 
   // Медиа: файлы грузятся напрямую в S3/MinIO по presigned URL. Группа опциональна,

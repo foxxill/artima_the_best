@@ -16,7 +16,7 @@ const parentSlug = `e2e-search-${runId}`;
 const childSlug = `e2e-search-child-${runId}`;
 const otherSlug = `e2e-search-other-${runId}`;
 
-const DIMENSIONS = 2048;
+const DIMENSIONS = 1024;
 const vectorA = basis(1, 0, 0);
 const vectorB = basis(0.8, 0.6, 0);
 const vectorC = basis(0, 1, 0);

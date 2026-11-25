@@ -25,7 +25,7 @@ Baseline 3.0 описывает продукт целиком: 12 этапов, 
 | 2 | Корзина | БД, добавление/изменение/удаление, проверка цен на checkout | слияние с localStorage, «сохранить на потом» |
 | 3 | Заказ | checkout, разбиение по мастерским, снимки, статусы, история, отмена по таймауту | трек-номера, доставка перевозчиками, возвраты, споры |
 | 4 | Оплата | `PaymentProvider` + `FakePaymentProvider` (`auto`/`manual`) | ЮKassa, выплаты, вебхуки, сверка |
-| 5 | Postgres + pgvector | одна БД, `vector(2048)` (S1: `embed-5-fast` возвращает 2048) | HNSW до 5–10k товаров, гибрид RRF |
+| 5 | Postgres + pgvector | одна БД, `vector(1024)` (S1 дал 2048; с этапа 4 — `dimensions: 1024`) | HNSW до 5–10k товаров, гибрид RRF |
 | 6 | Профили | аккаунт, профиль, мастерская, роли `BUYER`/`SELLER` | адресная книга, отпуск мастерской, аватары через S3 |
 | 7 | Вход | `AUTH_MODE=dev`: вход по email без пароля, JWT в httpOnly cookie | пароли, refresh-ротация, CSRF, троттлинг |
 | 8 | Векторы | порт `EmbeddingProvider`, адаптер AITunnel, фоновый пересчёт по `sourceHash` | vision, подписи фото, поиск по фото |
@@ -526,7 +526,7 @@ model ProductEmbedding {
   productId  String
   model      String
   sourceHash String
-  embedding  Unsupported("vector(2048)")?
+  embedding  Unsupported("vector(1024)")?
   updatedAt  DateTime @updatedAt
 
   @@id([productId, model])
@@ -571,9 +571,10 @@ model UserInteraction {
 - `sourceHash` продублирован в `ProductSearchDoc`: он отвечает на вопрос «документ изменился?»,
   не открывая таблицу векторов.
 
-`Unsupported("vector(2048)")` фиксирует размерность в схеме. S1 подтвердил 2048 для
-`embed-5-fast`, поэтому менять число не нужно; смена модели с другой размерностью — это
-`ALTER TABLE … TYPE vector(N)` и полный пересчёт.
+`Unsupported("vector(1024)")` фиксирует размерность в схеме. S1 показал, что модель отдаёт 2048,
+но `embed-5-fast` принимает `dimensions`; с этапа 4 используется 1024 — вдвое меньше места и
+`sourceHash` (`model:dimensions\n…`) автоматически инвалидирует векторы. Смена модели или
+размерности — это `ALTER TABLE … TYPE vector(N)` с удалением старых векторов и полный пересчёт.
 
 Сверка с реализацией (этап 3): в миграции `search_embeddings` созданы `ProductSearchDoc`,
 `ProductEmbedding`, `EmbeddingJob` и enum `EmbeddingJobStatus`. `UserInteraction` и
@@ -663,13 +664,13 @@ export interface DocumentSource {
 
 export function buildDocument(src: DocumentSource): string { /* … */ }
 
-export function hashDocument(document: string, model: string): string {
-  return createHash('sha256').update(`${model}\n${document}`).digest('hex');
+export function hashDocument(document: string, model: string, dimensions: number): string {
+  return createHash('sha256').update(`${model}:${dimensions}\n${document}`).digest('hex');
 }
 ```
 
-`model` входит в хеш: смена модели инвалидирует все векторы автоматически, без отдельной миграции
-флага. Цена, остаток и картинки в документ **не входят** — правка цены не должна стоить денег
+`model` и `dimensions` входят в хеш: смена модели или размерности инвалидирует все векторы
+автоматически, без отдельной миграции флага. Цена, остаток и картинки в документ **не входят** — правка цены не должна стоить денег
 (правило baseline §15.2).
 
 ### 7.3. Воркер
@@ -772,7 +773,7 @@ export class AiTunnelEmbeddingProvider implements EmbeddingProvider {
         authorization: `Bearer ${this.config.AI_API_KEY}`,
         'content-type': 'application/json',
       },
-      body: JSON.stringify({ model: this.model, input: texts }),
+      body: JSON.stringify({ model: this.model, input: texts, dimensions: this.dimensions }),
       signal: AbortSignal.timeout(30_000),
     });
     // проверка res.ok, парсинг data[].embedding, проверка длины === dimensions
@@ -1257,7 +1258,7 @@ Email нормализуется (trim + lowercase) **до** записи: CHECK
 | `PAYMENT_PROVIDER` | `fake` | нет, дефолт `fake` |
 | `PAYMENT_FAKE_MODE` | `auto` \| `manual` | нет |
 | `AI_BASE_URL`, `AI_API_KEY` | AITunnel, OpenAI-совместимый | да |
-| `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS` | модель и размерность (сверяется со схемой) | `EMBEDDING_DIMENSIONS` — нет, дефолт 2048; обязан совпадать с `vector(N)` |
+| `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS` | модель и размерность (сверяется со схемой) | `EMBEDDING_DIMENSIONS` — нет, дефолт 1024; обязан совпадать с `vector(N)` |
 | `EMBEDDING_WORKER_ENABLED` | воркер в этом процессе | нет, дефолт `true` |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE` | объектное хранилище (MinIO в dev) | да для медиа |
 | `MEDIA_PUBLIC_BASE_URL` | публичный адрес производных (MinIO/CDN) | да для медиа |
@@ -1298,7 +1299,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
 
 `EMBEDDING_DIMENSIONS` обязан совпадать с `vector(N)` в схеме. Проверка на старте — `SELECT atttypmod`
 по `search.ProductEmbedding.embedding` и сравнение с конфигом: расхождение это отказ старта,
-а не «первые сто товаров с битым вектором».
+а не «первые сто товаров с битым вектором». Смена размерности — миграция с `ALTER TYPE vector(N)`,
+удалением старых векторов и повторной постановкой задач: воркер увидит новый `sourceHash`.
 
 **Ошибки.** Тело ответа единое — `{ code, message, details?, requestId }` (baseline §10.2).
 `requestId` приходит из `x-request-id` или генерируется и возвращается тем же заголовком.
@@ -1385,7 +1387,7 @@ S1 — единственный спайк, который влияет на **�
 | S5 | drift | Ручные `CHECK` и частичный уникальный индекс **не удаляются**: после добавления несвязанного поля миграция содержит только `ADD COLUMN`, без `DROP CONSTRAINT` / `DROP INDEX`. Ограничения можно держать в миграциях. |
 | S8 | Nest 12 + ESM + DI | `tsc` + `node dist/main.js` и `nest start --watch` работают; DI-тест под Vitest 5 + unplugin-swc 2 резолвит зависимость через конструктор. |
 | S8 | правило линта | `@typescript-eslint/consistent-type-imports` **нельзя включать**: `import type` в позиции конструктора стирает `design:paramtypes`, и Nest не может внедрить зависимость. |
-| S1 | AITunnel | ✅ `embed-5-fast`: 3/3 вектора, **2048 измерений**, 54 токена на 3 короткие строки (`cost` 0.000864). Схема: `Unsupported("vector(2048)")`, конфиг `EMBEDDING_DIMENSIONS=2048`. |
+| S1 | AITunnel | ✅ `embed-5-fast`: 3/3 вектора, **2048 измерений по умолчанию**, 54 токена на 3 короткие строки (`cost` 0.000864). На этапе 3 схема была `vector(2048)`; с этапа 4 модель вызывается с `dimensions: 1024` (схема и конфиг — 1024). |
 
 **Окружение.** На машине разработки Node 22.16.0, а не 24.11 из baseline §4.1. Prisma 7 и Vitest 5
 требуют `^22.12`, так что всё работает, но `@nestjs/schematics@12` объявляет `^22.22.3` и npm
@@ -1476,3 +1478,10 @@ webp `full/card/thumb` и удаляет исходник с EXIF; `Product.imag
 (`similar_threshold`, seed `0.55`, зажим `[0, 1]`; 0.75 отсекал всё на живых векторах). UI: поиск
 в шапке, результаты на `/?q=...`
 с фильтрами и плашкой деградации, блок «Похожие» в карточке. Контракт и коды — §7.8, §10.
+
+**1.7** — размерность векторов 1024 (`embeddings_1024`): `embed-5-fast` вызывается с
+`dimensions: 1024`, `ProductEmbedding.embedding` — `vector(1024)`. Старые 2048-векторы удаляются,
+всем опубликованным товарам миграция идемпотентно ставит `PENDING`; `sourceHash` теперь включает
+`model:dimensions`, поэтому воркер гарантированно пересчитывает документы. Конфиг и `.env.example`
+по умолчанию 1024; `similar_threshold` перепроверяется на новых векторах. HNSW для 1024 технически
+доступен, но до 5–10k товаров оставлен точный перебор.
