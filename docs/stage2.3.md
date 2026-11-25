@@ -85,6 +85,7 @@ test/e2e/media.e2e-spec.ts
 | `npm run api:build` | ✅ Prisma generate + `tsc` |
 | `npm run web:check` | ✅ ESLint + `tsc` + **11 тестов** (включая 3 шага загрузки) |
 | Миграция | ✅ `20261125025709_media_assets_product_images`, backfill 18 строк, CHECK и частичный индекс на месте |
+| Живой прогон | ✅ `node dist/main.js` без S3: `/api/health` = 200, логин = 200, `POST /api/media/uploads` = `503 MEDIA_UNAVAILABLE` (ленивый клиент, DI не падает) |
 
 ## Как пользоваться
 
