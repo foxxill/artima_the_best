@@ -14,6 +14,7 @@
     "migrate:deploy": "prisma migrate deploy",
     "prisma:generate": "prisma generate",
     "seed:categories": "node scripts/seed-categories.mjs",
+    "seed:demo": "node scripts/seed-demo.mjs",
     "smoke:stage1": "node scripts/smoke-stage1.mjs",
     "smoke:stage2": "node scripts/smoke-stage2.mjs",
     "smoke:embeddings": "node scripts/spike-embeddings.mjs",

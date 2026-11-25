@@ -1,0 +1,176 @@
+export type Role = 'BUYER' | 'SELLER';
+export type AccountStatus = 'ACTIVE' | 'BLOCKED' | 'DELETED';
+
+export interface AuthUser {
+  readonly userId: string;
+  readonly email: string;
+  readonly roles: readonly Role[];
+}
+
+export interface MeResponse extends AuthUser {
+  readonly status: AccountStatus;
+}
+
+export interface Profile {
+  readonly id: string;
+  readonly accountId: string;
+  readonly displayName: string | null;
+  readonly phone: string | null;
+  readonly avatarUrl: string | null;
+}
+
+export interface DevLoginResponse {
+  readonly user: AuthUser;
+  readonly profile: Profile;
+}
+
+export type ShopStatus = 'DRAFT' | 'ACTIVE' | 'SUSPENDED' | 'CLOSED';
+
+export interface Shop {
+  readonly id: string;
+  readonly ownerUserId: string;
+  readonly slug: string;
+  readonly name: string;
+  readonly description: string | null;
+  readonly city: string | null;
+  readonly logoUrl: string | null;
+  readonly status: ShopStatus;
+  readonly isHidden: boolean;
+  readonly shippingPriceMinor: number;
+  readonly pickupAvailable: boolean;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface ShopWithUserResponse {
+  readonly shop: Shop;
+  readonly user: AuthUser;
+}
+
+export interface Category {
+  readonly id: string;
+  readonly parentId: string | null;
+  readonly slug: string;
+  readonly name: string;
+  readonly path: string;
+  readonly depth: number;
+  readonly position: number;
+  readonly children: readonly Category[];
+}
+
+export interface ProductListItem {
+  readonly id: string;
+  readonly shopId: string;
+  readonly shopSlug: string;
+  readonly shopName: string;
+  readonly slug: string;
+  readonly title: string;
+  readonly priceFromMinor: number;
+  readonly imageUrls: readonly string[];
+  readonly publishedAt: string;
+}
+
+export interface ProductPage {
+  readonly items: readonly ProductListItem[];
+  readonly nextCursor: string | null;
+}
+
+export interface ProductCardVariant {
+  readonly id: string;
+  readonly title: string;
+  readonly attributes: Readonly<Record<string, string>>;
+  readonly priceMinor: number;
+  readonly stockQty: number | null;
+  readonly availableQty: number | null;
+  readonly isDefault: boolean;
+  readonly leadTimeDays: number | null;
+}
+
+export interface ProductCard {
+  readonly id: string;
+  readonly slug: string;
+  readonly title: string;
+  readonly description: string;
+  readonly materials: readonly string[];
+  readonly tags: readonly string[];
+  readonly imageUrls: readonly string[];
+  readonly priceFromMinor: number;
+  readonly leadTimeDays: number | null;
+  readonly publishedAt: string | null;
+  readonly category: { readonly slug: string; readonly name: string; readonly path: string };
+  readonly shop: {
+    readonly slug: string;
+    readonly name: string;
+    readonly city: string | null;
+    readonly logoUrl: string | null;
+    readonly shippingPriceMinor: number;
+    readonly pickupAvailable: boolean;
+  };
+  readonly variants: readonly ProductCardVariant[];
+}
+
+export type ProductStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
+
+export interface SellerVariant {
+  readonly id: string;
+  readonly productId: string;
+  readonly title: string;
+  readonly attributes: Readonly<Record<string, string>>;
+  readonly priceMinor: number;
+  readonly stockQty: number | null;
+  readonly reservedQty: number;
+  readonly version: number;
+  readonly isDefault: boolean;
+  readonly isActive: boolean;
+  readonly leadTimeDays: number | null;
+}
+
+export interface SellerProduct {
+  readonly id: string;
+  readonly shopId: string;
+  readonly categoryId: string;
+  readonly slug: string;
+  readonly title: string;
+  readonly description: string;
+  readonly materials: readonly string[];
+  readonly tags: readonly string[];
+  readonly imageUrls: readonly string[];
+  readonly status: ProductStatus;
+  readonly isHidden: boolean;
+  readonly publishedAt: string | null;
+  readonly priceFromMinor: number;
+  readonly leadTimeDays: number | null;
+  readonly salesCount: number;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly variants: readonly SellerVariant[];
+}
+
+export interface CreateProductInput {
+  readonly categoryId: string;
+  readonly slug: string;
+  readonly title: string;
+  readonly description: string;
+  readonly materials: readonly string[];
+  readonly tags: readonly string[];
+  readonly imageUrls: readonly string[];
+  readonly leadTimeDays: number | null;
+  readonly variants: ReadonlyArray<{
+    readonly title: string;
+    readonly priceMinor: number;
+    readonly stockQty: number | null;
+    readonly attributes?: Readonly<Record<string, string>>;
+    readonly isDefault?: boolean;
+    readonly leadTimeDays?: number | null;
+  }>;
+}
+
+export interface CreateShopInput {
+  readonly name: string;
+  readonly slug: string;
+  readonly description?: string | null;
+  readonly city?: string | null;
+  readonly logoUrl?: string | null;
+  readonly shippingPriceMinor?: number;
+  readonly pickupAvailable?: boolean;
+}

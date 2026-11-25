@@ -11,7 +11,7 @@
     "apps/web"
   ],
   "scripts": {
-    "dev": "npm run api:dev",
+    "dev": "concurrently -n api,web -c blue,green \"npm:api:dev\" \"npm:web:dev\"",
     "api:dev": "npm run dev -w art-shop-backend",
     "api:build": "npm run build -w art-shop-backend",
     "api:start": "npm run start -w art-shop-backend",
@@ -21,14 +21,15 @@
     "web:build": "npm run build -w art-shop-web",
     "web:check": "npm run check -w art-shop-web",
     "web:test": "npm run test -w art-shop-web",
-    "lint": "npm run lint -w art-shop-backend",
-    "typecheck": "npm run typecheck -w art-shop-backend",
+    "lint": "npm run lint -w art-shop-backend && npm run lint -w art-shop-web",
+    "typecheck": "npm run typecheck -w art-shop-backend && npm run typecheck -w art-shop-web",
     "check": "npm run api:check",
     "check:all": "npm run api:check && npm run web:check",
     "migrate:dev": "npm run migrate:dev -w art-shop-backend",
     "migrate:deploy": "npm run migrate:deploy -w art-shop-backend",
     "prisma:generate": "npm run prisma:generate -w art-shop-backend",
     "seed:categories": "npm run seed:categories -w art-shop-backend",
+    "seed:demo": "npm run seed:demo -w art-shop-backend",
     "smoke:stage1": "npm run smoke:stage1 -w art-shop-backend",
     "smoke:stage2": "npm run smoke:stage2 -w art-shop-backend"
   },

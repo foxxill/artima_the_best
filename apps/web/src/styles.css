@@ -1,0 +1,22 @@
+@import 'tailwindcss';
+
+@layer base {
+  html {
+    font-family:
+      'Inter',
+      'Segoe UI',
+      system-ui,
+      -apple-system,
+      'Helvetica Neue',
+      Arial,
+      sans-serif;
+  }
+
+  body {
+    @apply min-h-screen bg-stone-50 text-stone-900 antialiased;
+  }
+
+  a {
+    @apply text-amber-800 underline-offset-4 hover:underline;
+  }
+}

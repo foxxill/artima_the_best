@@ -5,7 +5,7 @@
 | Пакет | Что это |
 |---|---|
 | `apps/api` | backend: NestJS 12, Prisma 7, ESM, PostgreSQL 18 + pgvector |
-| `apps/web` | frontend: Vite + React 19 + TypeScript |
+| `apps/web` | frontend: Vite 8 + React 19 + TypeScript + Tailwind 4 |
 
 Документация:
 
@@ -30,25 +30,32 @@ Copy-Item apps/api/.env.example apps/api/.env    # затем вписать с�
 npm run api:build                                # prisma generate + tsc
 npm run migrate:deploy
 npm run seed:categories
-npm run dev                                      # API: http://localhost:3000/api/health
+npm run seed:demo                                # 3 мастерские и 9 товаров для UI
+npm run dev                                      # API :3000 + web :5173
 ```
 
 `apps/api/.env` — единственное место секретов (`DATABASE_URL`, `AUTH_DEV_JWT_SECRET`, ключи AI).
 В git он не попадает, в репозитории лежит только `apps/api/.env.example`.
 
+Frontend ходит на `/api` через прокси Vite (`apps/web/vite.config.ts`), поэтому cookie остаётся
+same-origin и CORS в разработке не участвует. Страницы: каталог с фильтрами и курсором, карточка
+товара, витрина мастерской, вход по email, профиль, кабинет мастера (товары, публикация, остатки).
+
 ## Команды (из корня)
 
 | Команда | Что делает |
 |---|---|
-| `npm run dev` | запуск API в watch-режиме |
+| `npm run dev` | API (watch) и Vite dev-сервер одновременно |
+| `npm run api:dev` / `npm run web:dev` | только API / только фронтенд |
 | `npm run api:build` / `npm run api:start` | прод-сборка и запуск собранного API |
-| `npm run check` | lint + depcruise + `tsc` + unit + e2e/integration (нужна БД) |
-| `npm run check:all` | `check` для API и web |
-| `npm run lint`, `npm run typecheck` | только статические проверки |
+| `npm run web:build` | `tsc --noEmit` + `vite build` в `apps/web/dist` |
+| `npm run check` | lint + depcruise + `tsc` + unit + e2e/integration API (нужна БД) |
+| `npm run check:all` | `check` для API и `web:check` (lint + tsc + vitest) |
+| `npm run lint`, `npm run typecheck` | статические проверки обоих приложений |
 | `npm run migrate:dev` / `npm run migrate:deploy` | миграции Prisma |
 | `npm run seed:categories` | идемпотентный справочник категорий |
+| `npm run seed:demo` | демо-мастерские и товары (идемпотентно, нужен запущенный API) |
 | `npm run smoke:stage1` / `npm run smoke:stage2` | ручные smoke-проверки на запущенном API |
-| `npm run web:dev` / `npm run web:build` / `npm run web:check` | фронтенд |
 
 e2e и интеграционные тесты используют отдельную базу `art_shop_test`: она создаётся и мигрирует
 автоматически в `globalSetup` (`TEST_DATABASE_URL` переопределяет адрес).
