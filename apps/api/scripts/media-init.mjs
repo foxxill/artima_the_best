@@ -93,5 +93,14 @@ async function ensurePublicRead() {
 
 await ensureBucket();
 await ensureCors();
-await ensurePublicRead();
+try {
+  await ensurePublicRead();
+} catch (error) {
+  // s3rver и часть локальных эмуляторов не реализуют PutBucketPolicy.
+  if (process.env.S3_EMULATOR === 'true') {
+    console.warn('policy: S3-эмулятор не поддерживает PutBucketPolicy; публичное чтение проверяется отдельно');
+  } else {
+    throw error;
+  }
+}
 console.log('Готово. Теперь можно загружать фото товара из кабинета мастера.');

@@ -12,6 +12,7 @@
 - `docs/ARCHITECTURE-MVP.md` — объём MVP, схема данных, этапы 0–7 и их DoD;
 - `docs/ARCHITECTURE-0.0.md` — целевая архитектура (baseline 3.0);
 - `docs/API.md` — контракт HTTP API, ошибки и идемпотентность;
+- `docs/DEMO.md` — runbook демо-стенда на 10–15 минут;
 - `docs/DEPLOYMENT.md` — запуск, Docker, reverse proxy и ограничения деплоя;
 - `docs/TESTING.md` — уровни тестов и тестовая БД;
 - `docs/TROUBLESHOOTING.md` — типовые ошибки окружения;

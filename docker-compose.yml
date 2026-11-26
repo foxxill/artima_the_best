@@ -18,7 +18,7 @@ services:
 
   minio:
     # Для локальной разработки. В проде версия фиксируется явно.
-    image: minio/minio:latest
+    image: quay.io/minio/minio:latest
     container_name: art_shop_minio
     environment:
       MINIO_ROOT_USER: art-shop

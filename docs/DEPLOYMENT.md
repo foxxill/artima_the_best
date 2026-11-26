@@ -21,6 +21,10 @@ docker compose up -d postgres minio
 docker compose ps
 ```
 
+Если реестр Docker недоступен и `minio/minio` не скачивается, для локального демо можно
+использовать S3-совместимый `s3rver` (см. `docs/DEMO.md`). Это только fallback для разработки,
+не production-хранилище.
+
 Если контейнер `art_shop_pg` уже создан вручную (старый README), сначала остановите и
 удалите его либо используйте `docker start art_shop_pg`. Compose и ручной контейнер с
 одним именем одновременно не запустятся.
