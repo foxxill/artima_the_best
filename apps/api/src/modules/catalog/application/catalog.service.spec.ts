@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Shop, ShopsService } from '../../shops/index.js';
 import type { Category } from '../domain/category.entity.js';
 import type { CategoryRepository } from '../domain/category.repository.js';
+import { encodeListingCursor } from '../domain/listing-cursor.js';
 import type {
   ProductListQuery,
   ProductListRow,
@@ -53,6 +54,10 @@ function listRow(id: string, shopId: string): ProductListRow {
     priceFromMinor: 100_000,
     imageUrls: [],
     publishedAt: NOW,
+    leadTimeDays: null,
+    tags: [],
+    categorySlug: 'pledy',
+    categoryName: 'Пледы',
   };
 }
 
@@ -129,13 +134,15 @@ describe('CatalogService.listProducts', () => {
       shops: { listActiveShopIds: vi.fn(async () => ['shop-1', 'shop-2']) },
     });
 
-    const page = await service.listProducts({ inStock: 'false', limit: 24 });
+    const page = await service.listProducts({ sort: 'new', inStock: 'false', limit: 24 });
 
     expect(page.items).toHaveLength(2);
     expect(page.items[0]).toMatchObject({
       id: 'p1',
       shopSlug: 'shop-1-slug',
       shopName: 'shop-1-name',
+      category: { slug: 'pledy', name: 'Пледы' },
+      tags: [],
     });
     expect(page.nextCursor).toBe('cursor-1');
 
@@ -149,7 +156,7 @@ describe('CatalogService.listProducts', () => {
       shops: { getShopBySlug: vi.fn(async () => shop('shop-7')) },
     });
 
-    await service.listProducts({ shop: 'shop-7-slug', inStock: 'false', limit: 24 });
+    await service.listProducts({ shop: 'shop-7-slug', sort: 'new', inStock: 'false', limit: 24 });
 
     expect(shops.getShopBySlug).toHaveBeenCalledWith('shop-7-slug');
     expect(shops.listActiveShopIds).not.toHaveBeenCalled();
@@ -163,7 +170,7 @@ describe('CatalogService.listProducts', () => {
       shops: { getShopsByIds: vi.fn(async () => [shop('shop-1', { isHidden: true })]) },
     });
 
-    const page = await service.listProducts({ inStock: 'false', limit: 24 });
+    const page = await service.listProducts({ sort: 'new', inStock: 'false', limit: 24 });
 
     expect(page.items).toEqual([]);
   });
@@ -171,7 +178,7 @@ describe('CatalogService.listProducts', () => {
   it('без витринных мастерских отдаёт пустую страницу и не ходит в SQL', async () => {
     const { service, products } = build({ shops: { listActiveShopIds: vi.fn(async () => []) } });
 
-    const page = await service.listProducts({ inStock: 'false', limit: 24 });
+    const page = await service.listProducts({ sort: 'new', inStock: 'false', limit: 24 });
 
     expect(page).toEqual({ items: [], nextCursor: null });
     expect(products.listPublished).not.toHaveBeenCalled();
@@ -180,12 +187,45 @@ describe('CatalogService.listProducts', () => {
   it('неизвестная категория — 404, битый курсор — 422', async () => {
     const unknownCategory = build({ categories: { findBySlug: vi.fn(async () => null) } });
     await expect(
-      unknownCategory.service.listProducts({ category: 'nope', inStock: 'false', limit: 24 }),
+      unknownCategory.service.listProducts({ category: 'nope', sort: 'new', inStock: 'false', limit: 24 }),
     ).rejects.toMatchObject({ code: 'CATEGORY_NOT_FOUND', httpStatus: 404 });
 
     const brokenCursor = build();
     await expect(
-      brokenCursor.service.listProducts({ cursor: 'not-a-cursor', inStock: 'false', limit: 24 }),
+      brokenCursor.service.listProducts({
+        cursor: 'not-a-cursor',
+        sort: 'new',
+        inStock: 'false',
+        limit: 24,
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_CURSOR', httpStatus: 422 });
+  });
+
+  it('прокидывает теги и сортировку в репозиторий', async () => {
+    const { service, products } = build();
+
+    await service.listProducts({
+      tags: ['лимит', 'кастом'],
+      sort: 'price_asc',
+      inStock: 'false',
+      limit: 24,
+    });
+
+    const query = callArgs<[ProductListQuery]>(products.listPublished, 0)?.[0];
+    expect(query?.tags).toEqual(['лимит', 'кастом']);
+    expect(query?.sort).toBe('price_asc');
+  });
+
+  it('курсор другой сортировки — 422', async () => {
+    const { service } = build();
+    const cursor = encodeListingCursor({
+      sort: 'price_asc',
+      priceMinor: 100_000,
+      id: '0199a0b1-c2d3-7456',
+    });
+
+    await expect(
+      service.listProducts({ cursor, sort: 'new', inStock: 'false', limit: 24 }),
     ).rejects.toMatchObject({ code: 'INVALID_CURSOR', httpStatus: 422 });
   });
 });

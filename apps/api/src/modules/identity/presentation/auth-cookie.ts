@@ -24,7 +24,7 @@ export function authCookieOptions(config: AppConfig): CookieOptions {
 export function setAuthCookie(response: HttpResponseLike, token: string, config: AppConfig): void {
   response.cookie(ACCESS_TOKEN_COOKIE, token, {
     ...authCookieOptions(config),
-    maxAge: parseTtlMs(config.AUTH_ACCESS_TTL),
+    maxAge: parseTtlMs(config.JWT_ACCESS_TTL),
   });
 }
 

@@ -1,3 +1,7 @@
+> **Исторический отчёт.** В Gate 0 `dev-login` заменён на `POST /api/auth/register` и
+> `POST /api/auth/login` с argon2id; `AUTH_MODE` и `DEV_AUTH_FORBIDDEN_IN_PRODUCTION`
+> удалены. Актуальное состояние — `stage9.md`.
+
 Этап 1 готов. DoD проверен на живой БД: unit-тесты, e2e на `art_shop_test` и ручной прогон
 через `scripts/smoke-stage1.mjs` на собранном приложении.
 

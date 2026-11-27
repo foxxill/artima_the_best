@@ -9,8 +9,8 @@ const config = loadConfig({
   NODE_ENV: 'test',
   APP_PUBLIC_URL: 'http://localhost:3000',
   DATABASE_URL: 'postgresql://localhost:5432/test',
-  AUTH_DEV_JWT_SECRET: SECRET,
-  AUTH_ACCESS_TTL: '1h',
+  JWT_ACCESS_SECRET: SECRET,
+  JWT_ACCESS_TTL: '1h',
 });
 
 const user = { userId: 'u1', email: 'anna@example.com', roles: ['BUYER'] as const };
@@ -34,7 +34,7 @@ describe('JoseTokenIssuer', () => {
         NODE_ENV: 'test',
         APP_PUBLIC_URL: 'http://localhost:3000',
         DATABASE_URL: 'postgresql://localhost:5432/test',
-        AUTH_DEV_JWT_SECRET: 'b'.repeat(32),
+        JWT_ACCESS_SECRET: 'b'.repeat(32),
       }),
     );
 

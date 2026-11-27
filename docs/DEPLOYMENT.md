@@ -1,13 +1,13 @@
-# Запуск и деплой MVP
+# Запуск и деплой (Gate 0)
 
 ## 1. Режимы
 
 | Режим | Что работает | Ограничение |
 |---|---|---|
-| `development` / `test` | всё, что описано в README | `AUTH_MODE=dev`, `PAYMENT_PROVIDER=fake` |
-| `production` | **не запускается** | `loadConfig` намеренно бросает `DEV_AUTH_FORBIDDEN_IN_PRODUCTION` и `FAKE_PAYMENTS_FORBIDDEN_IN_PRODUCTION` |
+| `development` / `test` | всё, что описано в README | парольный вход Gate 0, `PAYMENT_PROVIDER=fake` |
+| `production` | **не запускается** | `loadConfig` намеренно бросает `FAKE_PAYMENTS_FORBIDDEN_IN_PRODUCTION` |
 
-MVP — демонстрационный стенд. Для настоящего деплоя нужны: пароли/refresh/CSRF,
+Gate 0 — демонстрационный стенд. Для настоящего деплоя нужны: refresh/CSRF/rate-limit,
 реальный `PaymentProvider`, HTTPS, rate limit, бэкапы и секреты в vault. До этого
 `NODE_ENV=production` использовать нельзя.
 
@@ -33,7 +33,7 @@ docker compose ps
 
 - шаблон: `apps/api/.env.example`;
 - единственное место секретов: `apps/api/.env` (в git не попадает);
-- `AUTH_DEV_JWT_SECRET` — не короче 32 символов;
+- `JWT_ACCESS_SECRET` — не короче 32 символов (старый `AUTH_DEV_JWT_SECRET` — fallback);
 - `DATABASE_URL` — PostgreSQL с pgvector, порт `5433` в dev;
 - `TEST_DATABASE_URL` — отдельная БД для e2e (по умолчанию `art_shop_test`);
 - `S3_*` + `MEDIA_PUBLIC_BASE_URL` — обязательны для загрузки фото;

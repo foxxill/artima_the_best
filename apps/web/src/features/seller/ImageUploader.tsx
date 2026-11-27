@@ -85,15 +85,15 @@ export function ImageUploader({ images, disabled = false, onChange }: ImageUploa
         />
         <label
           htmlFor="product-images"
-          className={`rounded-md border border-stone-300 px-3 py-2 text-sm ${
+          className={`rounded-card border border-line px-3 py-2 text-sm ${
             disabled || uploading > 0
               ? 'cursor-not-allowed opacity-50'
-              : 'cursor-pointer hover:bg-stone-100'
+              : 'cursor-pointer hover:bg-line/30'
           }`}
         >
           + Загрузить фото
         </label>
-        <span className="text-xs text-stone-500">
+        <span className="text-xs text-muted">
           {images.length}/{MAX_PRODUCT_IMAGES}
           {uploading > 0 ? ` · загружаем ${uploading}…` : ''}
         </span>
@@ -106,7 +106,7 @@ export function ImageUploader({ images, disabled = false, onChange }: ImageUploa
           {images.map((image, index) => (
             <li
               key={image.mediaId}
-              className="relative overflow-hidden rounded-lg border border-stone-200 bg-stone-50"
+              className="relative overflow-hidden rounded-card border border-line bg-paper"
             >
               <img
                 src={image.thumbUrl}
@@ -115,7 +115,7 @@ export function ImageUploader({ images, disabled = false, onChange }: ImageUploa
                 loading="lazy"
               />
               {index === 0 ? (
-                <span className="absolute left-1 top-1 rounded bg-stone-900/80 px-1.5 py-0.5 text-[10px] text-white">
+                <span className="absolute left-1 top-1 rounded bg-ink/80 px-1.5 py-0.5 text-[10px] text-paper">
                   обложка
                 </span>
               ) : null}
@@ -125,7 +125,7 @@ export function ImageUploader({ images, disabled = false, onChange }: ImageUploa
                   aria-label="Левее"
                   disabled={index === 0 || disabled}
                   onClick={() => move(index, -1)}
-                  className="rounded bg-white/90 px-1.5 text-xs disabled:opacity-40"
+                  className="rounded bg-paper/90 px-1.5 text-xs disabled:opacity-40"
                 >
                   ←
                 </button>
@@ -134,7 +134,7 @@ export function ImageUploader({ images, disabled = false, onChange }: ImageUploa
                   aria-label="Правее"
                   disabled={index === images.length - 1 || disabled}
                   onClick={() => move(index, 1)}
-                  className="rounded bg-white/90 px-1.5 text-xs disabled:opacity-40"
+                  className="rounded bg-paper/90 px-1.5 text-xs disabled:opacity-40"
                 >
                   →
                 </button>
@@ -144,7 +144,7 @@ export function ImageUploader({ images, disabled = false, onChange }: ImageUploa
                 aria-label="Удалить фото"
                 disabled={disabled}
                 onClick={() => onChange(images.filter((item) => item.mediaId !== image.mediaId))}
-                className="absolute bottom-1 right-1 rounded bg-white/90 px-1.5 text-xs text-red-700 disabled:opacity-40"
+                className="absolute bottom-1 right-1 rounded bg-paper/90 px-1.5 text-xs text-red-700 disabled:opacity-40"
               >
                 ✕
               </button>

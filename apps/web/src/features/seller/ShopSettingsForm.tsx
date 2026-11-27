@@ -71,35 +71,35 @@ export function ShopSettingsForm({ shop, onClose }: { readonly shop: Shop; reado
   });
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4 rounded-xl border border-stone-200 bg-white p-5">
+    <form onSubmit={onSubmit} className="space-y-4 rounded-card border border-line bg-paper p-5">
       <h2 className="text-lg font-semibold">Настройки мастерской</h2>
 
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="block text-sm">
           Название
           <input
-            className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2"
+            className="mt-1 w-full rounded-card border border-line px-3 py-2"
             {...register('name')}
           />
         </label>
         <label className="block text-sm">
           Город
           <input
-            className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2"
+            className="mt-1 w-full rounded-card border border-line px-3 py-2"
             {...register('city')}
           />
         </label>
         <label className="block text-sm">
           Телефон для покупателей
           <input
-            className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2"
+            className="mt-1 w-full rounded-card border border-line px-3 py-2"
             {...register('contactPhone')}
           />
         </label>
         <label className="block text-sm">
           Адрес самовывоза
           <input
-            className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2"
+            className="mt-1 w-full rounded-card border border-line px-3 py-2"
             {...register('pickupAddress')}
           />
         </label>
@@ -108,7 +108,7 @@ export function ShopSettingsForm({ shop, onClose }: { readonly shop: Shop; reado
           <input
             inputMode="decimal"
             placeholder="0 — бесплатно"
-            className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2"
+            className="mt-1 w-full rounded-card border border-line px-3 py-2"
             {...register('shippingRub')}
           />
         </label>
@@ -120,7 +120,7 @@ export function ShopSettingsForm({ shop, onClose }: { readonly shop: Shop; reado
           О мастерской
           <textarea
             rows={3}
-            className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2"
+            className="mt-1 w-full rounded-card border border-line px-3 py-2"
             {...register('description')}
           />
         </label>
@@ -132,14 +132,14 @@ export function ShopSettingsForm({ shop, onClose }: { readonly shop: Shop; reado
         <button
           type="submit"
           disabled={update.isPending}
-          className="rounded-md bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700 disabled:opacity-50"
+          className="rounded-card bg-ink px-4 py-2 text-sm font-medium text-paper hover:bg-ink/90 disabled:opacity-50"
         >
           {update.isPending ? 'Сохраняем…' : 'Сохранить настройки'}
         </button>
         <button
           type="button"
           onClick={onClose}
-          className="rounded-md border border-stone-300 px-4 py-2 text-sm hover:bg-stone-100"
+          className="rounded-card border border-line px-4 py-2 text-sm hover:bg-line/30"
         >
           Отмена
         </button>

@@ -49,11 +49,11 @@ export function OrderPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <Link to="/orders" className="text-sm text-stone-500">
+          <Link to="/orders" className="text-sm text-muted">
             ← Мои заказы
           </Link>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight">{data.number}</h1>
-          <p className="mt-1 text-sm text-stone-500">
+          <h1 className="mt-1 font-display text-2xl font-semibold tracking-tight">{data.number}</h1>
+          <p className="mt-1 text-sm text-muted">
             {data.sellerContacts?.name ?? data.shopId} ·{' '}
             {new Date(data.createdAt).toLocaleString('ru-RU')}
           </p>
@@ -64,11 +64,11 @@ export function OrderPage() {
       {error ? <ErrorBox error={error} /> : null}
 
       {data.status === 'PENDING_PAYMENT' ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          <span>Заказ ждёт оплаты. В fake-режиме оплату можно подтвердить на dev-странице.</span>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          <span>Заказ ждёт оплаты. Оплатите через СБП — это демонстрационный режим.</span>
           <Link
-            to={`/dev/pay/${data.id}`}
-            className="rounded-md border border-amber-300 bg-white px-3 py-1.5 font-medium no-underline"
+            to={`/pay/sbp/${data.id}`}
+            className="rounded-card border border-amber-300 bg-paper px-3 py-1.5 font-medium no-underline"
           >
             Перейти к оплате
           </Link>
@@ -76,17 +76,17 @@ export function OrderPage() {
       ) : null}
 
       {data.status === 'CANCELLED' && data.cancelReason ? (
-        <div className="rounded-xl border border-stone-200 bg-stone-50 p-4 text-sm text-stone-600">
+        <div className="rounded-card border border-line bg-paper p-4 text-sm text-muted">
           Причина отмены: {data.cancelReason}
         </div>
       ) : null}
 <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
-        <section className="space-y-4 rounded-xl border border-stone-200 bg-white p-5">
+        <section className="space-y-4 rounded-card border border-line bg-paper p-5">
           <h2 className="font-semibold">Состав заказа</h2>
-          <ul className="divide-y divide-stone-100">
+          <ul className="divide-y divide-line">
             {data.items.map((item) => (
               <li key={item.id} className="flex flex-wrap items-center gap-4 py-3">
-                <div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-stone-100">
+                <div className="h-16 w-16 shrink-0 overflow-hidden rounded-card bg-line/40">
                   {item.coverUrlSnapshot ? (
                     <img
                       src={item.coverUrlSnapshot}
@@ -97,11 +97,11 @@ export function OrderPage() {
                 </div>
                 <div className="min-w-40 flex-1">
                   <div className="font-medium">{item.titleSnapshot}</div>
-                  <div className="text-sm text-stone-500">
+                  <div className="text-sm text-muted">
                     {item.variantTitleSnapshot} × {item.qty}
                   </div>
                   {item.leadTimeDays > 0 ? (
-                    <div className="text-xs text-stone-500">
+                    <div className="text-xs text-muted">
                       Изготовление: {item.leadTimeDays} дн.
                     </div>
                   ) : null}
@@ -113,19 +113,19 @@ export function OrderPage() {
         </section>
 
         <aside className="space-y-4">
-          <section className="space-y-2 rounded-xl border border-stone-200 bg-white p-5 text-sm">
+          <section className="space-y-2 rounded-card border border-line bg-paper p-5 text-sm">
             <h2 className="font-semibold">Оплата</h2>
             <Row label="Товары" value={formatMinor(data.itemsTotalMinor)} />
             <Row label="Доставка" value={formatMinor(data.shippingCostMinor)} />
-            <div className="border-t border-stone-100 pt-2">
+            <div className="border-t border-line pt-2">
               <Row label="Итого" value={formatMinor(data.totalMinor)} strong />
             </div>
-            <div className="pt-2 text-xs text-stone-500">
+            <div className="pt-2 text-xs text-muted">
               Комиссия платформы: {formatMinor(data.platformFeeMinor)}
             </div>
           </section>
 
-          <section className="space-y-2 rounded-xl border border-stone-200 bg-white p-5 text-sm">
+          <section className="space-y-2 rounded-card border border-line bg-paper p-5 text-sm">
             <h2 className="font-semibold">
               {data.isPickupSnapshot ? 'Самовывоз' : 'Доставка'}
             </h2>
@@ -134,7 +134,7 @@ export function OrderPage() {
             {data.carrierName ? <div>Перевозчик: {data.carrierName}</div> : null}
             {data.trackingNumber ? <div>Трек: {data.trackingNumber}</div> : null}
             {data.sellerContacts ? (
-              <div className="border-t border-stone-100 pt-2 text-stone-600">
+              <div className="border-t border-line pt-2 text-muted">
                 <div>{data.sellerContacts.name}</div>
                 {data.sellerContacts.phone ? <div>{data.sellerContacts.phone}</div> : null}
                 {data.sellerContacts.city ? <div>{data.sellerContacts.city}</div> : null}
@@ -143,7 +143,7 @@ export function OrderPage() {
             ) : null}
           </section>
 
-          <section className="space-y-2 rounded-xl border border-stone-200 bg-white p-5 text-sm">
+          <section className="space-y-2 rounded-card border border-line bg-paper p-5 text-sm">
             <h2 className="font-semibold">Покупатель</h2>
             <div>{data.buyerContacts?.name ?? '—'}</div>
             <div>{data.buyerContacts?.phone ?? '—'}</div>
@@ -155,7 +155,7 @@ export function OrderPage() {
                 type="button"
                 disabled={pending}
                 onClick={() => void cancelOrder()}
-                className="rounded-md border border-stone-300 px-4 py-2 text-sm hover:bg-stone-100 disabled:opacity-50"
+                className="rounded-card border border-line px-4 py-2 text-sm hover:bg-line/30 disabled:opacity-50"
               >
                 Отменить заказ
               </button>
@@ -165,7 +165,7 @@ export function OrderPage() {
                 type="button"
                 disabled={pending}
                 onClick={() => void completeOrder()}
-                className="rounded-md bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700 disabled:opacity-50"
+                className="rounded-card bg-ink px-4 py-2 text-sm font-medium text-paper hover:bg-ink/90 disabled:opacity-50"
               >
                 Получил заказ
               </button>
@@ -174,7 +174,7 @@ export function OrderPage() {
               <button
                 type="button"
                 onClick={() => void navigate('/')}
-                className="rounded-md border border-stone-300 px-4 py-2 text-sm hover:bg-stone-100"
+                className="rounded-card border border-line px-4 py-2 text-sm hover:bg-line/30"
               >
                 В каталог
               </button>
@@ -183,18 +183,18 @@ export function OrderPage() {
         </aside>
       </div>
 
-      <section className="rounded-xl border border-stone-200 bg-white p-5">
+      <section className="rounded-card border border-line bg-paper p-5">
         <h2 className="mb-3 font-semibold">История</h2>
         <ol className="space-y-2 text-sm">
           {data.history.map((entry) => (
             <li key={entry.id} className="flex flex-wrap items-center gap-2">
-              <span className="text-stone-400">
+              <span className="text-muted">
                 {new Date(entry.createdAt).toLocaleString('ru-RU')}
               </span>
               <span>{ORDER_STATUS_LABEL[entry.toStatus]}</span>
-              <span className="text-xs text-stone-500">{entry.actorType}</span>
+              <span className="text-xs text-muted">{entry.actorType}</span>
               {entry.reason ? (
-                <span className="text-xs text-stone-500">· {entry.reason}</span>
+                <span className="text-xs text-muted">· {entry.reason}</span>
               ) : null}
             </li>
           ))}

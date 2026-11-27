@@ -6,6 +6,10 @@ const DEFAULT_TEST_DATABASE_URL =
 
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ?? DEFAULT_TEST_DATABASE_URL;
 
+/** .env может ещё содержать старый AUTH_DEV_JWT_SECRET — конфиг его понимает. */
+process.env.JWT_ACCESS_SECRET ??=
+  process.env.AUTH_DEV_JWT_SECRET ?? 'art-shop-test-jwt-secret-0123456789';
+
 /**
  * Медиа в тестах: адаптер подменяется на `InMemoryObjectStorage`, но конфиг должен
  * считать хранилище настроенным — иначе эндпоинты ответят `503 MEDIA_UNAVAILABLE`.
@@ -24,7 +28,12 @@ delete process.env.AI_API_KEY;
 delete process.env.AI_BASE_URL;
 process.env.EMBEDDING_WORKER_ENABLED = 'false';
 
-/** Заглушка оплаты в тестах подтверждает сразу, таймер не должен мешать прогону. */
-process.env.PAYMENT_FAKE_MODE ??= 'auto';
+/**
+ * Заглушка оплаты в тестах подтверждает сразу, таймер не должен мешать прогону.
+ * Явно перекрываем `.env` (там для демо может стоять manual/sbp).
+ */
+process.env.PAYMENT_PROVIDER = 'fake';
+process.env.PAYMENT_FAKE_MODE = 'auto';
+process.env.PAYMENT_FAKE_UI = 'dev';
 process.env.PAYMENT_EXPIRY_WORKER_ENABLED = 'false';
 

@@ -1,4 +1,4 @@
-# Art Shop — маркетплейс handmade-товаров (MVP)
+# artima — маркетплейс вещей с характером (MVP)
 
 Монорепозиторий на npm workspaces:
 
@@ -19,7 +19,7 @@
 - `docs/SECURITY.md` — модель безопасности MVP;
 - `docs/DATA-MODEL.md` — карта схем и таблиц;
 - `docs/ROADMAP.md` — что делать после MVP;
-- `docs/dev_stages/stage0.md` … `stage7.md` — отчёты по закрытым этапам;
+- `docs/dev_stages/stage0.md` … `stage10.md` — отчёты по закрытым этапам;
 - `CONTRIBUTING.md` — правила кода, миграций и проверок.
 
 **Пути в документации указаны относительно `apps/api`** (`src/`, `prisma/`, `test/`), потому что она
@@ -66,7 +66,8 @@ npm run seed:categories
 npm run dev
 
 # 5. Демо-данные (во втором терминале; нужен запущенный API)
-npm run seed:demo                                # 3 мастерских и 30 товаров
+#    Пароль демо-аккаунтов — DEMO_PASSWORD (по умолчанию demo-password-123).
+npm run seed:demo                                # покупатель, 5 мастерских и 45 товаров
 
 # 6. Медиа: бакет, CORS и публичное чтение производных
 npm run media:init
@@ -76,13 +77,34 @@ npm run media:init
 `npm run media:init` до первой загрузки. Без `S3_*` API стартует, но эндпоинты загрузки
 отвечают `503 MEDIA_UNAVAILABLE`.
 
-`apps/api/.env` — единственное место секретов (`DATABASE_URL`, `AUTH_DEV_JWT_SECRET`, ключи AI).
+`apps/api/.env` — единственное место секретов (`DATABASE_URL`, `JWT_ACCESS_SECRET`, ключи AI).
 В git он не попадает, в репозитории лежит только `apps/api/.env.example`.
 
 Frontend ходит на `/api` через прокси Vite (`apps/web/vite.config.ts`), поэтому cookie остаётся
-same-origin и CORS в разработке не участвует. Страницы: каталог с фильтрами, поиском и курсором,
-карточка товара с «похожими», витрина мастерской, вход по email, профиль, кабинет мастера
-(товары с загрузкой фото, публикация, остатки, редактирование товара и настроек).
+same-origin и CORS в разработке не участвует. Страницы: витрина artima с hero-манифестом,
+рейлом категорий, коллекциями и сортировкой, карточка товара с «похожими», витрина мастерской,
+вход и регистрация по email+паролю, профиль, кабинет мастера (товары с загрузкой фото,
+публикация, остатки, редактирование товара и настроек).
+
+## Витрина artima
+
+Каталог — не «всё подряд», а отобранная витрина: `artima*` с девизом «Вещи с характером.
+Без компромиссов». Верхний уровень категорий задаётся seed-скриптом:
+
+```
+Одежда · Аксессуары · Дом · Коллекционное · Канцелярия
+```
+
+- **Коллекции** — это теги товара, а не категории: `лимит`, `кастом`, `ручная работа`.
+  `GET /api/products?tags=лимит,кастом` использует OR-семантику и регистронезависим;
+- **Сортировка**: `sort=new` (по умолчанию), `price_asc`, `price_desc`; keyset-курсор версии
+  `v2` хранит ключ своей сортировки, старые курсоры `publishedAt|id` продолжают работать;
+- элемент листинга отдаёт `tags`, `category { slug, name }` и `leadTimeDays` — из них карточка
+  строит бейджи `NEW`, `лимит`, `кастом`, `под заказ`;
+- бренд-токены (палитра, шрифты, радиусы) живут в `apps/web/src/styles.css` (`@theme`), шрифты
+  `Unbounded` + `Inter` подключены в `apps/web/index.html` с системным fallback;
+- seed демо: 3 старые мастерские (керамика, текстиль, свечи) + 2 новые
+  (`shum-i-bukvy` — одежда и принты, `vtoraya-zhizn` — аксессуары и коллекционное).
 
 ## Команды (из корня)
 
@@ -112,11 +134,14 @@ e2e и интеграционные тесты используют отдель
 
 ## Авторизация и cookie
 
-MVP работает с `AUTH_MODE=dev`: вход по email без пароля, JWT в `httpOnly` cookie `access_token`
-(`SameSite=Lax`, 7 дней). Это **не production-вход**: `NODE_ENV=production` с `AUTH_MODE=dev`
-намеренно не стартует. В dev фронтенд проксирует `/api` на `http://localhost:3000`, поэтому
-cookie остаётся same-origin и CORS не нужен. В проде фронт и API должны жить на одном сайте
-(`/api` за реверс-прокси), иначе браузер не отправит cookie.
+Gate 0: `POST /api/auth/register` и `POST /api/auth/login` принимают email+пароль (argon2id),
+JWT живёт в `httpOnly` cookie `access_token` (`SameSite=Lax`, 7 дней, `JWT_ACCESS_TTL`).
+Refresh/CSRF/rate-limit пока нет — это осознанное отклонение Gate 0, закрывается в Gate 2
+(`docs/ROADMAP.md`). `NODE_ENV=production` с `PAYMENT_PROVIDER=fake` намеренно не стартует.
+
+В dev фронтенд проксирует `/api` на `http://localhost:3000`, поэтому cookie остаётся
+same-origin и CORS не нужен. В проде фронт и API должны жить на одном сайте (`/api` за
+реверс-прокси), иначе браузер не отправит cookie.
 
 ## Медиа (фото товара)
 
@@ -218,15 +243,17 @@ Checkout требует входа и заголовок `Idempotency-Key`. Од
 `PAYMENT_PROVIDER=fake` (в проде запрещён). Режимы:
 
 - `PAYMENT_FAKE_MODE=auto` — оплата подтверждается сразу, заказ `PAID`;
-- `PAYMENT_FAKE_MODE=manual` — заказ ждёт `/dev/pay/:orderId`, страница web подтверждает
-  или отклоняет платёж. `confirmationUrl` строится из `WEB_PUBLIC_URL`.
+- `PAYMENT_FAKE_MODE=manual` — заказ ждёт страницу подтверждения. `PAYMENT_FAKE_UI=sbp`
+  ведёт на демо-экран СБП `/pay/sbp/:orderId`, `PAYMENT_FAKE_UI=dev` — на отладочную
+  `/dev/pay/:orderId`. `confirmationUrl` строится из `WEB_PUBLIC_URL`, а в БД провайдер
+  остаётся `fake`.
 
 Таймер просрочки (`PAYMENT_TTL_MINUTES`, по умолчанию 30) отменяет неоплаченные заказы
 и снимает резерв; в тестах `PAYMENT_EXPIRY_WORKER_ENABLED=false`. Номера заказов —
 `HM-YYYY-NNNNNN`.
 
-UI: `/checkout`, `/orders`, `/orders/:id`, `/seller/orders`, `/dev/pay/:orderId`.
-Полный отчёт — `docs/dev_stages/stage6.md`.
+UI: `/checkout`, `/orders`, `/orders/:id`, `/seller/orders`, `/pay/sbp/:orderId` и
+`/dev/pay/:orderId` (отладочный режим). Полный отчёт — `docs/dev_stages/stage6.md`.
 
 ## Рекомендации (этап 7)
 

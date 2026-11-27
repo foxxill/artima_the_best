@@ -19,7 +19,7 @@ export interface Profile {
   readonly avatarUrl: string | null;
 }
 
-export interface DevLoginResponse {
+export interface AuthResponse {
   readonly user: AuthUser;
   readonly profile: Profile;
 }
@@ -60,6 +60,13 @@ export interface Category {
   readonly children: readonly Category[];
 }
 
+export type ListingSort = 'new' | 'price_asc' | 'price_desc';
+
+export interface ProductCategoryRef {
+  readonly slug: string;
+  readonly name: string;
+}
+
 export interface ProductListItem {
   readonly id: string;
   readonly shopId: string;
@@ -70,6 +77,9 @@ export interface ProductListItem {
   readonly priceFromMinor: number;
   readonly imageUrls: readonly string[];
   readonly publishedAt: string;
+  readonly leadTimeDays: number | null;
+  readonly tags: readonly string[];
+  readonly category: ProductCategoryRef;
 }
 
 export interface ProductPage {

@@ -9,6 +9,7 @@ import pg from 'pg';
 const BASE_URL = process.env.SMOKE_BASE_URL ?? 'http://localhost:3000';
 const id = Date.now().toString(36);
 const email = `smoke-stage2-${id}@example.com`;
+const password = process.env.SMOKE_PASSWORD ?? 'demo-password-123';
 const shopSlug = `smoke2-shop-${id}`;
 const productSlug = `smoke2-product-${id}`;
 
@@ -102,8 +103,8 @@ const parent = Array.isArray(categories.body) ? categories.body[0] : undefined;
 const leaf = parent?.children?.[0]?.children?.[0] ?? parent?.children?.[0] ?? parent;
 check('категории засеяны (npm run seed:categories)', Boolean(leaf?.id), categories.body);
 
-const login = await call('/auth/dev-login', { method: 'POST', body: { email } });
-check('вход мастера = 200', login.status === 200, login);
+const login = await call('/auth/register', { method: 'POST', body: { email, password } });
+check('регистрация мастера = 201', login.status === 201, login);
 
 const shop = await call('/shops', {
   method: 'POST',

@@ -24,18 +24,25 @@ const schema = z.object({
   WEB_PUBLIC_URL: z.url().default('http://localhost:5173'),
   DATABASE_URL: z.string().min(1),
 
-  // MVP: единственное значение. Добавление `password` — осознанная правка схемы (§5 MVP).
-  AUTH_MODE: z.enum(['dev']).default('dev'),
-  AUTH_DEV_JWT_SECRET: z.string().min(32),
-  AUTH_ACCESS_TTL: z.string().regex(ACCESS_TTL_PATTERN).default('7d'),
+  // Gate 0: парольный вход. Старые AUTH_DEV_* читаются как fallback и будут
+  // удалены после перехода окружений на JWT_ACCESS_* (см. docs/ROADMAP.md).
+  JWT_ACCESS_SECRET: z.string().min(32).optional(),
+  AUTH_DEV_JWT_SECRET: z.string().min(32).optional(),
+  JWT_ACCESS_TTL: z.string().regex(ACCESS_TTL_PATTERN).optional(),
+  AUTH_ACCESS_TTL: z.string().regex(ACCESS_TTL_PATTERN).optional(),
+  // Refresh появится в Gate 2; поля зарезервированы, чтобы .env не менялся дважды.
+  JWT_REFRESH_SECRET: z.string().min(32).optional(),
+  JWT_REFRESH_TTL: z.string().regex(ACCESS_TTL_PATTERN).optional(),
 
   COOKIE_DOMAIN: z.string().min(1).optional(),
   COOKIE_SECURE: z.enum(['true', 'false']).optional(),
   CORS_ORIGINS: corsOrigins,
 
   PAYMENT_PROVIDER: z.enum(['fake']).default('fake'),
-  /** `auto` — заглушка сразу подтверждает оплату; `manual` — ждёт `/dev/pay/:orderId`. */
+  /** `auto` — заглушка сразу подтверждает оплату; `manual` — ждёт страницу подтверждения. */
   PAYMENT_FAKE_MODE: z.enum(['auto', 'manual']).default('auto'),
+  /** `dev` — отладочная страница `/dev/pay/:id`; `sbp` — демо-экран СБП `/pay/sbp/:id`. */
+  PAYMENT_FAKE_UI: z.enum(['dev', 'sbp']).default('dev'),
   PAYMENT_EXPIRY_WORKER_ENABLED: z.enum(['true', 'false']).default('true'),
   PAYMENT_TTL_MINUTES: z.coerce.number().int().positive().max(24 * 60).default(30),
   COMMISSION_RATE_BPS: z.coerce.number().int().min(0).max(10000).default(1000),
@@ -72,8 +79,17 @@ type ParsedConfig = z.infer<typeof schema>;
 export interface AppConfig
   extends Omit<
     ParsedConfig,
-    'COOKIE_SECURE' | 'S3_FORCE_PATH_STYLE' | 'EMBEDDING_WORKER_ENABLED' | 'PAYMENT_EXPIRY_WORKER_ENABLED'
+    | 'COOKIE_SECURE'
+    | 'S3_FORCE_PATH_STYLE'
+    | 'EMBEDDING_WORKER_ENABLED'
+    | 'PAYMENT_EXPIRY_WORKER_ENABLED'
+    | 'JWT_ACCESS_SECRET'
+    | 'JWT_ACCESS_TTL'
+    | 'AUTH_DEV_JWT_SECRET'
+    | 'AUTH_ACCESS_TTL'
   > {
+  readonly JWT_ACCESS_SECRET: string;
+  readonly JWT_ACCESS_TTL: string;
   readonly COOKIE_SECURE: boolean;
   readonly S3_FORCE_PATH_STYLE: boolean;
   readonly EMBEDDING_WORKER_ENABLED: boolean;
@@ -97,16 +113,21 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const config = parsed.data;
   const isProduction = config.NODE_ENV === 'production';
 
-  // Заглушки не стартуют в проде: падение на старте дешевле, чем забытый режим.
-  if (isProduction && config.AUTH_MODE === 'dev') {
-    throw new Error('DEV_AUTH_FORBIDDEN_IN_PRODUCTION');
+  const accessSecret = config.JWT_ACCESS_SECRET ?? config.AUTH_DEV_JWT_SECRET;
+  if (!accessSecret) {
+    throw new Error('INVALID_CONFIG: JWT_ACCESS_SECRET');
   }
+  const accessTtl = config.JWT_ACCESS_TTL ?? config.AUTH_ACCESS_TTL ?? '7d';
+
+  // Заглушки не стартуют в проде: падение на старте дешевле, чем забытый режим.
   if (isProduction && config.PAYMENT_PROVIDER === 'fake') {
     throw new Error('FAKE_PAYMENTS_FORBIDDEN_IN_PRODUCTION');
   }
 
   return {
     ...config,
+    JWT_ACCESS_SECRET: accessSecret,
+    JWT_ACCESS_TTL: accessTtl,
     COOKIE_SECURE: config.COOKIE_SECURE === undefined ? isProduction : config.COOKIE_SECURE === 'true',
     S3_FORCE_PATH_STYLE: config.S3_FORCE_PATH_STYLE === 'true',
     EMBEDDING_WORKER_ENABLED: config.EMBEDDING_WORKER_ENABLED === 'true',

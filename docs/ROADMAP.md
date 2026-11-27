@@ -11,11 +11,29 @@
 - «похожие» используют модель сохранённого вектора, а не текущий AI-конфиг;
 - добавлены Docker Compose, API/DEPLOYMENT/TESTING/TROUBLESHOOTING/SECURITY/DATA-MODEL
   документы и unit-тесты idempotency;
-- в кабинете мастера появилось редактирование товара и настроек мастерской.
+- в кабинете мастера появилось редактирование товара и настроек мастерской;
+- витрина artima: таксономия `Одежда / Аксессуары / Дом / Коллекционное / Канцелярия`,
+  коллекции по тегам `лимит`/`кастом`/`ручная работа`, сортировка по цене и keyset-курсор `v2`;
+- демо-контент artima: 5 мастерских и 45 товаров (см. `docs/dev_stages/stage10.md`).
+
+## Gate 0 — Demo v2 (закрыт)
+
+- `POST /api/auth/register` и `POST /api/auth/login`; `dev-login`, `AUTH_MODE` и
+  `DEV_AUTH_FORBIDDEN_IN_PRODUCTION` удалены.
+- `identity.Account.passwordHash`, argon2id через порт `PasswordHasher` /
+  `Argon2PasswordHasher` (`@node-rs/argon2`), хеш-пустышка для неизвестного email.
+- JWT-переменные переименованы в `JWT_ACCESS_SECRET` / `JWT_ACCESS_TTL`; старые
+  `AUTH_DEV_JWT_SECRET` / `AUTH_ACCESS_TTL` читаются как временный fallback.
+- СБП — UI-режим `PAYMENT_FAKE_UI=sbp|dev` поверх `FakePaymentProvider`:
+  `PAYMENT_PROVIDER=fake` и `payments.*.provider='fake'` не меняются (иначе отчёты
+  с фильтром `provider <> 'fake'` начнут считать демо-деньги).
+- **Отклонения Gate 0:** нет refresh/CSRF/rate-limit; один access-JWT живёт 7 дней,
+  выход только очищает cookie. Закрыть в Gate 2.
 
 ## P0 — до любого публичного запуска
 
-1. Реальный вход: `passwordHash`, argon2, refresh-сессии, CSRF, throttling.
+1. Gate 2: refresh-сессии с семьями, CSRF, throttling, rate limit, сброс пароля и
+   подтверждение email. Argon2id и register/login уже сделаны в Gate 0.
 2. Реальный платёж: `YooKassaDealProvider`, вебхуки, сверка, `PaymentStatus.REFUNDED`.
 3. Убрать production-запреты только после 1–2; добавить security-review.
 4. Полная компенсация частичного checkout при сбое платёжного провайдера.

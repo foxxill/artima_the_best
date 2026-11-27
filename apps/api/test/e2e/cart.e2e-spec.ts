@@ -7,6 +7,7 @@ import { AppModule } from '../../src/app.module.js';
 import { PrismaService } from '../../src/shared/database/prisma.service.js';
 import { loadConfig } from '../../src/shared/kernel/config/index.js';
 import { setupApp } from '../../src/shared/kernel/web/setup-app.js';
+import { registerUser } from '../support/auth.js';
 
 const runId = Date.now().toString(36);
 const suffix = `-${runId}`;
@@ -46,9 +47,9 @@ function productBody(slug: string, priceMinor: number): unknown {
 }
 
 async function loginSeller(agent: Agent, email: string, slug: string): Promise<string> {
-  const login = await agent.post('/api/auth/dev-login').send({ email }).expect(200);
+  const session = await registerUser(agent, email);
   const shop = await agent.post('/api/shops').send({ name: `Мастерская ${slug}`, slug }).expect(201);
-  accountIds.push(login.body.user.userId);
+  accountIds.push(session.userId);
   shopIds.push(shop.body.shop.id);
   return shop.body.shop.id;
 }
@@ -102,18 +103,12 @@ describe('Этап 5: корзина', () => {
     product2Id = second.productId;
     variant2Id = second.variantId;
 
-    const logged = await buyer
-      .post('/api/auth/dev-login')
-      .send({ email: `e2e-cart-buyer${suffix}@example.com` })
-      .expect(200);
-    buyerId = logged.body.user.userId;
+    const logged = await registerUser(buyer, `e2e-cart-buyer${suffix}@example.com`);
+    buyerId = logged.userId;
     accountIds.push(buyerId);
 
-    const otherLogin = await other
-      .post('/api/auth/dev-login')
-      .send({ email: `e2e-cart-other${suffix}@example.com` })
-      .expect(200);
-    accountIds.push(otherLogin.body.user.userId);
+    const otherLogin = await registerUser(other, `e2e-cart-other${suffix}@example.com`);
+    accountIds.push(otherLogin.userId);
   });
 
   afterAll(async () => {

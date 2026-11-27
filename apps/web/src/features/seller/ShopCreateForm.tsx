@@ -73,17 +73,17 @@ export function ShopCreateForm() {
   return (
     <div className="mx-auto max-w-xl space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Создайте мастерскую</h1>
-        <p className="mt-1 text-sm text-stone-500">
+        <h1 className="font-display text-2xl font-semibold tracking-tight">Создайте мастерскую</h1>
+        <p className="mt-1 text-sm text-muted">
           Одна мастерская на аккаунт. После создания появится роль SELLER и кабинет с товарами.
         </p>
       </div>
 
-      <form onSubmit={onSubmit} className="space-y-4 rounded-xl border border-stone-200 bg-white p-6">
+      <form onSubmit={onSubmit} className="space-y-4 rounded-card border border-line bg-paper p-6">
         <label className="block text-sm">
           Название
           <input
-            className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2"
+            className="mt-1 w-full rounded-card border border-line px-3 py-2"
             placeholder="Керамика у моря"
             {...register('name')}
           />
@@ -91,10 +91,10 @@ export function ShopCreateForm() {
 
         <label className="block text-sm">
           Адрес витрины
-          <div className="mt-1 flex items-center gap-1 text-stone-500">
+          <div className="mt-1 flex items-center gap-1 text-muted">
             <span className="text-xs">/api/shops/</span>
             <input
-              className="w-full rounded-md border border-stone-300 px-3 py-2 text-stone-900"
+              className="w-full rounded-card border border-line px-3 py-2 text-ink"
               placeholder="keramika-u-morya"
               {...register('slug')}
             />
@@ -104,7 +104,7 @@ export function ShopCreateForm() {
         <label className="block text-sm">
           Город
           <input
-            className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2"
+            className="mt-1 w-full rounded-card border border-line px-3 py-2"
             placeholder="Санкт-Петербург"
             {...register('city')}
           />
@@ -113,7 +113,7 @@ export function ShopCreateForm() {
         <label className="block text-sm">
           Телефон для покупателей
           <input
-            className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2"
+            className="mt-1 w-full rounded-card border border-line px-3 py-2"
             placeholder="+7 900 000-00-00"
             {...register('contactPhone')}
           />
@@ -122,7 +122,7 @@ export function ShopCreateForm() {
         <label className="block text-sm">
           Адрес самовывоза
           <input
-            className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2"
+            className="mt-1 w-full rounded-card border border-line px-3 py-2"
             placeholder="Город, улица, дом"
             {...register('pickupAddress')}
           />
@@ -132,7 +132,7 @@ export function ShopCreateForm() {
           О мастерской
           <textarea
             rows={3}
-            className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2"
+            className="mt-1 w-full rounded-card border border-line px-3 py-2"
             placeholder="Что вы делаете и как"
             {...register('description')}
           />
@@ -141,7 +141,7 @@ export function ShopCreateForm() {
         <label className="block text-sm">
           Доставка, ₽
           <input
-            className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2"
+            className="mt-1 w-full rounded-card border border-line px-3 py-2"
             placeholder="0 — бесплатно"
             inputMode="decimal"
             {...register('shippingRub')}
@@ -158,7 +158,7 @@ export function ShopCreateForm() {
         <button
           type="submit"
           disabled={createShop.isPending || formState.isSubmitting}
-          className="w-full rounded-md bg-stone-900 px-4 py-2 font-medium text-white hover:bg-stone-700 disabled:opacity-50"
+          className="w-full rounded-card bg-ink px-4 py-2 font-medium text-paper hover:bg-ink/90 disabled:opacity-50"
         >
           {createShop.isPending ? 'Создаём…' : 'Создать мастерскую'}
         </button>

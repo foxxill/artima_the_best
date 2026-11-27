@@ -14,6 +14,6 @@ export const ORDER_STATUS_CLASS: Readonly<Record<OrderStatus, string>> = {
   PAID: 'bg-sky-50 text-sky-800 border-sky-200',
   SHIPPED: 'bg-indigo-50 text-indigo-800 border-indigo-200',
   COMPLETED: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-  CANCELLED: 'bg-stone-100 text-stone-600 border-stone-200',
-  REFUNDED: 'bg-stone-100 text-stone-600 border-stone-200',
+  CANCELLED: 'bg-line/40 text-muted border-line',
+  REFUNDED: 'bg-line/40 text-muted border-line',
 };

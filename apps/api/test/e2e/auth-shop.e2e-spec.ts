@@ -6,6 +6,7 @@ import { AppModule } from '../../src/app.module.js';
 import { PrismaService } from '../../src/shared/database/prisma.service.js';
 import { loadConfig } from '../../src/shared/kernel/config/index.js';
 import { setupApp } from '../../src/shared/kernel/web/setup-app.js';
+import { loginUser, registerUser, TEST_PASSWORD } from '../support/auth.js';
 
 const runId = Date.now().toString(36);
 const email = `e2e-buyer-${runId}@example.com`;
@@ -44,11 +45,11 @@ describe('Этап 1: вход-заглушка, профиль, мастерс�
     await app?.close();
   });
 
-  it('вход по email ставит httpOnly cookie и возвращает профиль', async () => {
+  it('регистрация по email ставит httpOnly cookie и возвращает профиль', async () => {
     const response = await agent
-      .post('/api/auth/dev-login')
-      .send({ email: `  ${email.toUpperCase()} ` })
-      .expect(200);
+      .post('/api/auth/register')
+      .send({ email: `  ${email.toUpperCase()} `, password: TEST_PASSWORD })
+      .expect(201);
 
     accountId = response.body.user.userId;
     expect(response.body.user.email).toBe(email);
@@ -62,10 +63,14 @@ describe('Этап 1: вход-заглушка, профиль, мастерс�
     expect(cookie).toContain('SameSite=Lax');
   });
 
-  it('повторный вход не создаёт второй аккаунт', async () => {
-    const response = await agent.post('/api/auth/dev-login').send({ email }).expect(200);
+  it('повторная регистрация — 409, а вход возвращает тот же аккаунт', async () => {
+    await agent
+      .post('/api/auth/register')
+      .send({ email, password: TEST_PASSWORD })
+      .expect(409);
 
-    expect(response.body.user.userId).toBe(accountId);
+    const session = await loginUser(agent, email);
+    expect(session.userId).toBe(accountId);
   });
 
   it('GET /api/auth/me отдаёт аккаунт с ролями', async () => {
@@ -89,12 +94,30 @@ describe('Этап 1: вход-заглушка, профиль, мастерс�
 
   it('email без домена верхнего уровня — 422, а не падение БД', async () => {
     const response = await request(app.getHttpServer())
-      .post('/api/auth/dev-login')
-      .send({ email: 'anna@localhost' })
+      .post('/api/auth/register')
+      .send({ email: 'anna@localhost', password: TEST_PASSWORD })
       .expect(422);
 
     expect(response.body.code).toBe('VALIDATION_ERROR');
     expect(Array.isArray(response.body.details.issues)).toBe(true);
+  });
+
+  it('короткий пароль — 422', async () => {
+    const response = await request(app.getHttpServer())
+      .post('/api/auth/register')
+      .send({ email: `short-${runId}@example.com`, password: '123' })
+      .expect(422);
+
+    expect(response.body.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('неверный пароль — 401 INVALID_CREDENTIALS', async () => {
+    const response = await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .send({ email, password: 'wrong-password-123' })
+      .expect(401);
+
+    expect(response.body.code).toBe('INVALID_CREDENTIALS');
   });
 
   it('профиль редактируется через PATCH /api/profile', async () => {
@@ -150,8 +173,8 @@ describe('Этап 1: вход-заглушка, профиль, мастерс�
 
   it('чужой занятый slug — 409 SLUG_TAKEN', async () => {
     const second = request.agent(app.getHttpServer());
-    const login = await second.post('/api/auth/dev-login').send({ email: secondEmail }).expect(200);
-    secondAccountId = login.body.user.userId;
+    const session = await registerUser(second, secondEmail);
+    secondAccountId = session.userId;
 
     const response = await second
       .post('/api/shops')

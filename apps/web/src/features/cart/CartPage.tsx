@@ -35,7 +35,7 @@ export function CartPage() {
   if (!data || data.items.length === 0) {
     return (
       <div className="space-y-6">
-        <h1 className="text-2xl font-semibold tracking-tight">Корзина</h1>
+        <h1 className="font-display text-2xl font-semibold tracking-tight">Корзина</h1>
         <EmptyState>
           Корзина пуста. <Link to="/">Перейти в каталог →</Link>
         </EmptyState>
@@ -79,12 +79,12 @@ export function CartPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">Корзина</h1>
+        <h1 className="font-display text-2xl font-semibold tracking-tight">Корзина</h1>
         <button
           type="button"
           disabled={pending}
           onClick={() => void clearAll()}
-          className="text-sm text-stone-500 underline hover:text-stone-900 disabled:opacity-50"
+          className="text-sm text-muted underline hover:text-ink disabled:opacity-50"
         >
           Очистить корзину
         </button>
@@ -94,7 +94,7 @@ export function CartPage() {
       {data.hasUnavailable ? (
         <div
           role="status"
-          className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+          className="rounded-card border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
         >
           Некоторые товары стали недоступны. Удалите их, чтобы перейти к оформлению.
         </div>
@@ -104,7 +104,7 @@ export function CartPage() {
         {groups.map((group) => (
           <section
             key={group.shopId}
-            className="space-y-3 rounded-xl border border-stone-200 bg-white p-4"
+            className="space-y-3 rounded-card border border-line bg-paper p-4"
           >
             <header className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="font-semibold">
@@ -114,7 +114,7 @@ export function CartPage() {
                   group.shopName
                 )}
               </h2>
-              <span className="text-sm text-stone-500">
+              <span className="text-sm text-muted">
                 {formatMinor(
                   group.items.reduce(
                     (sum, item) => sum + item.priceMinorSnapshot * item.qty,
@@ -124,10 +124,10 @@ export function CartPage() {
               </span>
             </header>
 
-            <ul className="divide-y divide-stone-100">
+            <ul className="divide-y divide-line">
               {group.items.map((item) => (
                 <li key={item.id} className="flex flex-wrap items-center gap-4 py-3">
-                  <div className="h-20 w-20 shrink-0 overflow-hidden rounded-lg bg-stone-100">
+                  <div className="h-20 w-20 shrink-0 overflow-hidden rounded-card bg-line/40">
                     {item.coverUrl ? (
                       <img
                         src={item.coverUrl}
@@ -135,7 +135,7 @@ export function CartPage() {
                         className="h-full w-full object-cover"
                       />
                     ) : (
-                      <div className="flex h-full items-center justify-center text-xs text-stone-400">
+                      <div className="flex h-full items-center justify-center text-xs text-muted">
                         Без фото
                       </div>
                     )}
@@ -151,7 +151,7 @@ export function CartPage() {
                         item.title
                       )}
                     </div>
-                    <div className="text-sm text-stone-500">{item.variantTitle}</div>
+                    <div className="text-sm text-muted">{item.variantTitle}</div>
                     {!item.isAvailable ? (
                       <div className="text-xs text-amber-700">
                         Недоступен: товар скрыт, снят или закончился
@@ -165,7 +165,7 @@ export function CartPage() {
                       aria-label="Уменьшить количество"
                       disabled={pending || item.qty <= 1}
                       onClick={() => void changeQty(item, item.qty - 1)}
-                      className="h-8 w-8 rounded-md border border-stone-300 text-stone-700 hover:bg-stone-100 disabled:opacity-40"
+                      className="h-8 w-8 rounded-card border border-line text-ink hover:bg-line/30 disabled:opacity-40"
                     >
                       −
                     </button>
@@ -175,7 +175,7 @@ export function CartPage() {
                       aria-label="Увеличить количество"
                       disabled={pending || item.qty >= 10}
                       onClick={() => void changeQty(item, item.qty + 1)}
-                      className="h-8 w-8 rounded-md border border-stone-300 text-stone-700 hover:bg-stone-100 disabled:opacity-40"
+                      className="h-8 w-8 rounded-card border border-line text-ink hover:bg-line/30 disabled:opacity-40"
                     >
                       +
                     </button>
@@ -189,7 +189,7 @@ export function CartPage() {
                     type="button"
                     disabled={pending}
                     onClick={() => void remove(item)}
-                    className="text-sm text-stone-500 underline hover:text-stone-900 disabled:opacity-50"
+                    className="text-sm text-muted underline hover:text-ink disabled:opacity-50"
                   >
                     Удалить
                   </button>
@@ -200,25 +200,25 @@ export function CartPage() {
         ))}
       </div>
 
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white p-4">
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-paper p-4">
         <div>
-          <div className="text-sm text-stone-500">Итого</div>
+          <div className="text-sm text-muted">Итого</div>
           <div className="text-2xl font-semibold">{formatMinor(data.itemsTotalMinor)}</div>
         </div>
         <div className="text-right">
           {data.hasUnavailable ? (
-            <span className="inline-block cursor-not-allowed rounded-lg bg-stone-300 px-5 py-2.5 font-medium text-stone-600">
+            <span className="inline-block cursor-not-allowed rounded-card bg-line/70 px-5 py-2.5 font-medium text-muted">
               Оформить заказ
             </span>
           ) : (
             <Link
               to="/checkout"
-              className="inline-block rounded-lg bg-stone-900 px-5 py-2.5 font-medium text-white no-underline hover:bg-stone-700"
+              className="inline-block rounded-card bg-ink px-5 py-2.5 font-medium text-paper no-underline hover:bg-ink/90"
             >
               Оформить заказ
             </Link>
           )}
-          <p className="mt-1 text-xs text-stone-500">
+          <p className="mt-1 text-xs text-muted">
             {data.hasUnavailable
               ? 'Сначала удалите недоступные товары.'
               : 'Один заказ на каждую мастерскую.'}

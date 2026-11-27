@@ -1,4 +1,4 @@
-# Безопасность MVP
+# Безопасность Gate 0
 
 ## Что уже сделано
 
@@ -6,8 +6,10 @@
 - проверка подписи и статуса аккаунта на каждом запросе; `BLOCKED`/`DELETED` не работают
   до истечения токена;
 - роли `BUYER`/`SELLER` проверяются гардами, владение ресурсом — use-case;
-- пароли и refresh-токены отсутствуют осознанно: `AUTH_MODE=dev` — заглушка;
-- `dev-login` и `PAYMENT_PROVIDER=fake` запрещены при `NODE_ENV=production`;
+- пароли хранятся только argon2id-хешем (`Argon2PasswordHasher`), неизвестный email
+  проверяется по хешу-пустышке — время ответа не выдаёт наличие аккаунта;
+- refresh/CSRF/rate-limit пока отсутствуют — осознанное отклонение Gate 0, закрывается в Gate 2;
+- `PAYMENT_PROVIDER=fake` запрещён при `NODE_ENV=production`;
 - медиа: presigned upload, проверка формата по содержимому через `sharp`, перекодирование
   в webp, удаление исходника; лимит 10 МБ и 10 фото;
 - SQL-параметры передаются через `$queryRaw`/`$executeRaw`; вектор собирается только из
@@ -19,9 +21,8 @@
 
 | Риск | Состояние | Что нужно |
 |---|---|---|
-| Вход по email без пароля | любой может войти под чужим email | пароли + argon2, refresh-сессии, CSRF |
-| Нет rate limit | `dev-login`, медиа, поиск | throttler/Redis или edge rate limit |
-| Нет CSRF | `SameSite=Lax` достаточно только для same-site | CSRF-токен при появлении cross-site форм |
+| Нет refresh/CSRF | access-JWT живёт 7 дней, выход только удаляет cookie | refresh-ротация, CSRF, отзыв сессий (Gate 2) |
+| Нет rate limit | `login`, `register`, медиа, поиск | throttler/Redis или edge rate limit |
 | Нет security headers | нет helmet/CSP | helmet, CSP, HSTS за reverse proxy |
 | Fake-платежи | деньги не двигаются | ЮKassa, вебхуки, сверка |
 | JWT нельзя отозвать | logout только чистит cookie | короткий TTL + refresh/revocation |
@@ -33,10 +34,11 @@
 ## Секреты
 
 - только `apps/api/.env`, в git — `.env.example`;
-- `AUTH_DEV_JWT_SECRET` ≥ 32 символов, не переиспользуйте dev-секрет в демо для других;
+- `JWT_ACCESS_SECRET` ≥ 32 символов, не переиспользуйте dev-секрет в демо для других;
+  старый `AUTH_DEV_JWT_SECRET` поддерживается как fallback и будет удалён;
 - ключ AITunnel, S3 и БД не попадают в клиентский бандл;
 - при утечке ключа — перевыпуск, а не «переименование переменной»;
-- не логируйте тело `dev-login`, cookie и presigned URL целиком.
+- не логируйте тело `login`/`register`, cookie и presigned URL целиком.
 
 ## Публичный демо-стенд
 
@@ -48,5 +50,5 @@
 - не вводите реальные персональные данные и реальные карты;
 - периодически удаляйте демо-аккаунты и заказы.
 
-Перед публичным запуском необходим отдельный security-review и переход на реальный вход
-и платежи (см. `docs/ROADMAP.md`).
+Перед публичным запуском необходим отдельный security-review, refresh/CSRF/rate-limit
+и реальные платежи (см. `docs/ROADMAP.md`).

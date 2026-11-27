@@ -146,16 +146,16 @@ export function ProductEditForm({
   return (
     <form
       onSubmit={onSubmit}
-      className="mt-4 space-y-4 rounded-lg border border-stone-300 bg-stone-50 p-4"
+      className="mt-4 space-y-4 rounded-card border border-line bg-paper p-4"
     >
-      <h4 className="text-sm font-semibold uppercase tracking-wide text-stone-500">
+      <h4 className="text-sm font-semibold uppercase tracking-wide text-muted">
         Редактирование
       </h4>
 
       <label className="block text-sm">
         Название
         <input
-          className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2"
+          className="mt-1 w-full rounded-card border border-line px-3 py-2"
           {...register('title')}
         />
       </label>
@@ -164,7 +164,7 @@ export function ProductEditForm({
         Описание
         <textarea
           rows={4}
-          className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2"
+          className="mt-1 w-full rounded-card border border-line px-3 py-2"
           {...register('description')}
         />
       </label>
@@ -173,14 +173,14 @@ export function ProductEditForm({
         <label className="block text-sm">
           Материалы (через запятую)
           <input
-            className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2"
+            className="mt-1 w-full rounded-card border border-line px-3 py-2"
             {...register('materials')}
           />
         </label>
         <label className="block text-sm">
           Теги (через запятую)
           <input
-            className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2"
+            className="mt-1 w-full rounded-card border border-line px-3 py-2"
             {...register('tags')}
           />
         </label>
@@ -188,7 +188,7 @@ export function ProductEditForm({
           Срок изготовления, дней
           <input
             inputMode="numeric"
-            className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2"
+            className="mt-1 w-full rounded-card border border-line px-3 py-2"
             {...register('leadTimeDays')}
           />
         </label>
@@ -198,24 +198,24 @@ export function ProductEditForm({
         {variants.fields.map((field, index) => (
           <div
             key={field.id}
-            className="grid gap-3 rounded-lg border border-stone-200 bg-white p-3 sm:grid-cols-[1fr_130px_120px_auto]"
+            className="grid gap-3 rounded-card border border-line bg-paper p-3 sm:grid-cols-[1fr_130px_120px_auto]"
           >
             <input
               aria-label={`Название варианта ${index + 1}`}
-              className="rounded-md border border-stone-300 px-2 py-1 text-sm"
+              className="rounded-card border border-line px-2 py-1 text-sm"
               {...register(`variants.${index}.title`)}
             />
             <input
               aria-label={`Цена варианта ${index + 1}`}
               inputMode="decimal"
-              className="rounded-md border border-stone-300 px-2 py-1 text-sm"
+              className="rounded-card border border-line px-2 py-1 text-sm"
               {...register(`variants.${index}.priceRub`)}
             />
             <input
               aria-label={`Остаток варианта ${index + 1}`}
               inputMode="numeric"
               disabled={field.unlimited}
-              className="rounded-md border border-stone-300 px-2 py-1 text-sm disabled:opacity-40"
+              className="rounded-card border border-line px-2 py-1 text-sm disabled:opacity-40"
               {...register(`variants.${index}.stockQty`)}
             />
             <div className="flex items-center gap-1 text-xs">
@@ -227,7 +227,7 @@ export function ProductEditForm({
                 <button
                   type="button"
                   onClick={() => variants.remove(index)}
-                  className="rounded border border-stone-300 px-1.5 py-1 hover:bg-stone-100"
+                  className="rounded border border-line px-1.5 py-1 hover:bg-line/30"
                 >
                   удалить
                 </button>
@@ -243,14 +243,14 @@ export function ProductEditForm({
         <button
           type="submit"
           disabled={update.isPending}
-          className="rounded-md bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700 disabled:opacity-50"
+          className="rounded-card bg-ink px-4 py-2 text-sm font-medium text-paper hover:bg-ink/90 disabled:opacity-50"
         >
           {update.isPending ? 'Сохраняем…' : 'Сохранить'}
         </button>
         <button
           type="button"
           onClick={onClose}
-          className="rounded-md border border-stone-300 px-4 py-2 text-sm hover:bg-stone-100"
+          className="rounded-card border border-line px-4 py-2 text-sm hover:bg-line/30"
         >
           Отмена
         </button>

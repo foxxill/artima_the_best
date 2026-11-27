@@ -7,6 +7,7 @@ import { AppModule } from '../../src/app.module.js';
 import { PrismaService } from '../../src/shared/database/prisma.service.js';
 import { loadConfig } from '../../src/shared/kernel/config/index.js';
 import { setupApp } from '../../src/shared/kernel/web/setup-app.js';
+import { registerUser } from '../support/auth.js';
 
 const runId = Date.now().toString(36);
 const parentSlug = `e2e-cat-${runId}`;
@@ -30,14 +31,19 @@ const accountIds: string[] = [];
 const shopIds: string[] = [];
 const productIds: Record<string, string> = {};
 
-function productBody(slug: string, priceMinor: number, stockQty: number | null) {
+function productBody(
+  slug: string,
+  priceMinor: number,
+  stockQty: number | null,
+  tags: string[] = ['уют'],
+) {
   return {
     categoryId: childCategoryId,
     slug,
     title: `Плед ${slug}`,
     description: 'Тёплый плед крупной вязки из шерсти мериноса',
     materials: ['шерсть'],
-    tags: ['уют'],
+    tags,
     imageUrls: ['https://example.com/pled.png'],
     variants: [
       { title: 'Серый 130x170', priceMinor, stockQty },
@@ -47,10 +53,10 @@ function productBody(slug: string, priceMinor: number, stockQty: number | null) 
 }
 
 async function loginSeller(agent: Agent, email: string, slug: string): Promise<string> {
-  const login = await agent.post('/api/auth/dev-login').send({ email }).expect(200);
+  const session = await registerUser(agent, email);
   const shop = await agent.post('/api/shops').send({ name: `Мастерская ${slug}`, slug }).expect(201);
 
-  accountIds.push(login.body.user.userId);
+  accountIds.push(session.userId);
   shopIds.push(shop.body.shop.id);
   return shop.body.shop.id;
 }
@@ -101,11 +107,8 @@ describe('Этап 2: каталог, листинг, публикация', () 
     shop1.id = await loginSeller(seller1, `e2e-cat-seller1${suffix}@example.com`, shop1.slug);
     shop2.id = await loginSeller(seller2, `e2e-cat-seller2${suffix}@example.com`, shop2.slug);
 
-    const third = await buyer
-      .post('/api/auth/dev-login')
-      .send({ email: `e2e-cat-buyer${suffix}@example.com` })
-      .expect(200);
-    accountIds.push(third.body.user.userId);
+    const third = await registerUser(buyer, `e2e-cat-buyer${suffix}@example.com`);
+    accountIds.push(third.userId);
   });
 
   afterAll(async () => {
@@ -136,7 +139,7 @@ describe('Этап 2: каталог, листинг, публикация', () 
   it('мастер создаёт товар с вариантами: цена от минимума, первый вариант основной', async () => {
     const response = await seller1
       .post('/api/seller/products')
-      .send(productBody('pled-a', 450_000, 5))
+      .send(productBody('pled-a', 450_000, 5, ['уют', 'лимит']))
       .expect(201);
 
     productIds['pled-a'] = response.body.id;
@@ -247,6 +250,71 @@ describe('Этап 2: каталог, листинг, публикация', () 
 
     const ids = [first.body.items[0].id, second.body.items[0].id];
     expect(new Set(ids).size).toBe(2);
+  });
+
+  it('теги и сортировка по цене: фильтр, порядок, свой курсор и legacy-совместимость', async () => {
+    const byTag = await request(server)
+      .get(`/api/products?category=${parentSlug}&tags=ЛИМИТ&limit=48`)
+      .expect(200);
+    expect(byTag.body.items.map((item: { slug: string }) => item.slug)).toEqual(['pled-a']);
+    expect(byTag.body.items[0]).toMatchObject({
+      tags: ['уют', 'лимит'],
+      leadTimeDays: null,
+      category: { slug: childSlug },
+    });
+
+    const asc = await request(server)
+      .get(`/api/products?category=${parentSlug}&sort=price_asc&limit=48`)
+      .expect(200);
+    expect(asc.body.items.map((item: { slug: string }) => item.slug)).toEqual([
+      'pled-c',
+      'pled-a',
+      'pled-b',
+    ]);
+
+    const desc = await request(server)
+      .get(`/api/products?category=${parentSlug}&sort=price_desc&limit=48`)
+      .expect(200);
+    expect(desc.body.items.map((item: { slug: string }) => item.slug)).toEqual([
+      'pled-b',
+      'pled-a',
+      'pled-c',
+    ]);
+
+    const firstByPrice = await request(server)
+      .get(`/api/products?category=${parentSlug}&sort=price_asc&limit=2`)
+      .expect(200);
+    expect(firstByPrice.body.items.map((item: { slug: string }) => item.slug)).toEqual([
+      'pled-c',
+      'pled-a',
+    ]);
+
+    const secondByPrice = await request(server)
+      .get(
+        `/api/products?category=${parentSlug}&sort=price_asc&limit=2&cursor=${encodeURIComponent(firstByPrice.body.nextCursor)}`,
+      )
+      .expect(200);
+    expect(secondByPrice.body.items.map((item: { slug: string }) => item.slug)).toEqual(['pled-b']);
+
+    const mismatch = await request(server)
+      .get(
+        `/api/products?category=${parentSlug}&sort=price_desc&limit=2&cursor=${encodeURIComponent(firstByPrice.body.nextCursor)}`,
+      )
+      .expect(422);
+    expect(mismatch.body.code).toBe('INVALID_CURSOR');
+
+    // Legacy-курсор `publishedAt|id` продолжает листать «свежие» без ошибки.
+    const fresh = await request(server)
+      .get(`/api/products?category=${parentSlug}&limit=1`)
+      .expect(200);
+    const legacy = Buffer.from(
+      `${fresh.body.items[0].publishedAt}|${fresh.body.items[0].id}`,
+      'utf8',
+    ).toString('base64url');
+    const legacyNext = await request(server)
+      .get(`/api/products?category=${parentSlug}&limit=1&cursor=${encodeURIComponent(legacy)}`)
+      .expect(200);
+    expect(legacyNext.body.items[0].id).not.toBe(fresh.body.items[0].id);
   });
 
   it('чужой товар — 404, покупатель без роли — 403', async () => {

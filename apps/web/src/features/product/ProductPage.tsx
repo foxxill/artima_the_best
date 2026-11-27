@@ -72,7 +72,7 @@ export function ProductPage() {
 
   return (
     <div className="space-y-8">
-      <nav className="text-sm text-stone-500">
+      <nav className="text-sm text-muted">
         <Link to="/" className="no-underline hover:underline">
           Каталог
         </Link>
@@ -81,12 +81,12 @@ export function ProductPage() {
           {product.shop.name}
         </Link>
         <span className="px-2">/</span>
-        <span className="text-stone-900">{product.title}</span>
+        <span className="text-ink">{product.title}</span>
       </nav>
 
       <div className="grid gap-8 lg:grid-cols-2">
-        <div className="overflow-hidden rounded-xl border border-stone-200 bg-white">
-          <div className="aspect-square bg-stone-100">
+        <div className="overflow-hidden rounded-card border border-line bg-paper">
+          <div className="aspect-square bg-line/40">
             {product.imageUrls[0] ? (
               <img
                 src={product.imageUrls[0]}
@@ -94,7 +94,7 @@ export function ProductPage() {
                 className="h-full w-full object-cover"
               />
             ) : (
-              <div className="flex h-full items-center justify-center text-sm text-stone-400">
+              <div className="flex h-full items-center justify-center text-sm text-muted">
                 Без фото
               </div>
             )}
@@ -102,7 +102,7 @@ export function ProductPage() {
           {product.imageUrls.length > 1 ? (
             <ul className="flex gap-2 p-3">
               {product.imageUrls.slice(1, 5).map((url) => (
-                <li key={url} className="h-16 w-16 overflow-hidden rounded-md bg-stone-100">
+                <li key={url} className="h-16 w-16 overflow-hidden rounded-card bg-line/40">
                   <img src={url} alt="" className="h-full w-full object-cover" loading="lazy" />
                 </li>
               ))}
@@ -112,27 +112,27 @@ export function ProductPage() {
 
         <div className="space-y-6">
           <div className="space-y-2">
-            <h1 className="text-2xl font-semibold tracking-tight">{product.title}</h1>
-            <p className="text-3xl font-semibold">
+            <h1 className="font-display text-2xl font-semibold tracking-tight">{product.title}</h1>
+            <p className="font-display text-3xl font-semibold">
               {formatMinor(selected?.priceMinor ?? product.priceFromMinor)}
             </p>
-            <p className="text-sm text-stone-500">
+            <p className="text-sm text-muted">
               Категория: {product.category.name}
               {product.leadTimeDays !== null ? ` · изготовление ${product.leadTimeDays} дн.` : ''}
             </p>
           </div>
 
           <fieldset className="space-y-2">
-            <legend className="mb-1 text-sm font-semibold uppercase tracking-wide text-stone-500">
+            <legend className="mb-1 text-sm font-semibold uppercase tracking-wide text-muted">
               Вариант
             </legend>
             {product.variants.map((variant) => (
               <label
                 key={variant.id}
-                className={`flex cursor-pointer items-center justify-between rounded-lg border px-3 py-2 text-sm ${
+                className={`flex cursor-pointer items-center justify-between rounded-card border px-3 py-2 text-sm ${
                   selected?.id === variant.id
-                    ? 'border-stone-900 bg-stone-50'
-                    : 'border-stone-200 bg-white'
+                    ? 'border-ink bg-paper'
+                    : 'border-line bg-paper'
                 }`}
               >
                 <span className="flex items-center gap-2">
@@ -146,7 +146,7 @@ export function ProductPage() {
                 </span>
                 <span className="flex flex-col items-end">
                   <span className="font-medium">{formatMinor(variant.priceMinor)}</span>
-                  <span className="text-xs text-stone-500">{availability(variant)}</span>
+                  <span className="text-xs text-muted">{availability(variant)}</span>
                 </span>
               </label>
             ))}
@@ -162,7 +162,7 @@ export function ProductPage() {
                 (selected.availableQty !== null && selected.availableQty <= 0)
               }
               onClick={() => void addSelected()}
-              className="w-full rounded-lg bg-stone-900 px-4 py-3 font-medium text-white hover:bg-stone-700 disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-600"
+              className="w-full rounded-card bg-ink px-4 py-3 font-medium text-paper hover:bg-ink/90 disabled:cursor-not-allowed disabled:bg-line/70 disabled:text-muted"
             >
               {addToCart.isPending ? 'Добавляем…' : 'В корзину'}
             </button>
@@ -172,7 +172,7 @@ export function ProductPage() {
                 Товар в корзине. <Link to="/cart">Перейти →</Link>
               </p>
             ) : (
-              <p className="text-xs text-stone-500">
+              <p className="text-xs text-muted">
                 {session.data
                   ? 'Можно добавить несколько штук — количество меняется в корзине.'
                   : 'Войдите, чтобы добавить товар в корзину.'}
@@ -180,8 +180,8 @@ export function ProductPage() {
             )}
           </div>
 
-          <section className="rounded-xl border border-stone-200 bg-white p-4">
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-stone-500">
+          <section className="rounded-card border border-line bg-paper p-4">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">
               Мастерская
             </h2>
             <Link
@@ -190,7 +190,7 @@ export function ProductPage() {
             >
               {product.shop.name}
             </Link>
-            <p className="text-sm text-stone-500">
+            <p className="text-sm text-muted">
               {product.shop.city ?? 'Город не указан'} ·{' '}
               {product.shop.pickupAvailable ? 'самовывоз' : 'без самовывоза'} · доставка{' '}
               {product.shop.shippingPriceMinor === 0
@@ -200,21 +200,21 @@ export function ProductPage() {
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-stone-500">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">
               Описание
             </h2>
-            <p className="whitespace-pre-line text-sm leading-6 text-stone-700">
+            <p className="whitespace-pre-line text-sm leading-6 text-ink">
               {product.description}
             </p>
             {product.materials.length > 0 ? (
-              <p className="text-sm text-stone-500">Материалы: {product.materials.join(', ')}</p>
+              <p className="text-sm text-muted">Материалы: {product.materials.join(', ')}</p>
             ) : null}
             {product.tags.length > 0 ? (
               <ul className="flex flex-wrap gap-2 pt-1">
                 {product.tags.map((tag) => (
                   <li
                     key={tag}
-                    className="rounded-full bg-stone-100 px-2 py-0.5 text-xs text-stone-600"
+                    className="rounded-full bg-line/40 px-2 py-0.5 text-xs text-muted"
                   >
                     #{tag}
                   </li>
@@ -227,7 +227,7 @@ export function ProductPage() {
 
       {similar.data && similar.data.items.length > 0 ? (
         <section className="space-y-4">
-          <h2 className="text-xl font-semibold tracking-tight">Похожие товары</h2>
+          <h2 className="font-display text-xl font-semibold tracking-tight">Похожие товары</h2>
           <ProductGrid items={similar.data.items} />
         </section>
       ) : null}

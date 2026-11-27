@@ -8,6 +8,7 @@ import { OrderService } from '../../src/modules/orders/index.js';
 import { PrismaService } from '../../src/shared/database/prisma.service.js';
 import { loadConfig } from '../../src/shared/kernel/config/index.js';
 import { setupApp } from '../../src/shared/kernel/web/setup-app.js';
+import { registerUser } from '../support/auth.js';
 
 const runId = Date.now().toString(36);
 const suffix = `-${runId}`;
@@ -54,6 +55,7 @@ function remember(response: request.Response): void {
 describe('Этап 6: manual-оплата и просрочка', () => {
   beforeAll(async () => {
     process.env.PAYMENT_FAKE_MODE = 'manual';
+    process.env.PAYMENT_FAKE_UI = 'sbp';
 
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
@@ -77,11 +79,8 @@ describe('Этап 6: manual-оплата и просрочка', () => {
     seller = request.agent(server);
     buyer = request.agent(server);
 
-    const sellerLogin = await seller
-      .post('/api/auth/dev-login')
-      .send({ email: `e2e-manual-seller${suffix}@example.com` })
-      .expect(200);
-    accountIds.push(sellerLogin.body.user.userId);
+    const sellerLogin = await registerUser(seller, `e2e-manual-seller${suffix}@example.com`);
+    accountIds.push(sellerLogin.userId);
 
     const shop = await seller
       .post('/api/shops')
@@ -115,15 +114,13 @@ describe('Этап 6: manual-оплата и просрочка', () => {
     productIds.push(productId);
     await seller.post(`/api/seller/products/${productId}/publish`).expect(201);
 
-    const buyerLogin = await buyer
-      .post('/api/auth/dev-login')
-      .send({ email: `e2e-manual-buyer${suffix}@example.com` })
-      .expect(200);
-    accountIds.push(buyerLogin.body.user.userId);
+    const buyerLogin = await registerUser(buyer, `e2e-manual-buyer${suffix}@example.com`);
+    accountIds.push(buyerLogin.userId);
   });
 
   afterAll(async () => {
     process.env.PAYMENT_FAKE_MODE = 'auto';
+    process.env.PAYMENT_FAKE_UI = 'dev';
     await prisma.cart.deleteMany({ where: { userId: { in: accountIds } } });
     await prisma.payment.deleteMany({ where: { orderId: { in: orderIds } } });
     await prisma.paymentDeal.deleteMany({ where: { orderId: { in: orderIds } } });
@@ -158,7 +155,7 @@ describe('Этап 6: manual-оплата и просрочка', () => {
       status: 'PENDING_PAYMENT',
       paymentStatus: 'REQUIRES_ACTION',
     });
-    expect(response.body.orders[0].confirmationUrl).toContain(`/dev/pay/${response.body.orders[0].id}`);
+    expect(response.body.orders[0].confirmationUrl).toContain(`/pay/sbp/${response.body.orders[0].id}`);
 
     const before = await prisma.productVariant.findUniqueOrThrow({ where: { id: variantId } });
     expect(before.stockQty).toBe(5);

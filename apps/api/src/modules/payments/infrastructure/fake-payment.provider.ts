@@ -73,7 +73,9 @@ export class FakePaymentProvider extends PaymentProvider {
           platformFeeMinor: input.platformFeeMinor,
           sellerPayoutMinor: input.sellerPayoutMinor,
           status: auto ? 'SUCCEEDED' : 'REQUIRES_ACTION',
-          confirmationUrl: auto ? null : `${this.config.WEB_PUBLIC_URL}/dev/pay/${input.orderId}`,
+          confirmationUrl: auto
+            ? null
+            : `${this.config.WEB_PUBLIC_URL}${confirmationPath(this.config.PAYMENT_FAKE_UI, input.orderId)}`,
           paidAt: auto ? new Date() : null,
         },
       });
@@ -175,4 +177,12 @@ function toInitStatus(status: string): 'SUCCEEDED' | 'REQUIRES_ACTION' | 'FAILED
   if (status === 'SUCCEEDED') return 'SUCCEEDED';
   if (status === 'REQUIRES_ACTION') return 'REQUIRES_ACTION';
   return 'FAILED';
+}
+
+/**
+ * SBP — только UI-режим той же fake-заглушки: провайдер в БД остаётся `fake`,
+ * иначе отчёты с фильтром `provider <> 'fake'` начнут считать демо-деньги.
+ */
+function confirmationPath(ui: 'dev' | 'sbp', orderId: string): string {
+  return ui === 'sbp' ? `/pay/sbp/${orderId}` : `/dev/pay/${orderId}`;
 }

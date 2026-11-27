@@ -1,4 +1,4 @@
-# HTTP API MVP
+# HTTP API (Gate 0)
 
 Базовый путь — `/api` (переменная `API_PREFIX`). Формат — JSON, деньги — целые копейки
 (`*Minor`). Cookie `access_token` (`httpOnly`, `SameSite=Lax`) обязателен для закрытых
@@ -21,13 +21,16 @@
 
 | Метод | Путь | Описание |
 |---|---|---|
-| `POST` | `/api/auth/dev-login` | `{ email }` → `{ user, profile }`, ставит cookie |
+| `POST` | `/api/auth/register` | `{ email, password }` → `201 { user, profile }`, ставит cookie |
+| `POST` | `/api/auth/login` | `{ email, password }` → `200 { user, profile }`, ставит cookie |
 | `POST` | `/api/auth/logout` | `204`, очищает cookie |
 | `GET` | `/api/auth/me` | текущий аккаунт с ролями и статусом |
 | `GET/PATCH` | `/api/profile` | профиль текущего аккаунта |
 
-`dev-login` создаёт аккаунт при первом входе и выдаёт роль `BUYER`. Создание мастерской
-перевыпускает cookie с ролью `SELLER`. В production `AUTH_MODE=dev` запрещён.
+`register` создаёт покупателя (`BUYER`) и профиль; занятый email — `409 EMAIL_TAKEN`, пароль
+короче 8 символов — `422 VALIDATION_ERROR`. `login` проверяет argon2id-хеш и отвечает
+`401 INVALID_CREDENTIALS` при неверной паре. Создание мастерской перевыпускает cookie
+с ролью `SELLER`. Refresh/CSRF/rate-limit появятся в Gate 2.
 
 ## Health
 
@@ -41,13 +44,20 @@
 | Метод | Путь | Примечание |
 |---|---|---|
 | `GET` | `/api/categories` | дерево категорий |
-| `GET` | `/api/products` | `category`, `shop`, `minPriceMinor`, `maxPriceMinor`, `inStock`, `cursor`, `limit ≤ 48` |
+| `GET` | `/api/products` | `category`, `shop`, `tags` (CSV, ≤5, OR), `sort=new\|price_asc\|price_desc`, `minPriceMinor`, `maxPriceMinor`, `inStock`, `cursor`, `limit ≤ 48` |
 | `GET` | `/api/shops/:shopSlug/products/:slug` | карточка; публичная, `OptionalAuthGuard` пишет `VIEW` |
 | `GET` | `/api/products/:productId/similar` | «похожие» по сохранённому вектору, `limit ≤ 24` (6) |
 | `GET` | `/api/search` | `q`, `category`, `minPriceMinor`, `maxPriceMinor`, `inStock`, `limit ≤ 48`; пустой `q` → `400` |
 | `GET` | `/api/recommendations` | только для вошедшего; до 12 товаров; `degraded: true` — популярное |
 
-Листинг — keyset-курсор по `(publishedAt, id)`, ответ `{ items, nextCursor }`.
+Листинг — keyset-курсор по ключу сортировки. Ответ `{ items, nextCursor }`; элемент содержит
+`tags`, `category { slug, name }` и `leadTimeDays` — из них витрина строит коллекции и бейджи.
+
+- `tags=лимит,кастом` — OR-семантика, регистр не важен; неизвестный тег даёт пустую выдачу, не ошибку;
+- `sort=new` — по `publishedAt`, `price_asc`/`price_desc` — по `priceFromMinor`;
+- курсор версии `v2` хранит свою сортировку (`v2|sort|key|id`). Старый курсор `publishedAt|id`
+  понимается как `sort=new`; курсор от другой сортировки даёт `422 INVALID_CURSOR`.
+
 Поиск — top-N по косинусу без пагинации, ответ `{ items, degraded }`. При недоступном AI
 выдача строится по FTS и помечается `degraded: true`. `score` в FTS — `ts_rank_cd`,
 в векторном поиске — косинус; UI его не показывает.
@@ -115,7 +125,8 @@
 
 Статусы: `PENDING_PAYMENT → PAID → SHIPPED → COMPLETED`; отмена — из `PENDING_PAYMENT`
 (покупатель/таймер) и `PAID` (продавец). `PAYMENT_PROVIDER=fake`: `auto` подтверждает
-сразу, `manual` ждёт `/dev/pay/:orderId`.
+сразу, `manual` ждёт `/pay/sbp/:orderId` (`PAYMENT_FAKE_UI=sbp`) или `/dev/pay/:orderId`
+(`PAYMENT_FAKE_UI=dev`). В БД провайдер всегда `fake`.
 
 ## Медиа (нужен вход)
 

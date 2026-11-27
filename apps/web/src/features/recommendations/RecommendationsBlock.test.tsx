@@ -10,7 +10,8 @@ import { RecommendationsBlock } from './RecommendationsBlock';
 
 vi.mock('../../api/auth', () => ({
   getMe: vi.fn(),
-  devLogin: vi.fn(),
+  login: vi.fn(),
+  register: vi.fn(),
   logout: vi.fn(),
 }));
 

@@ -14,6 +14,9 @@
 | 5 | [stage5.md](stage5.md) — корзина | закрыт |
 | 6 | [stage6.md](stage6.md) — checkout, заказы, fake-оплата | закрыт |
 | 7 | [stage7.md](stage7.md) — рекомендации | закрыт |
+| 8 | [stage8-.md](stage8-.md) — демо поднято и проверено | закрыт |
+| 9 | [stage9.md](stage9.md) — Gate 0: парольный вход и СБП-заглушка | закрыт |
+| 10 | [stage10.md](stage10.md) — витрина artima: каталог, таксономия, листинг | закрыт |
 
 Текущее состояние и ограничения — `docs/ARCHITECTURE-MVP.md`, `README.md`,
 `docs/ROADMAP.md`. Аудит и P0-исправления после этапа 7 — `docs/ROADMAP.md`.

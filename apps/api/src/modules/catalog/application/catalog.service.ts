@@ -56,6 +56,9 @@ export class CatalogService {
     if (query.cursor && !cursor) {
       throw DomainError.validation('INVALID_CURSOR', 'Некорректный курсор страницы');
     }
+    if (cursor && cursor.sort !== query.sort) {
+      throw DomainError.validation('INVALID_CURSOR', 'Курсор не соответствует сортировке');
+    }
 
     // Витрина мастерской отдаёт 404 тем же правилом, что `GET /api/shops/:slug`.
     // Общий листинг показывает товары только витринных мастерских: их id отдаёт `shops`,
@@ -70,6 +73,8 @@ export class CatalogService {
 
     const page = await this.products.listPublished({
       ...(categoryPath ? { categoryPath } : {}),
+      ...(query.tags && query.tags.length > 0 ? { tags: query.tags } : {}),
+      sort: query.sort,
       shopIds,
       ...(query.minPriceMinor !== undefined ? { minPriceMinor: query.minPriceMinor } : {}),
       ...(query.maxPriceMinor !== undefined ? { maxPriceMinor: query.maxPriceMinor } : {}),
@@ -87,13 +92,19 @@ export class CatalogService {
     const shopsById = new Map(shops.map((shop) => [shop.id, shop]));
 
     const items: ProductListItem[] = [];
-    for (const row of page.rows) {
-      const shop = shopsById.get(row.shopId);
+    for (const listingRow of page.rows) {
+      const shop = shopsById.get(listingRow.shopId);
       // Защита от гонки: мастерскую могли скрыть между двумя запросами.
       if (!shop || shop.status !== 'ACTIVE' || shop.isHidden) {
         continue;
       }
-      items.push({ ...row, shopSlug: shop.slug, shopName: shop.name });
+      const { categorySlug, categoryName, ...row } = listingRow;
+      items.push({
+        ...row,
+        shopSlug: shop.slug,
+        shopName: shop.name,
+        category: { slug: categorySlug, name: categoryName },
+      });
     }
 
     return { items, nextCursor: page.nextCursor };

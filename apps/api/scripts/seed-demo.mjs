@@ -1,5 +1,5 @@
 /**
- * Демо-данные для фронтенда: три мастерские и 30 товаров с вариантами.
+ * Демо-данные для фронтенда: покупатель, пять мастерских и 45 товаров с вариантами.
  * Требуется запущенное API и `npm run seed:categories`.
  * Идемпотентен: повторный запуск не создаёт дубликаты, а публикует недостающее.
  *
@@ -9,6 +9,8 @@
 import 'dotenv/config';
 
 const BASE_URL = process.env.SMOKE_BASE_URL ?? 'http://localhost:3000';
+/** Пароль всех демо-аккаунтов; в docs/DEMO.md указан именно он. */
+const DEMO_PASSWORD = process.env.DEMO_PASSWORD ?? 'demo-password-123';
 
 const SHOPS = [
   {
@@ -328,6 +330,178 @@ const SHOPS = [
       },
     ],
   },
+  {
+    email: 'demo.shum@example.com',
+    profile: {
+      name: 'Шум и буквы',
+      slug: 'shum-i-bukvy',
+      city: 'Москва',
+      description: 'Одежда с авторскими принтами: коллажи, леттеринг и немного дерзости.',
+      shippingPriceMinor: 49_000,
+      pickupAvailable: true,
+    },
+    products: [
+      {
+        slug: 'hudi-tishe',
+        title: 'Худи «Тише»',
+        categorySlug: 'futbolki-i-hudi',
+        description: 'Плотное худи из футера с принтом «тише» на спине. Малый тираж, 20 штук.',
+        materials: ['хлопок', 'футер'],
+        tags: ['лимит', 'ручная работа', 'принт'],
+        leadTimeDays: 10,
+        variants: [
+          { title: 'S', priceMinor: 690_000, stockQty: 3 },
+          { title: 'M', priceMinor: 690_000, stockQty: 2 },
+        ],
+      },
+      {
+        slug: 'futbolka-kollazh',
+        title: 'Футболка «Коллаж»',
+        categorySlug: 'futbolki-i-hudi',
+        description: 'Футболка с коллажем из старых журналов. Можно заменить надпись на свою.',
+        materials: ['хлопок'],
+        tags: ['кастом', 'ручная работа', 'принт'],
+        variants: [
+          { title: 'S', priceMinor: 320_000, stockQty: 4 },
+          { title: 'M', priceMinor: 320_000, stockQty: 3 },
+        ],
+      },
+      {
+        slug: 'svitshot-setka',
+        title: 'Свитшот «Сетка»',
+        categorySlug: 'svitshoty',
+        description: 'Свитшот оверсайз с ручной трафаретной печатью. Каждая сетка уникальна.',
+        materials: ['хлопок', 'полиэстер'],
+        tags: ['лимит', 'принт'],
+        variants: [{ title: 'M', priceMinor: 540_000, stockQty: 2 }],
+      },
+      {
+        slug: 'nosti-glitch',
+        title: 'Носки «Глитч»',
+        categorySlug: 'nosti-i-perchatki',
+        description: 'Высокие носки с цифровым принтом. Недорогой способ сказать «не как все».',
+        materials: ['хлопок', 'эластан'],
+        tags: ['принт'],
+        variants: [{ title: '36–41', priceMinor: 90_000, stockQty: 20 }],
+      },
+      {
+        slug: 'kepka-bez-slova',
+        title: 'Кепка «Без слова»',
+        categorySlug: 'golovnye-ubory',
+        description: 'Кепка с вышитым астериском и пустым полем для своей надписи.',
+        materials: ['хлопок'],
+        tags: ['ручная работа', 'кастом'],
+        variants: [{ title: 'one size', priceMinor: 240_000, stockQty: 5 }],
+      },
+      {
+        slug: 'futbolka-istoriya',
+        title: 'Футболка «История»',
+        categorySlug: 'futbolki-i-hudi',
+        description: 'Печатаем ваш текст или рисунок: история, шутка, имя. Согласуем макет.',
+        materials: ['хлопок'],
+        tags: ['кастом', 'ручная работа'],
+        leadTimeDays: 14,
+        variants: [{ title: 'M', priceMinor: 360_000, stockQty: null }],
+      },
+      {
+        slug: 'hudi-20-20',
+        title: 'Худи «20/20»',
+        categorySlug: 'futbolki-i-hudi',
+        description: 'Лимитированная серия к выставке: двадцать вещей, двадцать авторов.',
+        materials: ['хлопок', 'футер'],
+        tags: ['лимит', 'кастом', 'ручная работа'],
+        leadTimeDays: 7,
+        variants: [{ title: 'L', priceMinor: 790_000, stockQty: 1 }],
+      },
+    ],
+  },
+  {
+    email: 'demo.vtoraya@example.com',
+    profile: {
+      name: 'Вторая жизнь',
+      slug: 'vtoraya-zhizn',
+      city: 'Санкт-Петербург',
+      description: 'Аксессуары и коллекционное из остатков, находок и малых серий.',
+      shippingPriceMinor: 0,
+      pickupAvailable: true,
+    },
+    products: [
+      {
+        slug: 'choker-cep',
+        title: 'Чокер «Цепь»',
+        categorySlug: 'chokery-i-cepochki',
+        description: 'Чокер из остатков цепочки с регулируемой застёжкой. Собран вручную.',
+        materials: ['сталь', 'стекло'],
+        tags: ['ручная работа', 'лимит'],
+        variants: [{ title: 'one size', priceMinor: 190_000, stockQty: 6 }],
+      },
+      {
+        slug: 'sergi-kaplya',
+        title: 'Серьги «Капля»',
+        categorySlug: 'sergi',
+        description: 'Серьги из полимерной глины с эффектом капли. Пара не повторяется.',
+        materials: ['полимерная глина', 'фурнитура'],
+        tags: ['ручная работа'],
+        variants: [{ title: 'пара', priceMinor: 280_000, stockQty: 4 }],
+      },
+      {
+        slug: 'znachok-artima',
+        title: 'Значок «artima»',
+        categorySlug: 'znachki-i-nashivki',
+        description: 'Металлический значок с лаймовым астериском. Маленький знак «своих».',
+        materials: ['металл', 'эмаль'],
+        tags: ['лимит'],
+        variants: [{ title: '25 мм', priceMinor: 40_000, stockQty: 30 }],
+      },
+      {
+        slug: 'stikerpak-noch',
+        title: 'Стикерпак «Ночь»',
+        categorySlug: 'stikerpaki',
+        description: 'Двенадцать стикеров с авторскими иллюстрациями. Плотная матовая плёнка.',
+        materials: ['винил'],
+        tags: ['лимит', 'ручная работа'],
+        variants: [{ title: '12 шт.', priceMinor: 70_000, stockQty: 15 }],
+      },
+      {
+        slug: 'zin-pervyj',
+        title: 'Зин «Первый»',
+        categorySlug: 'ziny',
+        description: 'Самиздат на 24 страницы: фотографии, тексты и коллажи. Нумерованный тираж.',
+        materials: ['бумага'],
+        tags: ['лимит', 'ручная работа'],
+        leadTimeDays: 5,
+        variants: [{ title: 'А5', priceMinor: 120_000, stockQty: 10 }],
+      },
+      {
+        slug: 'figurka-kot',
+        title: 'Фигурка «Кот»',
+        categorySlug: 'figurki',
+        description: 'Керамическая фигурка кота с характером. Раскрасим в ваш цвет.',
+        materials: ['керамика', 'акрил'],
+        tags: ['ручная работа', 'кастом'],
+        leadTimeDays: 12,
+        variants: [{ title: '12 см', priceMinor: 350_000, stockQty: null }],
+      },
+      {
+        slug: 'poster-tishina',
+        title: 'Постер «Тишина»',
+        categorySlug: 'postery',
+        description: 'Шелкография на плотной бумаге. Тираж 30 экземпляров, каждый подписан.',
+        materials: ['бумага', 'краска'],
+        tags: ['лимит', 'ручная работа'],
+        variants: [{ title: 'A2', priceMinor: 220_000, stockQty: 8 }],
+      },
+      {
+        slug: 'bloknot-chernyj',
+        title: 'Блокнот «Чёрный»',
+        categorySlug: 'bloknoty',
+        description: 'Блокнот с чёрными страницами и лаймовой закладкой. Для идей и списков.',
+        materials: ['бумага', 'картон'],
+        tags: ['ручная работа'],
+        variants: [{ title: 'А5', priceMinor: 110_000, stockQty: 10 }],
+      },
+    ],
+  },
 ];
 
 function createClient() {
@@ -372,14 +546,34 @@ function flattenCategories(nodes) {
   ]);
 }
 
-async function ensureShop(call, shop) {
-  const login = await call('/auth/dev-login', {
+/** Новый демо-аккаунт регистрируется, существующий — входит с тем же паролем. */
+async function loginOrRegister(call, email) {
+  const registered = await call('/auth/register', {
     method: 'POST',
-    body: { email: shop.email },
+    body: { email, password: DEMO_PASSWORD },
+  });
+  if (registered.status === 201) {
+    return registered;
+  }
+  if (registered.status !== 409) {
+    throw new Error(`регистрация ${email}: ${registered.status} ${JSON.stringify(registered.body)}`);
+  }
+
+  const login = await call('/auth/login', {
+    method: 'POST',
+    body: { email, password: DEMO_PASSWORD },
   });
   if (login.status !== 200) {
-    throw new Error(`вход ${shop.email}: ${login.status} ${JSON.stringify(login.body)}`);
+    throw new Error(
+      `вход ${email}: ${login.status} ${JSON.stringify(login.body)}. ` +
+        'Если аккаунт создан до Gate 0, удалите его и повторите seed.',
+    );
   }
+  return login;
+}
+
+async function ensureShop(call, shop) {
+  await loginOrRegister(call, shop.email);
 
   const existing = await call('/shops/me');
   if (existing.status === 200) {
@@ -471,6 +665,9 @@ async function main() {
       category.id,
     ]),
   );
+
+  await loginOrRegister(call, 'demo.buyer@example.com');
+  console.log('  ok   демо-покупатель demo.buyer@example.com');
 
   for (const shop of SHOPS) {
     await ensureShop(call, shop);

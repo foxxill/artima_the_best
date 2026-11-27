@@ -10,6 +10,7 @@ const BASE_URL = process.env.SMOKE_BASE_URL ?? 'http://localhost:3000';
 const id = Date.now().toString(36);
 const email = `smoke-stage1-${id}@example.com`;
 const slug = `smoke-stage1-${id}`;
+const password = process.env.SMOKE_PASSWORD ?? 'demo-password-123';
 
 let cookie = '';
 let failures = 0;
@@ -73,8 +74,8 @@ async function cleanup() {
 const health = await call('/health');
 check('GET /api/health = 200', health.status === 200, health);
 
-const login = await call('/auth/dev-login', { method: 'POST', body: { email } });
-check('dev-login = 200', login.status === 200, login);
+const login = await call('/auth/register', { method: 'POST', body: { email, password } });
+check('регистрация = 201', login.status === 201, login);
 check('cookie access_token выставлен', cookie.length > 0, cookie);
 check('роль BUYER', login.body?.user?.roles?.join(',') === 'BUYER', login.body);
 check('профиль создан', login.body?.profile?.displayName === `smoke-stage1-${id}`, login.body?.profile);

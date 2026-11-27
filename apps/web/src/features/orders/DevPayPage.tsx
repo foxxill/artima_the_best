@@ -44,21 +44,21 @@ export function DevPayPage() {
   return (
     <div className="mx-auto max-w-xl space-y-5">
       <div>
-        <Link to={`/orders/${data.id}`} className="text-sm text-stone-500">
+        <Link to={`/orders/${data.id}`} className="text-sm text-muted">
           ← К заказу
         </Link>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight">Оплата заказа</h1>
-        <p className="mt-1 text-sm text-stone-500">
+        <h1 className="mt-1 font-display text-2xl font-semibold tracking-tight">Оплата заказа</h1>
+        <p className="mt-1 text-sm text-muted">
           Это заглушка провайдера для разработки. Деньги не списываются.
         </p>
       </div>
 
-      <section className="space-y-2 rounded-xl border border-stone-200 bg-white p-5">
+      <section className="space-y-2 rounded-card border border-line bg-paper p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-semibold">{data.number}</span>
           <OrderStatusBadge status={data.status} />
         </div>
-        <div className="text-sm text-stone-500">
+        <div className="text-sm text-muted">
           {data.sellerContacts?.name ?? data.shopId} ·{' '}
           {data.isPickupSnapshot ? 'самовывоз' : 'доставка'}
         </div>
@@ -73,7 +73,7 @@ export function DevPayPage() {
             type="button"
             disabled={pay.isPending}
             onClick={() => void submit('approve')}
-            className="rounded-md bg-emerald-700 px-5 py-2.5 font-medium text-white hover:bg-emerald-600 disabled:opacity-50"
+            className="rounded-card bg-emerald-700 px-5 py-2.5 font-medium text-paper hover:bg-emerald-600 disabled:opacity-50"
           >
             {pay.isPending ? 'Обрабатываем…' : 'Оплатить'}
           </button>
@@ -81,13 +81,13 @@ export function DevPayPage() {
             type="button"
             disabled={pay.isPending}
             onClick={() => void submit('decline')}
-            className="rounded-md border border-stone-300 px-5 py-2.5 font-medium hover:bg-stone-100 disabled:opacity-50"
+            className="rounded-card border border-line px-5 py-2.5 font-medium hover:bg-line/30 disabled:opacity-50"
           >
             Отклонить
           </button>
         </div>
       ) : (
-        <p className="text-sm text-stone-500">
+        <p className="text-sm text-muted">
           Заказ уже не ожидает оплаты. <Link to={`/orders/${data.id}`}>Открыть заказ</Link>.
         </p>
       )}

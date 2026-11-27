@@ -21,8 +21,8 @@ export function SellerOrdersPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Заказы мастерской</h1>
-          <p className="mt-1 text-sm text-stone-500">
+          <h1 className="font-display text-2xl font-semibold tracking-tight">Заказы мастерской</h1>
+          <p className="mt-1 text-sm text-muted">
             Отправляйте оплаченные заказы и отменяйте те, которые не можете выполнить.
           </p>
         </div>
@@ -75,11 +75,11 @@ function SellerOrderCard({ order }: { order: Order }) {
   }
 
   return (
-    <section className="space-y-4 rounded-xl border border-stone-200 bg-white p-5">
+    <section className="space-y-4 rounded-card border border-line bg-paper p-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="font-semibold">{order.number}</div>
-          <div className="text-sm text-stone-500">
+          <div className="text-sm text-muted">
             {new Date(order.createdAt).toLocaleString('ru-RU')} ·{' '}
             {order.isPickupSnapshot ? 'самовывоз' : 'доставка'} ·{' '}
             {order.buyerContacts?.name ?? 'покупатель'}
@@ -91,7 +91,7 @@ function SellerOrderCard({ order }: { order: Order }) {
         </div>
       </header>
 
-      <ul className="space-y-1 text-sm text-stone-600">
+      <ul className="space-y-1 text-sm text-muted">
         {order.items.map((item) => (
           <li key={item.id}>
             {item.titleSnapshot} · {item.variantTitleSnapshot} × {item.qty}
@@ -102,14 +102,14 @@ function SellerOrderCard({ order }: { order: Order }) {
       {error ? <ErrorBox error={error} /> : null}
 
       {order.status === 'PAID' ? (
-        <div className="space-y-3 rounded-lg bg-stone-50 p-4">
+        <div className="space-y-3 rounded-card bg-paper p-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-sm">
               Перевозчик
               <input
                 value={carrier}
                 onChange={(event) => setCarrier(event.target.value)}
-                className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2"
+                className="mt-1 w-full rounded-card border border-line px-3 py-2"
                 placeholder="Почта России"
               />
             </label>
@@ -118,7 +118,7 @@ function SellerOrderCard({ order }: { order: Order }) {
               <input
                 value={tracking}
                 onChange={(event) => setTracking(event.target.value)}
-                className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2"
+                className="mt-1 w-full rounded-card border border-line px-3 py-2"
                 placeholder="123456789"
               />
             </label>
@@ -128,7 +128,7 @@ function SellerOrderCard({ order }: { order: Order }) {
               type="button"
               disabled={pending}
               onClick={() => void submitShip()}
-              className="rounded-md bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700 disabled:opacity-50"
+              className="rounded-card bg-ink px-4 py-2 text-sm font-medium text-paper hover:bg-ink/90 disabled:opacity-50"
             >
               {ship.isPending ? 'Отправляем…' : 'Отметить отправленным'}
             </button>
@@ -136,7 +136,7 @@ function SellerOrderCard({ order }: { order: Order }) {
               type="button"
               disabled={pending}
               onClick={() => void cancelOrder()}
-              className="rounded-md border border-stone-300 px-4 py-2 text-sm hover:bg-stone-100 disabled:opacity-50"
+              className="rounded-card border border-line px-4 py-2 text-sm hover:bg-line/30 disabled:opacity-50"
             >
               Отменить заказ
             </button>
@@ -145,10 +145,10 @@ function SellerOrderCard({ order }: { order: Order }) {
       ) : null}
 
       {order.shippingAddress?.line ? (
-        <div className="text-sm text-stone-600">Адрес: {order.shippingAddress.line}</div>
+        <div className="text-sm text-muted">Адрес: {order.shippingAddress.line}</div>
       ) : null}
       {order.trackingNumber ? (
-        <div className="text-sm text-stone-600">
+        <div className="text-sm text-muted">
           Трек: {order.carrierName ? `${order.carrierName} · ` : ''}
           {order.trackingNumber}
         </div>

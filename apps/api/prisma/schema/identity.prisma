@@ -15,12 +15,14 @@ enum Role {
 }
 
 model Account {
-  id          String        @id @default(uuid(7))
-  email       String        @unique
-  status      AccountStatus @default(ACTIVE)
-  lastLoginAt DateTime?
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
+  id           String        @id @default(uuid(7))
+  email        String        @unique
+  /// argon2id-хеш; null только у аккаунтов, созданных до Gate 0.
+  passwordHash String?
+  status       AccountStatus @default(ACTIVE)
+  lastLoginAt  DateTime?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
 
   roles AccountRole[]
 

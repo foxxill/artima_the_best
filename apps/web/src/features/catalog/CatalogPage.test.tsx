@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { listCategories, listProducts } from '../../api/catalog';
 import { searchProducts } from '../../api/search';
-import type { ProductListItem } from '../../api/types';
 import type { SearchItem } from '../../api/search-types';
+import type { Category, ProductListItem } from '../../api/types';
 import { CatalogPage } from './CatalogPage';
 
 vi.mock('../../api/catalog', () => ({
@@ -19,13 +20,48 @@ vi.mock('../../api/search', () => ({
 
 vi.mock('../../api/auth', () => ({
   getMe: vi.fn(async () => null),
-  devLogin: vi.fn(),
+  login: vi.fn(),
+  register: vi.fn(),
   logout: vi.fn(),
 }));
 
 const listCategoriesMock = vi.mocked(listCategories);
 const listProductsMock = vi.mocked(listProducts);
 const searchProductsMock = vi.mocked(searchProducts);
+
+const tree: Category[] = [
+  {
+    id: 'c1',
+    parentId: null,
+    slug: 'odezhda',
+    name: 'Одежда',
+    path: '/odezhda/',
+    depth: 0,
+    position: 0,
+    children: [
+      {
+        id: 'c2',
+        parentId: 'c1',
+        slug: 'futbolki-i-hudi',
+        name: 'Футболки и худи',
+        path: '/odezhda/futbolki-i-hudi/',
+        depth: 1,
+        position: 0,
+        children: [],
+      },
+    ],
+  },
+  {
+    id: 'c3',
+    parentId: null,
+    slug: 'aksessuary',
+    name: 'Аксессуары',
+    path: '/aksessuary/',
+    depth: 0,
+    position: 1,
+    children: [],
+  },
+];
 
 const found: SearchItem = {
   id: 'p1',
@@ -50,6 +86,9 @@ const listed: ProductListItem = {
   priceFromMinor: 100_000,
   imageUrls: [],
   publishedAt: '2026-01-01T00:00:00.000Z',
+  leadTimeDays: null,
+  tags: [],
+  category: { slug: 'odezhda', name: 'Одежда' },
 };
 
 function renderPage(path: string) {
@@ -65,34 +104,77 @@ function renderPage(path: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  listCategoriesMock.mockResolvedValue([]);
+  listCategoriesMock.mockResolvedValue(tree);
   listProductsMock.mockResolvedValue({ items: [], nextCursor: null });
   searchProductsMock.mockResolvedValue({ items: [], degraded: false });
 });
 
-describe('CatalogPage в режиме поиска', () => {
-  it('показывает результаты и плашку degraded, листинг не запрашивается', async () => {
+describe('CatalogPage', () => {
+  it('в поиске показывает результаты и плашку degraded, листинг не запрашивается', async () => {
     searchProductsMock.mockResolvedValue({ items: [found], degraded: true });
 
     renderPage('/?q=плед');
 
     expect(await screen.findByText('Плед крупной вязки')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('AI-поиск недоступен');
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
-      'Результаты поиска: «плед»',
-    );
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Результаты: «плед»');
     expect(searchProductsMock).toHaveBeenCalledWith(expect.objectContaining({ q: 'плед' }));
     expect(listProductsMock).not.toHaveBeenCalled();
   });
 
-  it('без q показывает каталог и не вызывает поиск', async () => {
+  it('без q показывает hero и каталог, поиск не вызывается', async () => {
     listProductsMock.mockResolvedValue({ items: [listed], nextCursor: null });
 
     renderPage('/');
 
     expect(await screen.findByText('Плед из каталога')).toBeInTheDocument();
-    expect(listProductsMock).toHaveBeenCalled();
+    expect(screen.getByText('характером.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Свежее' })).toBeInTheDocument();
+    expect(listProductsMock).toHaveBeenCalledWith(
+      expect.objectContaining({ tags: [], sort: 'new', limit: 16 }),
+    );
     expect(searchProductsMock).not.toHaveBeenCalled();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('категория из рейла меняет запрос и скрывает hero', async () => {
+    const user = userEvent.setup();
+    renderPage('/');
+
+    await user.click(await screen.findByRole('button', { name: /Одежда/ }));
+
+    await waitFor(() =>
+      expect(listProductsMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ category: 'odezhda' }),
+      ),
+    );
+    expect(screen.queryByText('характером.')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Одежда' })).toBeInTheDocument();
+  });
+
+  it('чип коллекции добавляет тег в запрос', async () => {
+    const user = userEvent.setup();
+    renderPage('/');
+
+    await user.click(await screen.findByRole('button', { name: 'Лимит' }));
+
+    await waitFor(() =>
+      expect(listProductsMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ tags: ['лимит'] }),
+      ),
+    );
+  });
+
+  it('сортировка по цене уходит в запрос', async () => {
+    const user = userEvent.setup();
+    renderPage('/');
+
+    await user.selectOptions(await screen.findByLabelText('Сортировка'), 'price_asc');
+
+    await waitFor(() =>
+      expect(listProductsMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ sort: 'price_asc' }),
+      ),
+    );
   });
 });

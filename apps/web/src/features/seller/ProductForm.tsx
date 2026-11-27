@@ -147,14 +147,14 @@ export function ProductForm() {
   const options = flattenCategories(categories.data ?? []);
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4 rounded-xl border border-stone-200 bg-white p-6">
+    <form onSubmit={onSubmit} className="space-y-4 rounded-card border border-line bg-paper p-6">
       <h2 className="text-lg font-semibold">Новый товар</h2>
 
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="block text-sm sm:col-span-2">
           Категория
           <select
-            className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2"
+            className="mt-1 w-full rounded-card border border-line px-3 py-2"
             {...register('categoryId')}
           >
             <option value="">— выберите —</option>
@@ -169,7 +169,7 @@ export function ProductForm() {
         <label className="block text-sm">
           Slug
           <input
-            className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2"
+            className="mt-1 w-full rounded-card border border-line px-3 py-2"
             placeholder="pled-krupnoy-vyazki"
             {...register('slug')}
           />
@@ -178,7 +178,7 @@ export function ProductForm() {
         <label className="block text-sm">
           Название
           <input
-            className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2"
+            className="mt-1 w-full rounded-card border border-line px-3 py-2"
             placeholder="Плед крупной вязки"
             {...register('title')}
           />
@@ -188,7 +188,7 @@ export function ProductForm() {
           Описание
           <textarea
             rows={4}
-            className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2"
+            className="mt-1 w-full rounded-card border border-line px-3 py-2"
             placeholder="Материал, размеры, особенности ухода"
             {...register('description')}
           />
@@ -197,7 +197,7 @@ export function ProductForm() {
         <label className="block text-sm">
           Материалы (через запятую)
           <input
-            className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2"
+            className="mt-1 w-full rounded-card border border-line px-3 py-2"
             placeholder="шерсть, хлопок"
             {...register('materials')}
           />
@@ -206,7 +206,7 @@ export function ProductForm() {
         <label className="block text-sm">
           Теги (через запятую)
           <input
-            className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2"
+            className="mt-1 w-full rounded-card border border-line px-3 py-2"
             placeholder="уют, зима"
             {...register('tags')}
           />
@@ -223,7 +223,7 @@ export function ProductForm() {
           </div>
           <textarea
             rows={2}
-            className="mt-2 w-full rounded-md border border-stone-300 px-3 py-2"
+            className="mt-2 w-full rounded-card border border-line px-3 py-2"
             placeholder="https://example.com/photo.jpg — по одной в строке"
             {...register('imageUrls')}
           />
@@ -232,7 +232,7 @@ export function ProductForm() {
         <label className="block text-sm">
           Срок изготовления, дней
           <input
-            className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2"
+            className="mt-1 w-full rounded-card border border-line px-3 py-2"
             placeholder="пусто — сразу в наличии"
             inputMode="numeric"
             {...register('leadTimeDays')}
@@ -242,7 +242,7 @@ export function ProductForm() {
 
       <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold uppercase tracking-wide text-stone-500">
+          <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">
             Варианты
           </h3>
           <button
@@ -250,7 +250,7 @@ export function ProductForm() {
             onClick={() =>
               variants.append({ title: '', priceRub: '', stockQty: '', unlimited: true })
             }
-            className="rounded-md border border-stone-300 px-3 py-1 text-sm hover:bg-stone-100"
+            className="rounded-card border border-line px-3 py-1 text-sm hover:bg-line/30"
           >
             + Вариант
           </button>
@@ -259,12 +259,12 @@ export function ProductForm() {
         {variants.fields.map((field, index) => (
           <div
             key={field.id}
-            className="grid gap-3 rounded-lg border border-stone-200 bg-stone-50 p-3 sm:grid-cols-[1fr_140px_140px_auto]"
+            className="grid gap-3 rounded-card border border-line bg-paper p-3 sm:grid-cols-[1fr_140px_140px_auto]"
           >
             <label className="block text-sm">
               Название
               <input
-                className="mt-1 w-full rounded-md border border-stone-300 px-2 py-1"
+                className="mt-1 w-full rounded-card border border-line px-2 py-1"
                 placeholder={index === 0 ? 'Основной вариант' : 'Например: бежевый'}
                 {...register(`variants.${index}.title`)}
               />
@@ -272,7 +272,7 @@ export function ProductForm() {
             <label className="block text-sm">
               Цена, ₽
               <input
-                className="mt-1 w-full rounded-md border border-stone-300 px-2 py-1"
+                className="mt-1 w-full rounded-card border border-line px-2 py-1"
                 inputMode="decimal"
                 {...register(`variants.${index}.priceRub`)}
               />
@@ -280,7 +280,7 @@ export function ProductForm() {
             <label className="block text-sm">
               Остаток
               <input
-                className="mt-1 w-full rounded-md border border-stone-300 px-2 py-1 disabled:opacity-40"
+                className="mt-1 w-full rounded-card border border-line px-2 py-1 disabled:opacity-40"
                 inputMode="numeric"
                 disabled={field.unlimited}
                 {...register(`variants.${index}.stockQty`)}
@@ -295,7 +295,7 @@ export function ProductForm() {
                 <button
                   type="button"
                   onClick={() => variants.remove(index)}
-                  className="rounded-md border border-stone-300 px-2 py-1 text-xs hover:bg-stone-100"
+                  className="rounded-card border border-line px-2 py-1 text-xs hover:bg-line/30"
                 >
                   удалить
                 </button>
@@ -307,7 +307,7 @@ export function ProductForm() {
 
       {error ? <ErrorBox error={error} /> : null}
       {saved ? (
-        <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+        <p className="rounded-card border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
           Товар создан черновиком. Опубликуйте его в списке ниже.
         </p>
       ) : null}
@@ -315,7 +315,7 @@ export function ProductForm() {
       <button
         type="submit"
         disabled={createProduct.isPending || formState.isSubmitting}
-        className="rounded-md bg-stone-900 px-4 py-2 font-medium text-white hover:bg-stone-700 disabled:opacity-50"
+        className="rounded-card bg-ink px-4 py-2 font-medium text-paper hover:bg-ink/90 disabled:opacity-50"
       >
         {createProduct.isPending ? 'Создаём…' : 'Создать черновик'}
       </button>

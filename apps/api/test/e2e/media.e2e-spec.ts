@@ -9,6 +9,7 @@ import { PrismaService } from '../../src/shared/database/prisma.service.js';
 import { loadConfig } from '../../src/shared/kernel/config/index.js';
 import { ObjectStorage } from '../../src/shared/kernel/storage/object-storage.js';
 import { setupApp } from '../../src/shared/kernel/web/setup-app.js';
+import { registerUser } from '../support/auth.js';
 import { InMemoryObjectStorage } from '../support/in-memory-object-storage.js';
 
 const runId = Date.now().toString(36);
@@ -40,10 +41,10 @@ let categoryId = '';
 let productId = '';
 
 async function loginSeller(agent: Agent, email: string, slug: string): Promise<string> {
-  const login = await agent.post('/api/auth/dev-login').send({ email }).expect(200);
+  const session = await registerUser(agent, email);
   const shop = await agent.post('/api/shops').send({ name: `Медиа ${slug}`, slug }).expect(201);
 
-  accountIds.push(login.body.user.userId);
+  accountIds.push(session.userId);
   shopIds.push(shop.body.shop.id);
   return shop.body.shop.id;
 }
@@ -117,11 +118,8 @@ describe('Этап 2.3: загрузка файлов и галерея това
     shop1.id = await loginSeller(seller1, `e2e-media-seller1${suffix}@example.com`, shop1.slug);
     shop2.id = await loginSeller(seller2, `e2e-media-seller2${suffix}@example.com`, shop2.slug);
 
-    const buyerLogin = await buyer
-      .post('/api/auth/dev-login')
-      .send({ email: `e2e-media-buyer${suffix}@example.com` })
-      .expect(200);
-    accountIds.push(buyerLogin.body.user.userId);
+    const buyerLogin = await registerUser(buyer, `e2e-media-buyer${suffix}@example.com`);
+    accountIds.push(buyerLogin.userId);
   });
 
   afterAll(async () => {

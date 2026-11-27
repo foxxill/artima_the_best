@@ -6,7 +6,10 @@
   в проде — `/api` за reverse proxy;
 - проверьте, что браузер отправляет cookie `access_token` (`HttpOnly`, `SameSite=Lax`);
 - `CORS_ORIGINS` должен содержать origin фронта, если запросы идут напрямую;
-- `AUTH_DEV_JWT_SECRET` не менялся между перезапусками? Иначе старые токены невалидны.
+- `JWT_ACCESS_SECRET` не менялся между перезапусками? Иначе старые токены невалидны.
+  Старое имя `AUTH_DEV_JWT_SECRET` ещё читается как fallback.
+- `401 INVALID_CREDENTIALS` на `/auth/login` — проверьте пару email/пароль; аккаунты,
+  созданные до Gate 0, не имеют хеша и требуют пересоздания (`npm run seed:demo`).
 
 ## `503 MEDIA_UNAVAILABLE`
 

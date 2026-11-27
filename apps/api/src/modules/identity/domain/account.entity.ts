@@ -10,7 +10,7 @@ export const ACCOUNT_STATUSES = ['ACTIVE', 'BLOCKED', 'DELETED'] as const;
 
 export type AccountStatus = (typeof ACCOUNT_STATUSES)[number];
 
-/** Аккаунт без `passwordHash`: колонка появится вместе с настоящим входом (MVP §6.1). */
+/** Публичная проекция аккаунта: хеш пароля живёт отдельно в `AccountCredentials`. */
 export interface Account {
   readonly id: string;
   readonly email: string;

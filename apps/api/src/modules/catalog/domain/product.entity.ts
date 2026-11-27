@@ -1,4 +1,4 @@
-import type { ListingCursor } from './listing-cursor.js';
+import type { ListingCursor, ListingSort } from './listing-cursor.js';
 
 export type ProductStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
 
@@ -52,6 +52,11 @@ export interface ProductListItem {
   readonly priceFromMinor: number;
   readonly imageUrls: readonly string[];
   readonly publishedAt: Date;
+  /** Срок изготовления: карточка показывает бейдж «под заказ». */
+  readonly leadTimeDays: number | null;
+  /** Теги товара: по ним строятся коллекции («лимит», «кастом», «ручная работа»). */
+  readonly tags: readonly string[];
+  readonly category: { readonly slug: string; readonly name: string };
 }
 
 /**
@@ -66,6 +71,10 @@ export interface ProductListRow {
   readonly priceFromMinor: number;
   readonly imageUrls: readonly string[];
   readonly publishedAt: Date;
+  readonly leadTimeDays: number | null;
+  readonly tags: readonly string[];
+  readonly categorySlug: string;
+  readonly categoryName: string;
 }
 
 export interface ProductListPage {
@@ -80,6 +89,9 @@ export interface ProductPage {
 
 export interface ProductListQuery {
   readonly categoryPath?: string;
+  /** OR-семантика: хотя бы один из тегов (уже нормализован в нижний регистр). */
+  readonly tags?: readonly string[];
+  readonly sort: ListingSort;
   /** Только эти мастерские: витринные (`listActiveShopIds`) или одна выбранная. */
   readonly shopIds: readonly string[];
   readonly minPriceMinor?: number;

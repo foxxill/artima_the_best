@@ -3,7 +3,11 @@ import { isUniqueViolation, isUniqueViolationOn } from '../../../shared/database
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
 import { Prisma } from '../../../generated/prisma/client.js';
-import { encodeListingCursor } from '../domain/listing-cursor.js';
+import {
+  encodeListingCursor,
+  type ListingCursor,
+  type ListingSort,
+} from '../domain/listing-cursor.js';
 import type {
   ProductListPage,
   ProductListQuery,
@@ -65,6 +69,10 @@ interface ListingRow {
   priceFromMinor: number;
   imageUrls: string[] | null;
   publishedAt: Date;
+  leadTimeDays: number | null;
+  tags: string[] | null;
+  categorySlug: string;
+  categoryName: string;
 }
 
 @Injectable()
@@ -82,20 +90,36 @@ export class PrismaProductRepository extends ProductRepository {
     const categoryPath = query.categoryPath ?? null;
     const minPriceMinor = query.minPriceMinor ?? null;
     const maxPriceMinor = query.maxPriceMinor ?? null;
-    const cursorPublishedAt = query.cursor?.publishedAt ?? null;
-    const cursorId = query.cursor?.id ?? null;
+    // Теги — скалярные параметры через `Prisma.join`: массивы в raw-запросах Prisma
+    // требуют явной типизации, а `IN` со строками работает предсказуемо.
+    const tagsFilter =
+      query.tags && query.tags.length > 0
+        ? Prisma.sql`AND EXISTS (
+              SELECT 1
+              FROM unnest(p."tags") AS tag(value)
+              WHERE lower(tag.value) IN (${Prisma.join(query.tags)})
+            )`
+        : Prisma.empty;
+
+    const { cursorCondition, orderBy } = listingOrder(query.sort, query.cursor);
+    const limit = query.limit;
 
     // MVP: сырой запрос, потому что «в наличии» — это `stockQty - reservedQty > 0`,
-    // а keyset-курсор — сравнение пары `(publishedAt, id)`; ни то, ни другое Prisma-фильтрами не выразить.
-    // `shops."Shop"` не джойнится: id витринных мастерских приходят из `shops` (MVP §4).
-    const rows = await this.prisma.$queryRaw<ListingRow[]>`
+    // а keyset-курсор — сравнение пары `(ключ сортировки, id)`; ни то, ни другое
+    // Prisma-фильтрами не выразить. `shops."Shop"` не джойнится: id витринных
+    // мастерских приходят из `shops` (MVP §4).
+    const rows = await this.prisma.$queryRaw<ListingRow[]>(Prisma.sql`
       SELECT p."id"             AS "id",
              p."shopId"         AS "shopId",
              p."slug"           AS "slug",
              p."title"          AS "title",
              p."priceFromMinor" AS "priceFromMinor",
              p."imageUrls"      AS "imageUrls",
-             p."publishedAt"    AS "publishedAt"
+             p."publishedAt"    AS "publishedAt",
+             p."leadTimeDays"   AS "leadTimeDays",
+             p."tags"           AS "tags",
+             c."slug"           AS "categorySlug",
+             c."name"           AS "categoryName"
       FROM "catalog"."Product" p
       JOIN "catalog"."Category" c ON c."id" = p."categoryId"
       WHERE p."status" = 'PUBLISHED'::"catalog"."ProductStatus"
@@ -112,20 +136,26 @@ export class PrismaProductRepository extends ProductRepository {
                 AND v."isActive"
                 AND (v."stockQty" IS NULL OR v."stockQty" - v."reservedQty" > 0)
             ))
-        AND (${cursorPublishedAt}::timestamp(3) IS NULL
-             OR (p."publishedAt", p."id") < (${cursorPublishedAt}::timestamp(3), ${cursorId}::text))
-      ORDER BY p."publishedAt" DESC, p."id" DESC
-      LIMIT ${query.limit + 1}
-    `;
+        ${tagsFilter}
+        ${cursorCondition}
+      ${orderBy}
+      LIMIT ${limit + 1}
+    `);
 
-    const page = rows.slice(0, query.limit).map(toListRow);
+    const page = rows.slice(0, limit).map(toListRow);
     const last = page.at(-1);
     const hasMore = rows.length > query.limit;
 
     return {
       rows: page,
       nextCursor:
-        hasMore && last ? encodeListingCursor({ publishedAt: last.publishedAt, id: last.id }) : null,
+        hasMore && last
+          ? encodeListingCursor(
+              query.sort === 'new'
+                ? { sort: 'new', publishedAt: last.publishedAt, id: last.id }
+                : { sort: query.sort, priceMinor: last.priceFromMinor, id: last.id },
+            )
+          : null,
     };
   }
 
@@ -461,6 +491,47 @@ function toListRow(row: ListingRow): ProductListRow {
     priceFromMinor: row.priceFromMinor,
     imageUrls: row.imageUrls ?? [],
     publishedAt: row.publishedAt,
+    leadTimeDays: row.leadTimeDays,
+    tags: row.tags ?? [],
+    categorySlug: row.categorySlug,
+    categoryName: row.categoryName,
+  };
+}
+
+/**
+ * Курсор и `ORDER BY` обязаны совпадать: курсор хранит ключ своей сортировки,
+ * иначе страницы могли бы пересекаться.
+ */
+function listingOrder(
+  sort: ListingSort,
+  cursor: ListingCursor | undefined,
+): { readonly cursorCondition: Prisma.Sql; readonly orderBy: Prisma.Sql } {
+  if (sort === 'price_asc') {
+    return {
+      orderBy: Prisma.sql`ORDER BY p."priceFromMinor" ASC, p."id" ASC`,
+      cursorCondition:
+        cursor?.sort === 'price_asc'
+          ? Prisma.sql`AND (p."priceFromMinor", p."id") > (${cursor.priceMinor}::int, ${cursor.id}::text)`
+          : Prisma.empty,
+    };
+  }
+
+  if (sort === 'price_desc') {
+    return {
+      orderBy: Prisma.sql`ORDER BY p."priceFromMinor" DESC, p."id" DESC`,
+      cursorCondition:
+        cursor?.sort === 'price_desc'
+          ? Prisma.sql`AND (p."priceFromMinor", p."id") < (${cursor.priceMinor}::int, ${cursor.id}::text)`
+          : Prisma.empty,
+    };
+  }
+
+  return {
+    orderBy: Prisma.sql`ORDER BY p."publishedAt" DESC, p."id" DESC`,
+    cursorCondition:
+      cursor?.sort === 'new'
+        ? Prisma.sql`AND (p."publishedAt", p."id") < (${cursor.publishedAt}::timestamp(3), ${cursor.id}::text)`
+        : Prisma.empty,
   };
 }
 

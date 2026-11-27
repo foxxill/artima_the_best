@@ -32,31 +32,31 @@ export function ShopPage() {
 
   return (
     <div className="space-y-8">
-      <header className="flex flex-col gap-4 rounded-xl border border-stone-200 bg-white p-6 sm:flex-row sm:items-center">
-        <div className="h-20 w-20 shrink-0 overflow-hidden rounded-full bg-stone-100">
+      <header className="flex flex-col gap-4 rounded-card border border-line bg-paper p-6 sm:flex-row sm:items-center">
+        <div className="h-20 w-20 shrink-0 overflow-hidden rounded-full bg-line/40">
           {data.logoUrl ? (
             <img src={data.logoUrl} alt={data.name} className="h-full w-full object-cover" />
           ) : (
-            <div className="flex h-full items-center justify-center text-xs text-stone-400">
+            <div className="flex h-full items-center justify-center text-xs text-muted">
               лого
             </div>
           )}
         </div>
         <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">{data.name}</h1>
-          <p className="text-sm text-stone-500">
+          <h1 className="font-display text-2xl font-semibold tracking-tight">{data.name}</h1>
+          <p className="text-sm text-muted">
             {data.city ?? 'Город не указан'} · {data.pickupAvailable ? 'самовывоз' : 'без самовывоза'}{' '}
             · доставка{' '}
             {data.shippingPriceMinor === 0 ? 'бесплатно' : formatMinor(data.shippingPriceMinor)}
           </p>
           {data.description ? (
-            <p className="max-w-2xl text-sm leading-6 text-stone-700">{data.description}</p>
+            <p className="max-w-2xl text-sm leading-6 text-ink">{data.description}</p>
           ) : null}
         </div>
       </header>
 
       <section className="space-y-6">
-        <h2 className="text-xl font-semibold tracking-tight">Товары мастерской</h2>
+        <h2 className="font-display text-xl font-semibold tracking-tight">Товары мастерской</h2>
 
         {products.isPending ? <PageLoading /> : null}
         {products.error ? <ErrorBox error={products.error} /> : null}
@@ -71,7 +71,7 @@ export function ShopPage() {
               type="button"
               disabled={products.isFetchingNextPage}
               onClick={() => void products.fetchNextPage()}
-              className="rounded-md border border-stone-300 px-4 py-2 text-sm hover:bg-stone-100 disabled:opacity-50"
+              className="rounded-card border border-line px-4 py-2 text-sm hover:bg-line/30 disabled:opacity-50"
             >
               {products.isFetchingNextPage ? 'Загружаем…' : 'Показать ещё'}
             </button>

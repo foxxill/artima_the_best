@@ -37,11 +37,11 @@ export function SellerProducts({ shopSlug }: { shopSlug: string }) {
 
       <ul className="space-y-4">
         {products.data.map((product) => (
-          <li key={product.id} className="rounded-xl border border-stone-200 bg-white p-4">
+          <li key={product.id} className="rounded-card border border-line bg-paper p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h3 className="font-medium">{product.title}</h3>
-                <p className="text-sm text-stone-500">
+                <p className="text-sm text-muted">
                   {product.status} · от {formatMinor(product.priceFromMinor)} · slug: {product.slug}
                 </p>
               </div>
@@ -53,7 +53,7 @@ export function SellerProducts({ shopSlug }: { shopSlug: string }) {
                     type="button"
                     disabled={publish.isPending}
                     onClick={() => void publishProduct(product)}
-                    className="rounded-md bg-stone-900 px-3 py-1.5 text-white hover:bg-stone-700 disabled:opacity-50"
+                    className="rounded-card bg-ink px-3 py-1.5 text-paper hover:bg-ink/90 disabled:opacity-50"
                   >
                     Опубликовать
                   </button>
@@ -61,7 +61,7 @@ export function SellerProducts({ shopSlug }: { shopSlug: string }) {
                 <button
                   type="button"
                   onClick={() => setEditingId(editingId === product.id ? null : product.id)}
-                  className="rounded-md border border-stone-300 px-3 py-1 text-stone-700 hover:bg-stone-100"
+                  className="rounded-card border border-line px-3 py-1 text-ink hover:bg-line/30"
                 >
                   {editingId === product.id ? 'Скрыть форму' : 'Изменить'}
                 </button>
@@ -125,10 +125,10 @@ function StockRow({ productId, variant, onError }: StockRowProps) {
   }
 
   return (
-    <li className="flex flex-wrap items-center gap-3 rounded-lg bg-stone-50 px-3 py-2 text-sm">
+    <li className="flex flex-wrap items-center gap-3 rounded-card bg-paper px-3 py-2 text-sm">
       <span className="min-w-40 font-medium">{variant.title}</span>
-      <span className="text-stone-600">{formatMinor(variant.priceMinor)}</span>
-      <span className="text-stone-500">
+      <span className="text-muted">{formatMinor(variant.priceMinor)}</span>
+      <span className="text-muted">
         {variant.stockQty === null ? 'безлимит' : `${variant.stockQty} шт.`}
         {variant.reservedQty > 0 ? ` · резерв ${variant.reservedQty}` : ''}
       </span>
@@ -140,7 +140,7 @@ function StockRow({ productId, variant, onError }: StockRowProps) {
           disabled={unlimited}
           inputMode="numeric"
           aria-label={`Остаток варианта ${variant.title}`}
-          className="w-20 rounded-md border border-stone-300 px-2 py-1 disabled:opacity-40"
+          className="w-20 rounded-card border border-line px-2 py-1 disabled:opacity-40"
         />
         <label className="flex items-center gap-1">
           <input
@@ -154,7 +154,7 @@ function StockRow({ productId, variant, onError }: StockRowProps) {
           type="button"
           disabled={adjust.isPending}
           onClick={() => void save()}
-          className="rounded-md border border-stone-300 px-2 py-1 hover:bg-stone-100 disabled:opacity-50"
+          className="rounded-card border border-line px-2 py-1 hover:bg-line/30 disabled:opacity-50"
         >
           {adjust.isPending ? '…' : 'Сохранить'}
         </button>

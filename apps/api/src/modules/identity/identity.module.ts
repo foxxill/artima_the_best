@@ -2,9 +2,12 @@ import { Global, Module } from '@nestjs/common';
 import { AccessTokenVerifier } from '../../shared/kernel/web/auth/principal.js';
 import { UsersModule } from '../users/index.js';
 import { AuthService } from './application/auth.service.js';
-import { DevLoginUseCase } from './application/dev-login.use-case.js';
+import { LoginUseCase } from './application/login.use-case.js';
+import { RegisterUseCase } from './application/register.use-case.js';
 import { AccountRepository } from './domain/account.repository.js';
+import { PasswordHasher } from './domain/ports/password-hasher.js';
 import { TokenIssuer } from './domain/ports/token-issuer.js';
+import { Argon2PasswordHasher } from './infrastructure/argon2-password-hasher.js';
 import { IdentityAccessTokenVerifier } from './infrastructure/identity-access-token-verifier.js';
 import { JoseTokenIssuer } from './infrastructure/jose-token-issuer.js';
 import { PrismaAccountRepository } from './infrastructure/prisma-account.repository.js';
@@ -20,9 +23,12 @@ import { AuthController } from './presentation/auth.controller.js';
   controllers: [AuthController],
   providers: [
     AuthService,
-    DevLoginUseCase,
+    LoginUseCase,
+    RegisterUseCase,
     PrismaAccountRepository,
     { provide: AccountRepository, useExisting: PrismaAccountRepository },
+    Argon2PasswordHasher,
+    { provide: PasswordHasher, useExisting: Argon2PasswordHasher },
     JoseTokenIssuer,
     { provide: TokenIssuer, useExisting: JoseTokenIssuer },
     { provide: AccessTokenVerifier, useClass: IdentityAccessTokenVerifier },

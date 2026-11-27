@@ -8,6 +8,7 @@ import { EmbeddingProvider } from '../../src/modules/search/index.js';
 import { PrismaService } from '../../src/shared/database/prisma.service.js';
 import { loadConfig } from '../../src/shared/kernel/config/index.js';
 import { setupApp } from '../../src/shared/kernel/web/setup-app.js';
+import { registerUser } from '../support/auth.js';
 import { FakeEmbeddingProvider } from '../support/fake-embedding-provider.js';
 
 const runId = Date.now().toString(36);
@@ -58,10 +59,9 @@ const vectorNear = basis(0.95, 0.05, 0);
 const vectorFar = basis(0, 1, 0);
 
 async function login(agent: Agent, email: string): Promise<string> {
-  const response = await agent.post('/api/auth/dev-login').send({ email }).expect(200);
-  const userId = response.body.user.userId as string;
-  accountIds.push(userId);
-  return userId;
+  const session = await registerUser(agent, email);
+  accountIds.push(session.userId);
+  return session.userId;
 }
 
 async function createProduct(

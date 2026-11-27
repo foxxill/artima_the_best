@@ -5,17 +5,17 @@ const baseEnv = {
   NODE_ENV: 'test',
   APP_PUBLIC_URL: 'http://localhost:3000',
   DATABASE_URL: 'postgresql://localhost:5432/test',
-  AUTH_DEV_JWT_SECRET: 'a'.repeat(32),
+  JWT_ACCESS_SECRET: 'a'.repeat(32),
 } satisfies NodeJS.ProcessEnv;
 
 describe('loadConfig', () => {
   it('подставляет значения по умолчанию', () => {
     const config = loadConfig({ ...baseEnv });
 
-    expect(config.AUTH_MODE).toBe('dev');
-    expect(config.AUTH_ACCESS_TTL).toBe('7d');
+    expect(config.JWT_ACCESS_TTL).toBe('7d');
     expect(config.PAYMENT_PROVIDER).toBe('fake');
     expect(config.PAYMENT_FAKE_MODE).toBe('auto');
+    expect(config.PAYMENT_FAKE_UI).toBe('dev');
     expect(config.PAYMENT_EXPIRY_WORKER_ENABLED).toBe(true);
     expect(config.PAYMENT_TTL_MINUTES).toBe(30);
     expect(config.COMMISSION_RATE_BPS).toBe(1000);
@@ -33,15 +33,30 @@ describe('loadConfig', () => {
     expect(config.CORS_ORIGINS).toEqual(['http://localhost:5173', 'http://localhost:3000']);
   });
 
-  it('не стартует в production с входом-заглушкой', () => {
+  it('не стартует в production с fake-оплатой', () => {
     expect(() => loadConfig({ ...baseEnv, NODE_ENV: 'production' })).toThrow(
-      'DEV_AUTH_FORBIDDEN_IN_PRODUCTION',
+      'FAKE_PAYMENTS_FORBIDDEN_IN_PRODUCTION',
     );
   });
 
   it('отклоняет короткий секрет и неверный TTL', () => {
-    expect(() => loadConfig({ ...baseEnv, AUTH_DEV_JWT_SECRET: 'short' })).toThrow(/INVALID_CONFIG/);
-    expect(() => loadConfig({ ...baseEnv, AUTH_ACCESS_TTL: 'week' })).toThrow(/INVALID_CONFIG/);
+    expect(() => loadConfig({ ...baseEnv, JWT_ACCESS_SECRET: 'short' })).toThrow(/INVALID_CONFIG/);
+    expect(() => loadConfig({ ...baseEnv, JWT_ACCESS_TTL: 'week' })).toThrow(/INVALID_CONFIG/);
+  });
+
+  it('читает старые AUTH_DEV_* как fallback и требует новый секрет', () => {
+    const legacy = loadConfig({
+      ...baseEnv,
+      JWT_ACCESS_SECRET: undefined,
+      AUTH_DEV_JWT_SECRET: 'b'.repeat(32),
+      AUTH_ACCESS_TTL: '1h',
+    });
+
+    expect(legacy.JWT_ACCESS_SECRET).toBe('b'.repeat(32));
+    expect(legacy.JWT_ACCESS_TTL).toBe('1h');
+    expect(() => loadConfig({ ...baseEnv, JWT_ACCESS_SECRET: undefined })).toThrow(
+      /INVALID_CONFIG: JWT_ACCESS_SECRET/,
+    );
   });
 
   it('разбирает ручной режим оплаты и выключенный воркер', () => {

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { devLogin, getMe, logout } from '../api/auth';
+import { getMe, login, logout, register } from '../api/auth';
 import type { MeResponse } from '../api/types';
 
 export const sessionKey = ['session'] as const;
@@ -13,10 +13,12 @@ export function useSession() {
   });
 }
 
-export function useLogin() {
+function useAuthMutation<TInput>(
+  mutationFn: (input: TInput) => Promise<unknown>,
+) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: devLogin,
+    mutationFn,
     onSuccess: async () => {
       await Promise.all([
         client.invalidateQueries({ queryKey: sessionKey }),
@@ -24,6 +26,14 @@ export function useLogin() {
       ]);
     },
   });
+}
+
+export function useLogin() {
+  return useAuthMutation(login);
+}
+
+export function useRegister() {
+  return useAuthMutation(register);
 }
 
 export function useLogout() {

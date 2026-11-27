@@ -1,22 +1,66 @@
 @import 'tailwindcss';
 
+@theme {
+  --color-paper: #f5f2ec;
+  --color-ink: #111110;
+  --color-muted: #6f6a61;
+  --color-line: #d9d3c7;
+  --color-accent: #d8ff3e;
+  --color-accent-soft: #f3ffc2;
+  --font-display: 'Unbounded', 'Segoe UI', system-ui, sans-serif;
+  --font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  --radius-card: 2px;
+}
+
 @layer base {
   html {
-    font-family:
-      'Inter',
-      'Segoe UI',
-      system-ui,
-      -apple-system,
-      'Helvetica Neue',
-      Arial,
-      sans-serif;
+    font-family: var(--font-sans);
   }
 
   body {
-    @apply min-h-screen bg-stone-50 text-stone-900 antialiased;
+    @apply min-h-screen bg-paper text-ink antialiased;
   }
 
   a {
-    @apply text-amber-800 underline-offset-4 hover:underline;
+    @apply text-ink underline-offset-4 hover:underline;
+  }
+
+  ::selection {
+    background: var(--color-accent);
+    color: var(--color-ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .label-micro {
+    @apply text-[11px] font-medium uppercase tracking-[0.2em] text-muted;
+  }
+
+  .hairline {
+    @apply border border-line;
+  }
+}
+
+@keyframes artima-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-marquee {
+  animation: artima-marquee 36s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee {
+    animation: none;
   }
 }

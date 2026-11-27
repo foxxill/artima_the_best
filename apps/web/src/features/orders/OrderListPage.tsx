@@ -18,7 +18,7 @@ export function OrderListPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">Мои заказы</h1>
+        <h1 className="font-display text-2xl font-semibold tracking-tight">Мои заказы</h1>
         <Link to="/" className="text-sm">
           В каталог →
         </Link>
@@ -32,12 +32,12 @@ export function OrderListPage() {
             <Link
               key={order.id}
               to={`/orders/${order.id}`}
-              className="block rounded-xl border border-stone-200 bg-white p-4 no-underline hover:border-stone-300"
+              className="block rounded-card border border-line bg-paper p-4 no-underline hover:border-line"
             >
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="space-y-1">
                   <div className="font-medium">{order.number}</div>
-                  <div className="text-sm text-stone-500">
+                  <div className="text-sm text-muted">
                     {order.sellerContacts?.name ?? order.shopId} ·{' '}
                     {order.isPickupSnapshot ? 'самовывоз' : 'доставка'} ·{' '}
                     {new Date(order.createdAt).toLocaleString('ru-RU')}

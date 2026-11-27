@@ -1,12 +1,18 @@
 import { Injectable } from '@nestjs/common';
 import { isUniqueViolation } from '../../../shared/database/prisma-errors.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
-import { AccountRepository, type CreateAccountInput } from '../domain/account.repository.js';
+import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
+import {
+  AccountRepository,
+  type AccountCredentials,
+  type CreateAccountInput,
+} from '../domain/account.repository.js';
 import type { Account, AccountStatus, Role } from '../domain/account.entity.js';
 
 interface AccountRow {
   id: string;
   email: string;
+  passwordHash: string | null;
   status: string;
   lastLoginAt: Date | null;
   roles: { role: string }[];
@@ -34,11 +40,23 @@ export class PrismaAccountRepository extends AccountRepository {
     return row ? toAccount(row) : null;
   }
 
+  async findCredentialsByEmail(email: string): Promise<AccountCredentials | null> {
+    const row = await this.prisma.account.findUnique({
+      where: { email },
+      include: { roles: { select: { role: true } } },
+    });
+    return row ? { account: toAccount(row), passwordHash: row.passwordHash } : null;
+  }
+
   async createWithRole(input: CreateAccountInput): Promise<Account> {
     try {
       const row = await this.prisma.$transaction(async (tx) => {
         const account = await tx.account.create({
-          data: { email: input.email, lastLoginAt: input.lastLoginAt },
+          data: {
+            email: input.email,
+            passwordHash: input.passwordHash,
+            lastLoginAt: input.lastLoginAt,
+          },
         });
         await tx.accountRole.create({ data: { accountId: account.id, role: input.role } });
         return account;
@@ -52,13 +70,9 @@ export class PrismaAccountRepository extends AccountRepository {
         lastLoginAt: row.lastLoginAt,
       };
     } catch (error) {
-      // Два одновременных входа с одним email: проигравший читает созданный аккаунт,
-      // вход остаётся идемпотентным без отдельной блокировки.
+      // Регистрация не идемпотентна: занятый email — доменная ошибка, а не повторный вход.
       if (isUniqueViolation(error)) {
-        const existing = await this.findByEmail(input.email);
-        if (existing) {
-          return existing;
-        }
+        throw DomainError.conflict('EMAIL_TAKEN', 'Аккаунт с таким email уже существует');
       }
       throw error;
     }

@@ -26,10 +26,10 @@ export function SellerPage() {
 
   return (
     <div className="space-y-8">
-      <header className="flex flex-wrap items-start justify-between gap-4 rounded-xl border border-stone-200 bg-white p-6">
+      <header className="flex flex-wrap items-start justify-between gap-4 rounded-card border border-line bg-paper p-6">
         <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">{data.name}</h1>
-          <p className="text-sm text-stone-500">
+          <h1 className="font-display text-2xl font-semibold tracking-tight">{data.name}</h1>
+          <p className="text-sm text-muted">
             {data.status} · доставка{' '}
             {data.shippingPriceMinor === 0 ? 'бесплатно' : formatMinor(data.shippingPriceMinor)} ·{' '}
             {data.pickupAvailable ? 'самовывоз' : 'без самовывоза'}
@@ -41,7 +41,7 @@ export function SellerPage() {
           <button
             type="button"
             onClick={() => setSettingsOpen((open) => !open)}
-            className="rounded-md border border-stone-300 px-3 py-1.5 text-sm hover:bg-stone-100"
+            className="rounded-card border border-line px-3 py-1.5 text-sm hover:bg-line/30"
           >
             {settingsOpen ? 'Скрыть настройки' : 'Настройки мастерской'}
           </button>
@@ -53,7 +53,7 @@ export function SellerPage() {
       ) : null}
 
       <section className="space-y-4">
-        <h2 className="text-xl font-semibold tracking-tight">Мои товары</h2>
+        <h2 className="font-display text-xl font-semibold tracking-tight">Мои товары</h2>
         <SellerProducts shopSlug={data.slug} />
       </section>
 

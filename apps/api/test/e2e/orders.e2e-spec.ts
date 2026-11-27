@@ -7,6 +7,7 @@ import { AppModule } from '../../src/app.module.js';
 import { PrismaService } from '../../src/shared/database/prisma.service.js';
 import { loadConfig } from '../../src/shared/kernel/config/index.js';
 import { setupApp } from '../../src/shared/kernel/web/setup-app.js';
+import { registerUser } from '../support/auth.js';
 
 const runId = Date.now().toString(36);
 const suffix = `-${runId}`;
@@ -52,7 +53,7 @@ function productBody(slug: string, priceMinor: number, stockQty: number): unknow
 }
 
 async function loginSeller(agent: Agent, email: string, slug: string): Promise<string> {
-  const login = await agent.post('/api/auth/dev-login').send({ email }).expect(200);
+  const session = await registerUser(agent, email);
   const shop = await agent
     .post('/api/shops')
     .send({
@@ -65,7 +66,7 @@ async function loginSeller(agent: Agent, email: string, slug: string): Promise<s
       pickupAvailable: true,
     })
     .expect(201);
-  accountIds.push(login.body.user.userId);
+  accountIds.push(session.userId);
   shopIds.push(shop.body.shop.id);
   return shop.body.shop.id;
 }
@@ -157,17 +158,11 @@ describe('Этап 6: checkout и заказы', () => {
     const raceProduct = await createAndPublish(seller1, `eo-pled-race${suffix}`, 120_000, 1);
     raceVariantId = raceProduct.variantId;
 
-    const logged = await buyer
-      .post('/api/auth/dev-login')
-      .send({ email: `e2e-order-buyer${suffix}@example.com` })
-      .expect(200);
-    accountIds.push(logged.body.user.userId);
+    const logged = await registerUser(buyer, `e2e-order-buyer${suffix}@example.com`);
+    accountIds.push(logged.userId);
 
-    const otherLogged = await other
-      .post('/api/auth/dev-login')
-      .send({ email: `e2e-order-other${suffix}@example.com` })
-      .expect(200);
-    accountIds.push(otherLogged.body.user.userId);
+    const otherLogged = await registerUser(other, `e2e-order-other${suffix}@example.com`);
+    accountIds.push(otherLogged.userId);
   });
 
   afterAll(async () => {

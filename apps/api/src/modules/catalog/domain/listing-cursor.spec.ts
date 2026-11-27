@@ -1,14 +1,38 @@
 import { describe, expect, it } from 'vitest';
 import { decodeListingCursor, encodeListingCursor } from './listing-cursor.js';
 
+const ID = '0199a0b1-c2d3-7456-8899-aabbccddeeff';
+
 describe('listing cursor', () => {
-  it('переживает кодирование и декодирование', () => {
-    const cursor = { publishedAt: new Date('2026-02-03T10:20:30.400Z'), id: '0199a0b1-c2d3-7456-8899-aabbccddeeff' };
+  it('переживает кодирование и декодирование для сортировки «свежие»', () => {
+    const cursor = {
+      sort: 'new' as const,
+      publishedAt: new Date('2026-02-03T10:20:30.400Z'),
+      id: ID,
+    };
 
     const decoded = decodeListingCursor(encodeListingCursor(cursor));
 
-    expect(decoded?.id).toBe(cursor.id);
-    expect(decoded?.publishedAt.toISOString()).toBe(cursor.publishedAt.toISOString());
+    expect(decoded).toMatchObject({ sort: 'new', id: ID });
+    expect(decoded?.sort === 'new' ? decoded.publishedAt.toISOString() : null).toBe(
+      cursor.publishedAt.toISOString(),
+    );
+  });
+
+  it('кодирует цену и направление сортировки', () => {
+    for (const sort of ['price_asc', 'price_desc'] as const) {
+      const decoded = decodeListingCursor(encodeListingCursor({ sort, priceMinor: 120_000, id: ID }));
+      expect(decoded).toEqual({ sort, priceMinor: 120_000, id: ID });
+    }
+  });
+
+  it('понимает legacy-курсор `publishedAt|id` как «свежие»', () => {
+    const raw = Buffer.from(`2026-02-03T10:20:30.400Z|${ID}`, 'utf8').toString('base64url');
+
+    const decoded = decodeListingCursor(raw);
+
+    expect(decoded?.sort).toBe('new');
+    expect(decoded?.id).toBe(ID);
   });
 
   it('не падает на мусоре и возвращает null', () => {
@@ -16,11 +40,24 @@ describe('listing cursor', () => {
     expect(decodeListingCursor('not-a-cursor')).toBeNull();
     expect(decodeListingCursor(Buffer.from('без-разделителя', 'utf8').toString('base64url'))).toBeNull();
     expect(decodeListingCursor(Buffer.from('2026-02-03T10:20:30.400Z|x', 'utf8').toString('base64url'))).toBeNull();
+    expect(
+      decodeListingCursor(Buffer.from(`v2|new|2026-02-03T10:20:30.400Z|${ID}|лишнее`, 'utf8').toString('base64url')),
+    ).toBeNull();
   });
 
   it('не принимает курсор с невалидной датой', () => {
-    const raw = Buffer.from('не-дата|0199a0b1-c2d3-7456', 'utf8').toString('base64url');
+    const raw = Buffer.from(`не-дата|${ID}`, 'utf8').toString('base64url');
 
     expect(decodeListingCursor(raw)).toBeNull();
+  });
+
+  it('не принимает неизвестную сортировку или отрицательную цену', () => {
+    const unknownSort = Buffer.from(`v2|popular|100|${ID}`, 'utf8').toString('base64url');
+    const negativePrice = Buffer.from(`v2|price_asc|-1|${ID}`, 'utf8').toString('base64url');
+    const badPrice = Buffer.from(`v2|price_asc|abc|${ID}`, 'utf8').toString('base64url');
+
+    expect(decodeListingCursor(unknownSort)).toBeNull();
+    expect(decodeListingCursor(negativePrice)).toBeNull();
+    expect(decodeListingCursor(badPrice)).toBeNull();
   });
 });

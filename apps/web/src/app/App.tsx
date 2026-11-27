@@ -2,6 +2,7 @@ import { Route, Routes } from 'react-router';
 import { AppLayout } from './AppLayout';
 import { RequireAuth } from './RequireAuth';
 import { LoginPage } from '../features/auth/LoginPage';
+import { RegisterPage } from '../features/auth/RegisterPage';
 import { CartPage } from '../features/cart/CartPage';
 import { CatalogPage } from '../features/catalog/CatalogPage';
 import { NotFoundPage } from '../features/not-found/NotFoundPage';
@@ -9,6 +10,7 @@ import { CheckoutPage } from '../features/orders/CheckoutPage';
 import { DevPayPage } from '../features/orders/DevPayPage';
 import { OrderListPage } from '../features/orders/OrderListPage';
 import { OrderPage } from '../features/orders/OrderPage';
+import { SbpPayPage } from '../features/orders/SbpPayPage';
 import { SellerOrdersPage } from '../features/orders/SellerOrdersPage';
 import { ProductPage } from '../features/product/ProductPage';
 import { ProfilePage } from '../features/profile/ProfilePage';
@@ -23,6 +25,7 @@ export function App() {
         <Route path="shops/:shopSlug" element={<ShopPage />} />
         <Route path="shops/:shopSlug/products/:productSlug" element={<ProductPage />} />
         <Route path="login" element={<LoginPage />} />
+        <Route path="register" element={<RegisterPage />} />
         <Route
           path="cart"
           element={
@@ -68,6 +71,14 @@ export function App() {
           element={
             <RequireAuth>
               <DevPayPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="pay/sbp/:id"
+          element={
+            <RequireAuth>
+              <SbpPayPage />
             </RequireAuth>
           }
         />

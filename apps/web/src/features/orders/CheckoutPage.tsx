@@ -99,6 +99,13 @@ export function CheckoutPage() {
         },
       });
       const first = response.orders[0];
+      const confirmation = first?.confirmationUrl;
+      if (confirmation) {
+        // confirmationUrl задаёт fake-провайдер: `/pay/sbp/...` или `/dev/pay/...`.
+        const target = new URL(confirmation, window.location.origin);
+        void navigate(`${target.pathname}${target.search}`);
+        return;
+      }
       void navigate(first ? `/orders/${first.id}` : '/orders');
     } catch (submitError) {
       setError(submitError);
@@ -108,8 +115,8 @@ export function CheckoutPage() {
   return (
     <form onSubmit={(event) => void submit(event)} className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Оформление заказа</h1>
-        <p className="mt-1 text-sm text-stone-500">
+        <h1 className="font-display text-2xl font-semibold tracking-tight">Оформление заказа</h1>
+        <p className="mt-1 text-sm text-muted">
           Один заказ на мастерскую. Доставка и самовывоз выбираются отдельно для каждой.
         </p>
       </div>
@@ -118,19 +125,19 @@ export function CheckoutPage() {
       {hasUnavailable ? (
         <div
           role="status"
-          className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+          className="rounded-card border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
         >
           В корзине есть недоступные товары. <Link to="/cart">Вернуться в корзину</Link>.
         </div>
       ) : null}
 
-      <section className="grid gap-4 rounded-xl border border-stone-200 bg-white p-5 sm:grid-cols-2">
+      <section className="grid gap-4 rounded-card border border-line bg-paper p-5 sm:grid-cols-2">
         <label className="block text-sm">
           Имя и фамилия
           <input
             value={effectiveName}
             onChange={(event) => setContactName(event.target.value)}
-            className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2"
+            className="mt-1 w-full rounded-card border border-line px-3 py-2"
             placeholder="Иван Петров"
           />
         </label>
@@ -139,7 +146,7 @@ export function CheckoutPage() {
           <input
             value={effectivePhone}
             onChange={(event) => setContactPhone(event.target.value)}
-            className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2"
+            className="mt-1 w-full rounded-card border border-line px-3 py-2"
             placeholder="+7 900 000-00-00"
           />
         </label>
@@ -149,7 +156,7 @@ export function CheckoutPage() {
             value={notes}
             onChange={(event) => setNotes(event.target.value)}
             rows={2}
-            className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2"
+            className="mt-1 w-full rounded-card border border-line px-3 py-2"
             placeholder="Пожелания к заказу"
           />
         </label>
@@ -161,11 +168,11 @@ export function CheckoutPage() {
           return (
             <section
               key={group.shopId}
-              className="space-y-4 rounded-xl border border-stone-200 bg-white p-5"
+              className="space-y-4 rounded-card border border-line bg-paper p-5"
             >
               <header className="flex flex-wrap items-baseline justify-between gap-2">
                 <h2 className="font-semibold">{group.shopName}</h2>
-                <span className="text-sm text-stone-500">
+                <span className="text-sm text-muted">
                   {formatMinor(group.itemsTotalMinor)}
                 </span>
               </header>
@@ -195,7 +202,7 @@ export function CheckoutPage() {
                         },
                       }))
                     }
-                    className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2"
+                    className="mt-1 w-full rounded-card border border-line px-3 py-2"
                   >
                     {group.pickupAvailable ? <option value="pickup">Самовывоз</option> : null}
                     <option value="shipping">
@@ -218,12 +225,12 @@ export function CheckoutPage() {
                           [group.shopId]: { ...choice, address: event.target.value },
                         }))
                       }
-                      className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2"
+                      className="mt-1 w-full rounded-card border border-line px-3 py-2"
                       placeholder="Город, улица, дом, квартира"
                     />
                   </label>
                 ) : (
-                  <div className="self-end text-sm text-stone-500">
+                  <div className="self-end text-sm text-muted">
                     Адрес мастерской придёт в заказе после оплаты.
                   </div>
                 )}
@@ -233,16 +240,16 @@ export function CheckoutPage() {
         })}
       </div>
 
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white p-5">
-        <div className="space-y-1 text-sm text-stone-500">
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-paper p-5">
+        <div className="space-y-1 text-sm text-muted">
           <div>Товары: {formatMinor(cart.data.itemsTotalMinor)}</div>
           <div>Доставка: {formatMinor(shippingTotal)}</div>
-          <div className="text-2xl font-semibold text-stone-900">{formatMinor(total)}</div>
+          <div className="text-2xl font-semibold text-ink">{formatMinor(total)}</div>
         </div>
         <button
           type="submit"
           disabled={pending || hasUnavailable}
-          className="rounded-lg bg-stone-900 px-5 py-2.5 font-medium text-white hover:bg-stone-700 disabled:opacity-50"
+          className="rounded-card bg-ink px-5 py-2.5 font-medium text-paper hover:bg-ink/90 disabled:opacity-50"
         >
           {pending ? 'Создаём заказы…' : 'Подтвердить и оплатить'}
         </button>

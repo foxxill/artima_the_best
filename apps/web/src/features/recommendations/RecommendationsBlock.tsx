@@ -21,10 +21,10 @@ export function RecommendationsBlock() {
   return (
     <section className="space-y-4">
       <div className="space-y-1">
-        <h2 className="text-xl font-semibold tracking-tight">
+        <h2 className="font-display text-xl font-semibold tracking-tight">
           {data.degraded ? 'Популярное' : 'Для вас'}
         </h2>
-        <p className="text-sm text-stone-500">
+        <p className="text-sm text-muted">
           {data.degraded
             ? 'Пока не хватает данных для персонального подбора — показываем то, что чаще покупают.'
             : 'Подобрано по товарам, которые вы смотрели, добавляли в корзину и покупали.'}

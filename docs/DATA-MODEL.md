@@ -1,4 +1,4 @@
-# Карта данных MVP
+# Карта данных (Gate 0)
 
 Источник истины — `apps/api/prisma/schema/*.prisma`. Ниже — обзор для нового разработчика.
 В БД 10 схем: `identity`, `users`, `media`, `shops`, `catalog`, `cart`, `orders`,
@@ -6,7 +6,7 @@
 
 | Схема | Таблицы | Назначение |
 |---|---|---|
-| `identity` | `Account`, `AccountRole` | аккаунт по email, роли `BUYER`/`SELLER`/`ADMIN` |
+| `identity` | `Account`, `AccountRole` | аккаунт по email, argon2id-хеш пароля, роли `BUYER`/`SELLER`/`ADMIN` |
 | `users` | `Profile` | имя, телефон, аватар |
 | `media` | `MediaAsset`, `MediaDerivative` | исходник и webp-производные `full/card/thumb` |
 | `shops` | `Shop` | мастерская, доставка/самовывоз, контакты |
@@ -20,6 +20,8 @@
 ## Ключевые инварианты
 
 - деньги — `Int` в копейках, суффикс `Minor`; `Decimal` запрещён;
+- `Account.passwordHash` — argon2id; `NULL` только у аккаунтов до Gate 0 (вход невозможен
+  до сброса/пересоздания);
 - межмодульные ссылки — `String` id без `@relation`; чужие таблицы читает только `search`
   (помечено `// MVP: cross-module read`);
 - `Product.priceFromMinor` — минимум по активным вариантам, пересчитывается при правке;
@@ -30,6 +32,17 @@
 - переходы статусов — условный `UPDATE` + `OrderStatusHistory`;
 - `ProductEmbedding.embedding` — `vector(1024)`, размерность сверяется с конфигом на старте;
 - `IdempotencyRecord` уникален по `(scope, key)`, TTL 24 часа, «выполняется» — `statusCode = 0`.
+
+## Категории и коллекции
+
+Схема не менялась: дерево категорий — данные `apps/api/scripts/seed-categories.mjs`.
+Верхний уровень artima: `odezhda`, `aksessuary`, `dom`, `kollektsionnoe`, `kancelariya`;
+подкатегории и `path` пересчитываются тем же скриптом. Переименование `dom-i-interer → dom`
+делается `UPDATE` на месте, устаревшие пустые категории удаляются только без товаров и детей.
+
+Кураторские коллекции — **теги** `Product.tags`: `лимит`, `кастом`, `ручная работа`.
+Отдельных полей `isLimited`/`isCustomizable` в MVP нет; это осознанное упрощение,
+задел на будущую миграцию.
 
 ## Статусы
 
@@ -47,5 +60,6 @@
 
 `ProductStatus.ARCHIVED`, `Product.isHidden` и `Shop.isHidden` не имеют UI/эндпоинтов;
 `CheckoutStatus.FAILED` используется только как задел; `MediaStatus.UPLOADED/DELETED`
-не выставляются; `OrderStatus.REFUNDED` не достигается. Это осознанные заделы MVP,
-а не рабочие сценарии (см. `docs/ROADMAP.md`).
+не выставляются; `OrderStatus.REFUNDED` не достигается. `RefreshSession`/семейства
+refresh-токенов появятся в Gate 2. СБП — UI-режим, `Payment.provider` остаётся `fake`.
+Это осознанные заделы Gate 0, а не рабочие сценарии (см. `docs/ROADMAP.md`).

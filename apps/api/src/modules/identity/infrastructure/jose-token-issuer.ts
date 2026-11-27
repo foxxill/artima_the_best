@@ -15,8 +15,8 @@ export class JoseTokenIssuer extends TokenIssuer {
 
   constructor(@Inject(APP_CONFIG) config: AppConfig) {
     super();
-    this.secret = new TextEncoder().encode(config.AUTH_DEV_JWT_SECRET);
-    this.ttl = config.AUTH_ACCESS_TTL;
+    this.secret = new TextEncoder().encode(config.JWT_ACCESS_SECRET);
+    this.ttl = config.JWT_ACCESS_TTL;
   }
 
   async issue(user: AuthUser): Promise<string> {
