@@ -1,16 +1,17 @@
 import type { FormEvent } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useCart } from '../features/cart/queries';
+import { shortCategoryName } from '../features/catalog/categories';
 import { useCategories } from '../features/catalog/queries';
 import { Logo } from '../ui/Logo';
 import { useLogout, useSession } from './session';
 
 const FALLBACK_NAV = [
-  { slug: 'odezhda', name: 'Одежда' },
-  { slug: 'aksessuary', name: 'Аксессуары' },
-  { slug: 'dom', name: 'Дом' },
+  { slug: 'odezhda', name: 'Одежда и аксессуары' },
+  { slug: 'dom', name: 'Дом и работа' },
+  { slug: 'personalizaciya', name: 'Кастомизация' },
+  { slug: 'povsednevnost', name: 'Повседневность' },
   { slug: 'kollektsionnoe', name: 'Коллекционное' },
-  { slug: 'kancelariya', name: 'Канцелярия' },
 ] as const;
 
 const navLinkClass = ({ isActive }: { isActive: boolean }): string =>
@@ -132,7 +133,7 @@ export function AppLayout() {
                     : 'shrink-0 text-muted no-underline hover:text-ink'
                 }
               >
-                {item.name}
+                {shortCategoryName(item)}
               </Link>
             ))}
             <Link

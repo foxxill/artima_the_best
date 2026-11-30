@@ -36,9 +36,17 @@
 ## Категории и коллекции
 
 Схема не менялась: дерево категорий — данные `apps/api/scripts/seed-categories.mjs`.
-Верхний уровень artima: `odezhda`, `aksessuary`, `dom`, `kollektsionnoe`, `kancelariya`;
-подкатегории и `path` пересчитываются тем же скриптом. Переименование `dom-i-interer → dom`
-делается `UPDATE` на месте, устаревшие пустые категории удаляются только без товаров и детей.
+Верхний уровень artima (ровно пять групп): `odezhda` («Одежда и аксессуары»), `dom`
+(«Товары для дома и рабочего пространства»), `personalizaciya` («Кастомизируемые и
+персонализированные товары»), `povsednevnost` («Эстетичные товары для повседневности»),
+`kollektsionnoe` («Коллекционные и лимитированные серии»). Подкатегории и `path`
+пересчитываются тем же скриптом.
+
+Перепривязка категорий сохраняет товары: `sumki`, `ukrasheniya`, `chokery-i-cepochki` входят в `odezhda`,
+`znachki-i-nashivki` — в `kollektsionnoe`, `bloknoty` — в `personalizaciya`, `kancelariya` —
+в `povsednevnost`. Устаревшие `aksessuary`, `kartiny-i-postery`, `dekor` удаляются: прямые
+товары сначала переносятся в fallback (`odezhda` или `dom`), поэтому сирот не остаётся.
+Переименование `dom-i-interer → dom` делается `UPDATE` на месте.
 
 Кураторские коллекции — **теги** `Product.tags`: `лимит`, `кастом`, `ручная работа`.
 Отдельных полей `isLimited`/`isCustomizable` в MVP нет; это осознанное упрощение,

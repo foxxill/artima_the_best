@@ -19,7 +19,7 @@ npm run check:all                # и то, и другое
 npm run api:build / web:build    # сборка
 ```
 
-На этапе 10: **188 unit**, **93 e2e/integration**, **35 web** (на момент Gate 0 было
+На этапе 10: **188 unit**, **93 e2e/integration**, **38 web** (на момент Gate 0 было
 183 / 92 / 24). E2E-аккаунты регистрируются через `test/support/auth.ts`
 (`registerUser`/`loginUser`), оплата в тестах — `PAYMENT_FAKE_MODE=auto`. Числа меняются при
 добавлении тестов; ориентируйтесь на вывод команд.

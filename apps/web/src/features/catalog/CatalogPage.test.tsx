@@ -34,7 +34,7 @@ const tree: Category[] = [
     id: 'c1',
     parentId: null,
     slug: 'odezhda',
-    name: 'Одежда',
+    name: 'Одежда и аксессуары',
     path: '/odezhda/',
     depth: 0,
     position: 0,
@@ -54,9 +54,9 @@ const tree: Category[] = [
   {
     id: 'c3',
     parentId: null,
-    slug: 'aksessuary',
-    name: 'Аксессуары',
-    path: '/aksessuary/',
+    slug: 'personalizaciya',
+    name: 'Кастомизируемые и персонализированные товары',
+    path: '/personalizaciya/',
     depth: 0,
     position: 1,
     children: [],
@@ -88,7 +88,7 @@ const listed: ProductListItem = {
   publishedAt: '2026-01-01T00:00:00.000Z',
   leadTimeDays: null,
   tags: [],
-  category: { slug: 'odezhda', name: 'Одежда' },
+  category: { slug: 'odezhda', name: 'Одежда и аксессуары' },
 };
 
 function renderPage(path: string) {
@@ -141,7 +141,9 @@ describe('CatalogPage', () => {
     const user = userEvent.setup();
     renderPage('/');
 
-    await user.click(await screen.findByRole('button', { name: /Одежда/ }));
+    const chip = await screen.findByRole('button', { name: 'Одежда и аксессуары' });
+    expect(chip).toHaveAttribute('title', 'Одежда и аксессуары');
+    await user.click(chip);
 
     await waitFor(() =>
       expect(listProductsMock).toHaveBeenLastCalledWith(
@@ -149,7 +151,16 @@ describe('CatalogPage', () => {
       ),
     );
     expect(screen.queryByText('характером.')).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1, name: 'Одежда' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Одежда и аксессуары' }),
+    ).toBeInTheDocument();
+  });
+
+  it('в рейле показывает короткие подписи верхних групп', async () => {
+    renderPage('/');
+
+    const chip = await screen.findByRole('button', { name: 'Кастомизация' });
+    expect(chip).toHaveAttribute('title', 'Кастомизируемые и персонализированные товары');
   });
 
   it('чип коллекции добавляет тег в запрос', async () => {

@@ -1,6 +1,6 @@
 import type { Category } from '../../api/types';
 import { Chip } from '../../ui/Chip';
-import { categoryContains, findTopAncestor } from './categories';
+import { categoryContains, findTopAncestor, shortCategoryName } from './categories';
 
 interface CategoryRailProps {
   readonly nodes: readonly Category[];
@@ -23,12 +23,13 @@ export function CategoryRail({ nodes, selected, onSelect }: CategoryRailProps) {
           <Chip
             key={node.id}
             active={top?.slug === node.slug}
+            title={node.name}
             onClick={() => onSelect(node.slug)}
           >
-            <span className="mr-1.5 text-[10px] opacity-60">
+            <span aria-hidden="true" className="mr-1.5 text-[10px] opacity-60">
               {String(index + 1).padStart(2, '0')}
             </span>
-            {node.name}
+            {shortCategoryName(node)}
           </Chip>
         ))}
       </div>
@@ -40,7 +41,7 @@ export function CategoryRail({ nodes, selected, onSelect }: CategoryRailProps) {
             onClick={() => onSelect(top.slug)}
             className={subClass(selected === top.slug)}
           >
-            Все {top.name.toLowerCase()}
+            Весь раздел
           </button>
           {children.map((child) => (
             <button

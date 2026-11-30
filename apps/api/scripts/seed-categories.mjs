@@ -11,37 +11,31 @@ import pg from 'pg';
 const TREE = [
   {
     slug: 'odezhda',
-    name: 'Одежда',
+    name: 'Одежда и аксессуары',
     children: [
       { slug: 'futbolki-i-hudi', name: 'Футболки и худи' },
-      { slug: 'svitshoty', name: 'Свитшоты' },
-      { slug: 'nosti-i-perchatki', name: 'Носки и перчатки' },
+      { slug: 'svitshoty', name: 'Свитшоты и лонгсливы' },
       { slug: 'golovnye-ubory', name: 'Головные уборы' },
-    ],
-  },
-  {
-    slug: 'aksessuary',
-    name: 'Аксессуары',
-    children: [
-      { slug: 'sumki', name: 'Сумки и рюкзаки' },
+      { slug: 'nosti-i-perchatki', name: 'Носки и перчатки' },
+      { slug: 'sumki', name: 'Сумки, рюкзаки и шопперы' },
       {
         slug: 'ukrasheniya',
-        name: 'Украшения',
+        name: 'Украшения ручной работы',
         children: [
           { slug: 'sergi', name: 'Серьги' },
           { slug: 'kolca', name: 'Кольца' },
         ],
       },
       { slug: 'chokery-i-cepochki', name: 'Чокеры и цепочки' },
-      { slug: 'znachki-i-nashivki', name: 'Значки и нашивки' },
     ],
   },
   {
     slug: 'dom',
-    name: 'Дом',
+    name: 'Товары для дома и рабочего пространства',
     children: [
-      { slug: 'keramika', name: 'Керамика' },
+      { slug: 'postery', name: 'Постеры и арт-принты' },
       { slug: 'svechi', name: 'Свечи' },
+      { slug: 'keramika', name: 'Керамика' },
       {
         slug: 'tekstil',
         name: 'Текстиль',
@@ -50,26 +44,47 @@ const TREE = [
           { slug: 'podushki', name: 'Подушки' },
         ],
       },
-      { slug: 'postery', name: 'Постеры' },
-      { slug: 'lampy', name: 'Лампы' },
+      { slug: 'lampy', name: 'Лампы и светильники' },
+      { slug: 'rabochee-prostranstvo', name: 'Для рабочего стола' },
+    ],
+  },
+  {
+    slug: 'personalizaciya',
+    name: 'Кастомизируемые и персонализированные товары',
+    children: [
+      { slug: 'chehly', name: 'Чехлы для телефонов и ноутбуков' },
+      { slug: 'bloknoty', name: 'Ежедневники и блокноты' },
+      { slug: 'kruzhki-i-butylki', name: 'Кружки и бутылки' },
+      { slug: 'podarochnye-nabory', name: 'Подарочные наборы' },
+    ],
+  },
+  {
+    slug: 'povsednevnost',
+    name: 'Эстетичные товары для повседневности',
+    children: [
+      {
+        slug: 'kancelariya',
+        name: 'Канцелярия с дизайном',
+        children: [
+          { slug: 'stikery', name: 'Стикеры' },
+          { slug: 'ruchki-i-zakladki', name: 'Ручки и закладки' },
+        ],
+      },
+      { slug: 'aksessuary-dlya-gadzhetov', name: 'Аксессуары для гаджетов' },
+      { slug: 'eko-tovary', name: 'Эко-товары' },
+      { slug: 'parfyumeriya', name: 'Нишевая парфюмерия' },
     ],
   },
   {
     slug: 'kollektsionnoe',
-    name: 'Коллекционное',
+    name: 'Коллекционные и лимитированные серии',
     children: [
-      { slug: 'vinil', name: 'Винил' },
-      { slug: 'ziny', name: 'Зины и арт-буки' },
+      { slug: 'limited-dropy', name: 'Лимитированные дропы' },
       { slug: 'figurki', name: 'Фигурки' },
+      { slug: 'znachki-i-nashivki', name: 'Значки и нашивки' },
       { slug: 'stikerpaki', name: 'Стикерпаки' },
-    ],
-  },
-  {
-    slug: 'kancelariya',
-    name: 'Канцелярия',
-    children: [
-      { slug: 'bloknoty', name: 'Блокноты' },
-      { slug: 'stikery', name: 'Стикеры' },
+      { slug: 'ziny', name: 'Зины, арт-буки и фотокниги' },
+      { slug: 'vinil', name: 'Винил' },
     ],
   },
 ];
@@ -80,8 +95,15 @@ const TREE = [
  */
 const RENAMES = [{ from: 'dom-i-interer', to: 'dom' }];
 
-/** Категории вне нового дерева: удаляем только пустые (без детей и товаров). */
-const OBSOLETE_SLUGS = ['kartiny-i-postery', 'dekor'];
+/**
+ * Категории вне нового дерева. Прямые товары переносим в fallback, чтобы
+ * `GET /api/categories` отдавал ровно пять корней, а товары не осиротели.
+ */
+const OBSOLETE = [
+  { slug: 'aksessuary', fallbackSlug: 'odezhda' },
+  { slug: 'kartiny-i-postery', fallbackSlug: 'dom' },
+  { slug: 'dekor', fallbackSlug: 'dom' },
+];
 
 function flatten(nodes, parentSlug, parentPath, depth) {
   const result = [];
@@ -146,24 +168,46 @@ try {
     ]);
   }
 
-  // Убираем категории, которых больше нет в дереве, но только если на них ничего не ссылается.
-  for (const slug of OBSOLETE_SLUGS) {
+  // Убираем категории вне дерева: прямые товары переносим в fallback, детей быть не должно.
+  for (const { slug, fallbackSlug } of OBSOLETE) {
     const { rows } = await client.query(
-      `SELECT c."id",
-              EXISTS (SELECT 1 FROM catalog."Product" p WHERE p."categoryId" = c."id") AS "hasProducts",
-              EXISTS (SELECT 1 FROM catalog."Category" child WHERE child."parentId" = c."id") AS "hasChildren"
-         FROM catalog."Category" c
-        WHERE c."slug" = $1`,
+      'SELECT "id" FROM catalog."Category" WHERE "slug" = $1',
       [slug],
     );
     const obsolete = rows[0];
     if (!obsolete) {
       continue;
     }
-    if (obsolete.hasProducts || obsolete.hasChildren) {
-      console.log(`  keep ${slug}: есть товары или подкатегории`);
+
+    const fallbackId = ids.get(fallbackSlug);
+    if (fallbackId) {
+      const moved = await client.query(
+        'UPDATE catalog."Product" SET "categoryId" = $2 WHERE "categoryId" = $1',
+        [obsolete.id, fallbackId],
+      );
+      if (moved.rowCount > 0) {
+        console.log(`  moved ${moved.rowCount} product(s) ${slug} -> ${fallbackSlug}`);
+      }
+    }
+
+    const { rows: children } = await client.query(
+      'SELECT 1 FROM catalog."Category" child WHERE child."parentId" = $1 LIMIT 1',
+      [obsolete.id],
+    );
+    if (children.length > 0) {
+      console.log(`  keep ${slug}: есть подкатегории`);
       continue;
     }
+
+    const { rows: products } = await client.query(
+      'SELECT 1 FROM catalog."Product" p WHERE p."categoryId" = $1 LIMIT 1',
+      [obsolete.id],
+    );
+    if (products.length > 0) {
+      console.log(`  keep ${slug}: есть товары без fallback`);
+      continue;
+    }
+
     await client.query('DELETE FROM catalog."Category" WHERE "id" = $1', [obsolete.id]);
     console.log(`  removed ${slug}`);
   }

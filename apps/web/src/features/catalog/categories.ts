@@ -17,6 +17,22 @@ export function flattenCategories(
   ]);
 }
 
+/** Короткие подписи верхних групп: полные названия не помещаются в рейл и шапку. */
+const SHORT_CATEGORY_NAMES: Readonly<Record<string, string>> = {
+  odezhda: 'Одежда и аксессуары',
+  dom: 'Дом и работа',
+  personalizaciya: 'Кастомизация',
+  povsednevnost: 'Повседневность',
+  kollektsionnoe: 'Коллекционное',
+};
+
+export function shortCategoryName(category: {
+  readonly slug: string;
+  readonly name: string;
+}): string {
+  return SHORT_CATEGORY_NAMES[category.slug] ?? category.name;
+}
+
 /** Поиск узла по slug на любой глубине. */
 export function findCategory(
   nodes: readonly Category[],
