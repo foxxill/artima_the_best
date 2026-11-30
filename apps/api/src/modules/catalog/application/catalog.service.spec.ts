@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { SearchProjection } from '../../search/index.js';
 import type { Shop, ShopsService } from '../../shops/index.js';
 import type { Category } from '../domain/category.entity.js';
 import type { CategoryRepository } from '../domain/category.repository.js';
@@ -53,6 +54,7 @@ function listRow(id: string, shopId: string): ProductListRow {
     title: `Товар ${id}`,
     priceFromMinor: 100_000,
     imageUrls: [],
+    imageThumbUrls: [],
     publishedAt: NOW,
     leadTimeDays: null,
     tags: [],
@@ -72,6 +74,8 @@ function productWithVariants(overrides: Partial<ProductWithVariants> = {}): Prod
     materials: [],
     tags: [],
     imageUrls: [],
+    imageCardUrls: [],
+    imageThumbUrls: [],
     status: 'PUBLISHED',
     isHidden: false,
     publishedAt: NOW,
@@ -115,16 +119,30 @@ function build(stubs: Stubs = {}) {
     ...stubs.shops,
   };
 
+  const projection = { applyCategories: vi.fn(async () => undefined) };
   const service = new CatalogService(
     products as unknown as ProductRepository,
     categories as unknown as CategoryRepository,
     {} as StockRepository,
     shops as unknown as ShopsService,
-    {} as never,
+    projection as unknown as SearchProjection,
   );
 
-  return { service, products, categories, shops };
+  return { service, products, categories, shops, projection };
 }
+
+describe('CatalogService.listCategories', () => {
+  it('публикует снимок категорий в search', async () => {
+    const { service, projection } = build();
+
+    const tree = await service.listCategories();
+
+    expect(tree).toHaveLength(1);
+    expect(projection.applyCategories).toHaveBeenCalledWith([
+      { slug: 'pledy', path: '/dom-i-interer/tekstil/pledy/', name: 'Пледы' },
+    ]);
+  });
+});
 
 describe('CatalogService.listProducts', () => {
   it('запрашивает витринные мастерские и обогащает строки их данными', async () => {

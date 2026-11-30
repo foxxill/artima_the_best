@@ -1,12 +1,18 @@
-import { Injectable } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import { Injectable, Logger } from '@nestjs/common';
 import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
 import { UnitOfWork } from '../../../shared/kernel/persistence/unit-of-work.js';
 import { MediaService } from '../../media/index.js';
-import { EmbeddingQueue, SearchProjection } from '../../search/index.js';
+import { SearchProjection } from '../../search/index.js';
 import { ShopsService } from '../../shops/index.js';
+import { toSearchSnapshot } from './product-search-snapshot.js';
 import { CategoryRepository } from '../domain/category.repository.js';
 import { calculatePriceFrom } from '../domain/price.js';
-import type { ProductVariant, ProductWithVariants } from '../domain/product.entity.js';
+import type {
+  ProductStatus,
+  ProductVariant,
+  ProductWithVariants,
+} from '../domain/product.entity.js';
 import {
   ProductRepository,
   type CreateVariantData,
@@ -27,6 +33,8 @@ import type {
 /** Продавец управляет только своими товарами: чужая мастерская = `404`, как и в этапе 1. */
 @Injectable()
 export class SellerCatalogService {
+  private readonly logger = new Logger(SellerCatalogService.name);
+
   constructor(
     private readonly products: ProductRepository,
     private readonly categories: CategoryRepository,
@@ -34,7 +42,6 @@ export class SellerCatalogService {
     private readonly shops: ShopsService,
     private readonly media: MediaService,
     private readonly uow: UnitOfWork,
-    private readonly embeddings: EmbeddingQueue,
     private readonly projection: SearchProjection,
   ) {}
 
@@ -59,20 +66,39 @@ export class SellerCatalogService {
     }
 
     const images = await this.resolveImages(ownerUserId, body);
+    const productId = randomUUID();
 
-    return this.products.create({
-      shopId: shop.id,
-      categoryId: category.id,
-      slug: body.slug,
-      title: body.title,
-      description: body.description,
-      materials: body.materials,
-      tags: body.tags,
-      images,
-      leadTimeDays: body.leadTimeDays ?? null,
-      priceFromMinor,
-      variants,
-    });
+    // `media` владеет `MediaUsage`: сначала фиксируем использование, потом товар.
+    // Если создание упадёт, компенсация снимет usage.
+    await this.media.syncProductMedia(ownerUserId, productId, body.imageMediaIds);
+
+    try {
+      const created = await this.products.create({
+        id: productId,
+        shopId: shop.id,
+        categoryId: category.id,
+        slug: body.slug,
+        title: body.title,
+        description: body.description,
+        materials: body.materials,
+        tags: body.tags,
+        images,
+        leadTimeDays: body.leadTimeDays ?? null,
+        priceFromMinor,
+        variants,
+      });
+      await this.applySearch(shop.id, productId, false);
+      return created;
+    } catch (error) {
+      await this.media
+        .syncProductMedia(ownerUserId, productId, [])
+        .catch((cleanupError: unknown) => {
+          this.logger.warn(
+            `Не удалось снять MediaUsage для ${productId}: ${String(cleanupError)}`,
+          );
+        });
+      throw error;
+    }
   }
 
   async updateProduct(
@@ -103,7 +129,7 @@ export class SellerCatalogService {
     const docChanged = isDocumentChanged(current, body);
     const stockChanges = collectStockChanges(current, variants);
 
-    return this.uow.run(async (tx) => {
+    const result = await this.uow.run(async (tx) => {
       let priceFromMinor: number | undefined;
 
       if (variants !== undefined) {
@@ -138,13 +164,23 @@ export class SellerCatalogService {
         throw DomainError.notFound('PRODUCT_NOT_FOUND', 'Товар не найден');
       }
 
-      if (docChanged) {
-        await this.embeddings.enqueue(productId, tx);
-      }
-      // Цена и наличие меняются без модели, но проекция обязана не отставать (§7.3.1).
-      await this.projection.refresh(productId, tx);
       return updated;
     });
+
+    await this.applySearch(shop.id, productId, docChanged);
+
+    // `MediaUsage` синхронизируется после commit: `catalog` не входит в чужую транзакцию.
+    if (hasGalleryChange) {
+      try {
+        await this.media.syncProductMedia(ownerUserId, productId, imageMediaIds ?? []);
+      } catch (error) {
+        this.logger.warn(
+          `Не удалось синхронизировать MediaUsage товара ${productId}: ${String(error)}`,
+        );
+      }
+    }
+
+    return result;
   }
 
   async publishProduct(ownerUserId: string, productId: string): Promise<ProductWithVariants> {
@@ -157,6 +193,12 @@ export class SellerCatalogService {
     if (!product) {
       throw DomainError.notFound('PRODUCT_NOT_FOUND', 'Товар не найден');
     }
+    if (product.status === 'ARCHIVED') {
+      throw DomainError.precondition(
+        'INVALID_STATUS_TRANSITION',
+        'Товар в архиве: сначала восстановите его',
+      );
+    }
 
     const priceFromMinor = calculatePriceFrom(product.variants);
     if (priceFromMinor === null) {
@@ -168,23 +210,98 @@ export class SellerCatalogService {
       return product;
     }
 
-    return this.uow.run(async (tx) => {
-      const published = await this.products.publish(
+    const published = await this.uow.run(async (tx) => {
+      const result = await this.products.publish(
         shop.id,
         productId,
         priceFromMinor,
         product.publishedAt ?? new Date(),
         tx,
       );
-      if (!published) {
+      if (!result) {
         throw DomainError.notFound('PRODUCT_NOT_FOUND', 'Товар не найден');
       }
-
-      // Задача и товар коммитятся вместе: падение между ними не теряет пересчёт (§7.1).
-      await this.embeddings.enqueue(productId, tx);
-      await this.projection.refresh(productId, tx);
-      return published;
+      return result;
     });
+
+    await this.applySearch(shop.id, productId, true);
+    return published;
+  }
+
+  /** `PUBLISHED → DRAFT`: товар пропадает из витрины, но остаётся у продавца. */
+  async unpublishProduct(ownerUserId: string, productId: string): Promise<ProductWithVariants> {
+    return this.changeStatus(ownerUserId, productId, 'DRAFT', ['PUBLISHED']);
+  }
+
+  /** `DRAFT/PUBLISHED → ARCHIVED`: терминальное состояние, выход — только restore. */
+  async archiveProduct(ownerUserId: string, productId: string): Promise<ProductWithVariants> {
+    return this.changeStatus(ownerUserId, productId, 'ARCHIVED', ['DRAFT', 'PUBLISHED']);
+  }
+
+  /** `ARCHIVED → DRAFT`: вернуть товар в работу, затем можно публиковать. */
+  async restoreProduct(ownerUserId: string, productId: string): Promise<ProductWithVariants> {
+    return this.changeStatus(ownerUserId, productId, 'DRAFT', ['ARCHIVED']);
+  }
+
+  /** Скрытие из витрины без смены статуса; идемпотентно. */
+  async setProductVisibility(
+    ownerUserId: string,
+    productId: string,
+    isHidden: boolean,
+  ): Promise<ProductWithVariants> {
+    const shop = await this.shops.getMyShop(ownerUserId);
+    const product = await this.products.findByShopAndId(shop.id, productId);
+    if (!product) {
+      throw DomainError.notFound('PRODUCT_NOT_FOUND', 'Товар не найден');
+    }
+    if (product.isHidden === isHidden) {
+      return product;
+    }
+
+    const updated = await this.uow.run(async (tx) => {
+      const result = await this.products.setHidden(shop.id, productId, isHidden, tx);
+      if (!result) {
+        throw DomainError.notFound('PRODUCT_NOT_FOUND', 'Товар не найден');
+      }
+      return result;
+    });
+
+    await this.applySearch(shop.id, productId, false);
+    return updated;
+  }
+
+  private async changeStatus(
+    ownerUserId: string,
+    productId: string,
+    next: ProductStatus,
+    allowedFrom: readonly ProductStatus[],
+  ): Promise<ProductWithVariants> {
+    const shop = await this.shops.getMyShop(ownerUserId);
+    const product = await this.products.findByShopAndId(shop.id, productId);
+    if (!product) {
+      throw DomainError.notFound('PRODUCT_NOT_FOUND', 'Товар не найден');
+    }
+    if (product.status === next) {
+      return product;
+    }
+    if (!allowedFrom.includes(product.status)) {
+      throw DomainError.precondition(
+        'INVALID_STATUS_TRANSITION',
+        `Нельзя перевести товар из ${product.status} в ${next}`,
+      );
+    }
+
+    const updated = await this.uow.run(async (tx) => {
+      const result = await this.products.setStatus(shop.id, productId, next, tx);
+      if (!result) {
+        throw DomainError.notFound('PRODUCT_NOT_FOUND', 'Товар не найден');
+      }
+      return result;
+    });
+
+    // Статус входит в проекцию поиска; модель не вызываем.
+    await this.applySearch(shop.id, productId, false);
+    return updated;
   }
 
   async adjustStock(
@@ -202,16 +319,42 @@ export class SellerCatalogService {
       throw DomainError.notFound('VARIANT_NOT_FOUND', 'Вариант не найден');
     }
 
-    return this.uow.run(async (tx) => {
-      const variant = await this.stock.adjustStock(
+    const variant = await this.uow.run(async (tx) => {
+      return this.stock.adjustStock(
         variantId,
         { stockQty: body.stockQty, note: body.note ?? null },
         tx,
       );
-      // Наличие меняется без модели: обновляем проекцию, задачу не ставим (§7.3.1).
-      await this.projection.refresh(productId, tx);
-      return variant;
     });
+
+    // Наличие меняется без модели: обновляем проекцию, задачу не ставим (§7.3.1).
+    await this.applySearch(shop.id, productId, false);
+    return variant;
+  }
+
+  /** После commit: `search` получает снимок и сам решает про задачу. */
+  private async applySearch(
+    shopId: string,
+    productId: string,
+    requestEmbedding: boolean,
+  ): Promise<void> {
+    try {
+      const product = await this.products.findByShopAndId(shopId, productId);
+      if (!product) {
+        return;
+      }
+      const category = await this.categories.findById(product.categoryId);
+      if (!category) {
+        return;
+      }
+      await this.projection.apply(toSearchSnapshot(product, category.path, category.name), {
+        requestEmbedding,
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Не удалось обновить проекцию поиска товара ${productId}: ${String(error)}`,
+      );
+    }
   }
 
   /**
@@ -240,14 +383,16 @@ export class SellerCatalogService {
 
     const images: ProductImageData[] = [];
     for (const [index, mediaId] of mediaIds.entries()) {
-      const url = publicUrls.get(mediaId);
-      if (!url) {
+      const urls = publicUrls.get(mediaId);
+      if (!urls) {
         throw DomainError.validation('MEDIA_NOT_READY', 'Файл ещё не обработан', { mediaId });
       }
       images.push({
         mediaId,
         externalUrl: null,
-        url,
+        url: urls.full,
+        cardUrl: urls.card,
+        thumbUrl: urls.thumb,
         position: index,
         isCover: index === 0,
         alt: null,
@@ -260,6 +405,8 @@ export class SellerCatalogService {
         mediaId: null,
         externalUrl: url,
         url,
+        cardUrl: url,
+        thumbUrl: url,
         position,
         isCover: position === 0,
         alt: null,

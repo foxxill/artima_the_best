@@ -131,6 +131,7 @@ export class CartService {
 
     await this.carts.addItem(userId, data);
     await this.recommendations.recordInteraction(userId, variant.productId, 'CART');
+    await this.syncCartSignals(userId);
     return this.getCart(userId);
   }
 
@@ -163,6 +164,7 @@ export class CartService {
     if (!updated) {
       throw DomainError.notFound('CART_ITEM_NOT_FOUND', 'Позиция корзины не найдена');
     }
+    await this.syncCartSignals(userId);
     return this.getCart(userId);
   }
 
@@ -171,11 +173,13 @@ export class CartService {
     if (!removed) {
       throw DomainError.notFound('CART_ITEM_NOT_FOUND', 'Позиция корзины не найдена');
     }
+    await this.syncCartSignals(userId);
     return this.getCart(userId);
   }
 
   async clear(userId: string): Promise<void> {
     await this.carts.clear(userId);
+    await this.syncCartSignals(userId);
   }
 
   /**
@@ -208,6 +212,16 @@ export class CartService {
   /** После успешной оплаты из корзины уходят только оплаченные позиции. */
   async removeItems(userId: string, itemIds: readonly string[]): Promise<void> {
     await this.carts.removeItems(userId, itemIds);
+    await this.syncCartSignals(userId);
+  }
+
+  /** `search` хранит `inCart`-сигналы, чтобы рекомендации не читали `cart.*`. */
+  private async syncCartSignals(userId: string): Promise<void> {
+    const cart = await this.carts.findByUserId(userId);
+    await this.recommendations.replaceCartSignals(
+      userId,
+      cart?.items.map((item) => item.productId) ?? [],
+    );
   }
 }
 

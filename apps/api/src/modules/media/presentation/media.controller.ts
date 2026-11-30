@@ -1,4 +1,4 @@
-import { Body, Controller, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, HttpCode, Param, Post, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '../../../shared/kernel/web/auth/auth.guard.js';
 import { CurrentPrincipal } from '../../../shared/kernel/web/auth/current-principal.decorator.js';
 import type { AuthenticatedPrincipal } from '../../../shared/kernel/web/auth/principal.js';
@@ -33,5 +33,15 @@ export class MediaController {
     @Param('id') id: string,
   ): Promise<CompletedMedia> {
     return this.media.completeUpload(principal.userId, id);
+  }
+
+  /** Файл, привязанный к товару, удалить нельзя: сначала уберите его из галереи. */
+  @Delete(':id')
+  @HttpCode(204)
+  async remove(
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Param('id') id: string,
+  ): Promise<void> {
+    await this.media.delete(principal.userId, id);
   }
 }

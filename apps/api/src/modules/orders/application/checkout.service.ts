@@ -62,6 +62,7 @@ interface CheckoutRun {
   readonly checkoutId: string;
   readonly expiresAt: Date;
   readonly orders: readonly CreateOrderData[];
+  readonly productIds: readonly string[];
 }
 
 /** Checkout: проверка каталога, заказы и резерв в одной транзакции. */
@@ -133,6 +134,9 @@ export class CheckoutService {
       await this.idempotency.abort(began.recordId);
       throw error;
     }
+
+    // Проекция поиска обновляется после commit, вне транзакции `orders`.
+    await this.catalog.refreshSearch(run.productIds).catch(() => undefined);
 
     const paidVariantIds = new Set<string>();
     const views: CheckoutOrderView[] = [];
@@ -255,7 +259,12 @@ export class CheckoutService {
       }
 
       await this.orders.completeCheckout(checkoutId, tx);
-      return { checkoutId, expiresAt, orders: orderDrafts };
+      return {
+        checkoutId,
+        expiresAt,
+        orders: orderDrafts,
+        productIds: reservation.value,
+      };
     });
   }
 
@@ -389,6 +398,7 @@ export class CheckoutService {
 
   private async markPaid(order: CreateOrderData, buyerUserId: string): Promise<void> {
     let transitioned = false;
+    let committedProductIds: readonly string[] = [];
     await this.uow.run(async (tx) => {
       transitioned = await this.orders.transition(
         {
@@ -406,18 +416,15 @@ export class CheckoutService {
         tx,
       );
       if (transitioned) {
-        await this.catalog.commit(order.id, tx);
+        committedProductIds = await this.catalog.commit(order.id, tx);
       }
     });
 
-    // Сигнал пишется после коммита и только один раз: повтор идемпотентного
-    // checkout не создаёт второй `ORDER` (MVP §7.6).
     if (transitioned) {
-      await this.recommendations.recordInteractions(
-        buyerUserId,
-        order.items.map((item) => item.productId),
-        'ORDER',
-      );
+      await this.catalog.refreshSearch(committedProductIds).catch(() => undefined);
+      const productIds = order.items.map((item) => item.productId);
+      await this.recommendations.recordInteractions(buyerUserId, productIds, 'ORDER');
+      await this.recommendations.markOrdered(buyerUserId, productIds);
     }
   }
 }

@@ -102,13 +102,13 @@ art_shop/
 |---|---|---|
 | `identity` | `identity.Account`, `AccountRole` | `AuthService.verifyToken`, `getAccount` |
 | `users` | `users.Profile` | `getProfile`, `updateProfile` |
-| `media` | `media.MediaAsset`, `MediaDerivative` | `createUploadIntent`, `completeUpload`, `getPublicUrls`, `assertAttachable` |
+| `media` | `media.MediaAsset`, `MediaDerivative`, `MediaUsage` | `createUploadIntent`, `completeUpload`, `getPublicUrls`, `assertAttachable`, `syncProductMedia`, `delete`, `MediaCleanupWorker` |
 | `shops` | `shops.Shop` | `getShopBySlug`, `getMyShop`, `upsertShop`, `getShopsByIds` |
 | `catalog` | `catalog.*` | `listProducts`, `getProduct`, `getSellableVariants`, `reserve`, `commit`, `release` |
 | `cart` | `cart.*` | `getCart`, `addItem`, `updateQty`, `removeItem`, `clear` |
 | `orders` | `orders.*` | `checkout`, `getOrder`, `listMyOrders`, `listShopOrders`, `ship`, `complete`, `cancel` |
 | `payments` | `payments.*` | реализует `PaymentProvider` из `orders` |
-| `search` | `search.*` | `searchProducts`, `getSimilar`, `getRecommendations`, `recordInteraction`, `refreshProjection`, `EmbeddingWorker` |
+| `search` | `search.*` | `searchProducts`, `getSimilar`, `getRecommendations`, `recordInteraction`, `SearchProjection.apply`, `EmbeddingWorker` |
 | `platform` | `platform.PlatformSetting`, `IdempotencyRecord` | `getCommissionRateBps`, `withIdempotency` |
 
 Сверка с реализацией (этап 2.2): `shops.upsertShop` разделён на `createShop` (создание + роль
@@ -119,11 +119,13 @@ art_shop/
 Правила baseline §8.3 действуют: модуль пишет только в свои таблицы; чужие данные — синхронный
 запрос к публичному сервису или своя проекция. Межмодульные ссылки — строковый id без `@relation`.
 
-`search` — единственный модуль, который читает чужие таблицы напрямую (`catalog.Product`,
-`cart.CartItem`, `orders.OrderItem`) в SQL-запросах рекомендаций. Это осознанное отступление: иначе
-рекомендации требуют трёх синхронных вызовов на каждый запрос. При выносе `search` в сервис эти
-запросы заменяются на чтение проекций; место помечено в коде комментарием
-`// MVP: cross-module read`.
+С этапа 12 `search` self-contained: `catalog` отдаёт `ProductSearchSnapshot` через публичный
+`SearchProjection.apply`, `search` хранит `ProductSearchDoc`, `SearchCategory` и
+`UserProductSignal`, а runtime-SQL не читает `catalog.*`, `cart.*` или `orders.*`. Документ и
+вектор считаются из собственной проекции; `sourceVersion` защищает от перезаписи свежего снимка.
+`catalog`/`cart`/`orders` вызывают публичные порты после commit. `MediaUsage` (этап 11) так же
+сделал `media` владельцем привязки файлов. Проверка границы — `search-schema-isolation.spec.ts`
+и depcruise.
 
 ## 5. Вход-заглушка
 
@@ -307,7 +309,8 @@ model ProductImage {
 }
 ```
 
-- Загрузка двухфазная: `POST /api/media/uploads` → presigned `PUT` прямо в S3 → `POST /api/media/:id/complete`.
+- Загрузка двухфазная: `POST /api/media/uploads` → presigned `PUT` прямо в S3 → `POST /api/media/:id/complete`;
+  удаление непривязанного файла — `DELETE /api/media/:id`.
 - Формат определяется по содержимому через `sharp` (заголовку клиента не верим), фото перекодируется
   в webp: `full` ≤ 2000 px, `card` 800, `thumb` 320. Исходник после `READY` удаляется — EXIF и
   полиглоты не раздаются.
@@ -756,36 +759,23 @@ RETURNING "id", "productId", "attempts";
 
 ### 7.3.1. Проекция без вызова модели
 
-`ProductSearchDoc` содержит `priceFromMinor`, `inStock`, `isPublished`, `isHidden` — они меняются
-без изменения документа. Если обновлять их только вместе с эмбеддингом, выдача покажет старую цену
-и проданный товар. Поэтому `catalog` при каждом таком изменении вызывает
-`search.refreshProjection(productId)`:
+`ProductSearchDoc` содержит не только документ, но и поля карточки (`slug`, `imageCardUrls`,
+`imageThumbUrls`, `salesCount`), цену, наличие, видимость и source-поля для пересчёта. Владелец
+данных — `catalog` — после commit отдаёт полный снимок через публичный порт:
 
-```sql
-UPDATE "search"."ProductSearchDoc" d
-   SET "priceFromMinor" = p."priceFromMinor",
-       "inStock"        = EXISTS (
-         SELECT 1 FROM "catalog"."ProductVariant" v
-          WHERE v."productId" = p."id" AND v."isActive"
-            AND (v."stockQty" IS NULL OR v."stockQty" - v."reservedQty" > 0)
-       ),
-       "isPublished"    = (p."status" = 'PUBLISHED'),
-       "isHidden"       = p."isHidden",
-       "updatedAt"      = now()
-  FROM "catalog"."Product" p
- WHERE d."productId" = p."id" AND p."id" = $1;
+```ts
+await search.apply(snapshot, { requestEmbedding: docChanged });
 ```
 
-Модель не вызывается, `sourceHash` не меняется, задача не создаётся. Вызов ставится в те же
-транзакции, что и правка цены, публикация, скрытие и коммит резерва при оплате — иначе данные
-в проекции и в каталоге разъедутся.
+`SearchProjection.apply` сам считает `document`, пишет `ProductSearchDoc` (включая
+`sourceVersion`) и при необходимости ставит `EmbeddingJob` в транзакции только внутри `search`.
+Цена, остаток, публикация и скрытие модель не вызывают. Stock-команды обновляют проекцию
+post-commit вызовом `CatalogService.refreshSearch(productIds)`; `orders` не передаёт свой `tx`
+в `search`.
 
-Реализовано в этапе 3: `catalog` вызывает `SearchProjection.refresh(productId, tx)` внутри
-`UnitOfWork` при публикации, правке товара и изменении остатка. В той же транзакции
-`EmbeddingQueue.enqueue` ставит задачу, если правка затронула документ.
-
-Когда появится отдельный процесс воркера, эти вызовы станут событиями `product.price_changed` /
-`product.visibility_changed`, но логика останется той же.
+`EmbeddingWorker` читает источник из `ProductSearchDoc`, сравнивает `ProductEmbedding.sourceHash`
+и пишет документ/вектор только если `sourceVersion` не изменился. Так `search` не читает
+`catalog.*` даже в воркере.
 
 ### 7.4. Порт и адаптер
 
@@ -1044,8 +1034,9 @@ SELECT d."productId", d."title", d."priceFromMinor", d."shopId",
 | `POST` | `/api/seller/orders/:id/ship` | `SELLER`, `PAID`; для доставки нужен трек |
 | `POST` | `/api/seller/orders/:id/cancel` | `SELLER`, `PAID`; остаток возвращается |
 
-Медиа (этап 2.3): `POST /api/media/uploads` → `PUT` в presigned URL →
-`POST /api/media/:id/complete`. Полный контракт — `docs/API.md`.
+Медиа (этап 2.3, удаление — этап 11): `POST /api/media/uploads` → `PUT` в presigned URL →
+`POST /api/media/:id/complete`; `DELETE /api/media/:id` → `204` или `409 MEDIA_IN_USE`.
+Полный контракт — `docs/API.md`.
 Каталог и управление товарами (этап 2):
 
 | Метод | Путь | Примечание |
@@ -1054,7 +1045,11 @@ SELECT d."productId", d."title", d."priceFromMinor", d."shopId",
 | `GET` | `/api/seller/products` | свои товары, включая черновики |
 | `POST` | `/api/seller/products` | черновик с вариантами; `priceFromMinor` считается как минимум по активным вариантам |
 | `PATCH` | `/api/seller/products/:id` | правка; чужой товар → `404`. `variants` заменяет активный набор: цена/остаток меняются без вызова модели, названия и атрибуты ставят задачу эмбеддинга |
-| `POST` | `/api/seller/products/:id/publish` | публикация; идемпотентна, `publishedAt` не сдвигается |
+| `POST` | `/api/seller/products/:id/publish` | публикация; идемпотентна, `publishedAt` не сдвигается; из `ARCHIVED` → `412` |
+| `POST` | `/api/seller/products/:id/unpublish` | `PUBLISHED → DRAFT` |
+| `POST` | `/api/seller/products/:id/archive` | `DRAFT/PUBLISHED → ARCHIVED` |
+| `POST` | `/api/seller/products/:id/restore` | `ARCHIVED → DRAFT` |
+| `PATCH` | `/api/seller/products/:id/visibility` | `{ isHidden }` без смены статуса |
 | `PATCH` | `/api/seller/products/:id/variants/:variantId/stock` | остаток или `null` (безлимит) + `StockMovement(MANUAL_ADJUSTMENT)` |
 
 Мастерская (этап 1):
@@ -1410,8 +1405,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
 | 400 | `VALIDATION_ERROR` — пустой `q` в `GET /api/search` (контракт §7.8; остальная валидация — `422`) |
 | 401 | `UNAUTHORIZED`, `INVALID_TOKEN` |
 | 403 | `ROLE_REQUIRED`, `ACCOUNT_BLOCKED` |
-| 404 | `SHOP_NOT_FOUND`, `PRODUCT_NOT_FOUND`, `VARIANT_NOT_FOUND`, `CATEGORY_NOT_FOUND`, `PROFILE_NOT_FOUND`, `ACCOUNT_NOT_FOUND`, `CART_ITEM_NOT_FOUND` |
-| 409 | `SHOP_ALREADY_EXISTS`, `SLUG_TAKEN`, `PRODUCT_SLUG_TAKEN`, `VARIANT_CONFLICT`, `OUT_OF_STOCK`, `MTO_WITH_ACTIVE_RESERVATIONS`, `STOCK_BELOW_RESERVED` |
+| 404 | `SHOP_NOT_FOUND`, `PRODUCT_NOT_FOUND`, `VARIANT_NOT_FOUND`, `CATEGORY_NOT_FOUND`, `PROFILE_NOT_FOUND`, `ACCOUNT_NOT_FOUND`, `CART_ITEM_NOT_FOUND`, `MEDIA_NOT_FOUND` |
+| 409 | `SHOP_ALREADY_EXISTS`, `SLUG_TAKEN`, `PRODUCT_SLUG_TAKEN`, `VARIANT_CONFLICT`, `OUT_OF_STOCK`, `MTO_WITH_ACTIVE_RESERVATIONS`, `STOCK_BELOW_RESERVED`, `MEDIA_IN_USE` |
 | 412 | `SHOP_NOT_ACTIVE` |
 | 422 | `VALIDATION_ERROR`, `INVALID_EMAIL`, `INVALID_CURSOR`, `INVALID_QTY`, `EMPTY_RESERVATION`, `NO_ACTIVE_VARIANTS`; `CATEGORY_NOT_FOUND` — в теле `POST /api/seller/products` (неизвестная ссылка во входе) |
 | 500 | `INTERNAL_ERROR` |
@@ -1527,10 +1522,10 @@ MVP не тупик: каждый отложенный блок возвраща
 2. **Компенсация частичного checkout.** Если платёжный провайдер упадёт после создания
    заказов, часть заказов может остаться `PAID`, а ответ — ошибкой. Для fake-провайдера
    сценарий не достигается, для реального нужен reconciliation.
-3. **Медиа-очистка.** Нет `DELETE /api/media/:id` и TTL-очистки сирот.
-4. **UI мастера.** Редактирование товара (название, описание, материалы, теги, срок, варианты,
-   цена/остаток) и настроек мастерской уже есть. Осталось: редактирование галереи после
-   создания, снятие с публикации, архив/скрытие.
+3. ✅ **Медиа-очистка.** `DELETE /api/media/:id`, `media.MediaUsage` и TTL-воркер
+   незавершённых/осиротевших файлов — stage 11.
+4. ✅ **UI мастера.** Редактирование товара и настроек, галерея после создания, снятие с
+   публикации, архив/скрытие и видимость — API stage 11; кнопки в web — следующий шаг.
 5. **Структурированные логи.** `LOG_LEVEL` зарезервирован, pino не подключён.
 
 ## 15. Changelog
@@ -1569,8 +1564,8 @@ webp `full/card/thumb` и удаляет исходник с EXIF; `Product.imag
 2048 для `embed-5-fast` (прежние 1536 в документе были заглушкой). Порт `EmbeddingProvider` +
 адаптер AITunnel, `buildDocument`/`sourceHash`, воркер в процессе API (`SKIP LOCKED`, пачка 5,
 интервал 2 с, backoff `30s·2^n`, 5 попыток), `UnitOfWork` с непрозрачным `DbTransaction`:
-задача ставится в одной транзакции с публикацией/правкой товара. `refreshProjection` (§7.3.1)
-обновляет цену и наличие без модели. `PATCH /api/seller/products/:id` принимает `variants`
+задача ставится в одной транзакции с публикацией/правкой товара. `SearchProjection.apply` (§7.3.1)
+обновляет проекцию; `PATCH /api/seller/products/:id` принимает `variants`
 (цена, остаток, названия, атрибуты): цена и остаток не создают задачу, названия и атрибуты —
 создают. Скрипты `embeddings:backfill` и `embeddings:status`, `EMBEDDING_DIMENSIONS` в §10.
 `UserInteraction` отложен до этапа 7.

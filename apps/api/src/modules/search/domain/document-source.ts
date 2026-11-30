@@ -7,6 +7,8 @@ export interface DocumentVariant {
 export interface DocumentSource {
   readonly title: string;
   readonly categoryPath: string;
+  /** Человекочитаемое имя категории; в документ идёт оно, если задано. */
+  readonly categoryTitle?: string;
   readonly materials: readonly string[];
   readonly tags: readonly string[];
   readonly description: string;
@@ -14,15 +16,11 @@ export interface DocumentSource {
 }
 
 /**
- * Снимок для пересчёта: документ плюс поля проекции, которые пишутся
- * вместе с вектором (`priceFromMinor`, `inStock`, видимость).
+ * Источник документа для воркера. Читается из `search.ProductSearchDoc`:
+ * `sourceVersion` защищает от перезаписи более свежего снимка.
  */
 export interface EmbeddingSource extends DocumentSource {
   readonly productId: string;
-  readonly shopId: string;
-  readonly priceFromMinor: number;
-  readonly inStock: boolean;
-  readonly isPublished: boolean;
-  readonly isHidden: boolean;
-  readonly publishedAt: Date | null;
+  readonly categoryTitle: string;
+  readonly sourceVersion: number;
 }

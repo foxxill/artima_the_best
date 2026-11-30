@@ -27,4 +27,7 @@ export abstract class OrderRepository {
   abstract transition(input: OrderTransitionInput, tx?: DbTransaction): Promise<boolean>;
 
   abstract listExpiredPending(before: Date): Promise<OrderRecord[]>;
+
+  /** Maintenance: удаляет старые `Checkout` без заказов. Только схема `orders`. */
+  abstract deleteOrphanCheckoutsBefore(before: Date, limit: number): Promise<number>;
 }

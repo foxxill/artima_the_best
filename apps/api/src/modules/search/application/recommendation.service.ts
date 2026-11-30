@@ -52,6 +52,24 @@ export class RecommendationService {
     }
   }
 
+  /** Текущий набор корзины: `cart` вызывает после изменения, ошибка не ломает корзину. */
+  async replaceCartSignals(userId: string, productIds: readonly string[]): Promise<void> {
+    try {
+      await this.search.replaceCartSignals(userId, productIds);
+    } catch (error) {
+      this.logger.warn(`cart-сигнал не записан: ${describe(error)}`);
+    }
+  }
+
+  /** Оплаченные товары больше не рекомендуем; ошибка не ломает оплату. */
+  async markOrdered(userId: string, productIds: readonly string[]): Promise<void> {
+    try {
+      await this.search.markOrdered(userId, productIds);
+    } catch (error) {
+      this.logger.warn(`order-сигнал не записан: ${describe(error)}`);
+    }
+  }
+
   async getRecommendations(userId: string): Promise<RecommendationResult> {
     const shopIds = await this.shops.listActiveShopIds();
     if (shopIds.length === 0) {

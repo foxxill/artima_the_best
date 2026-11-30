@@ -67,12 +67,24 @@ const schema = z.object({
   MEDIA_PUBLIC_BASE_URL: z.url().optional(),
   MEDIA_MAX_BYTES: z.coerce.number().int().positive().max(50_000_000).default(10 * 1024 * 1024),
   MEDIA_UPLOAD_TTL_SECONDS: z.coerce.number().int().positive().max(3600).default(600),
+  MEDIA_CLEANUP_WORKER_ENABLED: z.enum(['true', 'false']).default('true'),
+  MEDIA_CLEANUP_INTERVAL_MINUTES: z.coerce.number().int().positive().max(24 * 60).default(60),
+  MEDIA_PENDING_RETENTION_MINUTES: z.coerce.number().int().positive().max(7 * 24 * 60).default(60),
+  MEDIA_READY_ORPHAN_RETENTION_HOURS: z.coerce.number().int().positive().max(30 * 24).default(168),
+
+  // Maintenance: у каждого модуля свой воркер, чтобы вынос в сервис не менял код.
+  MAINTENANCE_INTERVAL_MINUTES: z.coerce.number().int().positive().max(24 * 60).default(60),
+  SEARCH_MAINTENANCE_WORKER_ENABLED: z.enum(['true', 'false']).default('true'),
+  ORDER_MAINTENANCE_WORKER_ENABLED: z.enum(['true', 'false']).default('true'),
+  USER_INTERACTION_RETENTION_DAYS: z.coerce.number().int().positive().max(3650).default(180),
+  EMBEDDING_JOB_RETENTION_DAYS: z.coerce.number().int().positive().max(3650).default(30),
+  CHECKOUT_RETENTION_DAYS: z.coerce.number().int().positive().max(3650).default(30),
 });
 
 type ParsedConfig = z.infer<typeof schema>;
 
 /**
- * `COOKIE_SECURE`, `S3_FORCE_PATH_STYLE` и `EMBEDDING_WORKER_ENABLED` в env — строки,
+ * `COOKIE_SECURE`, `S3_FORCE_PATH_STYLE` и `*_WORKER_ENABLED` в env — строки,
  * в конфиге — boolean: иначе `"false"` читался бы как `true`. `isProduction`,
  * `isMediaConfigured` и `isEmbeddingConfigured` считаются один раз при загрузке.
  */
@@ -83,6 +95,9 @@ export interface AppConfig
     | 'S3_FORCE_PATH_STYLE'
     | 'EMBEDDING_WORKER_ENABLED'
     | 'PAYMENT_EXPIRY_WORKER_ENABLED'
+    | 'MEDIA_CLEANUP_WORKER_ENABLED'
+    | 'SEARCH_MAINTENANCE_WORKER_ENABLED'
+    | 'ORDER_MAINTENANCE_WORKER_ENABLED'
     | 'JWT_ACCESS_SECRET'
     | 'JWT_ACCESS_TTL'
     | 'AUTH_DEV_JWT_SECRET'
@@ -94,6 +109,9 @@ export interface AppConfig
   readonly S3_FORCE_PATH_STYLE: boolean;
   readonly EMBEDDING_WORKER_ENABLED: boolean;
   readonly PAYMENT_EXPIRY_WORKER_ENABLED: boolean;
+  readonly MEDIA_CLEANUP_WORKER_ENABLED: boolean;
+  readonly SEARCH_MAINTENANCE_WORKER_ENABLED: boolean;
+  readonly ORDER_MAINTENANCE_WORKER_ENABLED: boolean;
   /** Хранилище готово принимать файлы: без него медиа-эндпоинты отвечают `503 MEDIA_UNAVAILABLE`. */
   readonly isMediaConfigured: boolean;
   /** AI настроен: без него воркер не стартует, а задачи остаются `PENDING`. */
@@ -132,6 +150,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     S3_FORCE_PATH_STYLE: config.S3_FORCE_PATH_STYLE === 'true',
     EMBEDDING_WORKER_ENABLED: config.EMBEDDING_WORKER_ENABLED === 'true',
     PAYMENT_EXPIRY_WORKER_ENABLED: config.PAYMENT_EXPIRY_WORKER_ENABLED === 'true',
+    MEDIA_CLEANUP_WORKER_ENABLED: config.MEDIA_CLEANUP_WORKER_ENABLED === 'true',
+    SEARCH_MAINTENANCE_WORKER_ENABLED: config.SEARCH_MAINTENANCE_WORKER_ENABLED === 'true',
+    ORDER_MAINTENANCE_WORKER_ENABLED: config.ORDER_MAINTENANCE_WORKER_ENABLED === 'true',
     isMediaConfigured:
       config.S3_BUCKET !== undefined &&
       config.S3_ACCESS_KEY_ID !== undefined &&

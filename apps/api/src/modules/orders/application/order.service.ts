@@ -121,6 +121,7 @@ export class OrderService {
       const confirmation = await this.paymentProvider.confirmPayment(orderId, body.action);
       if (confirmation.status === 'SUCCEEDED') {
         let transitioned = false;
+        let committedProductIds: readonly string[] = [];
         await this.uow.run(async (tx) => {
           transitioned = await this.orders.transition(
             {
@@ -135,18 +136,18 @@ export class OrderService {
             tx,
           );
           if (transitioned) {
-            await this.catalog.commit(orderId, tx);
+            committedProductIds = await this.catalog.commit(orderId, tx);
           }
         });
         if (transitioned) {
-          await this.recommendations.recordInteractions(
-            buyerUserId,
-            order.items.map((item) => item.productId),
-            'ORDER',
-          );
+          await this.catalog.refreshSearch(committedProductIds).catch(() => undefined);
+          const productIds = order.items.map((item) => item.productId);
+          await this.recommendations.recordInteractions(buyerUserId, productIds, 'ORDER');
+          await this.recommendations.markOrdered(buyerUserId, productIds);
         }
         await this.removePaidItems(buyerUserId, order);
       } else {
+        let releasedProductIds: readonly string[] = [];
         await this.uow.run(async (tx) => {
           const transitioned = await this.orders.transition(
             {
@@ -161,9 +162,10 @@ export class OrderService {
             tx,
           );
           if (transitioned) {
-            await this.catalog.release(orderId, tx);
+            releasedProductIds = await this.catalog.release(orderId, tx);
           }
         });
+        await this.catalog.refreshSearch(releasedProductIds).catch(() => undefined);
       }
 
       const response: PayResponse = {
@@ -229,6 +231,7 @@ export class OrderService {
       );
     }
 
+    let restockedProductIds: readonly string[] = [];
     const cancelled = await this.uow.run(async (tx) => {
       const transitioned = await this.orders.transition(
         {
@@ -243,7 +246,7 @@ export class OrderService {
         tx,
       );
       if (transitioned) {
-        await this.catalog.restock(orderId, tx);
+        restockedProductIds = await this.catalog.restock(orderId, tx);
       }
       return transitioned;
     });
@@ -253,6 +256,7 @@ export class OrderService {
         'Статус заказа уже изменился',
       );
     }
+    await this.catalog.refreshSearch(restockedProductIds).catch(() => undefined);
     await this.paymentProvider.refund(orderId);
     return this.getForSeller(userId, orderId);
   }
@@ -354,8 +358,9 @@ export class OrderService {
     actorId: string | null,
     reason: string,
   ): Promise<boolean> {
-    return this.uow.run(async (tx) => {
-      const transitioned = await this.orders.transition(
+    let releasedProductIds: readonly string[] = [];
+    const transitioned = await this.uow.run(async (tx) => {
+      const result = await this.orders.transition(
         {
           orderId,
           fromStatus: 'PENDING_PAYMENT',
@@ -367,11 +372,13 @@ export class OrderService {
         },
         tx,
       );
-      if (transitioned) {
-        await this.catalog.release(orderId, tx);
+      if (result) {
+        releasedProductIds = await this.catalog.release(orderId, tx);
       }
-      return transitioned;
+      return result;
     });
+    await this.catalog.refreshSearch(releasedProductIds).catch(() => undefined);
+    return transitioned;
   }
 
   private async removePaidItems(buyerUserId: string, order: OrderDetails): Promise<void> {

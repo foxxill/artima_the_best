@@ -2,7 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma/client.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import type { DbTransaction } from '../../../shared/kernel/persistence/transaction.js';
-import type { EmbeddingSource } from '../domain/document-source.js';
+import type { DocumentVariant, EmbeddingSource } from '../domain/document-source.js';
+import type {
+  ApplyProductSearchOptions,
+  CategorySearchSnapshot,
+  ProductSearchProjectionInput,
+} from '../domain/product-search-snapshot.js';
 import type {
   PopularRecommendationsInput,
   RecordInteractionsInput,
@@ -20,22 +25,6 @@ import {
   type SaveEmbeddingInput,
 } from '../domain/search.repository.js';
 
-interface SourceRow {
-  readonly id: string;
-  readonly shopId: string;
-  readonly title: string;
-  readonly description: string;
-  readonly materials: string[];
-  readonly tags: string[];
-  readonly priceFromMinor: number;
-  readonly status: string;
-  readonly isHidden: boolean;
-  readonly publishedAt: Date | null;
-  readonly categoryPath: string | null;
-  readonly inStock: boolean;
-  readonly variants: { readonly title: string; readonly attributes: unknown }[] | null;
-}
-
 interface DimensionRow {
   readonly dims: number;
 }
@@ -47,6 +36,7 @@ interface RawSearchRow {
   readonly slug: string;
   readonly priceFromMinor: number;
   readonly imageUrls: string[];
+  readonly imageThumbUrls: string[];
   readonly publishedAt: Date | null;
   readonly score: number | null;
 }
@@ -94,79 +84,106 @@ export class PrismaSearchRepository extends SearchRepository {
     `;
   }
 
-  async loadSource(productId: string): Promise<EmbeddingSource | null> {
-    // MVP: cross-module read — `search` читает `catalog.*` напрямую (MVP §4).
-    const rows = await this.prisma.$queryRaw<SourceRow[]>`
-      SELECT p."id",
-             p."shopId",
-             p."title",
-             p."description",
-             p."materials",
-             p."tags",
-             p."priceFromMinor",
-             p."status"::text AS "status",
-             p."isHidden",
-             p."publishedAt",
-             cat."path" AS "categoryPath",
-             EXISTS (
-               SELECT 1 FROM "catalog"."ProductVariant" v
-                WHERE v."productId" = p."id" AND v."isActive"
-                  AND (v."stockQty" IS NULL OR v."stockQty" - v."reservedQty" > 0)
-             ) AS "inStock",
-             COALESCE((
-               SELECT json_agg(
-                        json_build_object('title', v."title", 'attributes', v."attributes")
-                        ORDER BY v."isDefault" DESC, v."createdAt" ASC
-                      )
-                 FROM "catalog"."ProductVariant" v
-                WHERE v."productId" = p."id" AND v."isActive"
-             ), '[]'::json) AS "variants"
-        FROM "catalog"."Product" p
-        JOIN LATERAL (
-          WITH RECURSIVE chain AS (
-            SELECT c0."id", c0."parentId", c0."name", 0 AS "depth"
-              FROM "catalog"."Category" c0
-             WHERE c0."id" = p."categoryId"
-            UNION ALL
-            SELECT parent."id", parent."parentId", parent."name", chain."depth" + 1
-              FROM "catalog"."Category" parent
-              JOIN chain ON parent."id" = chain."parentId"
-          )
-          SELECT string_agg("name", ' / ' ORDER BY "depth" DESC) AS "path" FROM chain
-        ) cat ON true
-       WHERE p."id" = ${productId}
-    `;
+  async applyProjection(
+    input: ProductSearchProjectionInput,
+    options: ApplyProductSearchOptions,
+  ): Promise<void> {
+    const data = {
+      shopId: input.shopId,
+      categoryPath: input.categoryPath,
+      categoryTitle: input.categoryTitle,
+      title: input.title,
+      slug: input.slug,
+      description: input.description,
+      materials: [...input.materials],
+      tags: [...input.tags],
+      variants: input.variants as unknown as Prisma.InputJsonValue,
+      document: input.document,
+      priceFromMinor: input.priceFromMinor,
+      inStock: input.inStock,
+      isPublished: input.isPublished,
+      isHidden: input.isHidden,
+      salesCount: input.salesCount,
+      imageCardUrls: [...input.imageCardUrls],
+      imageThumbUrls: [...input.imageThumbUrls],
+      publishedAt: input.publishedAt,
+      sourceHash: input.sourceHash,
+    };
 
-    const row = rows[0];
+    const execute = async (tx: Prisma.TransactionClient): Promise<void> => {
+      await tx.productSearchDoc.upsert({
+        where: { productId: input.productId },
+        create: {
+          productId: input.productId,
+          ...data,
+          sourceVersion: 0,
+        },
+        update: {
+          ...data,
+          // Версия защищает от перезаписи документа, но цена/остаток документ не меняют:
+          // иначе идущая задача вектора стала бы «устаревшей» без новой задачи.
+          ...(options.requestEmbedding ? { sourceVersion: { increment: 1 } } : {}),
+        },
+      });
+      if (options.requestEmbedding) {
+        await this.enqueue(input.productId, tx as unknown as DbTransaction);
+      }
+    };
+
+    if (options.tx) {
+      await execute(asTransaction(options.tx));
+      return;
+    }
+    await this.prisma.$transaction(execute);
+  }
+
+  async applyCategories(categories: readonly CategorySearchSnapshot[]): Promise<void> {
+    if (categories.length === 0) {
+      return;
+    }
+    await this.prisma.$transaction(
+      categories.map((category) =>
+        this.prisma.searchCategory.upsert({
+          where: { slug: category.slug },
+          create: { slug: category.slug, path: category.path, name: category.name },
+          update: { path: category.path, name: category.name },
+        }),
+      ),
+    );
+  }
+
+  async removeProjection(productId: string): Promise<void> {
+    await this.prisma.$transaction([
+      this.prisma.productEmbedding.deleteMany({ where: { productId } }),
+      this.prisma.embeddingJob.deleteMany({ where: { productId } }),
+      this.prisma.productSearchDoc.deleteMany({ where: { productId } }),
+    ]);
+  }
+
+  async loadSource(productId: string): Promise<EmbeddingSource | null> {
+    const row = await this.prisma.productSearchDoc.findUnique({ where: { productId } });
     if (!row) {
       return null;
     }
-
     return {
-      productId: row.id,
-      shopId: row.shopId,
+      productId: row.productId,
+      sourceVersion: row.sourceVersion,
       title: row.title,
       description: row.description,
       materials: row.materials,
       tags: row.tags,
-      categoryPath: row.categoryPath ?? '',
-      variants: (row.variants ?? []).map((variant) => ({
-        title: variant.title,
-        attributes: toStringRecord(variant.attributes),
-      })),
-      priceFromMinor: row.priceFromMinor,
-      inStock: row.inStock,
-      isPublished: row.status === 'PUBLISHED',
-      isHidden: row.isHidden,
-      publishedAt: row.publishedAt,
+      categoryPath: row.categoryPath,
+      categoryTitle: row.categoryTitle,
+      variants: toDocumentVariants(row.variants),
     };
   }
 
-  async findDocSourceHash(productId: string): Promise<string | null> {
-    const rows = await this.prisma.$queryRaw<{ sourceHash: string }[]>`
-      SELECT "sourceHash" FROM "search"."ProductSearchDoc" WHERE "productId" = ${productId}
-    `;
-    return rows[0]?.sourceHash ?? null;
+  async findEmbeddingSourceHash(productId: string, model: string): Promise<string | null> {
+    const row = await this.prisma.productEmbedding.findFirst({
+      where: { productId, model },
+      select: { sourceHash: true },
+    });
+    return row?.sourceHash ?? null;
   }
 
   async findEmbeddingModel(productId: string): Promise<string | null> {
@@ -199,38 +216,18 @@ export class PrismaSearchRepository extends SearchRepository {
     return rows.length;
   }
 
-  async saveDocAndEmbedding(input: SaveEmbeddingInput): Promise<void> {
+  async saveDocAndEmbedding(input: SaveEmbeddingInput): Promise<boolean> {
     const { source } = input;
 
-    await this.prisma.$transaction(async (tx) => {
-      await tx.productSearchDoc.upsert({
-        where: { productId: source.productId },
-        create: {
-          productId: source.productId,
-          shopId: source.shopId,
-          categoryPath: source.categoryPath,
-          title: source.title,
-          document: input.document,
-          priceFromMinor: source.priceFromMinor,
-          inStock: source.inStock,
-          isPublished: source.isPublished,
-          isHidden: source.isHidden,
-          sourceHash: input.sourceHash,
-          publishedAt: source.publishedAt,
-        },
-        update: {
-          shopId: source.shopId,
-          categoryPath: source.categoryPath,
-          title: source.title,
-          document: input.document,
-          priceFromMinor: source.priceFromMinor,
-          inStock: source.inStock,
-          isPublished: source.isPublished,
-          isHidden: source.isHidden,
-          sourceHash: input.sourceHash,
-          publishedAt: source.publishedAt,
-        },
+    return this.prisma.$transaction(async (tx) => {
+      // Снимок мог обновиться, пока считалась модель: не перезаписываем более новый.
+      const updated = await tx.productSearchDoc.updateMany({
+        where: { productId: source.productId, sourceVersion: source.sourceVersion },
+        data: { document: input.document, sourceHash: input.sourceHash },
       });
+      if (updated.count === 0) {
+        return false;
+      }
 
       // Prisma не принимает `vector` в параметрах: литерал + приведение типа (§7.5).
       await tx.$executeRaw`
@@ -243,6 +240,7 @@ export class PrismaSearchRepository extends SearchRepository {
                "embedding" = EXCLUDED."embedding",
                "updatedAt" = now()
       `;
+      return true;
     });
   }
 
@@ -267,32 +265,12 @@ export class PrismaSearchRepository extends SearchRepository {
     });
   }
 
-  async refreshProjection(productId: string, tx?: DbTransaction): Promise<void> {
-    // Проекция без вызова модели: цена, наличие, публикация и скрытие (§7.3.1).
-    const sql = `
-      UPDATE "search"."ProductSearchDoc" d
-         SET "priceFromMinor" = p."priceFromMinor",
-             "inStock" = EXISTS (
-               SELECT 1 FROM "catalog"."ProductVariant" v
-                WHERE v."productId" = p."id" AND v."isActive"
-                  AND (v."stockQty" IS NULL OR v."stockQty" - v."reservedQty" > 0)
-             ),
-             "isPublished" = (p."status" = 'PUBLISHED'),
-             "isHidden" = p."isHidden",
-             "updatedAt" = now()
-        FROM "catalog"."Product" p
-       WHERE d."productId" = p."id" AND p."id" = $1
-    `;
-    const db = tx ? asTransaction(tx) : this.prisma;
-    await db.$executeRawUnsafe(sql, productId);
-  }
-
   async searchByVector(input: VectorSearchInput): Promise<SearchRow[]> {
     if (input.shopIds.length === 0) {
       return [];
     }
 
-    // MVP: cross-module read — slug, картинки и путь категории берутся JOIN-ом (§4).
+    // Все поля выдачи уже в `ProductSearchDoc`: JOIN с `catalog` не нужен.
     // Порог не применяется: в поиске важен порядок, а не отсечение (MVP §7.5).
     const vector = toVectorLiteral(input.vector);
     const categoryPath = input.categoryPath ?? null;
@@ -303,21 +281,20 @@ export class PrismaSearchRepository extends SearchRepository {
       SELECT d."productId"      AS "productId",
              d."shopId"         AS "shopId",
              d."title"          AS "title",
-             p."slug"           AS "slug",
+             d."slug"           AS "slug",
              d."priceFromMinor" AS "priceFromMinor",
-             p."imageUrls"      AS "imageUrls",
+             d."imageCardUrls"  AS "imageUrls",
+             d."imageThumbUrls" AS "imageThumbUrls",
              d."publishedAt"    AS "publishedAt",
              1 - (e."embedding" <=> ${vector}::vector) AS "score"
         FROM "search"."ProductSearchDoc" d
         JOIN "search"."ProductEmbedding" e
           ON e."productId" = d."productId" AND e."model" = ${input.model}
-        JOIN "catalog"."Product" p ON p."id" = d."productId"
-        JOIN "catalog"."Category" c ON c."id" = p."categoryId"
        WHERE d."isPublished"
          AND NOT d."isHidden"
          AND d."shopId" IN (${Prisma.join(input.shopIds)})
          AND (${!input.inStock}::boolean OR d."inStock")
-         AND (${categoryPath}::text IS NULL OR c."path" LIKE ${categoryPath}::text || '%')
+         AND (${categoryPath}::text IS NULL OR d."categoryPath" LIKE ${categoryPath}::text || '%')
          AND (${minPriceMinor}::int IS NULL OR d."priceFromMinor" >= ${minPriceMinor}::int)
          AND (${maxPriceMinor}::int IS NULL OR d."priceFromMinor" <= ${maxPriceMinor}::int)
        ORDER BY e."embedding" <=> ${vector}::vector ASC,
@@ -344,20 +321,19 @@ export class PrismaSearchRepository extends SearchRepository {
       SELECT d."productId"      AS "productId",
              d."shopId"         AS "shopId",
              d."title"          AS "title",
-             p."slug"           AS "slug",
+             d."slug"           AS "slug",
              d."priceFromMinor" AS "priceFromMinor",
-             p."imageUrls"      AS "imageUrls",
+             d."imageCardUrls"  AS "imageUrls",
+             d."imageThumbUrls" AS "imageThumbUrls",
              d."publishedAt"    AS "publishedAt",
              ts_rank_cd(to_tsvector('russian', d."document"), q) AS "score"
         FROM "search"."ProductSearchDoc" d
-        JOIN "catalog"."Product" p ON p."id" = d."productId"
-        JOIN "catalog"."Category" c ON c."id" = p."categoryId"
         CROSS JOIN plainto_tsquery('russian', ${input.query}) AS q
        WHERE d."isPublished"
          AND NOT d."isHidden"
          AND d."shopId" IN (${Prisma.join(input.shopIds)})
          AND (${!input.inStock}::boolean OR d."inStock")
-         AND (${categoryPath}::text IS NULL OR c."path" LIKE ${categoryPath}::text || '%')
+         AND (${categoryPath}::text IS NULL OR d."categoryPath" LIKE ${categoryPath}::text || '%')
          AND (${minPriceMinor}::int IS NULL OR d."priceFromMinor" >= ${minPriceMinor}::int)
          AND (${maxPriceMinor}::int IS NULL OR d."priceFromMinor" <= ${maxPriceMinor}::int)
          AND to_tsvector('russian', d."document") @@ q
@@ -389,23 +365,22 @@ export class PrismaSearchRepository extends SearchRepository {
       SELECT d."productId"      AS "productId",
              d."shopId"         AS "shopId",
              d."title"          AS "title",
-             p."slug"           AS "slug",
+             d."slug"           AS "slug",
              d."priceFromMinor" AS "priceFromMinor",
-             p."imageUrls"      AS "imageUrls",
+             d."imageCardUrls"  AS "imageUrls",
+             d."imageThumbUrls" AS "imageThumbUrls",
              d."publishedAt"    AS "publishedAt",
              1 - (e."embedding" <=> source."vector") AS "score"
         FROM "search"."ProductSearchDoc" d
         JOIN "search"."ProductEmbedding" e
           ON e."productId" = d."productId" AND e."model" = ${input.model}
-        JOIN "catalog"."Product" p ON p."id" = d."productId"
-        JOIN "catalog"."Category" c ON c."id" = p."categoryId"
         CROSS JOIN source
        WHERE d."productId" <> ${input.productId}
          AND d."isPublished"
          AND NOT d."isHidden"
          AND d."shopId" IN (${Prisma.join(input.shopIds)})
          AND (${!input.inStock}::boolean OR d."inStock")
-         AND (${categoryPath}::text IS NULL OR c."path" LIKE ${categoryPath}::text || '%')
+         AND (${categoryPath}::text IS NULL OR d."categoryPath" LIKE ${categoryPath}::text || '%')
          AND (${minPriceMinor}::int IS NULL OR d."priceFromMinor" >= ${minPriceMinor}::int)
          AND (${maxPriceMinor}::int IS NULL OR d."priceFromMinor" <= ${maxPriceMinor}::int)
          AND (1 - (e."embedding" <=> source."vector")) >= ${input.threshold}::float8
@@ -434,12 +409,51 @@ export class PrismaSearchRepository extends SearchRepository {
     });
   }
 
+  async replaceCartSignals(userId: string, productIds: readonly string[]): Promise<void> {
+    const unique = [...new Set(productIds.filter((productId) => productId.length > 0))];
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.userProductSignal.updateMany({
+        where:
+          unique.length > 0
+            ? { userId, inCart: true, productId: { notIn: unique } }
+            : { userId, inCart: true },
+        data: { inCart: false },
+      });
+
+      for (const productId of unique) {
+        await tx.userProductSignal.upsert({
+          where: { userId_productId: { userId, productId } },
+          create: { userId, productId, inCart: true },
+          update: { inCart: true },
+        });
+      }
+    });
+  }
+
+  async markOrdered(userId: string, productIds: readonly string[]): Promise<void> {
+    const unique = [...new Set(productIds.filter((productId) => productId.length > 0))];
+    if (unique.length === 0) {
+      return;
+    }
+
+    await this.prisma.$transaction(
+      unique.map((productId) =>
+        this.prisma.userProductSignal.upsert({
+          where: { userId_productId: { userId, productId } },
+          create: { userId, productId, ordered: true },
+          update: { ordered: true },
+        }),
+      ),
+    );
+  }
+
   async findTasteRecommendations(input: TasteRecommendationsInput): Promise<SearchRow[]> {
     if (input.shopIds.length === 0) {
       return [];
     }
 
-    // MVP: cross-module read — `cart.*` и `orders.*` читаются только `search` (MVP §4).
+    // Исключения — из `UserProductSignal`: `search` не читает `cart.*`/`orders.*`.
     // Веса влияют на отбор товаров в окно, а не на усреднение: pgvector не умеет
     // взвешенное среднее, а свой агрегат ради MVP не нужен (MVP §7.6).
     const rows = await this.prisma.$queryRaw<RawSearchRow[]>`
@@ -472,29 +486,23 @@ export class PrismaSearchRepository extends SearchRepository {
       excluded AS (
         SELECT "productId" FROM recent
         UNION
-        SELECT ci."productId"
-          FROM "cart"."CartItem" ci
-          JOIN "cart"."Cart" c ON c."id" = ci."cartId"
-         WHERE c."userId" = ${input.userId}
-        UNION
-        SELECT oi."productId"
-          FROM "orders"."OrderItem" oi
-          JOIN "orders"."Order" o ON o."id" = oi."orderId"
-         WHERE o."buyerUserId" = ${input.userId}
-           AND o."status" IN ('PAID', 'SHIPPED', 'COMPLETED')
+        SELECT ups."productId"
+          FROM "search"."UserProductSignal" ups
+         WHERE ups."userId" = ${input.userId}
+           AND (ups."inCart" OR ups."ordered")
       )
       SELECT d."productId"      AS "productId",
              d."shopId"         AS "shopId",
              d."title"          AS "title",
-             p."slug"           AS "slug",
+             d."slug"           AS "slug",
              d."priceFromMinor" AS "priceFromMinor",
-             p."imageUrls"      AS "imageUrls",
+             d."imageCardUrls"  AS "imageUrls",
+             d."imageThumbUrls" AS "imageThumbUrls",
              d."publishedAt"    AS "publishedAt",
              1 - (e."embedding" <=> t."vector") AS "score"
         FROM taste t
         JOIN "search"."ProductEmbedding" e ON e."model" = ${input.model}
         JOIN "search"."ProductSearchDoc" d ON d."productId" = e."productId"
-        JOIN "catalog"."Product" p ON p."id" = d."productId"
        WHERE t."vector" IS NOT NULL
          AND d."isPublished"
          AND NOT d."isHidden"
@@ -515,8 +523,8 @@ export class PrismaSearchRepository extends SearchRepository {
       return [];
     }
 
-    // Популярное читает `catalog.Product`, а не проекцию: при выключенном AI
-    // документов и векторов может не быть, но витрина обязана работать (MVP §7.7).
+    // Популярное читает свою проекцию: при выключенном AI документ всё равно есть,
+    // а векторы не нужны — витрина обязана работать (MVP §7.7).
     const rows = await this.prisma.$queryRaw<RawSearchRow[]>`
       WITH ranked AS (
         SELECT ui."productId",
@@ -541,63 +549,67 @@ export class PrismaSearchRepository extends SearchRepository {
       excluded AS (
         SELECT "productId" FROM recent
         UNION
-        SELECT ci."productId"
-          FROM "cart"."CartItem" ci
-          JOIN "cart"."Cart" c ON c."id" = ci."cartId"
-         WHERE c."userId" = ${input.userId}
-        UNION
-        SELECT oi."productId"
-          FROM "orders"."OrderItem" oi
-          JOIN "orders"."Order" o ON o."id" = oi."orderId"
-         WHERE o."buyerUserId" = ${input.userId}
-           AND o."status" IN ('PAID', 'SHIPPED', 'COMPLETED')
+        SELECT ups."productId"
+          FROM "search"."UserProductSignal" ups
+         WHERE ups."userId" = ${input.userId}
+           AND (ups."inCart" OR ups."ordered")
       )
-      SELECT p."id"             AS "productId",
-             p."shopId"         AS "shopId",
-             p."title"          AS "title",
-             p."slug"           AS "slug",
-             p."priceFromMinor" AS "priceFromMinor",
-             p."imageUrls"      AS "imageUrls",
-             p."publishedAt"    AS "publishedAt",
+      SELECT d."productId"      AS "productId",
+             d."shopId"         AS "shopId",
+             d."title"          AS "title",
+             d."slug"           AS "slug",
+             d."priceFromMinor" AS "priceFromMinor",
+             d."imageCardUrls"  AS "imageUrls",
+             d."imageThumbUrls" AS "imageThumbUrls",
+             d."publishedAt"    AS "publishedAt",
              0::float8          AS "score"
-        FROM "catalog"."Product" p
-       WHERE p."status" = 'PUBLISHED'
-         AND NOT p."isHidden"
-         AND p."shopId" IN (${Prisma.join(input.shopIds)})
-         AND EXISTS (
-           SELECT 1
-             FROM "catalog"."ProductVariant" v
-            WHERE v."productId" = p."id"
-              AND v."isActive"
-              AND (v."stockQty" IS NULL OR v."stockQty" - v."reservedQty" > 0)
-         )
-         AND p."id" NOT IN (SELECT "productId" FROM excluded)
-       ORDER BY p."salesCount" DESC,
-                p."publishedAt" DESC NULLS LAST,
-                p."id" ASC
+        FROM "search"."ProductSearchDoc" d
+       WHERE d."isPublished"
+         AND NOT d."isHidden"
+         AND d."inStock"
+         AND d."shopId" IN (${Prisma.join(input.shopIds)})
+         AND d."productId" NOT IN (SELECT "productId" FROM excluded)
+       ORDER BY d."salesCount" DESC,
+                d."publishedAt" DESC NULLS LAST,
+                d."productId" ASC
        LIMIT ${input.limit}
     `;
 
     return rows.map(toSearchRow);
   }
 
+  async deleteInteractionsBefore(before: Date): Promise<number> {
+    const result = await this.prisma.userInteraction.deleteMany({
+      where: { createdAt: { lt: before } },
+    });
+    return result.count;
+  }
+
+  async deleteFinishedJobsBefore(before: Date): Promise<number> {
+    const result = await this.prisma.embeddingJob.deleteMany({
+      where: { status: { in: ['DONE', 'FAILED'] }, updatedAt: { lt: before } },
+    });
+    return result.count;
+  }
+
   async findCategoryPath(slug: string): Promise<string | null> {
-    // MVP: cross-module read (MVP §4).
-    const rows = await this.prisma.$queryRaw<{ path: string }[]>`
-      SELECT "path" FROM "catalog"."Category" WHERE "slug" = ${slug}
-    `;
-    return rows[0]?.path ?? null;
+    const row = await this.prisma.searchCategory.findUnique({
+      where: { slug },
+      select: { path: true },
+    });
+    return row?.path ?? null;
   }
 
   async productExists(productId: string): Promise<boolean> {
-    // MVP: cross-module read (MVP §4).
-    const rows = await this.prisma.$queryRaw<{ id: string }[]>`
-      SELECT "id" FROM "catalog"."Product" WHERE "id" = ${productId}
-    `;
-    return rows.length > 0;
+    const row = await this.prisma.productSearchDoc.findUnique({
+      where: { productId },
+      select: { productId: true },
+    });
+    return row !== null;
   }
 
-  async assertEmbeddingDimensions(expected: number): Promise<void> {    const rows = await this.prisma.$queryRaw<DimensionRow[]>`
+  async assertEmbeddingDimensions(expected: number): Promise<void> {
+    const rows = await this.prisma.$queryRaw<DimensionRow[]>`
       SELECT a."atttypmod" AS "dims"
         FROM pg_attribute a
         JOIN pg_class c ON c."oid" = a."attrelid"
@@ -625,6 +637,7 @@ function toSearchRow(row: RawSearchRow): SearchRow {
     slug: row.slug,
     priceFromMinor: row.priceFromMinor,
     imageUrls: row.imageUrls,
+    imageThumbUrls: row.imageThumbUrls,
     publishedAt: row.publishedAt,
     // Нулевой вектор даёт NaN в косинусе: такая строка не должна ломать сортировку в UI.
     score: row.score !== null && Number.isFinite(row.score) ? row.score : 0,
@@ -640,6 +653,25 @@ function toVectorLiteral(vector: readonly number[]): string {
     throw new Error('EMBEDDING_INVALID_VECTOR: вектор пуст или содержит NaN');
   }
   return `[${vector.join(',')}]`;
+}
+
+function toDocumentVariants(value: Prisma.JsonValue): DocumentVariant[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const result: DocumentVariant[] = [];
+  for (const item of value) {
+    if (item === null || typeof item !== 'object' || Array.isArray(item)) {
+      continue;
+    }
+    const record = item as Record<string, unknown>;
+    const title = typeof record.title === 'string' ? record.title : '';
+    if (title.length === 0) {
+      continue;
+    }
+    result.push({ title, attributes: toStringRecord(record.attributes) });
+  }
+  return result;
 }
 
 function toStringRecord(value: unknown): Record<string, string> {

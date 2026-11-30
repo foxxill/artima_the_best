@@ -26,7 +26,12 @@ export interface Product {
   readonly description: string;
   readonly materials: readonly string[];
   readonly tags: readonly string[];
+  /** Полные URL для карточки товара. */
   readonly imageUrls: readonly string[];
+  /** `card`-URL для сетки. */
+  readonly imageCardUrls: readonly string[];
+  /** `thumb`-URL для миниатюр. */
+  readonly imageThumbUrls: readonly string[];
   readonly status: ProductStatus;
   readonly isHidden: boolean;
   readonly publishedAt: Date | null;
@@ -50,7 +55,10 @@ export interface ProductListItem {
   readonly slug: string;
   readonly title: string;
   readonly priceFromMinor: number;
+  /** Облегчённая проекция для сетки: `card`-URL. */
   readonly imageUrls: readonly string[];
+  /** Миниатюры того же порядка: для компактных блоков. */
+  readonly imageThumbUrls: readonly string[];
   readonly publishedAt: Date;
   /** Срок изготовления: карточка показывает бейдж «под заказ». */
   readonly leadTimeDays: number | null;
@@ -69,7 +77,9 @@ export interface ProductListRow {
   readonly slug: string;
   readonly title: string;
   readonly priceFromMinor: number;
+  /** `card`-URL из проекции `Product.imageCardUrls`. */
   readonly imageUrls: readonly string[];
+  readonly imageThumbUrls: readonly string[];
   readonly publishedAt: Date;
   readonly leadTimeDays: number | null;
   readonly tags: readonly string[];

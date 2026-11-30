@@ -224,6 +224,36 @@ describe('Этап 2.3: загрузка файлов и галерея това
       .get(`/api/shops/${shop1.slug}/products/pled-media${suffix}`)
       .expect(200);
     expect(publishedCard.body.imageUrls).toEqual([media.urls.full, external]);
+
+    const listing = await request(server)
+      .get(`/api/products?category=e2e-media-cat${suffix}&limit=48`)
+      .expect(200);
+    const item = listing.body.items.find((row: { id: string }) => row.id === productId);
+    expect(item?.imageUrls).toEqual([media.urls.card, external]);
+    expect(item?.imageThumbUrls).toEqual([media.urls.thumb, external]);
+  });
+
+  it('удаление медиа: привязанный файл 409, после отсоединения 204', async () => {
+    const media = await uploadImage(seller1, await png());
+
+    await seller1
+      .patch(`/api/seller/products/${productId}`)
+      .send({ imageMediaIds: [media.id] })
+      .expect(200);
+
+    const inUse = await seller1.delete(`/api/media/${media.id}`).expect(409);
+    expect(inUse.body.code).toBe('MEDIA_IN_USE');
+
+    await seller1
+      .patch(`/api/seller/products/${productId}`)
+      .send({ imageUrls: ['https://example.com/only-photo.png'] })
+      .expect(200);
+
+    await seller1.delete(`/api/media/${media.id}`).expect(204);
+    await seller1.delete(`/api/media/${media.id}`).expect(204);
+
+    const foreign = await seller2.delete(`/api/media/${media.id}`).expect(404);
+    expect(foreign.body.code).toBe('MEDIA_NOT_FOUND');
   });
 
   it('правка галереи заменяет её целиком', async () => {

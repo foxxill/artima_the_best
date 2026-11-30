@@ -52,6 +52,9 @@
 
 Листинг — keyset-курсор по ключу сортировки. Ответ `{ items, nextCursor }`; элемент содержит
 `tags`, `category { slug, name }` и `leadTimeDays` — из них витрина строит коллекции и бейджи.
+`imageUrls` в листинге — `card`-URL, `imageThumbUrls` — `thumb`; карточка товара отдаёт `full`.
+Элементы `/api/search`, `/api/products/:id/similar` и `/api/recommendations` берут те же
+`slug`/`imageUrls`/`imageThumbUrls` из `search.ProductSearchDoc`.
 
 - `tags=лимит,кастом` — OR-семантика, регистр не важен; неизвестный тег даёт пустую выдачу, не ошибку;
 - `sort=new` — по `publishedAt`, `price_asc`/`price_desc` — по `priceFromMinor`;
@@ -136,10 +139,13 @@
    `{ mediaId, uploadUrl, expiresAt, maxBytes }`;
 2. `PUT <uploadUrl>` с файлом и тем же `content-type`;
 3. `POST /api/media/:mediaId/complete` →
-   `{ id, status: "READY", width, height, urls: { full, card, thumb } }`.
+   `{ id, status: "READY", width, height, urls: { full, card, thumb } }`;
+4. `DELETE /api/media/:mediaId` → `204`. Привязанный к товару файл — `409 MEDIA_IN_USE`:
+   сначала уберите его из галереи.
 
 Сервер проверяет реальный формат через `sharp`, перекодирует в webp и удаляет исходник.
 Лимиты: 10 МБ, 10 фото на товар, JPEG/PNG/WebP/AVIF. Без `S3_*` — `503 MEDIA_UNAVAILABLE`.
+Привязка файлов к товару хранится в `media.MediaUsage`; `media` не читает `catalog.*`.
 
 ## Реестр кодов ошибок
 
@@ -147,6 +153,7 @@
 `NO_ACTIVE_VARIANTS`, `UNAUTHORIZED`, `INVALID_TOKEN`, `ROLE_REQUIRED`, `ACCOUNT_BLOCKED`,
 `SHOP_NOT_FOUND`, `PRODUCT_NOT_FOUND`, `VARIANT_NOT_FOUND`, `CATEGORY_NOT_FOUND`,
 `PROFILE_NOT_FOUND`, `ACCOUNT_NOT_FOUND`, `CART_ITEM_NOT_FOUND`, `MEDIA_NOT_FOUND`,
+`MEDIA_IN_USE`,
 `ORDER_NOT_FOUND`, `SHOP_ALREADY_EXISTS`, `SLUG_TAKEN`, `PRODUCT_SLUG_TAKEN`,
 `VARIANT_CONFLICT`, `OUT_OF_STOCK`, `MTO_WITH_ACTIVE_RESERVATIONS`, `STOCK_BELOW_RESERVED`,
 `PRICE_CHANGED`, `CART_ITEM_UNAVAILABLE`, `CART_EMPTY`, `IDEMPOTENCY_KEY_REQUIRED`,
@@ -163,7 +170,11 @@
 
 | `POST` | `/api/seller/products` | черновик с вариантами; `priceFromMinor` считается по активным |
 | `PATCH` | `/api/seller/products/:id` | поля товара, галерея, полная замена `variants` |
-| `POST` | `/api/seller/products/:id/publish` | идемпотентная публикация |
+| `POST` | `/api/seller/products/:id/publish` | идемпотентная публикация; архивный товар сначала `restore` |
+| `POST` | `/api/seller/products/:id/unpublish` | `PUBLISHED → DRAFT` |
+| `POST` | `/api/seller/products/:id/archive` | `DRAFT/PUBLISHED → ARCHIVED` |
+| `POST` | `/api/seller/products/:id/restore` | `ARCHIVED → DRAFT` |
+| `PATCH` | `/api/seller/products/:id/visibility` | `{ isHidden: boolean }`; товар остаётся в статусе |
 | `PATCH` | `/api/seller/products/:id/variants/:variantId/stock` | остаток или `null` (безлимит) |
 
 Галерея: `imageMediaIds` (загруженные файлы) идут перед `imageUrls` (legacy-ссылки), всего

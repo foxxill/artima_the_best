@@ -82,6 +82,7 @@ interface Overrides {
 
 function build(overrides: Overrides = {}) {
   const media = {
+    assertAttachable: vi.fn(async () => undefined),
     createPending: vi.fn(async (data: { storageKey: string }) =>
       asset({ status: 'PENDING', derivatives: [], storageKey: data.storageKey }),
     ),
@@ -89,6 +90,12 @@ function build(overrides: Overrides = {}) {
     findByIds: vi.fn(async () => [asset()]),
     markReady: vi.fn(async () => asset()),
     markFailed: vi.fn(async () => undefined),
+    markDeleted: vi.fn(async () => undefined),
+    syncUsages: vi.fn(async () => undefined),
+    deleteUsagesForOwner: vi.fn(async () => undefined),
+    countUsages: vi.fn(async () => 0),
+    findPendingCleanupIds: vi.fn(async () => []),
+    findOrphanReadyIds: vi.fn(async () => []),
     ...overrides.media,
   };
   const storage = {
@@ -278,7 +285,80 @@ describe('MediaService', () => {
     await expect(ready.service.assertAttachable('u1', ['media-1'])).resolves.toBeUndefined();
   });
 
-  it('getPublicUrls возвращает только READY и берёт `full`', async () => {
+  it('syncProductMedia проверяет владение и синхронизирует использования', async () => {
+    const { service, media } = build();
+
+    await service.syncProductMedia('u1', 'product-1', ['media-1', 'media-1']);
+
+    expect(media.findByIds).toHaveBeenCalledWith(['media-1']);
+    expect(media.syncUsages).toHaveBeenCalledWith('u1', 'PRODUCT', 'product-1', ['media-1']);
+  });
+
+  it('delete удаляет объекты и помечает файл DELETED', async () => {
+    const { service, media, storage } = build();
+
+    await service.delete('u1', 'media-1');
+
+    expect(media.countUsages).toHaveBeenCalledWith('media-1');
+    expect(storage.delete).toHaveBeenCalledWith('media/source/source-1');
+    expect(storage.delete).toHaveBeenCalledWith('media/public/media-1/full.webp');
+    expect(media.markDeleted).toHaveBeenCalledWith('media-1');
+  });
+
+  it('delete не удаляет файл, привязанный к товару', async () => {
+    const { service, media, storage } = build({
+      media: { countUsages: vi.fn(async () => 1) },
+    });
+
+    await expect(service.delete('u1', 'media-1')).rejects.toMatchObject({
+      code: 'MEDIA_IN_USE',
+      httpStatus: 409,
+    });
+    expect(storage.delete).not.toHaveBeenCalled();
+    expect(media.markDeleted).not.toHaveBeenCalled();
+  });
+
+  it('delete идемпотентен для уже удалённого файла', async () => {
+    const { service, media, storage } = build({
+      media: { findById: vi.fn(async () => asset({ status: 'DELETED' })) },
+    });
+
+    await expect(service.delete('u1', 'media-1')).resolves.toBeUndefined();
+    expect(storage.delete).not.toHaveBeenCalled();
+    expect(media.markDeleted).not.toHaveBeenCalled();
+  });
+
+  it('cleanupOrphans удаляет незавершённые и осиротевшие файлы', async () => {
+    const { service, media, storage } = build({
+      media: {
+        findPendingCleanupIds: vi.fn(async () => ['pending-1']),
+        findOrphanReadyIds: vi.fn(async () => ['ready-1']),
+        findById: vi.fn(async (id: string) =>
+          asset({
+            id,
+            storageKey: `media/source/${id}`,
+            status: id === 'pending-1' ? 'PENDING' : 'READY',
+            derivatives: id === 'pending-1' ? [] : asset().derivatives,
+          }),
+        ),
+        countUsages: vi.fn(async () => 0),
+      },
+    });
+
+    const result = await service.cleanupOrphans({
+      pendingBefore: new Date(),
+      readyBefore: new Date(),
+      limit: 10,
+    });
+
+    expect(result).toEqual({ pending: 1, ready: 1 });
+    expect(storage.delete).toHaveBeenCalledWith('media/source/pending-1');
+    expect(storage.delete).toHaveBeenCalledWith('media/source/ready-1');
+    expect(media.markDeleted).toHaveBeenCalledWith('pending-1');
+    expect(media.markDeleted).toHaveBeenCalledWith('ready-1');
+  });
+
+  it('getPublicUrls возвращает только READY и все три проекции', async () => {
     const { service } = build({
       media: {
         findByIds: vi.fn(async () => [
@@ -291,7 +371,14 @@ describe('MediaService', () => {
     const urls = await service.getPublicUrls(['media-1', 'media-2']);
 
     expect([...urls.entries()]).toEqual([
-      ['media-1', 'https://media.test/media/public/media-1/full.webp'],
+      [
+        'media-1',
+        {
+          full: 'https://media.test/media/public/media-1/full.webp',
+          card: 'https://media.test/media/public/media-1/card.webp',
+          thumb: 'https://media.test/media/public/media-1/thumb.webp',
+        },
+      ],
     ]);
   });
 });

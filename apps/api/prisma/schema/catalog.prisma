@@ -50,7 +50,11 @@ model Product {
   description    String
   materials      String[]
   tags           String[]
+  /// Полные URL: карточка товара и снимки корзины/заказа.
   imageUrls      String[]
+  /// Облегчённые проекции для витрины: `card` — сетка, `thumb` — миниатюры.
+  imageCardUrls  String[]      @default([])
+  imageThumbUrls String[]      @default([])
   status         ProductStatus @default(DRAFT)
   isHidden       Boolean       @default(false)
   publishedAt    DateTime?

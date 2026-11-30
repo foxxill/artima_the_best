@@ -1,16 +1,42 @@
 import { Injectable } from '@nestjs/common';
-import type { DbTransaction } from '../../../shared/kernel/persistence/transaction.js';
+import { buildDocument } from '../domain/build-document.js';
+import type {
+  ApplyProductSearchOptions,
+  CategorySearchSnapshot,
+  ProductSearchSnapshot,
+} from '../domain/product-search-snapshot.js';
+import { EmbeddingProvider } from '../domain/ports/embedding-provider.port.js';
 import { SearchRepository } from '../domain/search.repository.js';
+import { hashDocument } from '../domain/source-hash.js';
 
 /**
- * Публичный API `search` для `catalog`: обновить цену/наличие/видимость в проекции
- * без вызова модели (MVP §7.3.1). Вызывается в той же транзакции, что и правка.
+ * Публичный API `search` для `catalog`: принимает полный снимок товара.
+ * `search` сам считает документ и, если нужно, ставит задачу — чужие схемы не читаются.
  */
 @Injectable()
 export class SearchProjection {
-  constructor(private readonly search: SearchRepository) {}
+  constructor(
+    private readonly search: SearchRepository,
+    private readonly provider: EmbeddingProvider,
+  ) {}
 
-  refresh(productId: string, tx?: DbTransaction): Promise<void> {
-    return this.search.refreshProjection(productId, tx);
+  async apply(
+    snapshot: ProductSearchSnapshot,
+    options: ApplyProductSearchOptions,
+  ): Promise<void> {
+    const document = buildDocument(snapshot);
+    const sourceHash = hashDocument(document, this.provider.model, this.provider.dimensions);
+    await this.search.applyProjection(
+      { ...snapshot, document, sourceHash },
+      options,
+    );
+  }
+
+  applyCategories(categories: readonly CategorySearchSnapshot[]): Promise<void> {
+    return this.search.applyCategories(categories);
+  }
+
+  remove(productId: string): Promise<void> {
+    return this.search.removeProjection(productId);
   }
 }

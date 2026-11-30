@@ -107,23 +107,28 @@ async function createProduct(
   });
   productIds.push(product.id);
 
+  const sourceHash = `hash-${product.id}`;
+  await prisma.productSearchDoc.create({
+    data: {
+      productId: product.id,
+      shopId,
+      categoryPath: `/${categorySlug}/`,
+      title: options.title,
+      slug,
+      imageCardUrls: [`https://media.test/${slug}-card.webp`],
+      imageThumbUrls: [`https://media.test/${slug}-thumb.webp`],
+      document: `${options.title}. ${options.title} для рекомендаций.`,
+      priceFromMinor: priceMinor,
+      inStock: stockQty > 0,
+      isPublished: true,
+      isHidden: options.isHidden ?? false,
+      salesCount: options.salesCount ?? 0,
+      sourceHash,
+      publishedAt,
+    },
+  });
+
   if (options.vector) {
-    const sourceHash = `hash-${product.id}`;
-    await prisma.productSearchDoc.create({
-      data: {
-        productId: product.id,
-        shopId,
-        categoryPath: 'E2E рекомендации',
-        title: options.title,
-        document: `${options.title}. ${options.title} для рекомендаций.`,
-        priceFromMinor: priceMinor,
-        inStock: stockQty > 0,
-        isPublished: true,
-        isHidden: options.isHidden ?? false,
-        sourceHash,
-        publishedAt,
-      },
-    });
     await prisma.$executeRaw`
       INSERT INTO "search"."ProductEmbedding"
         ("productId", "model", "sourceHash", "embedding", "updatedAt")
@@ -209,6 +214,9 @@ describe('Этап 7: рекомендации', () => {
       },
     });
     categoryId = category.id;
+    await prisma.searchCategory.create({
+      data: { slug: categorySlug, path: `/${categorySlug}/`, name: 'E2E рекомендации' },
+    });
 
     const shop = await prisma.shop.create({
       data: {
@@ -298,6 +306,7 @@ describe('Этап 7: рекомендации', () => {
     await prisma.profile.deleteMany({ where: { accountId: { in: accountIds } } });
     await prisma.account.deleteMany({ where: { id: { in: accountIds } } });
     await prisma.category.deleteMany({ where: { id: categoryId } });
+    await prisma.searchCategory.deleteMany({ where: { slug: categorySlug } });
     await app?.close();
   });
 

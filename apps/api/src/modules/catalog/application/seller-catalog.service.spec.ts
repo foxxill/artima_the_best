@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { UnitOfWork } from '../../../shared/kernel/persistence/unit-of-work.js';
 import type { MediaService } from '../../media/index.js';
-import type { EmbeddingQueue, SearchProjection } from '../../search/index.js';
+import type { SearchProjection } from '../../search/index.js';
 import type { Shop, ShopsService } from '../../shops/index.js';
 import type { CategoryRepository } from '../domain/category.repository.js';
 import type { ProductVariant, ProductWithVariants } from '../domain/product.entity.js';
@@ -57,6 +57,8 @@ function product(overrides: Partial<ProductWithVariants> = {}): ProductWithVaria
     materials: ['шерсть'],
     tags: [],
     imageUrls: [],
+    imageCardUrls: [],
+    imageThumbUrls: [],
     status: 'DRAFT',
     isHidden: false,
     publishedAt: null,
@@ -85,6 +87,12 @@ function build(stubs: Stubs = {}) {
     update: vi.fn(async () => product()),
     findByShopAndId: vi.fn(async () => product()),
     publish: vi.fn(async () => product({ status: 'PUBLISHED', publishedAt: NOW })),
+    setStatus: vi.fn(async (_shopId: string, _id: string, status: string) =>
+      product({ status: status as ProductWithVariants['status'] }),
+    ),
+    setHidden: vi.fn(async (_shopId: string, _id: string, isHidden: boolean) =>
+      product({ isHidden }),
+    ),
     syncVariants: vi.fn(async () => [variant()]),
     setPriceFrom: vi.fn(async () => undefined),
     ...stubs.products,
@@ -105,14 +113,14 @@ function build(stubs: Stubs = {}) {
   const shops = { getMyShop: vi.fn(async () => stubs.shop ?? shop) };
   const media = {
     assertAttachable: vi.fn(async () => undefined),
-    getPublicUrls: vi.fn(async () => new Map<string, string>()),
+    syncProductMedia: vi.fn(async () => undefined),
+    getPublicUrls: vi.fn(async () => new Map()),
     ...stubs.media,
   };
   const uow = {
     run: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => callback({})),
   };
-  const embeddings = { enqueue: vi.fn(async () => undefined) };
-  const projection = { refresh: vi.fn(async () => undefined) };
+  const projection = { apply: vi.fn(async () => undefined) };
 
   const service = new SellerCatalogService(
     products as unknown as ProductRepository,
@@ -121,11 +129,10 @@ function build(stubs: Stubs = {}) {
     shops as unknown as ShopsService,
     media as unknown as MediaService,
     uow as unknown as UnitOfWork,
-    embeddings as unknown as EmbeddingQueue,
     projection as unknown as SearchProjection,
   );
 
-  return { service, products, categories, stock, shops, media, uow, embeddings, projection };
+  return { service, products, categories, stock, shops, media, uow, projection };
 }
 
 const createBody = {
@@ -226,6 +233,77 @@ describe('SellerCatalogService', () => {
     expect(args?.[3]).toBeInstanceOf(Date);
   });
 
+  it('снимает товар с публикации и обновляет проекцию', async () => {
+    const { service, products, projection } = build({
+      products: { findByShopAndId: vi.fn(async () => product({ status: 'PUBLISHED', publishedAt: NOW })) },
+    });
+
+    const result = await service.unpublishProduct('u1', 'p1');
+
+    expect(result.status).toBe('DRAFT');
+    expect(products.setStatus).toHaveBeenCalledWith('shop-1', 'p1', 'DRAFT', expect.anything());
+    expect(projection.apply).toHaveBeenCalledWith(expect.objectContaining({ productId: 'p1' }), expect.anything());
+  });
+
+  it('снятие с публикации черновика идемпотентно', async () => {
+    const { service, products } = build();
+
+    const result = await service.unpublishProduct('u1', 'p1');
+
+    expect(result.status).toBe('DRAFT');
+    expect(products.setStatus).not.toHaveBeenCalled();
+  });
+
+  it('архивирует и восстанавливает товар', async () => {
+    const archived = build({
+      products: {
+        findByShopAndId: vi.fn(async () => product({ status: 'PUBLISHED', publishedAt: NOW })),
+      },
+    });
+
+    await archived.service.archiveProduct('u1', 'p1');
+    expect(archived.products.setStatus).toHaveBeenCalledWith(
+      'shop-1',
+      'p1',
+      'ARCHIVED',
+      expect.anything(),
+    );
+
+    const restored = build({
+      products: { findByShopAndId: vi.fn(async () => product({ status: 'ARCHIVED' })) },
+    });
+    const result = await restored.service.restoreProduct('u1', 'p1');
+    expect(result.status).toBe('DRAFT');
+    expect(restored.products.setStatus).toHaveBeenCalledWith(
+      'shop-1',
+      'p1',
+      'DRAFT',
+      expect.anything(),
+    );
+  });
+
+  it('не публикует архивный товар без restore', async () => {
+    const { service, products } = build({
+      products: { findByShopAndId: vi.fn(async () => product({ status: 'ARCHIVED' })) },
+    });
+
+    await expect(service.publishProduct('u1', 'p1')).rejects.toMatchObject({
+      code: 'INVALID_STATUS_TRANSITION',
+      httpStatus: 412,
+    });
+    expect(products.publish).not.toHaveBeenCalled();
+  });
+
+  it('скрывает товар из витрины без смены статуса', async () => {
+    const { service, products, projection } = build();
+
+    const result = await service.setProductVisibility('u1', 'p1', true);
+
+    expect(result.isHidden).toBe(true);
+    expect(products.setHidden).toHaveBeenCalledWith('shop-1', 'p1', true, expect.anything());
+    expect(projection.apply).toHaveBeenCalledWith(expect.objectContaining({ productId: 'p1' }), expect.anything());
+  });
+
   it('не даёт править вариант из чужого товара', async () => {
     const { service, stock } = build();
 
@@ -248,7 +326,17 @@ describe('SellerCatalogService', () => {
     const { service, products, media } = build({
       media: {
         getPublicUrls: vi.fn(
-          async () => new Map([['m1', 'https://cdn.example.com/m1/full.webp']]),
+          async () =>
+            new Map([
+              [
+                'm1',
+                {
+                  full: 'https://cdn.example.com/m1/full.webp',
+                  card: 'https://cdn.example.com/m1/card.webp',
+                  thumb: 'https://cdn.example.com/m1/thumb.webp',
+                },
+              ],
+            ]),
         ),
       },
     });
@@ -266,6 +354,8 @@ describe('SellerCatalogService', () => {
             mediaId: string | null;
             externalUrl: string | null;
             url: string;
+            cardUrl: string;
+            thumbUrl: string;
             position: number;
             isCover: boolean;
             alt: string | null;
@@ -279,6 +369,8 @@ describe('SellerCatalogService', () => {
         mediaId: 'm1',
         externalUrl: null,
         url: 'https://cdn.example.com/m1/full.webp',
+        cardUrl: 'https://cdn.example.com/m1/card.webp',
+        thumbUrl: 'https://cdn.example.com/m1/thumb.webp',
         position: 0,
         isCover: true,
         alt: null,
@@ -287,12 +379,14 @@ describe('SellerCatalogService', () => {
         mediaId: null,
         externalUrl: 'https://example.com/photo.png',
         url: 'https://example.com/photo.png',
+        cardUrl: 'https://example.com/photo.png',
+        thumbUrl: 'https://example.com/photo.png',
         position: 1,
         isCover: false,
         alt: null,
       },
     ]);
-    expect(media.assertAttachable).toHaveBeenCalledWith('u1', ['m1']);
+    expect(media.syncProductMedia).toHaveBeenCalledWith('u1', expect.any(String), ['m1']);
   });
 
   it('не привязывает чужой файл: ошибка media не создаёт товар', async () => {
@@ -314,7 +408,7 @@ describe('SellerCatalogService', () => {
   });
 
   it('правка цены варианта не создаёт задачу эмбеддинга', async () => {
-    const { service, products, embeddings, projection } = build({
+    const { service, products, projection } = build({
       products: { syncVariants: vi.fn(async () => [variant({ priceMinor: 500_000 })]) },
     });
 
@@ -323,22 +417,22 @@ describe('SellerCatalogService', () => {
     });
 
     expect(products.setPriceFrom).toHaveBeenCalledWith('p1', 500_000, expect.anything());
-    expect(embeddings.enqueue).not.toHaveBeenCalled();
-    expect(projection.refresh).toHaveBeenCalledWith('p1', expect.anything());
+    expect(projection.apply).toHaveBeenCalledWith(expect.objectContaining({ productId: 'p1' }), expect.objectContaining({ requestEmbedding: false }));
+    expect(projection.apply).toHaveBeenCalledWith(expect.objectContaining({ productId: 'p1' }), expect.anything());
   });
 
   it('правка названия варианта ставит задачу пересчёта', async () => {
-    const { service, embeddings } = build();
+    const { service, projection } = build();
 
     await service.updateProduct('u1', 'p1', {
       variants: [{ id: 'v1', title: 'Серый XL', priceMinor: 450_000, attributes: {} }],
     });
 
-    expect(embeddings.enqueue).toHaveBeenCalledWith('p1', expect.anything());
+    expect(projection.apply).toHaveBeenCalledWith(expect.objectContaining({ productId: 'p1' }), expect.objectContaining({ requestEmbedding: true }));
   });
 
   it('правка остатка через варианты идёт через StockRepository в той же транзакции', async () => {
-    const { service, stock, embeddings } = build();
+    const { service, stock, projection } = build();
 
     await service.updateProduct('u1', 'p1', {
       variants: [{ id: 'v1', title: 'Серый 130x170', priceMinor: 450_000, stockQty: 7, attributes: {} }],
@@ -349,25 +443,25 @@ describe('SellerCatalogService', () => {
       { stockQty: 7, note: 'Правка товара' },
       expect.anything(),
     );
-    expect(embeddings.enqueue).not.toHaveBeenCalled();
+    expect(projection.apply).toHaveBeenCalledWith(expect.objectContaining({ productId: 'p1' }), expect.objectContaining({ requestEmbedding: false }));
   });
 
   it('публикация ставит задачу и обновляет проекцию в транзакции', async () => {
-    const { service, embeddings, projection } = build();
+    const { service, projection } = build();
 
     await service.publishProduct('u1', 'p1');
 
-    expect(embeddings.enqueue).toHaveBeenCalledWith('p1', expect.anything());
-    expect(projection.refresh).toHaveBeenCalledWith('p1', expect.anything());
+    expect(projection.apply).toHaveBeenCalledWith(expect.objectContaining({ productId: 'p1' }), expect.objectContaining({ requestEmbedding: true }));
+    expect(projection.apply).toHaveBeenCalledWith(expect.objectContaining({ productId: 'p1' }), expect.anything());
   });
 
   it('изменение остатка обновляет проекцию без задачи пересчёта', async () => {
-    const { service, embeddings, projection } = build();
+    const { service, projection } = build();
 
     await service.adjustStock('u1', 'p1', 'v1', { stockQty: 0 });
 
-    expect(projection.refresh).toHaveBeenCalledWith('p1', expect.anything());
-    expect(embeddings.enqueue).not.toHaveBeenCalled();
+    expect(projection.apply).toHaveBeenCalledWith(expect.objectContaining({ productId: 'p1' }), expect.anything());
+    expect(projection.apply).toHaveBeenCalledWith(expect.objectContaining({ productId: 'p1' }), expect.objectContaining({ requestEmbedding: false }));
   });
 
   it('отклоняет правку без активных вариантов', async () => {

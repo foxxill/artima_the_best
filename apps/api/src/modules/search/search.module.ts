@@ -4,6 +4,7 @@ import { ShopsModule } from '../shops/index.js';
 import { EmbeddingQueue } from './application/embedding-queue.js';
 import { EmbeddingWorker } from './application/embedding.worker.js';
 import { RecommendationService } from './application/recommendation.service.js';
+import { SearchMaintenanceWorker } from './application/search-maintenance.worker.js';
 import { SearchProjection } from './application/search-projection.js';
 import { SearchService } from './application/search.service.js';
 import { EmbeddingProvider } from './domain/ports/embedding-provider.port.js';
@@ -15,11 +16,10 @@ import { RecommendationsController } from './presentation/recommendations.contro
 import { SearchController } from './presentation/search.controller.js';
 
 /**
- * `search` не импортирует `catalog`: документ и проекция читаются из `catalog.*`
- * напрямую (MVP §4). Рекомендации также читают `cart.*`/`orders.*` в своих SQL
- * (`MVP: cross-module read`). Обратная зависимость — `catalog`/`cart`/`orders`
- * вызывают публичные `EmbeddingQueue`, `SearchProjection` и `RecommendationService`.
- * `shops` и `platform` — публичные API.
+ * `search` self-contained: документ, проекция, категории и сигналы живут в `search.*`.
+ * `catalog`/`cart`/`orders` — владельцы данных — вызывают публичные `SearchProjection`,
+ * `RecommendationService` и `EmbeddingQueue`; runtime-SQL чужие схемы не читает.
+ * `shops` и `platform` подключены через публичные API.
  */
 @Module({
   imports: [PlatformModule, ShopsModule],
@@ -29,6 +29,7 @@ import { SearchController } from './presentation/search.controller.js';
     AiTunnelEmbeddingProvider,
     SearchSchemaGuard,
     EmbeddingWorker,
+    SearchMaintenanceWorker,
     EmbeddingQueue,
     SearchProjection,
     SearchService,

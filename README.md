@@ -84,7 +84,7 @@ Frontend ходит на `/api` через прокси Vite (`apps/web/vite.con
 same-origin и CORS в разработке не участвует. Страницы: витрина artima с hero-манифестом,
 рейлом категорий, коллекциями и сортировкой, карточка товара с «похожими», витрина мастерской,
 вход и регистрация по email+паролю, профиль, кабинет мастера (товары с загрузкой фото,
-публикация, остатки, редактирование товара и настроек).
+публикация, снятие/архив/скрытие, остатки, редактирование товара и настроек).
 
 ## Витрина artima
 
@@ -133,6 +133,7 @@ same-origin и CORS в разработке не участвует. Стран�
 | `npm run media:init` | бакет MinIO, CORS для загрузки и публичное чтение производных |
 | `npm run embeddings:backfill` | поставить задачи пересчёта всем опубликованным товарам (токены тратятся только при изменении документа) |
 | `npm run embeddings:status` | счётчики задач, документов и векторов + последние `FAILED` |
+| `npm run search:rebuild` | одноразовый backfill `search.ProductSearchDoc` из `catalog` (миграция данных) |
 | `npm run smoke:stage1` / `npm run smoke:stage2` | ручные smoke-проверки на запущенном API |
 
 e2e и интеграционные тесты используют отдельную базу `art_shop_test`: она создаётся и мигрирует
@@ -168,6 +169,11 @@ npm run media:init    # бакет, CORS для PUT с :5173, публичное
 эндпоинты загрузки отвечают `503 MEDIA_UNAVAILABLE`. Лимиты: 10 МБ на файл, 10 фото на товар,
 JPEG/PNG/WebP/AVIF. Внешние ссылки (`imageUrls`) остаются как legacy: сервер по ним не ходит.
 Полный контракт — `docs/API.md`.
+
+`DELETE /api/media/:id` удаляет файл, если он не привязан к товару; иначе — `409 MEDIA_IN_USE`.
+Привязки хранятся в `media.MediaUsage`: `media` не читает `catalog.*`, а `catalog` синхронизирует
+usage через публичный API `MediaService.syncProductMedia`. `MediaCleanupWorker` убирает
+незавершённые и осиротевшие файлы, не выходя за схему `media`.
 
 ## Векторы (этап 3)
 
@@ -209,6 +215,11 @@ npm run embeddings:status      # DONE, число векторов, ошибки
   Порог `similar_threshold` живёт в `platform.PlatformSetting` (seed `0.55`, подобран на демо-данных:
   пары одного типа дают 0.6–0.77, разнотипные — 0.2–0.5) и меняется без релиза; сам товар,
   скрытые и товары без остатка исключены.
+
+С этапа 12 `search` self-contained: `catalog` отдаёт снимок товара через `SearchProjection.apply`,
+`search` хранит `ProductSearchDoc`, категории и сигналы корзины/заказов у себя. Runtime-SQL
+не читает `catalog.*`/`cart.*`/`orders.*`; границу проверяет `search-schema-isolation.spec.ts`.
+Для существующих данных после миграции: `npm run search:rebuild`.
 
 Порядок на демо-данных: `npm run seed:demo`, затем `npm run embeddings:backfill` (или подождать
 воркер) — без векторов поиск работает только в режиме `degraded`. UI: поиск в шапке, результаты

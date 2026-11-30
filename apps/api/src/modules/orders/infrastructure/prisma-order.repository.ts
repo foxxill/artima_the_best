@@ -245,6 +245,22 @@ export class PrismaOrderRepository extends OrderRepository {
     });
     return rows.map(toRecord);
   }
+
+  async deleteOrphanCheckoutsBefore(before: Date, limit: number): Promise<number> {
+    // `Order.checkoutId` — `onDelete: Restrict`, поэтому чистим только checkout без заказов.
+    return this.prisma.$executeRaw`
+      DELETE FROM "orders"."Checkout" c
+       WHERE c."id" IN (
+         SELECT c2."id" FROM "orders"."Checkout" c2
+          WHERE c2."createdAt" < ${before}
+            AND NOT EXISTS (
+              SELECT 1 FROM "orders"."Order" o WHERE o."checkoutId" = c2."id"
+            )
+          ORDER BY c2."createdAt" ASC
+          LIMIT ${limit}
+       )
+    `;
+  }
 }
 
 function jsonOrNull(value: unknown): Prisma.InputJsonValue | typeof Prisma.DbNull {

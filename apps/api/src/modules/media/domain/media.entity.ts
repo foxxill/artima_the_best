@@ -53,3 +53,16 @@ export interface UploadIntent {
   readonly expiresAt: Date;
   readonly maxBytes: number;
 }
+
+/** Публичные URL одного файла: облегчённые проекции для сетки и миниатюр. */
+export type MediaPublicUrls = Readonly<Record<MediaDerivativeKind, string>>;
+
+/** Владелец использования файла. Строка владельца живёт в чужом модуле. */
+export type MediaOwnerType = 'PRODUCT';
+
+export interface MediaUsage {
+  readonly mediaId: string;
+  readonly ownerUserId: string;
+  readonly ownerType: MediaOwnerType;
+  readonly ownerId: string;
+}

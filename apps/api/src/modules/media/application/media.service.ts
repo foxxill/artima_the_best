@@ -7,6 +7,8 @@ import type {
   AllowedImageContentType,
   CompletedMedia,
   MediaAsset,
+  MediaDerivativeKind,
+  MediaPublicUrls,
   UploadIntent,
 } from '../domain/media.entity.js';
 import { MediaRepository } from '../domain/media.repository.js';
@@ -130,10 +132,11 @@ export class MediaService {
 
   /**
    * Публичные URL готовых файлов. `catalog` не читает `media.*` (MVP §4),
-   * поэтому URL приходят через этот метод.
+   * поэтому URL приходят через этот метод. Возвращаем все три проекции:
+   * `full` — карточка товара, `card`/`thumb` — сетка и миниатюры.
    */
-  async getPublicUrls(mediaIds: readonly string[]): Promise<Map<string, string>> {
-    const result = new Map<string, string>();
+  async getPublicUrls(mediaIds: readonly string[]): Promise<Map<string, MediaPublicUrls>> {
+    const result = new Map<string, MediaPublicUrls>();
     if (mediaIds.length === 0) {
       return result;
     }
@@ -143,11 +146,114 @@ export class MediaService {
         continue;
       }
       const full = asset.derivatives.find((derivative) => derivative.kind === 'full');
-      if (full) {
-        result.set(asset.id, this.storage.publicUrl(full.storageKey));
+      if (!full) {
+        continue;
       }
+      const urlOf = (kind: MediaDerivativeKind): string => {
+        const derivative = asset.derivatives.find((item) => item.kind === kind) ?? full;
+        return this.storage.publicUrl(derivative.storageKey);
+      };
+      result.set(asset.id, {
+        full: urlOf('full'),
+        card: urlOf('card'),
+        thumb: urlOf('thumb'),
+      });
     }
     return result;
+  }
+
+  /**
+   * Синхронизация галереи товара. `catalog` вызывает после сохранения товара:
+   * `media` не знает о товарах, но хранит ссылки использования в своей схеме.
+   */
+  async syncProductMedia(
+    ownerUserId: string,
+    productId: string,
+    mediaIds: readonly string[],
+  ): Promise<void> {
+    const unique = [...new Set(mediaIds)];
+    await this.assertAttachable(ownerUserId, unique);
+    await this.media.syncUsages(ownerUserId, 'PRODUCT', productId, unique);
+  }
+
+  /** Снять все использования товара: вызывается при удалении товара. */
+  async detachProductMedia(productId: string): Promise<void> {
+    await this.media.deleteUsagesForOwner('PRODUCT', productId);
+  }
+
+  /** Удаление файла продавцом. Привязанный к товару файл удалять нельзя. */
+  async delete(ownerUserId: string, mediaId: string): Promise<void> {
+    this.requireBucket();
+
+    const asset = await this.media.findById(mediaId);
+    if (!asset || asset.ownerUserId !== ownerUserId || asset.purpose !== 'PRODUCT') {
+      throw DomainError.notFound('MEDIA_NOT_FOUND', 'Файл не найден');
+    }
+    if (asset.status === 'DELETED') {
+      return;
+    }
+    if ((await this.media.countUsages(mediaId)) > 0) {
+      throw DomainError.conflict('MEDIA_IN_USE', 'Файл используется в товаре');
+    }
+
+    await this.deleteObjects(asset);
+    await this.media.markDeleted(mediaId);
+  }
+
+  /**
+   * Очистка незавершённых и осиротевших файлов. Читает только схему `media`;
+   * вызывается воркером модуля.
+   */
+  async cleanupOrphans(input: {
+    readonly pendingBefore: Date;
+    readonly readyBefore: Date;
+    readonly limit: number;
+  }): Promise<{ readonly pending: number; readonly ready: number }> {
+    this.requireBucket();
+    const pendingIds = await this.media.findPendingCleanupIds(input.pendingBefore, input.limit);
+    const readyIds = await this.media.findOrphanReadyIds(input.readyBefore, input.limit);
+
+    let pending = 0;
+    for (const id of pendingIds) {
+      const asset = await this.media.findById(id);
+      if (!asset) {
+        continue;
+      }
+      await this.deleteObjects(asset);
+      await this.media.markDeleted(id);
+      pending += 1;
+    }
+
+    let ready = 0;
+    for (const id of readyIds) {
+      const asset = await this.media.findById(id);
+      if (!asset) {
+        continue;
+      }
+      // Повторная проверка: файл мог привязать товар между выборкой и удалением.
+      if ((await this.media.countUsages(id)) > 0) {
+        continue;
+      }
+      await this.deleteObjects(asset);
+      await this.media.markDeleted(id);
+      ready += 1;
+    }
+
+    return { pending, ready };
+  }
+
+  private async deleteObjects(asset: MediaAsset): Promise<void> {
+    const keys = [
+      asset.storageKey,
+      ...asset.derivatives.map((derivative) => derivative.storageKey),
+    ];
+    for (const key of keys) {
+      try {
+        await this.storage.delete(key);
+      } catch (error) {
+        this.logger.warn(`Не удалось удалить объект ${key}: ${String(error)}`);
+      }
+    }
   }
 
   /** Перед привязкой к товару: файл существует, принадлежит продавцу и готов. */

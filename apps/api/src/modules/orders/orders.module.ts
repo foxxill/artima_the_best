@@ -6,6 +6,7 @@ import { SearchModule } from '../search/index.js';
 import { ShopsModule } from '../shops/index.js';
 import { CheckoutService } from './application/checkout.service.js';
 import { OrderExpiryWorker } from './application/order-expiry.worker.js';
+import { OrderMaintenanceWorker } from './application/order-maintenance.worker.js';
 import { OrderService } from './application/order.service.js';
 import { OrderRepository } from './domain/order.repository.js';
 import { PrismaOrderRepository } from './infrastructure/prisma-order.repository.js';
@@ -24,6 +25,7 @@ import { SellerOrdersController } from './presentation/seller-orders.controller.
     CheckoutService,
     OrderService,
     OrderExpiryWorker,
+    OrderMaintenanceWorker,
     PrismaOrderRepository,
     { provide: OrderRepository, useExisting: PrismaOrderRepository },
   ],

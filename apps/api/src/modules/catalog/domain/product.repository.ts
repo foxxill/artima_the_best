@@ -2,6 +2,7 @@ import type { DbTransaction } from '../../../shared/kernel/persistence/transacti
 import type {
   ProductListPage,
   ProductListQuery,
+  ProductStatus,
   ProductVariant,
   ProductWithVariants,
   SellableVariant,
@@ -23,13 +24,20 @@ export interface CreateVariantData {
 export interface ProductImageData {
   readonly mediaId: string | null;
   readonly externalUrl: string | null;
+  /** Полный URL: карточка товара. */
   readonly url: string;
+  /** Облегчённая проекция для сетки каталога. */
+  readonly cardUrl: string;
+  /** Миниатюра для компактных блоков. */
+  readonly thumbUrl: string;
   readonly position: number;
   readonly isCover: boolean;
   readonly alt: string | null;
 }
 
 export interface CreateProductData {
+  /** Id генерирует `catalog`, чтобы сначала синхронизировать `MediaUsage`. */
+  readonly id?: string;
   readonly shopId: string;
   readonly categoryId: string;
   readonly slug: string;
@@ -81,6 +89,8 @@ export abstract class ProductRepository {
 
   abstract findByShopAndSlug(shopId: string, slug: string): Promise<ProductWithVariants | null>;
   abstract findByShopAndId(shopId: string, productId: string): Promise<ProductWithVariants | null>;
+  /** Снимки для проекции поиска после stock-команд. */
+  abstract findByIds(ids: readonly string[]): Promise<ProductWithVariants[]>;
   abstract listByShop(shopId: string): Promise<ProductWithVariants[]>;
 
   /** Конфликты уникальности приходят доменными ошибками: `PRODUCT_SLUG_TAKEN`, `VARIANT_TITLE_DUPLICATE`. */
@@ -98,6 +108,22 @@ export abstract class ProductRepository {
     productId: string,
     priceFromMinor: number,
     publishedAt: Date | null,
+    tx?: DbTransaction,
+  ): Promise<ProductWithVariants | null>;
+
+  /** Смена статуса жизненного цикла: `DRAFT/PUBLISHED/ARCHIVED`. */
+  abstract setStatus(
+    shopId: string,
+    productId: string,
+    status: ProductStatus,
+    tx?: DbTransaction,
+  ): Promise<ProductWithVariants | null>;
+
+  /** Скрытие из витрины без смены статуса. */
+  abstract setHidden(
+    shopId: string,
+    productId: string,
+    isHidden: boolean,
     tx?: DbTransaction,
   ): Promise<ProductWithVariants | null>;
 

@@ -17,6 +17,8 @@
 | 8 | [stage8-.md](stage8-.md) — демо поднято и проверено | закрыт |
 | 9 | [stage9.md](stage9.md) — Gate 0: парольный вход и СБП-заглушка | закрыт |
 | 10 | [stage10.md](stage10.md) — витрина artima: каталог, таксономия, листинг | закрыт |
+| 11 | [stage11.md](stage11.md) — границы модулей, жизненный цикл товара, медиа, maintenance | закрыт |
+| 12 | [stage12.md](stage12.md) — `search` self-contained: проекции, сигналы, backfill | закрыт |
 
 Текущее состояние и ограничения — `docs/ARCHITECTURE-MVP.md`, `README.md`,
 `docs/ROADMAP.md`. Аудит и P0-исправления после этапа 7 — `docs/ROADMAP.md`.

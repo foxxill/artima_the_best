@@ -5,6 +5,9 @@ export type {
   AllowedImageContentType,
   CompletedMedia,
   MediaAsset,
+  MediaOwnerType,
+  MediaPublicUrls,
   MediaStatus,
+  MediaUsage,
   UploadIntent,
 } from './domain/media.entity.js';

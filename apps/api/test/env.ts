@@ -36,4 +36,7 @@ process.env.PAYMENT_PROVIDER = 'fake';
 process.env.PAYMENT_FAKE_MODE = 'auto';
 process.env.PAYMENT_FAKE_UI = 'dev';
 process.env.PAYMENT_EXPIRY_WORKER_ENABLED = 'false';
+process.env.MEDIA_CLEANUP_WORKER_ENABLED = 'false';
+process.env.SEARCH_MAINTENANCE_WORKER_ENABLED = 'false';
+process.env.ORDER_MAINTENANCE_WORKER_ENABLED = 'false';
 

@@ -301,7 +301,9 @@ describe('Этап 3: векторы — задача, воркер, проек�
     const failed = await job(id);
     expect(failed?.status).toBe('FAILED');
     expect(failed?.lastError).toContain('AITUNNEL_DOWN');
-    expect(await doc(id)).toBeNull();
+    // Read-model пишется сразу, но вектора при сбое модели нет.
+    expect((await doc(id))?.document).toContain('Плед для векторов');
+    expect(await prisma.productEmbedding.count({ where: { productId: id } })).toBe(0);
   });
 
   it('неверная размерность от провайдера не пишет вектор', async () => {
@@ -315,6 +317,7 @@ describe('Этап 3: векторы — задача, воркер, проек�
     const retried = await job(id);
     expect(retried?.status).toBe('PENDING');
     expect(retried?.lastError).toContain('EMBEDDING_DIMENSION_MISMATCH');
-    expect(await doc(id)).toBeNull();
+    expect((await doc(id))?.document).toContain('Плед для векторов');
+    expect(await prisma.productEmbedding.count({ where: { productId: id } })).toBe(0);
   });
 });

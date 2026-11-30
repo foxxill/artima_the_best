@@ -32,6 +32,7 @@ export async function toSearchItems(
       shopName: shop.name,
       priceFromMinor: row.priceFromMinor,
       imageUrls: row.imageUrls,
+      imageThumbUrls: row.imageThumbUrls,
       publishedAt: row.publishedAt,
       score: row.score,
     });

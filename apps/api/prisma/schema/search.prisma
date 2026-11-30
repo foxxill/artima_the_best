@@ -23,21 +23,58 @@ enum InteractionKind {
 /// и не требует JOIN с `catalog` на каждый поиск. `sourceHash` дублируется здесь,
 /// чтобы понимать «документ изменился?», не открывая таблицу векторов.
 model ProductSearchDoc {
-  productId      String    @id
+  productId      String   @id
   shopId         String
   categoryPath   String
+  /// Название категории для текста документа; `categoryPath` — slug-путь для фильтра.
+  categoryTitle  String   @default("")
   title          String
-  document       String
+  slug           String   @default("")
+  description    String   @default("")
+  materials      String[] @default([])
+  tags           String[] @default([])
+  /// Активные варианты для документа: `[{ title, attributes }]`.
+  variants       Json     @default("[]")
+  document       String   @default("")
   priceFromMinor Int
   inStock        Boolean
-  isPublished    Boolean   @default(true)
-  isHidden       Boolean   @default(false)
-  sourceHash     String
+  isPublished    Boolean  @default(true)
+  isHidden       Boolean  @default(false)
+  salesCount     Int      @default(0)
+  imageCardUrls  String[] @default([])
+  imageThumbUrls String[] @default([])
+  sourceHash     String   @default("")
+  /// Растёт при каждом `apply`; воркер пишет документ только если версия не изменилась.
+  sourceVersion  Int      @default(0)
   publishedAt    DateTime?
-  updatedAt      DateTime  @updatedAt
+  updatedAt      DateTime @updatedAt
 
   @@index([isPublished, isHidden])
   @@index([shopId])
+  @@index([categoryPath])
+  @@schema("search")
+}
+
+/// Категории для фильтра поиска: `catalog` отдаёт их снимком, `search` не читает `catalog.Category`.
+model SearchCategory {
+  slug      String   @id
+  path      String
+  name      String   @default("")
+  updatedAt DateTime @updatedAt
+
+  @@schema("search")
+}
+
+/// Текущее состояние «в корзине / куплено»: замена чтению `cart.*`/`orders.*` в рекомендациях.
+model UserProductSignal {
+  userId    String
+  productId String
+  inCart    Boolean  @default(false)
+  ordered   Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+
+  @@id([userId, productId])
+  @@index([userId, inCart, ordered])
   @@schema("search")
 }
 

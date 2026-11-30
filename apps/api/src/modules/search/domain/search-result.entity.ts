@@ -1,14 +1,13 @@
-/**
- * Строка выдачи поиска: проекция `ProductSearchDoc` + поля карточки из
- * `catalog.Product` (slug и картинки не дублируются в документе).
- */
+/** Строка выдачи поиска: все поля читаются из `search.ProductSearchDoc`. */
 export interface SearchRow {
   readonly productId: string;
   readonly shopId: string;
   readonly title: string;
   readonly slug: string;
   readonly priceFromMinor: number;
+  /** `card`-URL из `ProductSearchDoc.imageCardUrls`. */
   readonly imageUrls: readonly string[];
+  readonly imageThumbUrls: readonly string[];
   readonly publishedAt: Date | null;
   /** Косинус для векторной выдачи, `ts_rank_cd` для FTS. */
   readonly score: number;
@@ -51,6 +50,7 @@ export interface SearchItem {
   readonly shopName: string;
   readonly priceFromMinor: number;
   readonly imageUrls: readonly string[];
+  readonly imageThumbUrls: readonly string[];
   readonly publishedAt: Date | null;
   readonly score: number;
 }

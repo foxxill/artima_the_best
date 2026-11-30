@@ -1,4 +1,5 @@
 export { SearchModule } from './search.module.js';
+/** Оставлен для backfill-скриптов и тестов; каталог ставит задачи через `SearchProjection.apply`. */
 export { EmbeddingQueue } from './application/embedding-queue.js';
 export { EmbeddingWorker } from './application/embedding.worker.js';
 export { RecommendationService } from './application/recommendation.service.js';
@@ -30,4 +31,10 @@ export type {
   DocumentVariant,
   EmbeddingSource,
 } from './domain/document-source.js';
+export type {
+  ApplyProductSearchOptions,
+  CategorySearchSnapshot,
+  ProductSearchProjectionInput,
+  ProductSearchSnapshot,
+} from './domain/product-search-snapshot.js';
 export type { EmbeddingJobStatus } from './domain/embedding-job.entity.js';

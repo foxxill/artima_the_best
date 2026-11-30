@@ -8,7 +8,7 @@ import type { DocumentSource, DocumentVariant } from './document-source.js';
 export function buildDocument(source: DocumentSource): string {
   const lines: string[] = [sentence(source.title)];
 
-  const category = normalize(source.categoryPath);
+  const category = normalize(source.categoryTitle || source.categoryPath);
   if (category.length > 0) {
     lines.push(`Категория: ${category}.`);
   }

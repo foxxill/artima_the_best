@@ -12,8 +12,10 @@ import {
 } from '../application/dto/adjust-stock.dto.js';
 import {
   createProductSchema,
+  productVisibilitySchema,
   updateProductSchema,
   type CreateProductBody,
+  type ProductVisibilityBody,
   type UpdateProductBody,
 } from '../application/dto/create-product.dto.js';
 import type { ProductVariant, ProductWithVariants } from '../domain/product.entity.js';
@@ -52,6 +54,39 @@ export class SellerCatalogController {
     @Param('id') id: string,
   ): Promise<ProductWithVariants> {
     return this.seller.publishProduct(principal.userId, id);
+  }
+
+  @Post(':id/unpublish')
+  unpublish(
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Param('id') id: string,
+  ): Promise<ProductWithVariants> {
+    return this.seller.unpublishProduct(principal.userId, id);
+  }
+
+  @Post(':id/archive')
+  archive(
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Param('id') id: string,
+  ): Promise<ProductWithVariants> {
+    return this.seller.archiveProduct(principal.userId, id);
+  }
+
+  @Post(':id/restore')
+  restore(
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Param('id') id: string,
+  ): Promise<ProductWithVariants> {
+    return this.seller.restoreProduct(principal.userId, id);
+  }
+
+  @Patch(':id/visibility')
+  visibility(
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(productVisibilitySchema)) body: ProductVisibilityBody,
+  ): Promise<ProductWithVariants> {
+    return this.seller.setProductVisibility(principal.userId, id, body.isHidden);
   }
 
   @Patch(':id/variants/:variantId/stock')

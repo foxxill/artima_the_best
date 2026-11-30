@@ -204,6 +204,56 @@ describe('Этап 2: каталог, листинг, публикация', () 
     expect(listing.body.items.map((item: { slug: string }) => item.slug)).toContain('pled-a');
   });
 
+  it('жизненный цикл: unpublish, archive, restore и скрытие', async () => {
+    await createAndPublish(seller1, 'pled-life', productBody('pled-life', 300_000, 2));
+    const id = productIds['pled-life'];
+
+    const draft = await seller1.post(`/api/seller/products/${id}/unpublish`).expect(201);
+    expect(draft.body.status).toBe('DRAFT');
+
+    const afterUnpublish = await request(server)
+      .get(`/api/products?category=${parentSlug}&limit=48`)
+      .expect(200);
+    expect(afterUnpublish.body.items.map((item: { slug: string }) => item.slug)).not.toContain(
+      'pled-life',
+    );
+    const hiddenCard = await request(server)
+      .get(`/api/shops/${shop1.slug}/products/pled-life`)
+      .expect(404);
+    expect(hiddenCard.body.code).toBe('PRODUCT_NOT_FOUND');
+
+    const archived = await seller1.post(`/api/seller/products/${id}/archive`).expect(201);
+    expect(archived.body.status).toBe('ARCHIVED');
+
+    const forbiddenPublish = await seller1
+      .post(`/api/seller/products/${id}/publish`)
+      .expect(412);
+    expect(forbiddenPublish.body.code).toBe('INVALID_STATUS_TRANSITION');
+
+    const restored = await seller1.post(`/api/seller/products/${id}/restore`).expect(201);
+    expect(restored.body.status).toBe('DRAFT');
+    await seller1.post(`/api/seller/products/${id}/publish`).expect(201);
+
+    const hidden = await seller1
+      .patch(`/api/seller/products/${id}/visibility`)
+      .send({ isHidden: true })
+      .expect(200);
+    expect(hidden.body.isHidden).toBe(true);
+    await request(server).get(`/api/shops/${shop1.slug}/products/pled-life`).expect(404);
+
+    const visible = await seller1
+      .patch(`/api/seller/products/${id}/visibility`)
+      .send({ isHidden: false })
+      .expect(200);
+    expect(visible.body.isHidden).toBe(false);
+    await request(server).get(`/api/shops/${shop1.slug}/products/pled-life`).expect(200);
+
+    await seller2.post(`/api/seller/products/${id}/unpublish`).expect(404);
+
+    // Убираем товар из листинга, чтобы не менять ожидания следующих тестов.
+    await seller1.post(`/api/seller/products/${id}/archive`).expect(201);
+  });
+
   it('фильтры «в наличии» и по цене работают на поддереве категорий', async () => {
     await createAndPublish(seller1, 'pled-b', productBody('pled-b', 520_000, 0));
     await createAndPublish(seller1, 'pled-c', productBody('pled-c', 100_000, null));

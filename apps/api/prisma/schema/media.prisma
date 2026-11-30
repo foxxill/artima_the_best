@@ -33,9 +33,26 @@ model MediaAsset {
   updatedAt      DateTime     @updatedAt
 
   derivatives MediaDerivative[]
+  usages      MediaUsage[]
 
   @@index([ownerUserId, purpose])
   @@index([status, createdAt])
+  @@schema("media")
+}
+
+/// Где используется файл. `ownerType`/`ownerId` — внешняя ссылка без FK:
+/// владелец строки (товар) живёт в `catalog` (MVP §4). `media` не читает `catalog.*`.
+model MediaUsage {
+  id          String     @id @default(uuid(7))
+  mediaId     String
+  ownerUserId String
+  ownerType   String
+  ownerId     String
+  createdAt   DateTime   @default(now())
+  media       MediaAsset @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+
+  @@unique([mediaId, ownerType, ownerId])
+  @@index([ownerType, ownerId])
   @@schema("media")
 }
 

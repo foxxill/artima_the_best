@@ -157,3 +157,10 @@ export const updateProductSchema = z
   });
 
 export type UpdateProductBody = z.infer<typeof updateProductSchema>;
+
+/** Переключатель видимости: товар остаётся в статусе, но пропадает из витрины. */
+export const productVisibilitySchema = z.object({
+  isHidden: z.boolean(),
+});
+
+export type ProductVisibilityBody = z.infer<typeof productVisibilitySchema>;

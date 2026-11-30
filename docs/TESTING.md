@@ -19,8 +19,8 @@ npm run check:all                # и то, и другое
 npm run api:build / web:build    # сборка
 ```
 
-На этапе 10: **188 unit**, **93 e2e/integration**, **38 web** (на момент Gate 0 было
-183 / 92 / 24). E2E-аккаунты регистрируются через `test/support/auth.ts`
+На этапе 12: **206 unit**, **95 e2e/integration**, **38 web** (на этапе 10 было
+188 / 93 / 38). E2E-аккаунты регистрируются через `test/support/auth.ts`
 (`registerUser`/`loginUser`), оплата в тестах — `PAYMENT_FAKE_MODE=auto`. Числа меняются при
 добавлении тестов; ориентируйтесь на вывод команд.
 
@@ -33,6 +33,8 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ??
   postgresql://postgres:postgres@localhost:5433/art_shop_test?schema=public
 ```
 
+- `search-schema-isolation.spec.ts` проверяет, что runtime-код `search` не содержит SQL к
+  `"catalog".`, `"cart".`, `"orders".`;
 - `art_shop_test` создаётся и мигрируется в `globalSetup`;
 - перед прогоном `TRUNCATE` очищает заказы, платежи, корзины, idempotency и search-таблицы;
 - **никогда** не указывайте `TEST_DATABASE_URL` на dev-базу `art_shop`;
@@ -45,6 +47,8 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ??
   (детерминированные нормализованные векторы, управляемые сбои);
 - S3: `InMemoryObjectStorage`, реальный MinIO для тестов не нужен;
 - оплата: `PAYMENT_FAKE_MODE=auto`, `PAYMENT_EXPIRY_WORKER_ENABLED=false`;
+- maintenance-воркеры: `MEDIA_CLEANUP_WORKER_ENABLED=false`,
+  `SEARCH_MAINTENANCE_WORKER_ENABLED=false`, `ORDER_MAINTENANCE_WORKER_ENABLED=false`;
 - реальные внешние запросы в тестах запрещены.
 
 ## Что обязательно проверять перед демо

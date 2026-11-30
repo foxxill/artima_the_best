@@ -36,6 +36,7 @@ function row(overrides: Partial<SearchRow> = {}): SearchRow {
     slug: 'pled-merinos',
     priceFromMinor: 450_000,
     imageUrls: ['https://media.test/pled.webp'],
+    imageThumbUrls: ['https://media.test/pled-thumb.webp'],
     publishedAt: NOW,
     score: 0.91,
     ...overrides,

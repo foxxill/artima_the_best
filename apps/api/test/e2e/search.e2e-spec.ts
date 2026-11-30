@@ -34,6 +34,11 @@ describe('Этап 4: HTTP без ключа AI', () => {
       data: { slug: categorySlug, name: 'E2E поиск HTTP', path: `/${categorySlug}/`, depth: 0 },
     });
     categoryId = category.id;
+    await prisma.searchCategory.upsert({
+      where: { slug: categorySlug },
+      create: { slug: categorySlug, path: `/${categorySlug}/`, name: 'E2E поиск HTTP' },
+      update: {},
+    });
 
     const shop = await prisma.shop.create({
       data: {
@@ -66,8 +71,11 @@ describe('Этап 4: HTTP без ключа AI', () => {
       data: {
         productId,
         shopId,
-        categoryPath: 'E2E поиск HTTP',
+        categoryPath: `/${categorySlug}/`,
         title: 'Плед крупной вязки',
+        slug: `pled-http${suffix}`,
+        imageCardUrls: ['https://media.test/pled-card.webp'],
+        imageThumbUrls: ['https://media.test/pled-thumb.webp'],
         document: 'Плед крупной вязки. Тёплый плед из шерсти. Материалы: шерсть.',
         priceFromMinor: 450_000,
         inStock: true,
@@ -85,6 +93,7 @@ describe('Этап 4: HTTP без ключа AI', () => {
     await prisma.product.deleteMany({ where: { id: productId } });
     await prisma.shop.deleteMany({ where: { id: shopId } });
     await prisma.category.deleteMany({ where: { id: categoryId } });
+    await prisma.searchCategory.deleteMany({ where: { slug: categorySlug } });
     await app.close();
   });
 

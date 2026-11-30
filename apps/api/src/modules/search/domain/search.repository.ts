@@ -1,6 +1,11 @@
 import type { DbTransaction } from '../../../shared/kernel/persistence/transaction.js';
 import type { EmbeddingSource } from './document-source.js';
 import type {
+  ApplyProductSearchOptions,
+  CategorySearchSnapshot,
+  ProductSearchProjectionInput,
+} from './product-search-snapshot.js';
+import type {
   PopularRecommendationsInput,
   RecordInteractionsInput,
   TasteRecommendationsInput,
@@ -27,11 +32,22 @@ export interface SaveEmbeddingInput {
 }
 
 /**
- * Хранилище `search`: задачи, документ и вектор. Единственный модуль, который
- * читает чужие таблицы напрямую (`catalog.*`) — осознанное отступление MVP §4,
- * помечено в инфраструктуре комментарием `MVP: cross-module read`.
+ * Хранилище `search`: задачи, документ, вектор и проекции. Runtime-код не читает
+ * `catalog.*`, `cart.*` и `orders.*`: всё нужное приходит снимком от владельца.
  */
 export abstract class SearchRepository {
+  /** Идемпотентно обновляет read-model товара и при необходимости ставит задачу. */
+  abstract applyProjection(
+    snapshot: ProductSearchProjectionInput,
+    options: ApplyProductSearchOptions,
+  ): Promise<void>;
+
+  /** Проекция категорий для фильтра поиска; обновляется снимком из `catalog`. */
+  abstract applyCategories(categories: readonly CategorySearchSnapshot[]): Promise<void>;
+
+  /** Удаление товара из поиска (товар удалён в `catalog`). */
+  abstract removeProjection(productId: string): Promise<void>;
+
   /** Задача встаёт в очередь идемпотентно: `dedupeKey` один на товар. */
   abstract enqueue(productId: string, tx?: DbTransaction): Promise<void>;
 
@@ -40,8 +56,8 @@ export abstract class SearchRepository {
 
   abstract loadSource(productId: string): Promise<EmbeddingSource | null>;
 
-  /** `sourceHash` сохранённого документа: совпал — модель не вызывается. */
-  abstract findDocSourceHash(productId: string): Promise<string | null>;
+  /** `sourceHash` сохранённого вектора: совпал — модель не вызывается. */
+  abstract findEmbeddingSourceHash(productId: string, model: string): Promise<string | null>;
 
   /** Модель сохранённого вектора товара: «похожие» не зависят от текущего AI-конфига. */
   abstract findEmbeddingModel(productId: string): Promise<string | null>;
@@ -49,18 +65,15 @@ export abstract class SearchRepository {
   /** Возвращает `RUNNING`-задачи старше порога в `PENDING`, чтобы рестарт не терял пересчёт. */
   abstract recoverStaleRunning(olderThan: Date, limit: number): Promise<number>;
 
-  /** Документ и вектор пишутся одной транзакцией: проекция не расходится с вектором. */
-  abstract saveDocAndEmbedding(input: SaveEmbeddingInput): Promise<void>;
+  /**
+   * Документ и вектор пишутся одной транзакцией. `false` — снимок уже новее,
+   * запись пропущена; новая задача уже стоит в очереди.
+   */
+  abstract saveDocAndEmbedding(input: SaveEmbeddingInput): Promise<boolean>;
 
   abstract markDone(jobId: string): Promise<void>;
   abstract scheduleRetry(jobId: string, runAfter: Date, error: string): Promise<void>;
   abstract markFailed(jobId: string, error: string): Promise<void>;
-
-  /**
-   * Обновляет цену/наличие/видимость в проекции без вызова модели (§7.3.1).
-   * `tx` — чтобы попасть в ту же транзакцию, что и правка каталога.
-   */
-  abstract refreshProjection(productId: string, tx?: DbTransaction): Promise<void>;
 
   /** Сверяет `vector(N)` в БД с конфигом: расхождение — отказ старта, а не битые векторы. */
   abstract assertEmbeddingDimensions(expected: number): Promise<void>;
@@ -74,7 +87,7 @@ export abstract class SearchRepository {
   /** «Похожие» по сохранённому вектору товара: модель не вызывается. */
   abstract findSimilar(input: SimilarSearchInput): Promise<SearchRow[]>;
 
-  /** Путь категории по slug — для фильтра по поддереву (MVP: cross-module read). */
+  /** Путь категории по slug — из проекции `SearchCategory`, без чтения `catalog`. */
   abstract findCategoryPath(slug: string): Promise<string | null>;
 
   /** Существование товара: `similar` отвечает `404` только на неизвестный id. */
@@ -82,6 +95,12 @@ export abstract class SearchRepository {
 
   /** Запись сигналов интереса. Дубликаты допустимы: это история, а не счётчик. */
   abstract recordInteractions(input: RecordInteractionsInput): Promise<void>;
+
+  /** Текущий набор корзины: `inCart` истинно только для переданных товаров. */
+  abstract replaceCartSignals(userId: string, productIds: readonly string[]): Promise<void>;
+
+  /** Оплаченные товары исключаются из рекомендаций без чтения `orders.*`. */
+  abstract markOrdered(userId: string, productIds: readonly string[]): Promise<void>;
 
   /**
    * Вкусовая выдача (MVP §7.6): окно 50 товаров за 30 дней, вес `ORDER=3`/`CART=2`/`VIEW=1`,
@@ -95,4 +114,10 @@ export abstract class SearchRepository {
    * `ProductSearchDoc`: популярное обязано работать без AI и без посчитанных векторов.
    */
   abstract findPopularRecommendations(input: PopularRecommendationsInput): Promise<SearchRow[]>;
+
+  /** Maintenance: удаляет старые сигналы интереса. Только схема `search`. */
+  abstract deleteInteractionsBefore(before: Date): Promise<number>;
+
+  /** Maintenance: удаляет завершённые задачи эмбеддинга старше cutoff. */
+  abstract deleteFinishedJobsBefore(before: Date): Promise<number>;
 }

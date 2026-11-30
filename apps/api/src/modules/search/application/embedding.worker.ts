@@ -108,8 +108,12 @@ export class EmbeddingWorker implements OnModuleInit, OnModuleDestroy {
       const document = buildDocument(source);
       const sourceHash = hashDocument(document, this.provider.model, this.provider.dimensions);
 
-      if ((await this.search.findDocSourceHash(job.productId)) === sourceHash) {
-        // Документ не изменился: повторный пересчёт не тратит токены (§7.7).
+      const existingHash = await this.search.findEmbeddingSourceHash(
+        job.productId,
+        this.provider.model,
+      );
+      if (existingHash === sourceHash) {
+        // Вектор для этого документа уже есть: повторный пересчёт не тратит токены (§7.7).
         await this.search.markDone(job.id);
         return;
       }
@@ -121,6 +125,7 @@ export class EmbeddingWorker implements OnModuleInit, OnModuleDestroy {
         );
       }
 
+      // `false` — снимок уже новее, а новая задача поставлена `apply`; старую закрываем.
       await this.search.saveDocAndEmbedding({
         source,
         document,

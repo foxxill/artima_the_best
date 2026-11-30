@@ -14,7 +14,7 @@
 | `cart` | `Cart`, `CartItem` | корзина и снимки для рендера |
 | `orders` | `Checkout`, `Order`, `OrderItem`, `OrderStatusHistory` | checkout, заказы по мастерским, история |
 | `payments` | `PaymentDeal`, `Payment` | сделка и платёж (fake-провайдер) |
-| `search` | `ProductSearchDoc`, `ProductEmbedding`, `EmbeddingJob`, `UserInteraction` | поиск, векторы, сигналы рекомендаций |
+| `search` | `ProductSearchDoc`, `ProductEmbedding`, `EmbeddingJob`, `SearchCategory`, `UserInteraction`, `UserProductSignal` | поиск, векторы, категории и сигналы рекомендаций |
 | `platform` | `PlatformSetting`, `IdempotencyRecord` | настройки без релиза, идемпотентность |
 
 ## Ключевые инварианты
@@ -22,8 +22,8 @@
 - деньги — `Int` в копейках, суффикс `Minor`; `Decimal` запрещён;
 - `Account.passwordHash` — argon2id; `NULL` только у аккаунтов до Gate 0 (вход невозможен
   до сброса/пересоздания);
-- межмодульные ссылки — `String` id без `@relation`; чужие таблицы читает только `search`
-  (помечено `// MVP: cross-module read`);
+- межмодульные ссылки — `String` id без `@relation`; runtime-SQL не читает чужие схемы,
+  владелец данных отдаёт снимок публичным портом (`SearchProjection.apply`, `syncProductMedia`);
 - `Product.priceFromMinor` — минимум по активным вариантам, пересчитывается при правке;
 - `reservedQty` не больше `stockQty`; безлимит (`stockQty = null`) не имеет резерва;
 - одна обложка на товар (частичный уникальный индекс), ровно один из

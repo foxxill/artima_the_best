@@ -251,13 +251,18 @@ describe('stock: атомарный резерв и ограничения БД'
     });
     const orderId = `order-projection-${runId}`;
 
-    expect((await catalog.reserve([orderItem(orderId, 1, variantId)])).ok).toBe(true);
+    const reserved = await catalog.reserve([orderItem(orderId, 1, variantId)]);
+    expect(reserved.ok).toBe(true);
+    if (reserved.ok) {
+      await catalog.refreshSearch(reserved.value);
+    }
     expect(
       (await prisma.productSearchDoc.findUniqueOrThrow({ where: { productId: variant.productId } }))
         .inStock,
     ).toBe(false);
 
-    await catalog.release(orderId);
+    const releasedProductIds = await catalog.release(orderId);
+    await catalog.refreshSearch(releasedProductIds);
     expect(
       (await prisma.productSearchDoc.findUniqueOrThrow({ where: { productId: variant.productId } }))
         .inStock,

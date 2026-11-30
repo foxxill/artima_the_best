@@ -4,6 +4,7 @@ import type {
   MediaAsset,
   MediaDerivative,
   MediaDerivativeKind,
+  MediaOwnerType,
   MediaPurpose,
   MediaStatus,
 } from '../domain/media.entity.js';
@@ -110,6 +111,68 @@ export class PrismaMediaRepository extends MediaRepository {
 
   async markFailed(id: string): Promise<void> {
     await this.prisma.mediaAsset.update({ where: { id }, data: { status: 'FAILED' } });
+  }
+
+  async markDeleted(id: string): Promise<void> {
+    await this.prisma.mediaAsset.update({ where: { id }, data: { status: 'DELETED' } });
+  }
+
+  async syncUsages(
+    ownerUserId: string,
+    ownerType: MediaOwnerType,
+    ownerId: string,
+    mediaIds: readonly string[],
+  ): Promise<void> {
+    const unique = [...new Set(mediaIds)];
+
+    await this.prisma.$transaction(async (tx) => {
+      if (unique.length > 0) {
+        await tx.mediaUsage.createMany({
+          data: unique.map((mediaId) => ({ mediaId, ownerUserId, ownerType, ownerId })),
+          skipDuplicates: true,
+        });
+      }
+
+      // `notIn: []` удаляет все использования владельца: галерея заменена на внешние URL.
+      await tx.mediaUsage.deleteMany({
+        where: { ownerType, ownerId, mediaId: { notIn: unique } },
+      });
+    });
+  }
+
+  async deleteUsagesForOwner(ownerType: MediaOwnerType, ownerId: string): Promise<void> {
+    await this.prisma.mediaUsage.deleteMany({ where: { ownerType, ownerId } });
+  }
+
+  async countUsages(mediaId: string): Promise<number> {
+    return this.prisma.mediaUsage.count({ where: { mediaId } });
+  }
+
+  async findPendingCleanupIds(before: Date, limit: number): Promise<string[]> {
+    const rows = await this.prisma.mediaAsset.findMany({
+      where: {
+        status: { in: ['PENDING', 'UPLOADED', 'FAILED'] },
+        createdAt: { lt: before },
+      },
+      select: { id: true },
+      orderBy: { createdAt: 'asc' },
+      take: limit,
+    });
+    return rows.map((row) => row.id);
+  }
+
+  async findOrphanReadyIds(before: Date, limit: number): Promise<string[]> {
+    const rows = await this.prisma.mediaAsset.findMany({
+      where: {
+        status: 'READY',
+        createdAt: { lt: before },
+        usages: { none: {} },
+      },
+      select: { id: true },
+      orderBy: { createdAt: 'asc' },
+      take: limit,
+    });
+    return rows.map((row) => row.id);
   }
 }
 

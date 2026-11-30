@@ -95,6 +95,7 @@ function build(
   };
   const recommendations = {
     recordInteraction: vi.fn(async () => undefined),
+    replaceCartSignals: vi.fn(async () => undefined),
   };
 
   return {

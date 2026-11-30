@@ -4,6 +4,7 @@ export type { ProductCard } from './application/catalog.service.js';
 export type { ListProductsQueryBody } from './application/dto/list-products.query.js';
 export type {
   CreateProductBody,
+  ProductVisibilityBody,
   UpdateProductBody,
 } from './application/dto/create-product.dto.js';
 export type { AdjustStockBody } from './application/dto/adjust-stock.dto.js';

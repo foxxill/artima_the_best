@@ -168,6 +168,17 @@ try {
     ]);
   }
 
+  // Проекция для фильтра поиска: `search` не читает `catalog.Category`.
+  for (const category of categories) {
+    await client.query(
+      `INSERT INTO "search"."SearchCategory" ("slug", "path", "name", "updatedAt")
+       VALUES ($1, $2, $3, now())
+       ON CONFLICT ("slug") DO UPDATE
+          SET "path" = EXCLUDED."path", "name" = EXCLUDED."name", "updatedAt" = now()`,
+      [category.slug, category.path, category.name],
+    );
+  }
+
   // Убираем категории вне дерева: прямые товары переносим в fallback, детей быть не должно.
   for (const { slug, fallbackSlug } of OBSOLETE) {
     const { rows } = await client.query(

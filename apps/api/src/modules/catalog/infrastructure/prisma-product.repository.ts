@@ -50,6 +50,8 @@ interface ProductRow {
   materials: string[];
   tags: string[];
   imageUrls: string[];
+  imageCardUrls: string[];
+  imageThumbUrls: string[];
   status: string;
   isHidden: boolean;
   publishedAt: Date | null;
@@ -68,6 +70,7 @@ interface ListingRow {
   title: string;
   priceFromMinor: number;
   imageUrls: string[] | null;
+  imageThumbUrls: string[] | null;
   publishedAt: Date;
   leadTimeDays: number | null;
   tags: string[] | null;
@@ -114,7 +117,8 @@ export class PrismaProductRepository extends ProductRepository {
              p."slug"           AS "slug",
              p."title"          AS "title",
              p."priceFromMinor" AS "priceFromMinor",
-             p."imageUrls"      AS "imageUrls",
+             p."imageCardUrls"  AS "imageUrls",
+             p."imageThumbUrls" AS "imageThumbUrls",
              p."publishedAt"    AS "publishedAt",
              p."leadTimeDays"   AS "leadTimeDays",
              p."tags"           AS "tags",
@@ -175,6 +179,17 @@ export class PrismaProductRepository extends ProductRepository {
     return row ? toProduct(row) : null;
   }
 
+  async findByIds(ids: readonly string[]): Promise<ProductWithVariants[]> {
+    if (ids.length === 0) {
+      return [];
+    }
+    const rows = await this.prisma.product.findMany({
+      where: { id: { in: [...ids] } },
+      include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] } },
+    });
+    return rows.map(toProduct);
+  }
+
   async listByShop(shopId: string): Promise<ProductWithVariants[]> {
     const rows = await this.prisma.product.findMany({
       where: { shopId },
@@ -188,6 +203,7 @@ export class PrismaProductRepository extends ProductRepository {
     try {
       const row = await this.prisma.product.create({
         data: {
+          ...(data.id ? { id: data.id } : {}),
           shopId: data.shopId,
           categoryId: data.categoryId,
           slug: data.slug,
@@ -196,6 +212,8 @@ export class PrismaProductRepository extends ProductRepository {
           materials: [...data.materials],
           tags: [...data.tags],
           imageUrls: data.images.map((image) => image.url),
+          imageCardUrls: data.images.map((image) => image.cardUrl),
+          imageThumbUrls: data.images.map((image) => image.thumbUrl),
           images: {
             create: data.images.map(toProductImageValues),
           },
@@ -262,7 +280,13 @@ export class PrismaProductRepository extends ProductRepository {
           description: data.description,
           materials: data.materials ? [...data.materials] : undefined,
           tags: data.tags ? [...data.tags] : undefined,
-          ...(data.images ? { imageUrls: data.images.map((image) => image.url) } : {}),
+          ...(data.images
+            ? {
+                imageUrls: data.images.map((image) => image.url),
+                imageCardUrls: data.images.map((image) => image.cardUrl),
+                imageThumbUrls: data.images.map((image) => image.thumbUrl),
+              }
+            : {}),
           leadTimeDays: data.leadTimeDays,
           priceFromMinor: data.priceFromMinor,
         },
@@ -300,6 +324,42 @@ export class PrismaProductRepository extends ProductRepository {
         priceFromMinor,
         ...(publishedAt ? { publishedAt } : {}),
       },
+      include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] } },
+    });
+    return toProduct(row);
+  }
+
+  async setStatus(
+    shopId: string,
+    productId: string,
+    status: ProductStatus,
+    transaction?: DbTransaction,
+  ): Promise<ProductWithVariants | null> {
+    if (!(await this.ownsProduct(shopId, productId))) {
+      return null;
+    }
+    const db = transaction ? asTransaction(transaction) : this.prisma;
+    const row = await db.product.update({
+      where: { id: productId },
+      data: { status },
+      include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] } },
+    });
+    return toProduct(row);
+  }
+
+  async setHidden(
+    shopId: string,
+    productId: string,
+    isHidden: boolean,
+    transaction?: DbTransaction,
+  ): Promise<ProductWithVariants | null> {
+    if (!(await this.ownsProduct(shopId, productId))) {
+      return null;
+    }
+    const db = transaction ? asTransaction(transaction) : this.prisma;
+    const row = await db.product.update({
+      where: { id: productId },
+      data: { isHidden },
       include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] } },
     });
     return toProduct(row);
@@ -464,6 +524,14 @@ export class PrismaProductRepository extends ProductRepository {
       productLeadTimeDays: row.product.leadTimeDays,
     }));
   }
+
+  private async ownsProduct(shopId: string, productId: string): Promise<boolean> {
+    const row = await this.prisma.product.findFirst({
+      where: { id: productId, shopId },
+      select: { id: true },
+    });
+    return row !== null;
+  }
 }
 
 function toProductImageValues(image: ProductImageData): {
@@ -490,6 +558,7 @@ function toListRow(row: ListingRow): ProductListRow {
     title: row.title,
     priceFromMinor: row.priceFromMinor,
     imageUrls: row.imageUrls ?? [],
+    imageThumbUrls: row.imageThumbUrls ?? [],
     publishedAt: row.publishedAt,
     leadTimeDays: row.leadTimeDays,
     tags: row.tags ?? [],
@@ -546,6 +615,8 @@ function toProduct(row: ProductRow): ProductWithVariants {
     materials: row.materials ?? [],
     tags: row.tags ?? [],
     imageUrls: row.imageUrls ?? [],
+    imageCardUrls: row.imageCardUrls ?? [],
+    imageThumbUrls: row.imageThumbUrls ?? [],
     status: row.status as ProductStatus,
     isHidden: row.isHidden,
     publishedAt: row.publishedAt,

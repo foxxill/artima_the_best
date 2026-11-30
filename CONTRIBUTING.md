@@ -15,8 +15,13 @@
 5. `domain/` не зависит от Nest/Prisma; `application/` не импортирует `shared/database`.
 6. Публичный API модуля — только через `index.ts`; чужие модули не импортируют
    `domain|application|infrastructure|presentation` напрямую (depcruise).
-7. Исключение MVP: `search` читает `catalog.*`, `cart.*`, `orders.*` в SQL — помечать
-   `// MVP: cross-module read`.
+7. **Граница модуля.** Код не читает и не пишет чужие схемы. Общение — только через
+   публичный `index.ts` модуля. `media` владеет `MediaUsage`, `catalog` — `Product/ProductImage`,
+   `search` — своей проекцией `ProductSearchDoc`/`SearchCategory`/`UserProductSignal`.
+   Владелец данных отдаёт снимок публичным портом (`SearchProjection.apply`, `syncProductMedia`),
+   maintenance-воркеры живут в модуле-владельце. Кросс-модульные команды идемпотентны и не
+   требуют общей транзакции. Runtime-SQL не должен содержать `"catalog".`, `"cart".`, `"orders".`
+   вне модуля-владельца; `search-schema-isolation.spec.ts` это проверяет.
 8. `process.env` — только в `shared/kernel/config` и `prisma.config.ts`.
 9. Не включайте `@typescript-eslint/consistent-type-imports`: `import type` в конструкторе
    стирает `design:paramtypes` и ломает DI Nest.

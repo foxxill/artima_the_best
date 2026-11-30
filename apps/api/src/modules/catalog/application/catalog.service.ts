@@ -20,6 +20,7 @@ import { MAX_VARIANTS_PER_ORDER_ITEM } from '../domain/slug.js';
 import type { ReserveItem } from '../domain/stock.entity.js';
 import { StockRepository } from '../domain/stock.repository.js';
 import type { ListProductsQueryBody } from './dto/list-products.query.js';
+import { toSearchSnapshot } from './product-search-snapshot.js';
 
 export interface ProductCard {
   readonly product: ProductWithVariants;
@@ -39,7 +40,20 @@ export class CatalogService {
   ) {}
 
   async listCategories(): Promise<CategoryNode[]> {
-    return buildCategoryTree(await this.categories.findAll());
+    const categories = await this.categories.findAll();
+    // Категории — тоже снимок для `search`: фильтр по поддереву не читает `catalog`.
+    try {
+      await this.projection.applyCategories(
+        categories.map((category) => ({
+          slug: category.slug,
+          path: category.path,
+          name: category.name,
+        })),
+      );
+    } catch {
+      // Витрина категорий не должна падать из-за проекции поиска.
+    }
+    return buildCategoryTree(categories);
   }
 
   async listProducts(query: ListProductsQueryBody): Promise<ProductPage> {
@@ -160,7 +174,6 @@ export class CatalogService {
 
     try {
       const productIds = await this.stock.reserve(items, tx, ttlMs);
-      await this.refreshProjections(productIds, tx);
       return ok(productIds);
     } catch (error) {
       if (isDomainError(error)) {
@@ -170,20 +183,17 @@ export class CatalogService {
     }
   }
 
-  async commit(orderId: string, tx?: DbTransaction): Promise<void> {
-    const productIds = await this.stock.commitReservation(orderId, tx);
-    await this.refreshProjections(productIds, tx);
+  async commit(orderId: string, tx?: DbTransaction): Promise<readonly string[]> {
+    return this.stock.commitReservation(orderId, tx);
   }
 
-  async release(orderId: string, tx?: DbTransaction): Promise<void> {
-    const productIds = await this.stock.releaseReservation(orderId, tx);
-    await this.refreshProjections(productIds, tx);
+  async release(orderId: string, tx?: DbTransaction): Promise<readonly string[]> {
+    return this.stock.releaseReservation(orderId, tx);
   }
 
   /** Отмена оплаченного заказа: вернуть остаток и уменьшить `salesCount`. */
-  async restock(orderId: string, tx?: DbTransaction): Promise<void> {
-    const productIds = await this.stock.restock(orderId, tx);
-    await this.refreshProjections(productIds, tx);
+  async restock(orderId: string, tx?: DbTransaction): Promise<readonly string[]> {
+    return this.stock.restock(orderId, tx);
   }
 
   /**
@@ -192,16 +202,39 @@ export class CatalogService {
    */
   async releaseExpiredReservations(limit = 100, tx?: DbTransaction): Promise<number> {
     const productIds = await this.stock.releaseExpiredReservations(limit, tx);
-    await this.refreshProjections(productIds, tx);
+    if (!tx) {
+      await this.refreshSearch(productIds);
+    }
     return productIds.length;
   }
 
-  private async refreshProjections(
-    productIds: readonly string[],
-    tx?: DbTransaction,
-  ): Promise<void> {
-    for (const productId of productIds) {
-      await this.projection.refresh(productId, tx);
+  /**
+   * Публичный post-commit шаг: обновить `search.ProductSearchDoc` снимками товаров.
+   * Вызывается владельцем транзакции после её завершения.
+   */
+  async refreshSearch(productIds: readonly string[]): Promise<void> {
+    const unique = [...new Set(productIds)];
+    if (unique.length === 0) {
+      return;
+    }
+
+    const products = await this.products.findByIds(unique);
+    const categoryPaths = new Map<string, { path: string; title: string }>();
+    for (const product of products) {
+      let categoryInfo = categoryPaths.get(product.categoryId);
+      if (categoryInfo === undefined) {
+        const category = await this.categories.findById(product.categoryId);
+        categoryInfo = { path: category?.path ?? '', title: category?.name ?? '' };
+        categoryPaths.set(product.categoryId, categoryInfo);
+      }
+      try {
+        await this.projection.apply(
+          toSearchSnapshot(product, categoryInfo.path, categoryInfo.title),
+          { requestEmbedding: false },
+        );
+      } catch {
+        // Проекция не должна ломать stock-команду; backfill восстановит.
+      }
     }
   }
 }

@@ -41,12 +41,13 @@
 
 ## P1 — удобство мастера и данные
 
-1. Редактирование галереи после создания товара (API уже принимает `imageMediaIds`).
-2. Снятие с публикации / архив / скрытие (`ARCHIVED`, `isHidden`).
-3. Удаление медиа и очистка PENDING/READY-сирот; `DELETE /api/media/:id`.
-4. `card`/`thumb` URL в листинге вместо `full`.
-5. Maintenance-воркер: `UserInteraction` TTL, старые `EmbeddingJob`, `Checkout`.
-6. Единый `smoke-mvp.mjs` для сквозного сценария.
+1. ✅ Редактирование галереи после создания товара (`imageMediaIds`), stage 11.
+2. ✅ Снятие с публикации / архив / скрытие (`ARCHIVED`, `isHidden`), stage 11.
+3. ✅ Удаление медиа и очистка PENDING/READY-сирот; `DELETE /api/media/:id`, stage 11.
+4. ✅ `card`/`thumb` URL в листинге вместо `full`, stage 11.
+5. ✅ Maintenance-воркеры по модулям: `UserInteraction` TTL, старые `EmbeddingJob`, `Checkout`,
+   `MediaUsage`, stage 11.
+6. Единый `smoke-mvp.mjs` для сквозного сценария — следующий шаг.
 
 ## P2 — качество и масштаб
 
@@ -57,6 +58,10 @@
 5. HNSW/`halfvec` после 5–10k товаров; гибрид RRF.
 6. Отзывы, рейтинг, админка, уведомления — по baseline 3.0.
 7. `payout`/выплаты, возвраты, трек-номера перевозчиков.
+8. ✅ `search` self-contained: `ProductSearchDoc`/`SearchCategory`/`UserProductSignal`,
+   `SearchProjection.apply`, `search:rebuild` — stage 12.
+9. **12B:** убрать общий `tx` из `catalog.reserve/commit/release/restock`; идемпотентные
+   резервы и компенсация checkout после сбоя.
 
 ## Условия возврата отложенного
 

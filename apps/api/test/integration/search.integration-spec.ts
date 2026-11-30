@@ -97,12 +97,19 @@ async function saveSearchDoc(input: {
   hidden?: boolean;
   vector: number[];
 }): Promise<void> {
+  const product = await prisma.product.findUniqueOrThrow({
+    where: { id: input.productId },
+    select: { slug: true },
+  });
   await prisma.productSearchDoc.create({
     data: {
       productId: input.productId,
       shopId: input.shopId,
-      categoryPath: 'E2E поиск',
+      categoryPath: `/${parentSlug}/`,
       title: input.document.split('.')[0] ?? '',
+      slug: product.slug,
+      imageCardUrls: [`https://media.test/${product.slug}-card.webp`],
+      imageThumbUrls: [`https://media.test/${product.slug}-thumb.webp`],
       document: input.document,
       priceFromMinor: input.priceFromMinor,
       inStock: input.inStock,
@@ -160,6 +167,13 @@ describe('Этап 4: поиск и похожие', () => {
     parentCategoryId = parent.id;
     childCategoryId = child.id;
     otherCategoryId = other.id;
+    await prisma.searchCategory.createMany({
+      data: [
+        { slug: parentSlug, path: `/${parentSlug}/`, name: 'E2E поиск' },
+        { slug: childSlug, path: `/${parentSlug}/${childSlug}/`, name: 'E2E подкатегория' },
+        { slug: otherSlug, path: `/${otherSlug}/`, name: 'E2E другая' },
+      ],
+    });
 
     shop1Id = await createShop(`e2e-search-shop1${suffix}`);
     shop2Id = await createShop(`e2e-search-shop2${suffix}`);
@@ -332,6 +346,9 @@ describe('Этап 4: поиск и похожие', () => {
     await prisma.shop.deleteMany({ where: { id: { in: [shop1Id, shop2Id, hiddenShopId] } } });
     await prisma.category.deleteMany({
       where: { id: { in: [childCategoryId, parentCategoryId, otherCategoryId] } },
+    });
+    await prisma.searchCategory.deleteMany({
+      where: { slug: { in: [parentSlug, childSlug, otherSlug] } },
     });
     await prisma.platformSetting.update({
       where: { key: 'similar_threshold' },
