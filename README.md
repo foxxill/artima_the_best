@@ -20,6 +20,8 @@
 - `docs/DATA-MODEL.md` — карта схем и таблиц;
 - `docs/ROADMAP.md` — что делать после MVP;
 - `docs/dev_stages/stage0.md` … `stage10.md` — отчёты по закрытым этапам;
+- `docs/reports/02-architecture-overview.md` — архитектура и строение проекта: папки, слои,
+  модули, их связи, модель данных, API, фронтенд;
 - `CONTRIBUTING.md` — правила кода, миграций и проверок.
 
 **Пути в документации указаны относительно `apps/api`** (`src/`, `prisma/`, `test/`), потому что она
