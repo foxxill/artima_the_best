@@ -78,6 +78,10 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 - **Деньги** — `Int` в копейках, суффикс `Minor`, `Decimal`/float запрещены (`shared/kernel/money.ts`).
 - **Ошибки** — единый конверт `{ code, message, details?, requestId }`; доменные ошибки →
   `DomainErrorFilter`, остальные → `UnknownExceptionFilter` без стека. Реестр кодов — `docs/API.md`.
+- **Адрес товара** — `slug` при создании необязателен: `catalog` строит его из `title`
+  (`domain/slug.ts`: транслит в латиницу, `a-z0-9-`, 3–120, `tovar` как fallback) и сам берёт
+  `-2`, `-3`… при занятости в мастерской; гонку ловит unique-индекс `(shopId, slug)` с повтором
+  до 3 раз. После создания `slug` не меняется.
 - **Аутентификация** — argon2id, JWT HS256 в `httpOnly` cookie (7 дней, `JWT_ACCESS_TTL`), роли
   в токене; создание мастерской перевыпускает cookie с ролью `SELLER`. Refresh/CSRF/rate-limit
   отсутствуют — отклонение Gate 0, закрывается в Gate 2.

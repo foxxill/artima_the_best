@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   MAX_PRODUCT_IMAGES,
+  MAX_PRODUCT_SLUG_LENGTH,
   MAX_PRODUCT_VARIANTS,
   isValidProductSlug,
   normalizeProductSlug,
@@ -17,7 +18,7 @@ const imageUrl = z.httpUrl().max(500);
 export const productSlugSchema = z
   .string()
   .min(3)
-  .max(120)
+  .max(MAX_PRODUCT_SLUG_LENGTH)
   .transform(normalizeProductSlug)
   .refine(isValidProductSlug, {
     message: 'Адрес: 3–120 символов, латиница, цифры и дефис',
@@ -36,7 +37,8 @@ const variantSchema = z.object({
 export const createProductSchema = z
   .object({
     categoryId: z.uuid(),
-    slug: productSlugSchema,
+    /** Необязателен: без него `catalog` строит адрес из `title` (транслит, `-2` при занятости). */
+    slug: productSlugSchema.optional(),
     title: trimmed(3, 160),
     description: trimmed(10, 5000),
     materials: z.array(trimmed(1, 60)).max(20).default([]),

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
 import { UnitOfWork } from '../../../shared/kernel/persistence/unit-of-work.js';
 import type { MediaService } from '../../media/index.js';
 import type { SearchProjection } from '../../search/index.js';
@@ -86,6 +87,7 @@ function build(stubs: Stubs = {}) {
     create: vi.fn(async () => product()),
     update: vi.fn(async () => product()),
     findByShopAndId: vi.fn(async () => product()),
+    findByShopAndSlug: vi.fn(async () => null),
     publish: vi.fn(async () => product({ status: 'PUBLISHED', publishedAt: NOW })),
     setStatus: vi.fn(async (_shopId: string, _id: string, status: string) =>
       product({ status: status as ProductWithVariants['status'] }),
@@ -171,6 +173,76 @@ describe('SellerCatalogService', () => {
       ['Бежевый', true],
       ['Серый', false],
     ]);
+  });
+
+  it('без slug строит адрес из названия товара', async () => {
+    const { service, products } = build();
+
+    await service.createProduct('u1', { ...createBody, slug: undefined });
+
+    const created = callArgs<[{ slug: string }]>(products.create, 0)?.[0];
+    expect(created?.slug).toBe('pled-iz-merinosa');
+  });
+
+  it('занятый адрес получает следующий суффикс', async () => {
+    const { service, products } = build({
+      products: {
+        findByShopAndSlug: vi.fn(async (_shopId: string, slug: string) =>
+          slug === 'pled-iz-merinosa' ? product() : null,
+        ),
+      },
+    });
+
+    await service.createProduct('u1', { ...createBody, slug: undefined });
+
+    const created = callArgs<[{ slug: string }]>(products.create, 0)?.[0];
+    expect(created?.slug).toBe('pled-iz-merinosa-2');
+  });
+
+  it('явный slug используется как есть, свободный адрес не ищется', async () => {
+    const { service, products } = build();
+
+    await service.createProduct('u1', createBody);
+
+    const created = callArgs<[{ slug: string }]>(products.create, 0)?.[0];
+    expect(created?.slug).toBe('pled-merinos');
+    expect(products.findByShopAndSlug).not.toHaveBeenCalled();
+  });
+
+  it('проигранную гонку за адрес переживает повтором с другим slug', async () => {
+    const conflict = DomainError.conflict('PRODUCT_SLUG_TAKEN', 'Этот адрес товара уже занят');
+    const { service, products, media } = build({
+      products: {
+        create: vi
+          .fn()
+          .mockRejectedValueOnce(conflict)
+          .mockImplementation(async () => product()),
+      },
+    });
+
+    await service.createProduct('u1', { ...createBody, slug: undefined });
+
+    expect(products.create).toHaveBeenCalledTimes(2);
+    // MediaUsage привязан к productId и между попытками не снимается.
+    expect(media.syncProductMedia).toHaveBeenCalledTimes(1);
+  });
+
+  it('если свободный адрес так и не нашёлся — ошибка и компенсация MediaUsage', async () => {
+    const conflict = DomainError.conflict('PRODUCT_SLUG_TAKEN', 'Этот адрес товара уже занят');
+    const { service, products, media } = build({
+      products: {
+        create: vi.fn(async () => {
+          throw conflict;
+        }),
+      },
+    });
+
+    await expect(
+      service.createProduct('u1', { ...createBody, slug: undefined }),
+    ).rejects.toMatchObject({ code: 'PRODUCT_SLUG_TAKEN' });
+
+    expect(products.create).toHaveBeenCalledTimes(3);
+    expect(media.syncProductMedia).toHaveBeenLastCalledWith('u1', expect.any(String), []);
   });
 
   it('отклоняет неизвестную категорию, не создавая товар', async () => {

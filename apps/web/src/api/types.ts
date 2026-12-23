@@ -160,7 +160,8 @@ export interface SellerProduct {
 
 export interface CreateProductInput {
   readonly categoryId: string;
-  readonly slug: string;
+  /** Необязателен: без него сервер строит адрес товара из `title`. */
+  readonly slug?: string;
   readonly title: string;
   readonly description: string;
   readonly materials: readonly string[];

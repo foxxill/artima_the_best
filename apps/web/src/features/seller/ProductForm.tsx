@@ -19,7 +19,6 @@ interface VariantValues {
 
 interface ProductFormValues {
   categoryId: string;
-  slug: string;
   title: string;
   description: string;
   materials: string;
@@ -31,10 +30,6 @@ interface ProductFormValues {
 
 const baseSchema = z.object({
   categoryId: z.string().min(1, 'Выберите категорию'),
-  slug: z
-    .string()
-    .trim()
-    .regex(/^[a-z0-9-]{3,120}$/, 'Slug: 3–120 символов, латиница, цифры и дефис'),
   title: z.string().trim().min(3, 'Название от 3 символов').max(160),
   description: z.string().trim().min(10, 'Описание от 10 символов').max(5000),
   materials: z.string(),
@@ -45,7 +40,6 @@ const baseSchema = z.object({
 
 const EMPTY_FORM: ProductFormValues = {
   categoryId: '',
-  slug: '',
   title: '',
   description: '',
   materials: '',
@@ -119,7 +113,6 @@ export function ProductForm() {
     try {
       await createProduct.mutateAsync({
         categoryId: parsed.data.categoryId,
-        slug: parsed.data.slug,
         title: parsed.data.title,
         description: parsed.data.description,
         materials,
@@ -166,22 +159,16 @@ export function ProductForm() {
           </select>
         </label>
 
-        <label className="block text-sm">
-          Slug
-          <input
-            className="mt-1 w-full rounded-card border border-line px-3 py-2"
-            placeholder="pled-krupnoy-vyazki"
-            {...register('slug')}
-          />
-        </label>
-
-        <label className="block text-sm">
+        <label className="block text-sm sm:col-span-2">
           Название
           <input
             className="mt-1 w-full rounded-card border border-line px-3 py-2"
             placeholder="Плед крупной вязки"
             {...register('title')}
           />
+          <span className="mt-1 block text-xs text-muted">
+            Адрес в витрине соберётся из названия автоматически.
+          </span>
         </label>
 
         <label className="block text-sm sm:col-span-2">

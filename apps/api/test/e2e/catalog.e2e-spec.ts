@@ -168,6 +168,36 @@ describe('Этап 2: каталог, листинг, публикация', () 
     productIds['pled-a-shop2'] = otherShop.body.id;
   });
 
+  it('без slug адрес строится из названия, повтор получает суффикс -2', async () => {
+    const payload = {
+      categoryId: childCategoryId,
+      title: `Плед Авто ${runId}`,
+      description: 'Тёплый плед крупной вязки из шерсти мериноса',
+      materials: ['шерсть'],
+      tags: ['уют'],
+      imageUrls: [],
+      variants: [{ title: 'Серый 130x170', priceMinor: 100_000, stockQty: 1 }],
+    };
+    const expected = `pled-avto-${runId}`;
+
+    const first = await seller1.post('/api/seller/products').send(payload).expect(201);
+    expect(first.body.slug).toBe(expected);
+    productIds['auto-slug'] = first.body.id;
+
+    const second = await seller1.post('/api/seller/products').send(payload).expect(201);
+    expect(second.body.slug).toBe(`${expected}-2`);
+    productIds['auto-slug-2'] = second.body.id;
+
+    await seller1.post(`/api/seller/products/${first.body.id}/publish`).expect(201);
+    const card = await request(server)
+      .get(`/api/shops/${shop1.slug}/products/${expected}`)
+      .expect(200);
+    expect(card.body.slug).toBe(expected);
+
+    // Возвращаем в черновики: ниже листинги проверяют точный состав витрины.
+    await seller1.post(`/api/seller/products/${first.body.id}/unpublish`).expect(201);
+  });
+
   it('черновик не виден ни в листинге, ни в карточке', async () => {
     const listing = await request(server)
       .get(`/api/products?category=${parentSlug}`)

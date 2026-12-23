@@ -1,0 +1,110 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { listCategories } from '../../api/catalog';
+import { createProduct } from '../../api/seller';
+import type { Category, SellerProduct } from '../../api/types';
+import { ProductForm } from './ProductForm';
+
+vi.mock('../../api/catalog', () => ({
+  listCategories: vi.fn(),
+}));
+
+vi.mock('../../api/seller', () => ({
+  createProduct: vi.fn(),
+}));
+
+const listCategoriesMock = vi.mocked(listCategories);
+const createProductMock = vi.mocked(createProduct);
+
+const category: Category = {
+  id: 'c1',
+  parentId: null,
+  slug: 'pledy',
+  name: 'Пледы',
+  path: '/dom/tekstil/pledy/',
+  depth: 0,
+  position: 0,
+  children: [],
+};
+
+const createdProduct: SellerProduct = {
+  id: 'p1',
+  shopId: 's1',
+  categoryId: 'c1',
+  slug: 'pled-krupnoy-vyazki',
+  title: 'Плед крупной вязки',
+  description: 'Тёплый плед крупной вязки из шерсти мериноса',
+  materials: ['шерсть'],
+  tags: [],
+  imageUrls: [],
+  status: 'DRAFT',
+  isHidden: false,
+  publishedAt: null,
+  priceFromMinor: 450_000,
+  leadTimeDays: null,
+  salesCount: 0,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+  variants: [],
+};
+
+function renderForm() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <ProductForm />
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  listCategoriesMock.mockResolvedValue([category]);
+  createProductMock.mockResolvedValue(createdProduct);
+});
+
+describe('ProductForm', () => {
+  it('не спрашивает slug: адрес товара строит сервер', async () => {
+    renderForm();
+
+    await screen.findByRole('option', { name: 'Пледы' });
+
+    expect(screen.queryByPlaceholderText('pled-krupnoy-vyazki')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/slug/i)).not.toBeInTheDocument();
+  });
+
+  it('отправляет POST без slug', async () => {
+    renderForm();
+
+    await screen.findByRole('option', { name: 'Пледы' });
+
+    fireEvent.change(screen.getByLabelText(/Категория/), { target: { value: 'c1' } });
+    fireEvent.change(screen.getByPlaceholderText('Плед крупной вязки'), {
+      target: { value: 'Плед крупной вязки' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('Материал, размеры, особенности ухода'), {
+      target: { value: 'Тёплый плед крупной вязки из шерсти мериноса' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('Основной вариант'), {
+      target: { value: 'Основной вариант' },
+    });
+    fireEvent.change(screen.getByLabelText(/Цена, ₽/), { target: { value: '4500' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Создать черновик' }));
+
+    await waitFor(() => expect(createProductMock).toHaveBeenCalledTimes(1));
+
+    const payload = createProductMock.mock.calls[0]?.[0];
+    expect(payload).toMatchObject({
+      categoryId: 'c1',
+      title: 'Плед крупной вязки',
+      materials: [],
+      tags: [],
+    });
+    expect(payload).not.toHaveProperty('slug');
+    expect(payload?.variants[0]).toMatchObject({
+      title: 'Основной вариант',
+      priceMinor: 450_000,
+    });
+  });
+});

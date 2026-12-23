@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
-import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
+import { DomainError, isDomainError } from '../../../shared/kernel/errors/domain-error.js';
 import { UnitOfWork } from '../../../shared/kernel/persistence/unit-of-work.js';
 import { MediaService } from '../../media/index.js';
 import { SearchProjection } from '../../search/index.js';
@@ -15,11 +15,17 @@ import type {
 } from '../domain/product.entity.js';
 import {
   ProductRepository,
+  type CreateProductData,
   type CreateVariantData,
   type ProductImageData,
   type SyncVariantData,
 } from '../domain/product.repository.js';
-import { MAX_PRODUCT_IMAGES } from '../domain/slug.js';
+import {
+  MAX_PRODUCT_IMAGES,
+  slugifyTitle,
+  withSlugSuffix,
+  withSlugTail,
+} from '../domain/slug.js';
 import { StockRepository } from '../domain/stock.repository.js';
 import type {
   AdjustStockBody,
@@ -29,6 +35,11 @@ import type {
   CreateVariantBody,
   UpdateProductBody,
 } from './dto/create-product.dto.js';
+
+/** Сколько суффиксов `-2`, `-3`… перебрать, прежде чем добавить случайный хвост. */
+const MAX_SLUG_PICK_ATTEMPTS = 20;
+/** Сколько раз повторить create, если адрес успел занять параллельный запрос. */
+const MAX_SLUG_RETRIES = 3;
 
 /** Продавец управляет только своими товарами: чужая мастерская = `404`, как и в этапе 1. */
 @Injectable()
@@ -72,21 +83,22 @@ export class SellerCatalogService {
     // Если создание упадёт, компенсация снимет usage.
     await this.media.syncProductMedia(ownerUserId, productId, body.imageMediaIds);
 
+    const draft: Omit<CreateProductData, 'slug'> = {
+      id: productId,
+      shopId: shop.id,
+      categoryId: category.id,
+      title: body.title,
+      description: body.description,
+      materials: body.materials,
+      tags: body.tags,
+      images,
+      leadTimeDays: body.leadTimeDays ?? null,
+      priceFromMinor,
+      variants,
+    };
+
     try {
-      const created = await this.products.create({
-        id: productId,
-        shopId: shop.id,
-        categoryId: category.id,
-        slug: body.slug,
-        title: body.title,
-        description: body.description,
-        materials: body.materials,
-        tags: body.tags,
-        images,
-        leadTimeDays: body.leadTimeDays ?? null,
-        priceFromMinor,
-        variants,
-      });
+      const created = await this.createWithSlug(draft, body.slug);
       await this.applySearch(shop.id, productId, false);
       return created;
     } catch (error) {
@@ -99,6 +111,45 @@ export class SellerCatalogService {
         });
       throw error;
     }
+  }
+
+  /**
+   * `slug` не передан — адрес строится из `title`: `base`, `base-2`, `base-3` …
+   * Гонку двух одновременных create с одинаковым названием ловит unique-индекс:
+   * репозиторий отдаёт `PRODUCT_SLUG_TAKEN`, и мы подбираем следующий свободный адрес.
+   */
+  private async createWithSlug(
+    draft: Omit<CreateProductData, 'slug'>,
+    requestedSlug: string | undefined,
+  ): Promise<ProductWithVariants> {
+    const base = requestedSlug === undefined ? slugifyTitle(draft.title) : '';
+
+    for (let attempt = 1; ; attempt += 1) {
+      const slug = requestedSlug ?? (await this.pickFreeSlug(draft.shopId, base));
+      try {
+        return await this.products.create({ ...draft, slug });
+      } catch (error) {
+        const canRetry =
+          requestedSlug === undefined &&
+          attempt < MAX_SLUG_RETRIES &&
+          isDomainError(error) &&
+          error.code === 'PRODUCT_SLUG_TAKEN';
+        if (!canRetry) {
+          throw error;
+        }
+      }
+    }
+  }
+
+  /** `base`, `base-2`, … до `MAX_SLUG_PICK_ATTEMPTS` попыток, дальше — случайный хвост. */
+  private async pickFreeSlug(shopId: string, base: string): Promise<string> {
+    for (let attempt = 1; attempt <= MAX_SLUG_PICK_ATTEMPTS; attempt += 1) {
+      const candidate = withSlugSuffix(base, attempt);
+      if (!(await this.products.findByShopAndSlug(shopId, candidate))) {
+        return candidate;
+      }
+    }
+    return withSlugTail(base, randomUUID().replace(/-/g, '').slice(0, 6));
   }
 
   async updateProduct(
