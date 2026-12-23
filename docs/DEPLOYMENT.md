@@ -91,7 +91,9 @@ SPA собрана в `apps/web/dist`, API слушает `:3000`. `CORS_ORIGINS
 - производные (`full/card/thumb`) публичны через `MEDIA_PUBLIC_BASE_URL`;
 - presigned `PUT` не ограничивает `content-length`: лимит 10 МБ проверяется на `complete`
   по `HEAD`; в проде дополнительно нужен bucket policy/лимит на стороне хранилища;
-- нет удаления и очистки PENDING-сирот — это в `docs/ROADMAP.md`.
+- `DELETE /api/media/:id` удаляет файл, не привязанный к товару (`409 MEDIA_IN_USE` иначе);
+  `MediaCleanupWorker` убирает незавершённые (`MEDIA_PENDING_RETENTION_MINUTES`) и осиротевшие
+  `READY`-файлы (`MEDIA_READY_ORPHAN_RETENTION_HOURS`, интервал `MEDIA_CLEANUP_INTERVAL_MINUTES`).
 
 ## 7. Воркеры
 
@@ -100,7 +102,14 @@ SPA собрана в `apps/web/dist`, API слушает `:3000`. `CORS_ORIGINS
 - при рестарте задачи `RUNNING` старше 10 минут возвращаются в `PENDING`;
 - `OrderExpiryWorker` раз в минуту отменяет `PENDING_PAYMENT` старше
   `PAYMENT_TTL_MINUTES` и освобождает «осиротевшие» резервы;
-- `PAYMENT_EXPIRY_WORKER_ENABLED=false` — для тестов/ручных прогонов.
+- `PAYMENT_EXPIRY_WORKER_ENABLED=false` — для тестов/ручных прогонов;
+- `MediaCleanupWorker` (`media`) чистит незавершённые и осиротевшие файлы,
+  `MEDIA_CLEANUP_WORKER_ENABLED=false` отключает его;
+- maintenance по модулям: `SearchMaintenanceWorker` (`search` — TTL сигналов и задач эмбеддинга)
+  и `OrderMaintenanceWorker` (`orders` — старые `Checkout` без заказов); включаются
+  `SEARCH_MAINTENANCE_WORKER_ENABLED` / `ORDER_MAINTENANCE_WORKER_ENABLED`, интервал —
+  `MAINTENANCE_INTERVAL_MINUTES`, ретеншены — `USER_INTERACTION_RETENTION_DAYS`,
+  `EMBEDDING_JOB_RETENTION_DAYS`, `CHECKOUT_RETENTION_DAYS`. Каждый воркер пишет только в свою схему.
 
 ## 8. Миграции и векторы
 

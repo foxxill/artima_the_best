@@ -71,4 +71,4 @@ npm run prisma:validate
 - [ ] миграция создана `--create-only` и проверена `migrate diff`;
 - [ ] деньги/остатки/статусы защищены CHECK;
 - [ ] ошибки не раскрывают внутренние детали;
-- [ ] документация обновлена (`docs/API.md`, `ARCHITECTURE-MVP.md`, README).
+- [ ] документация обновлена (`docs/API.md`, `docs/ARCHITECTURE.md`, README).

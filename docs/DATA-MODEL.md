@@ -66,8 +66,14 @@
 
 ## Не реализовано в схеме/коде
 
-`ProductStatus.ARCHIVED`, `Product.isHidden` и `Shop.isHidden` не имеют UI/эндпоинтов;
-`CheckoutStatus.FAILED` используется только как задел; `MediaStatus.UPLOADED/DELETED`
-не выставляются; `OrderStatus.REFUNDED` не достигается. `RefreshSession`/семейства
-refresh-токенов появятся в Gate 2. СБП — UI-режим, `Payment.provider` остаётся `fake`.
+- `ProductStatus.ARCHIVED` и `Product.isHidden` — **API есть** (этап 11:
+  `publish`/`unpublish`/`archive`/`restore` и `PATCH .../visibility`), в UI кабинета мастера
+  статусных кнопок и скрытия пока нет — только публикация;
+- `Shop.isHidden` — ни API, ни UI: поле читается (скрытая мастерская не попадает на витрину),
+  но выставить его нечем;
+- `CheckoutStatus.FAILED` используется только как задел; `MediaStatus.UPLOADED/DELETED`
+  не выставляются; `OrderStatus.REFUNDED` не достигается;
+- `RefreshSession`/семейства refresh-токенов появятся в Gate 2; СБП — UI-режим,
+  `Payment.provider` остаётся `fake`.
+
 Это осознанные заделы Gate 0, а не рабочие сценарии (см. `docs/ROADMAP.md`).

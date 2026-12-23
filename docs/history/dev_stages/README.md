@@ -1,11 +1,15 @@
-# Отчёты по этапам MVP
+# Отчёты по этапам
+
+Отчёты **исторические**: каждый описывает состояние на дату своего этапа. Актуальное
+состояние — `docs/ARCHITECTURE.md`, `docs/API.md`, `docs/DATA-MODEL.md`; что дальше —
+`docs/ROADMAP.md`.
 
 | Этап | Отчёт | Статус |
 |---|---|---|
 | 0 | [stage0.md](stage0.md) — каркас, Prisma/ESM, спайки | закрыт |
 | 1 | [stage1.md](stage1.md) — вход-заглушка, профиль, мастерская | закрыт |
 | 2 | [stage2.md](stage2.md) — каталог, варианты, остатки, резервы | закрыт |
-| 2.1 | [stage2.1_web.md](stage2.1_web.md) — монорепо и первый web-срез | закрыт |
+| 2.1 | [stage2.1.md](stage2.1.md) — монорепо и первый web-срез | закрыт |
 | 2.2 | [stage2.2.md](stage2.2.md) — контракт API и границы модулей | закрыт |
 | 2.3 | [stage2.3.md](stage2.3.md) — медиа, presigned upload, webp | закрыт |
 | 3 | [stage3.md](stage3.md) — эмбеддинги, `sourceHash`, воркер | закрыт |
@@ -14,11 +18,8 @@
 | 5 | [stage5.md](stage5.md) — корзина | закрыт |
 | 6 | [stage6.md](stage6.md) — checkout, заказы, fake-оплата | закрыт |
 | 7 | [stage7.md](stage7.md) — рекомендации | закрыт |
-| 8 | [stage8-.md](stage8-.md) — демо поднято и проверено | закрыт |
+| 8 | [stage8.md](stage8.md) — демо поднято и проверено | закрыт |
 | 9 | [stage9.md](stage9.md) — Gate 0: парольный вход и СБП-заглушка | закрыт |
 | 10 | [stage10.md](stage10.md) — витрина artima: каталог, таксономия, листинг | закрыт |
 | 11 | [stage11.md](stage11.md) — границы модулей, жизненный цикл товара, медиа, maintenance | закрыт |
-| 12 | [stage12.md](stage12.md) — `search` self-contained: проекции, сигналы, backfill | закрыт |
-
-Текущее состояние и ограничения — `docs/ARCHITECTURE-MVP.md`, `README.md`,
-`docs/ROADMAP.md`. Аудит и P0-исправления после этапа 7 — `docs/ROADMAP.md`.
+| 12 | [stage12.md](stage12.md) — `search` self-contained (12A/11A): проекции, сигналы, backfill | закрыт |

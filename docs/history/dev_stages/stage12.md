@@ -31,19 +31,27 @@
 - `RecommendationService.replaceCartSignals` / `markOrdered`.
 
 `apply` сам считает `document`, пишет `ProductSearchDoc` и при необходимости ставит
-`EmbeddingJob` в транзакции **только внутри `search`**.
+`EmbeddingJob` в транзакции **только внутри `search`**. `SearchRepository` больше не содержит
+`refreshProjection` и cross-schema SQL; `sourceVersion` растёт только при изменении документа —
+правка цены/остатка не инвалидирует уже идущую задачу эмбеддинга.
 
 ### 3. `catalog` и `orders`
 
+- `catalog` получил `toSearchSnapshot` и `ProductRepository.findByIds`; `GET /api/categories`
+  публикует `SearchCategory`;
 - `catalog` после commit отдаёт снимки при create/update/publish/unpublish/archive/restore/
-  visibility и stock-командах (`CatalogService.refreshSearch`).
-- `orders` после commit вызывает `refreshSearch`, `recordInteractions('ORDER')`, `markOrdered`.
-- `cart` после add/update/remove/clear/checkout-remove обновляет `replaceCartSignals`.
+  visibility и stock-командах (`CatalogService.refreshSearch`);
+- stock-команды (`reserve/commit/release/restock`) больше не пишут в `search` из чужой
+  транзакции: `orders` вызывает `CatalogService.refreshSearch(productIds)` после commit;
+- `orders` после commit вызывает `refreshSearch`, `recordInteractions('ORDER')`, `markOrdered`;
+- `cart` после add/update/remove/clear/checkout-remove обновляет `replaceCartSignals`;
+- рекомендации читают только `search.UserInteraction` и `search.UserProductSignal`.
 
 ### 4. Воркер и backfill
 
 - `loadSource` читает `ProductSearchDoc`;
 - `saveDocAndEmbedding` пишет только если `sourceVersion` не изменился;
+- неудачный эмбеддинг не скрывает read-model: документ уже записан, вектора нет;
 - skip-токены сравнивают `ProductEmbedding.sourceHash`, а не документ;
 - `npm run search:rebuild` — одноразовый backfill из `catalog.*` (скрипт, не runtime);
 - `seed:categories` обновляет `search.SearchCategory`.
@@ -57,12 +65,31 @@
 
 ## Проверки
 
+Запускались по отдельности (`api:check` одним процессом упирался в таймаут инструмента):
+
 - `npm run typecheck -w art-shop-backend` — зелёный;
 - `npm run lint -w art-shop-backend` — зелёный;
-- `npm run depcruise -w art-shop-backend` — 262 модуля, нарушений нет;
+- `npm run depcruise -w art-shop-backend` — 262 модуля, 652 зависимости, нарушений нет;
 - `npm run test:unit -w art-shop-backend` — 38 файлов, 206 тестов;
 - `npm run test:e2e -w art-shop-backend` — 12 файлов, 95 тестов;
+- `npm run build -w art-shop-backend` — зелёный;
+- `prisma validate` — схема валидна; `prisma migrate status` — БД up to date;
 - `npm run search:rebuild` — 38 категорий, 59 товаров на dev-данных.
+
+Обновлены `ARCHITECTURE-MVP.md`, `DATA-MODEL.md`, `README.md`, `CONTRIBUTING.md`,
+`ROADMAP.md`, `TESTING.md`.
+
+## Что сделать при выкатке
+
+```powershell
+npm run migrate:deploy
+npm run seed:categories
+npm run search:rebuild
+npm run embeddings:status
+```
+
+`search:rebuild` нужен один раз после миграции: он заполняет `ProductSearchDoc` из `catalog`
+и ставит задачи пересчёта векторов. Runtime-код этого не делает.
 
 ## Ограничения и следующий шаг
 

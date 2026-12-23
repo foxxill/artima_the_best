@@ -19,14 +19,14 @@ npm run check:all                # и то, и другое
 npm run api:build / web:build    # сборка
 ```
 
-На этапе 12: **206 unit**, **95 e2e/integration**, **38 web** (на этапе 10 было
-188 / 93 / 38). E2E-аккаунты регистрируются через `test/support/auth.ts`
-(`registerUser`/`loginUser`), оплата в тестах — `PAYMENT_FAKE_MODE=auto`. Числа меняются при
-добавлении тестов; ориентируйтесь на вывод команд.
+Числа тестов не фиксируются в документе: они меняются при каждом добавлении теста, а в
+отчётах этапов (`docs/history/dev_stages/`) это исторические снимки. Ориентируйтесь на вывод
+`npm run api:test` и `npm run web:test`. E2E-аккаунты регистрируются через `apps/api/test/support/auth.ts`
+(`registerUser`/`loginUser`), оплата в тестах — `PAYMENT_FAKE_MODE=auto`.
 
 ## Тестовая БД
 
-`test/env.ts` **принудительно** переопределяет `DATABASE_URL`:
+`apps/api/test/env.ts` **принудительно** переопределяет `DATABASE_URL`:
 
 ```text
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ??
@@ -42,7 +42,7 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ??
 
 ## Изоляция внешних сервисов
 
-- AI: `test/env.ts` удаляет `AI_API_KEY`/`AI_BASE_URL`, ставит
+- AI: `apps/api/test/env.ts` удаляет `AI_API_KEY`/`AI_BASE_URL`, ставит
   `EMBEDDING_WORKER_ENABLED=false`; используется `FakeEmbeddingProvider`
   (детерминированные нормализованные векторы, управляемые сбои);
 - S3: `InMemoryObjectStorage`, реальный MinIO для тестов не нужен;

@@ -38,32 +38,14 @@ S3_SECRET_ACCESS_KEY=art-shop-secret
 # S3_EMULATOR не нужен
 ```
 
-Если реестр Docker недоступен (как в текущем окружении), используется локальный
-`s3rver` из `%TEMP%\art-shop-s3rver`. В этом режиме в `apps/api/.env` должны быть:
-
-```dotenv
-S3_EMULATOR=true
-S3_ENDPOINT=http://localhost:9000
-S3_REGION=us-east-1
-S3_BUCKET=art-shop
-S3_ACCESS_KEY_ID=S3RVER
-S3_SECRET_ACCESS_KEY=S3RVER
-S3_FORCE_PATH_STYLE=true
-MEDIA_PUBLIC_BASE_URL=http://localhost:9000/art-shop
-```
-
-Запуск fallback-сервера (если он не запущен):
-
-```powershell
-$dir = Join-Path $env:TEMP 'art-shop-s3rver'
-Start-Process node -ArgumentList 'server.cjs' -WorkingDirectory $dir -WindowStyle Hidden
-```
-
-Папка `%TEMP%\art-shop-s3rver` создана локально для этого стенда. В новом окружении
-используйте MinIO или установите `s3rver` отдельно; в репозиторий он не входит.
+Если Docker-реестр недоступен (ограничение конкретного окружения, не проекта), для локального
+демо можно поднять S3-совместимый `s3rver` вне репозитория: в `apps/api/.env` —
+`S3_EMULATOR=true`, `S3_ACCESS_KEY_ID=S3RVER`, `S3_SECRET_ACCESS_KEY=S3RVER`, остальные
+`S3_*` как у MinIO. Как это сделать и почему `media:init` ругается на `PutBucketPolicy` —
+см. `docs/TROUBLESHOOTING.md` («docker pull minio/minio недоступен»).
 
 Проверка: `http://localhost:9000` отвечает `200`, а `npm run media:init` создаёт
-бакет и CORS. В fallback-режиме сообщение про `PutBucketPolicy` — ожидаемо.
+бакет и CORS.
 
 ### 1.3. API и web
 
@@ -90,13 +72,17 @@ npm run embeddings:backfill
 npm run embeddings:status
 ```
 
-`seed:demo` идемпотентен: повторный запуск не создаёт дубликаты. Ожидаемые цифры:
+`seed:demo` идемпотентен: повторный запуск не создаёт дубликаты. В `seed:demo` 6 мастерских и
+58 товаров, все они публикуются; после `embeddings:backfill` ожидаются те же числа:
 
 ```text
-docs:     30
-vectors:  30
-DONE      30
+docs:     58
+vectors:  58
+DONE      58
 ```
+
+Точные значения — в выводе `npm run embeddings:status` (документы и векторы — по числу
+опубликованных товаров; расхождение означает, что часть задач ещё `PENDING/RUNNING` или `FAILED`).
 
 Если появились `PENDING/RUNNING`, подождать 10–20 секунд (воркер в процессе API).
 

@@ -22,7 +22,6 @@
     "search:rebuild": "node scripts/search-rebuild.mjs",
     "smoke:stage1": "node scripts/smoke-stage1.mjs",
     "smoke:stage2": "node scripts/smoke-stage2.mjs",
-    "smoke:embeddings": "node scripts/spike-embeddings.mjs",
     "pretest": "prisma generate",
     "test": "vitest run && vitest run --config vitest.e2e.config.ts",
     "test:unit": "vitest run",

@@ -1,9 +1,9 @@
-# Discovery: поиск и рекомендации — решение для MVP
+# ADR-0001: поиск и рекомендации — решение для MVP
 
-**Статус:** принято для MVP · **Область:** `search` · **Дата:** 2026-11-25
-**Реализация:** этап 7, см. `docs/dev_stages/stage7.md`.
-**Связанные документы:** `ARCHITECTURE-MVP.md` §4, §6.6, §7, §11; `ARCHITECTURE-0.0.md` §15;
-`dev_stages/stage4.md`.
+**Статус:** принято, реализовано (этап 7) · **Область:** `search` · **Дата:** 2026-11-25
+**Реализация:** этап 7, см. `docs/history/dev_stages/stage7.md`.
+**Связанные документы:** `docs/architecture/MVP.md` §4, §6.6, §7, §11;
+`docs/architecture/TARGET-baseline-3.0.md` §15; `docs/history/dev_stages/stage4.md`.
 
 ## Контекст
 

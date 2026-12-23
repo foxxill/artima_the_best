@@ -15,7 +15,7 @@
 `requestId` — из `x-request-id` или сгенерирован сервером. `422` — валидация (zod),
 `400` — пустой поисковый запрос, `401/403` — вход/роль, `404` — ресурс не найден или
 чужой, `409` — конфликт, `412` — недопустимый переход, `413` — файл больше лимита,
-`503` — медиа недоступно. Полный реестр кодов — `docs/ARCHITECTURE-MVP.md` §10.
+`503` — медиа недоступно. Полный реестр кодов — раздел «Реестр кодов ошибок» ниже.
 
 ## Аутентификация
 
@@ -79,6 +79,18 @@
 | Метод | Путь | Примечание |
 |---|---|---|
 | `GET` | `/api/seller/products` | свои товары, включая черновики |
+| `POST` | `/api/seller/products` | черновик с вариантами; `priceFromMinor` считается по активным |
+| `PATCH` | `/api/seller/products/:id` | поля товара, галерея, полная замена `variants` |
+| `POST` | `/api/seller/products/:id/publish` | идемпотентная публикация; архивный товар сначала `restore` |
+| `POST` | `/api/seller/products/:id/unpublish` | `PUBLISHED → DRAFT` |
+| `POST` | `/api/seller/products/:id/archive` | `DRAFT/PUBLISHED → ARCHIVED` |
+| `POST` | `/api/seller/products/:id/restore` | `ARCHIVED → DRAFT` |
+| `PATCH` | `/api/seller/products/:id/visibility` | `{ isHidden: boolean }`; товар остаётся в статусе |
+| `PATCH` | `/api/seller/products/:id/variants/:variantId/stock` | остаток или `null` (безлимит) |
+
+Галерея: `imageMediaIds` (загруженные файлы) идут перед `imageUrls` (legacy-ссылки), всего
+≤ 10 (`422 TOO_MANY_IMAGES`). Первый элемент — обложка. Правка цены/остатка не создаёт задачу
+эмбеддинга; правка названия, описания, категории, материалов, тегов или названий вариантов — создаёт.
 
 ## Checkout и заказы
 
@@ -151,35 +163,31 @@
 
 `VALIDATION_ERROR`, `INVALID_EMAIL`, `INVALID_CURSOR`, `INVALID_QTY`, `EMPTY_RESERVATION`,
 `NO_ACTIVE_VARIANTS`, `UNAUTHORIZED`, `INVALID_TOKEN`, `ROLE_REQUIRED`, `ACCOUNT_BLOCKED`,
-`SHOP_NOT_FOUND`, `PRODUCT_NOT_FOUND`, `VARIANT_NOT_FOUND`, `CATEGORY_NOT_FOUND`,
-`PROFILE_NOT_FOUND`, `ACCOUNT_NOT_FOUND`, `CART_ITEM_NOT_FOUND`, `MEDIA_NOT_FOUND`,
-`MEDIA_IN_USE`,
-`ORDER_NOT_FOUND`, `SHOP_ALREADY_EXISTS`, `SLUG_TAKEN`, `PRODUCT_SLUG_TAKEN`,
-`VARIANT_CONFLICT`, `OUT_OF_STOCK`, `MTO_WITH_ACTIVE_RESERVATIONS`, `STOCK_BELOW_RESERVED`,
-`PRICE_CHANGED`, `CART_ITEM_UNAVAILABLE`, `CART_EMPTY`, `IDEMPOTENCY_KEY_REQUIRED`,
-`IDEMPOTENCY_IN_PROGRESS`, `IDEMPOTENCY_KEY_REUSED`, `SHOP_NOT_ACTIVE`,
+`EMAIL_TAKEN`, `INVALID_CREDENTIALS`,
+`SHOP_NOT_FOUND`, `SHOP_NOT_ACTIVE`, `SHOP_ALREADY_EXISTS`, `SLUG_TAKEN`,
+`PRODUCT_NOT_FOUND`, `PRODUCT_SLUG_TAKEN`, `VARIANT_NOT_FOUND`, `VARIANT_CONFLICT`,
+`CATEGORY_NOT_FOUND`, `PROFILE_NOT_FOUND`, `ACCOUNT_NOT_FOUND`,
+`OWN_SHOP_CHECKOUT`, `TOO_MANY_IMAGES`,
+`CART_ITEM_NOT_FOUND`, `CART_ITEM_UNAVAILABLE`, `CART_EMPTY`,
+`ORDER_NOT_FOUND`, `OUT_OF_STOCK`, `MTO_WITH_ACTIVE_RESERVATIONS`, `STOCK_BELOW_RESERVED`,
+`PRICE_CHANGED`, `IDEMPOTENCY_KEY_REQUIRED`,
+`IDEMPOTENCY_IN_PROGRESS`, `IDEMPOTENCY_KEY_REUSED`,
 `PICKUP_UNAVAILABLE`, `DELIVERY_ADDRESS_REQUIRED`, `DELIVERY_REQUIRED`,
 `DELIVERY_SHOP_MISMATCH`, `DUPLICATE_DELIVERY`, `TRACKING_REQUIRED`,
-`PAYMENT_NOT_REQUIRED`, `INVALID_STATUS_TRANSITION`, `INVALID_PAYMENT_STATUS`,
-`MEDIA_UNAVAILABLE`, `MEDIA_TOO_LARGE`, `MEDIA_INVALID_IMAGE`, `MEDIA_UPLOAD_MISSING`,
-`MEDIA_NOT_READY`, `EMBEDDING_DIMENSIONS_MISMATCH`, `INTERNAL_ERROR`.
+`PAYMENT_NOT_FOUND`, `PAYMENT_NOT_REQUIRED`, `CHECKOUT_PAYMENT_FAILED`,
+`INVALID_STATUS_TRANSITION`, `INVALID_PAYMENT_STATUS`,
+`MEDIA_NOT_FOUND`, `MEDIA_IN_USE`, `MEDIA_UNAVAILABLE`, `MEDIA_TOO_LARGE`,
+`MEDIA_INVALID_IMAGE`, `MEDIA_UPLOAD_MISSING`, `MEDIA_NOT_READY`,
+`EMBEDDING_DIMENSIONS_MISMATCH`, `INTERNAL_ERROR`.
 
-`CATEGORY_NOT_FOUND` бывает `404` в фильтре листинга и `422` в теле создания товара.
-`CHECKOUT_PAYMENT_FAILED` сохранён в `IdempotencyRecord`: повтор с тем же ключом вернёт
-ошибку, а не создаст второй checkout.
+Пояснения к отдельным кодам:
 
-| `POST` | `/api/seller/products` | черновик с вариантами; `priceFromMinor` считается по активным |
-| `PATCH` | `/api/seller/products/:id` | поля товара, галерея, полная замена `variants` |
-| `POST` | `/api/seller/products/:id/publish` | идемпотентная публикация; архивный товар сначала `restore` |
-| `POST` | `/api/seller/products/:id/unpublish` | `PUBLISHED → DRAFT` |
-| `POST` | `/api/seller/products/:id/archive` | `DRAFT/PUBLISHED → ARCHIVED` |
-| `POST` | `/api/seller/products/:id/restore` | `ARCHIVED → DRAFT` |
-| `PATCH` | `/api/seller/products/:id/visibility` | `{ isHidden: boolean }`; товар остаётся в статусе |
-| `PATCH` | `/api/seller/products/:id/variants/:variantId/stock` | остаток или `null` (безлимит) |
-
-Галерея: `imageMediaIds` (загруженные файлы) идут перед `imageUrls` (legacy-ссылки), всего
-≤ 10. Первый элемент — обложка. Правка цены/остатка не создаёт задачу эмбеддинга;
-правка названия, описания, категории, материалов, тегов или названий вариантов — создаёт.
+- `CATEGORY_NOT_FOUND` бывает `404` в фильтре листинга и `422` в теле создания товара;
+- `CHECKOUT_PAYMENT_FAILED` сохранён в `IdempotencyRecord`: повтор с тем же ключом вернёт
+  ошибку, а не создаст второй checkout;
+- `409 EMAIL_TAKEN` — занятый email при регистрации; `401 INVALID_CREDENTIALS` — неверная
+  пара email/пароль; `403 OWN_SHOP_CHECKOUT` — попытка купить у своей мастерской;
+  `422 TOO_MANY_IMAGES` — больше 10 фото; `404 PAYMENT_NOT_FOUND` — платёж не найден.
 
 ## Корзина (нужен вход)
 

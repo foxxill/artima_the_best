@@ -64,7 +64,7 @@
 
 ## e2e падают или очищают не ту базу
 
-- `test/env.ts` всегда подставляет `TEST_DATABASE_URL` или `art_shop_test`;
+- `apps/api/test/env.ts` всегда подставляет `TEST_DATABASE_URL` или `art_shop_test`;
 - не задавайте `TEST_DATABASE_URL` на `art_shop`;
 - проверьте, что Postgres слушает `5433`: `docker compose ps`;
 - `globalSetup` делает `TRUNCATE` тестовых таблиц — это ожидаемо.
@@ -79,9 +79,25 @@
 ## `docker pull minio/minio` / `quay.io/minio/minio` недоступен
 
 Если реестр Docker возвращает `pull access denied` или `401`, это ограничение окружения,
-а не конфигурации приложения. Для локального демо можно использовать S3-совместимый
-`s3rver` и `S3_EMULATOR=true` — см. `docs/DEMO.md`. Для обычного окружения нужен доступ
-к Docker Hub/Quay либо заранее загруженный образ MinIO.
+а не конфигурации приложения. Для локального демо можно поднять S3-совместимый `s3rver`
+вне репозитория (в прод и в обычную разработку он не идёт):
+
+```powershell
+$dir = Join-Path $env:TEMP 'art-shop-s3rver'
+New-Item -ItemType Directory -Force $dir | Out-Null
+Push-Location $dir
+npm init -y; npm i s3rver
+# server.cjs: new S3rver({ port: 9000, address: '127.0.0.1', directory: './data' }).run()
+node server.cjs
+Pop-Location
+```
+
+В `apps/api/.env`: `S3_EMULATOR=true`, `S3_ACCESS_KEY_ID=S3RVER`, `S3_SECRET_ACCESS_KEY=S3RVER`,
+`S3_ENDPOINT=http://localhost:9000`, `S3_FORCE_PATH_STYLE=true`, `MEDIA_PUBLIC_BASE_URL=http://localhost:9000/art-shop`.
+В этом режиме `npm run media:init` может ругаться на `PutBucketPolicy` — это ожидаемо
+(`s3rver` его не поддерживает), на загрузку фото это не влияет.
+
+Для обычного окружения нужен доступ к Docker Hub/Quay либо заранее загруженный образ MinIO.
 
 ## API не видит `.env`
 

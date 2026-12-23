@@ -1,12 +1,17 @@
 # MVP маркетплейса handmade-товаров — срез baseline 3.0
 
-> **Актуальность.** Документ описывает MVP до Gate 0. С Gate 0 вход заменён на
-> `POST /auth/register` + `POST /auth/login` с argon2id, а СБП — это UI-режим
-> (`PAYMENT_FAKE_UI=sbp`) той же fake-заглушки, не новый провайдер. Актуальные отклонения,
-> решения и долги — `docs/ROADMAP.md` и `docs/dev_stages/stage9.md`.
+> **Статус: исторический документ** — обоснование объёма и решений MVP. Changelog остановлен
+> на 1.11 (этап 7 + аудит P0), этапы 8–13 в нём не отражены.
+> **Текущее состояние:** `docs/ARCHITECTURE.md`, `docs/API.md`, `docs/DATA-MODEL.md`;
+> что дальше — `docs/ROADMAP.md`.
+>
+> Разделы про `AUTH_MODE=dev` и `POST /api/auth/dev-login` (§3, §5, §10) сохранены как история
+> решения: в Gate 0 вход заменён на `POST /auth/register` + `POST /auth/login` с argon2id,
+> а СБП — это UI-режим (`PAYMENT_FAKE_UI=sbp`) той же fake-заглушки
+> (см. `docs/history/dev_stages/stage9.md`).
 
-**Версия:** 1.0 · **Статус:** рабочий документ для реализации MVP · **Область:** backend (NestJS, ESM)
-**Основа:** `ARCHITECTURE-0.0.md` (baseline 3.0). Этот файл его **не заменяет**: 3.0 остаётся целевой
+**Версия:** 1.11 · **Статус:** заморожен · **Область:** backend (NestJS, ESM)
+**Основа:** `docs/architecture/TARGET-baseline-3.0.md` (baseline 3.0). Этот файл его **не заменяет**: 3.0 остаётся целевой
 архитектурой, здесь — то подмножество, которое делается сейчас, и явный список отложенного.
 
 ## 0. Зачем отдельный документ
@@ -1625,6 +1630,6 @@ checkout; `EmbeddingWorker` возвращает зависшие `RUNNING`-за
 используют модель сохранённого вектора и не зависят от текущего AI-ключа. Добавлены
 `docker-compose.yml`, `.nvmrc`, `docs/API.md`, `docs/DEPLOYMENT.md`, `docs/TESTING.md`,
 `docs/TROUBLESHOOTING.md`, `docs/SECURITY.md`, `docs/DATA-MODEL.md`, `docs/ROADMAP.md`,
-`docs/dev_stages/README.md`, `CONTRIBUTING.md`; исправлены устаревшие места §3/§6.3/§9.1/§9.2/§14.
+`docs/history/dev_stages/README.md`, `CONTRIBUTING.md`; исправлены устаревшие места §3/§6.3/§9.1/§9.2/§14.
 В кабинете мастера добавлены формы редактирования товара и настроек мастерской.
 Тесты: 174 unit, 90 e2e/integration, 24 web.

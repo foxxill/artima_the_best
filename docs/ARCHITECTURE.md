@@ -1,0 +1,153 @@
+# Архитектура artima — как устроено сейчас
+
+**Статус:** нормативный документ; обновляется вместе с кодом. **Срез:** 2026-12-24 (HEAD `005e4d0`).
+**Связанные:** [`API.md`](API.md) — HTTP-контракт, [`DATA-MODEL.md`](DATA-MODEL.md) — схема БД,
+[`CONTRIBUTING.md`](../CONTRIBUTING.md) — правила, [`architecture/MVP.md`](architecture/MVP.md) —
+обоснования MVP, [`architecture/TARGET-baseline-3.0.md`](architecture/TARGET-baseline-3.0.md) — цель.
+
+## 1. Общая схема
+
+| Что | Чем |
+|---|---|
+| Репозиторий | npm workspaces: `apps/api` (`art-shop-backend`), `apps/web` (`art-shop-web`); Node `>=22.12 <25` (`.nvmrc` — 24), ESM во всём |
+| Backend | NestJS 12, Prisma 7.10 (`@prisma/adapter-pg`), PostgreSQL 18 + pgvector, zod, `jose`, `@node-rs/argon2`, `sharp`, AWS SDK S3 |
+| Frontend | React 19, Vite 8, Tailwind 4, TanStack Query 5, react-hook-form + zod, react-router 8 |
+| Стиль | модульный монолит: **модуль = будущий сервис**, владеет своей схемой БД и общается только через свой `index.ts` |
+| API | база `/api` (`API_PREFIX`), JSON, деньги — целые копейки (`*Minor`), cookie `access_token` (HttpOnly, SameSite=Lax) |
+
+Старт процесса: `apps/api/src/main.ts` → `loadConfig()` (zod) → `NestFactory.create(AppModule)` →
+`setupApp()` (`apps/api/src/shared/kernel/web/setup-app.ts`): префикс, `requestId`, `cookie-parser`,
+CORS, глобальные фильтры ошибок, shutdown hooks.
+
+## 2. Слои бэкенда
+
+```
+apps/api/src/modules/<name>/
+  domain/           сущности, value objects, абстрактные репозитории, порты, доменные ошибки
+  application/      use-case и сервисы, DTO (zod), воркеры модуля
+  infrastructure/   Prisma-реализации репозиториев, адаптеры портов (AI, sharp, jose, argon2)
+  presentation/     контроллеры Nest, cookie/guard-обвязка
+  index.ts          ПУБЛИЧНЫЙ контракт модуля (единственное, что видят другие модули)
+  <name>.module.ts  регистрация провайдеров/контроллеров
+```
+
+Общее: `src/shared/kernel` (конфиг, ошибки, деньги, веб-обвязка, порты), `src/shared/database`
+(PrismaService, UnitOfWork, ошибки Prisma), `src/shared/storage` (S3-адаптер).
+
+Правила границ (проверяет `apps/api/.dependency-cruiser.cjs`, уровень `error`):
+`no-cross-module-internals`, `no-circular`, `domain-is-pure` (без Nest/Prisma),
+`prisma-not-in-domain-or-application`, `prisma-client-only-in-infrastructure`.
+ESM: относительные импорты только с `.js`; Prisma Client — только из `src/generated/prisma`
+(в `.gitignore`, создаётся `prisma generate`).
+
+## 3. Модули
+
+| Модуль | Схема БД | Ответственность | Публичный контракт (`index.ts`) |
+|---|---|---|---|
+| `identity` | `identity` | аккаунты, argon2id-пароли, JWT (`jose`), register/login/logout/me, выпуск cookie | `AuthService`, `setAuthCookie`/`clearAuthCookie`, типы `Account`, `AuthUser` |
+| `users` | `users` | профиль покупателя (имя, телефон, аватар) | `UsersService`, `Profile` |
+| `shops` | `shops` | мастерская: создание, настройки, витринные мастерские, роли `SELLER` | `ShopsService`, `Shop` |
+| `catalog` | `catalog` | категории, товары, варианты, остатки и резервы, жизненный цикл товара | `CatalogService` (карточка, листинг, `refreshSearch`), DTO, типы |
+| `media` | `media` | presigned-загрузка, `sharp` → webp, производные `full/card/thumb`, `MediaUsage`, очистка сирот | `MediaService` (в т.ч. `syncProductMedia`) |
+| `cart` | `cart` | корзина в БД, снимки для рендера, пересчёт доступности | `CartService`, типы `CartView`/`CheckoutCart` |
+| `orders` | `orders` | checkout по мастерским, заказы, статусы, история, резервы, воркеры срока | `CheckoutService`, `OrderService`, порт `PaymentProvider` |
+| `payments` | `payments` | **только** fake-провайдер (`@Global()` композиционный корень) | `FakePaymentProvider` |
+| `search` | `search` | read-model `ProductSearchDoc`, эмбеддинги, поиск, «похожие», рекомендации, сигналы | `SearchService`, `SearchProjection`, `RecommendationService`, `EmbeddingQueue`, `EmbeddingWorker` |
+| `platform` | `platform` | настройки без релиза (`PlatformSetting`), идемпотентность (`IdempotencyRecord`) | `PlatformSettingsService`, `IdempotencyService` |
+| `health` | — | liveness/readiness (`SELECT 1`) | `HealthService` |
+
+Зависимости между модулями (только через `index.ts`):
+`cart` → `catalog`, `search`, `shops`; `catalog` → `search`, `shops`, `media`;
+`orders` → `cart`, `catalog`, `platform`, `search`, `shops` (+ `PaymentProvider` из глобального
+`payments`); `search` → `platform`, `shops`; `shops` → `identity`; `identity` → `users`.
+
+## 4. Владение данными
+
+- каждая схема принадлежит одному модулю; межмодульные ссылки — `String`-id без `@relation`;
+- **runtime-код не читает и не пишет чужие схемы**. Владелец отдаёт снимок публичным портом:
+  `catalog` → `SearchProjection.apply` / `refreshSearch`; `catalog` → `MediaService.syncProductMedia`;
+  `cart`/`orders` → `RecommendationService.replaceCartSignals` / `markOrdered`;
+- `search-schema-isolation.spec.ts` падает, если runtime-код `search` содержит SQL к
+  `"catalog".`, `"cart".`, `"orders".`;
+- maintenance-воркер живёт в модуле-владельце и чистит только свои таблицы;
+- кросс-модульные команды идемпотентны и не требуют общей транзакции (остаток долга —
+  `orders` передаёт свой `tx` в `catalog.reserve/commit/release/restock`, см. `docs/ROADMAP.md`).
+
+## 5. Ключевые механики
+
+- **Деньги** — `Int` в копейках, суффикс `Minor`, `Decimal`/float запрещены (`shared/kernel/money.ts`).
+- **Ошибки** — единый конверт `{ code, message, details?, requestId }`; доменные ошибки →
+  `DomainErrorFilter`, остальные → `UnknownExceptionFilter` без стека. Реестр кодов — `docs/API.md`.
+- **Аутентификация** — argon2id, JWT HS256 в `httpOnly` cookie (7 дней, `JWT_ACCESS_TTL`), роли
+  в токене; создание мастерской перевыпускает cookie с ролью `SELLER`. Refresh/CSRF/rate-limit
+  отсутствуют — отклонение Gate 0, закрывается в Gate 2.
+- **Checkout** — требует `Idempotency-Key`; один заказ на мастерскую, снимки цен и контактов,
+  резерв остатков в той же транзакции, номер `HM-YYYY-NNNNNN`; статусы
+  `PENDING_PAYMENT → PAID → SHIPPED → COMPLETED`, отмена из `PENDING_PAYMENT` и `PAID`.
+  Просрочка (`PAYMENT_TTL_MINUTES`) отменяет заказ и снимает резерв.
+- **Оплата** — `PAYMENT_PROVIDER=fake`: `PAYMENT_FAKE_MODE=auto|manual`, UI-режим
+  `PAYMENT_FAKE_UI=dev|sbp` (`/dev/pay/:id`, `/pay/sbp/:id`); в БД провайдер всегда `fake`.
+  `NODE_ENV=production` с fake-оплатой не стартует (`loadConfig`).
+- **Медиа** — `POST /api/media/uploads` → `PUT` в S3 → `POST /api/media/:id/complete`
+  (`HEAD`-проверка, `sharp` → webp `full ≤ 2000` / `card 800` / `thumb 320`, исходник удаляется);
+  привязки — `media.MediaUsage`; `DELETE /api/media/:id` → `409 MEDIA_IN_USE`, если файл в галерее.
+- **Поиск** — документ товара (`ProductSearchDoc`) с `document`/`sourceHash`/`sourceVersion`;
+  вектор `vector(1024)` (`embed-5-fast`) в `ProductEmbedding`; точный перебор по косинусу;
+  при недоступном AI — FTS `to_tsvector('russian', document)` и `degraded: true`;
+  «похожие» считаются по сохранённому вектору, порог — `platform.PlatformSetting.similar_threshold`.
+- **Рекомендации** — сигналы `search.UserInteraction` (`VIEW`/`CART`/`ORDER` = 1/2/3, окно 50
+  товаров за 30 дней) и `search.UserProductSignal`; холодный старт — популярное по
+  `salesCount`/`publishedAt` с `degraded: true`.
+
+## 6. Фоновые процессы
+
+Все воркеры живут в процессе API и отключаются переменными окружения:
+
+| Воркер | Модуль | Что делает | Env |
+|---|---|---|---|
+| `EmbeddingWorker` | `search` | забирает `EmbeddingJob` (`SKIP LOCKED`, пачка 5, интервал 2 с), считает эмбеддинг, 5 попыток → `FAILED` | `EMBEDDING_WORKER_ENABLED` |
+| `SearchMaintenanceWorker` | `search` | TTL сигналов интереса и завершённых задач эмбеддинга | `SEARCH_MAINTENANCE_WORKER_ENABLED`, `MAINTENANCE_INTERVAL_MINUTES` |
+| `OrderExpiryWorker` | `orders` | отменяет `PENDING_PAYMENT` старше `PAYMENT_TTL_MINUTES`, освобождает резервы | `PAYMENT_EXPIRY_WORKER_ENABLED` |
+| `OrderMaintenanceWorker` | `orders` | чистит старые `Checkout` без заказов | `ORDER_MAINTENANCE_WORKER_ENABLED` |
+| `MediaCleanupWorker` | `media` | удаляет незавершённые и осиротевшие файлы | `MEDIA_CLEANUP_WORKER_ENABLED` |
+
+Ретеншены: `USER_INTERACTION_RETENTION_DAYS`, `EMBEDDING_JOB_RETENTION_DAYS`,
+`CHECKOUT_RETENTION_DAYS`, `MEDIA_PENDING_RETENTION_MINUTES`, `MEDIA_READY_ORPHAN_RETENTION_HOURS`.
+
+## 7. Конфигурация
+
+`process.env` читается только в `apps/api/src/shared/kernel/config/index.ts` и `prisma.config.ts`.
+Схема zod проверяет значения на старте и падает с понятной ошибкой. Полный список переменных —
+`apps/api/.env.example` (смысл и дефолты — в комментариях там же).
+
+## 8. Фронтенд
+
+```
+apps/web/src/
+  api/        fetch-клиент (cookie), типы контрактов (*-types.ts), модули эндпоинтов
+  app/        App.tsx (роутинг), AppLayout, session, query-client, RequireAuth
+  features/   auth, catalog, product, search, cart, orders, seller, shop, profile,
+              recommendations, not-found
+  ui/         общие компоненты (Logo, Chip, Badge, PageState)
+  lib/        деньги, даты
+  test/       setup для Testing Library
+```
+
+- типы ответов синхронизируются с бэкендом **вручную** (`src/api/*-types.ts`), OpenAPI в MVP нет;
+- запросы идут на `/api` через прокси Vite (`VITE_API_PROXY_TARGET`, по умолчанию
+  `http://localhost:3000`), поэтому cookie остаётся same-origin;
+- маршруты и особенности страниц — в [`apps/web/README.md`](../apps/web/README.md).
+
+## 9. Проверки и тесты
+
+Команды — в [`README.md`](../README.md), детали — в [`TESTING.md`](TESTING.md).
+Коротко: `npm run check:all` = `api:check` (eslint → depcruise → tsc → unit → e2e/integration)
++ `web:check` (eslint → tsc → vitest). E2E/интеграция идут на отдельной БД `art_shop_test`
+(`TEST_DATABASE_URL`), внешние сервисы заменены фейками.
+
+## 10. Чего в системе нет (осознанно, Gate 0)
+
+Реального платёжного провайдера и вебхуков, возвратов (`REFUNDED`), refresh-сессий/CSRF/rate-limit,
+подтверждения email, отзывов и рейтингов, админки, выплат, структурированных логов (pino).
+План и приоритеты — [`ROADMAP.md`](ROADMAP.md).
+

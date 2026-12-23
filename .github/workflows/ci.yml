@@ -43,8 +43,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run prisma:validate
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm run api:test
+      - run: npm run api:check
       - run: npm run web:check
+      - run: npm run api:build
       - run: npm run web:build
