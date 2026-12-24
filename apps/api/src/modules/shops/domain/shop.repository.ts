@@ -1,4 +1,15 @@
-import type { CreateShopData, Shop, UpdateShopPatch } from './shop.entity.js';
+import type { DbTransaction } from '../../../shared/kernel/persistence/transaction.js';
+import type {
+  BrandApplication,
+  CreateShopData,
+  SaveBrandApplicationData,
+  Shop,
+  ShopModerationEvent,
+  ShopModerationTransitionInput,
+  ShopStatus,
+  ShopWithApplication,
+  UpdateShopPatch,
+} from './shop.entity.js';
 
 export abstract class ShopRepository {
   abstract findBySlug(slug: string): Promise<Shop | null>;
@@ -12,5 +23,30 @@ export abstract class ShopRepository {
   abstract create(data: CreateShopData): Promise<Shop>;
 
   /** `null` — мастерской нет. */
-  abstract update(id: string, patch: UpdateShopPatch): Promise<Shop | null>;
+  abstract update(
+    id: string,
+    patch: UpdateShopPatch,
+    tx?: DbTransaction,
+  ): Promise<Shop | null>;
+
+  /** Заявка бренда на допуск: одна на магазин. */
+  abstract getApplication(shopId: string, tx?: DbTransaction): Promise<BrandApplication | null>;
+
+  /** Создаёт или обновляет заявку при подаче `POST /shops/me/application`. */
+  abstract submitApplication(
+    data: SaveBrandApplicationData,
+    tx?: DbTransaction,
+  ): Promise<BrandApplication>;
+
+  /** Бренды в указанном статусе со своими заявками: давно ожидающие — первыми. */
+  abstract listByStatus(status: ShopStatus): Promise<ShopWithApplication[]>;
+
+  /**
+   * Условный `updateMany` по `id` и `from`: гонка двух решений даёт
+   * `412 INVALID_STATUS_TRANSITION`. Событие и `reviewMessage` — в той же транзакции.
+   */
+  abstract transition(input: ShopModerationTransitionInput, tx?: DbTransaction): Promise<void>;
+
+  abstract listModerationEvents(shopId: string): Promise<ShopModerationEvent[]>;
 }
+

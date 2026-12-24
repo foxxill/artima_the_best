@@ -1,7 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
 import type { AuthService } from '../../identity/index.js';
-import type { CreateShopData, Shop, UpdateShopPatch } from '../domain/shop.entity.js';
+import type {
+  BrandApplication,
+  CreateShopData,
+  Shop,
+  ShopModerationEvent,
+  ShopWithApplication,
+  UpdateShopPatch,
+} from '../domain/shop.entity.js';
 import { ShopRepository } from '../domain/shop.repository.js';
 import { ShopsService } from './shops.service.js';
 
@@ -18,6 +25,7 @@ function makeShop(overrides: Partial<Shop> = {}): Shop {
     logoUrl: null,
     contactPhone: null,
     pickupAddress: null,
+    returnPolicy: null,
     status: 'ACTIVE',
     isHidden: false,
     shippingPriceMinor: 0,
@@ -69,6 +77,28 @@ class InMemoryShopRepository extends ShopRepository {
     const updated = { ...shop, ...patch, updatedAt: NOW };
     this.shops.set(id, updated);
     return updated;
+  }
+
+  // Модерация брендов проверяется в `ShopModerationService` и e2e; здесь — заглушки.
+
+  override async getApplication(): Promise<BrandApplication | null> {
+    return null;
+  }
+
+  override async submitApplication(): Promise<BrandApplication> {
+    throw new Error('submitApplication не используется в тестах ShopsService');
+  }
+
+  override async listByStatus(): Promise<ShopWithApplication[]> {
+    return [];
+  }
+
+  override async transition(): Promise<void> {
+    throw new Error('transition не используется в тестах ShopsService');
+  }
+
+  override async listModerationEvents(): Promise<ShopModerationEvent[]> {
+    return [];
   }
 }
 

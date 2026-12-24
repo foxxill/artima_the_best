@@ -19,13 +19,23 @@ import type { HttpResponseLike } from '../../../shared/kernel/web/http-types.js'
 import { ZodValidationPipe } from '../../../shared/kernel/web/zod-validation.pipe.js';
 import { setAuthCookie, type AuthUser } from '../../identity/index.js';
 import {
+  brandApplicationSchema,
+  type BrandApplicationBody,
+} from '../application/dto/brand-application.dto.js';
+import {
   createShopSchema,
   updateShopSchema,
   type CreateShopBody,
   type UpdateShopBody,
 } from '../application/dto/shop.dto.js';
+import {
+  ShopModerationService,
+  type MyApplicationView,
+  type SubmitApplicationResult,
+} from '../application/shop-moderation.service.js';
 import { ShopsService } from '../application/shops.service.js';
 import type { Shop } from '../domain/shop.entity.js';
+import { toPublicShop, type PublicShop } from './public-shop.js';
 
 export interface CreateShopResponse {
   readonly shop: Shop;
@@ -36,6 +46,7 @@ export interface CreateShopResponse {
 export class ShopsController {
   constructor(
     private readonly shops: ShopsService,
+    private readonly moderation: ShopModerationService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -63,6 +74,21 @@ export class ShopsController {
     return this.shops.getMyShop(principal.userId);
   }
 
+  @Get('me/application')
+  @UseGuards(AuthGuard)
+  myApplication(@CurrentPrincipal() principal: AuthenticatedPrincipal): Promise<MyApplicationView> {
+    return this.moderation.getMyApplication(principal.userId);
+  }
+
+  @Post('me/application')
+  @UseGuards(AuthGuard)
+  submitApplication(
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Body(new ZodValidationPipe(brandApplicationSchema)) body: BrandApplicationBody,
+  ): Promise<SubmitApplicationResult> {
+    return this.moderation.submit(principal.userId, body);
+  }
+
   @Patch('me')
   @UseGuards(AuthGuard, RolesGuard)
   @Roles('SELLER')
@@ -73,8 +99,9 @@ export class ShopsController {
     return this.shops.updateMyShop(principal.userId, body);
   }
 
+  /** Публичная витрина: отдаём только `PublicShop`, без владельца и контактов. */
   @Get(':slug')
-  bySlug(@Param('slug') slug: string): Promise<Shop> {
-    return this.shops.getShopBySlug(slug);
+  async bySlug(@Param('slug') slug: string): Promise<PublicShop> {
+    return toPublicShop(await this.shops.getShopBySlug(slug));
   }
 }

@@ -3,6 +3,9 @@ enum ShopStatus {
   ACTIVE
   SUSPENDED
   CLOSED
+  PENDING_REVIEW
+  CHANGES_REQUESTED
+  REJECTED
 
   @@schema("shops")
 }
@@ -19,13 +22,56 @@ model Shop {
   /// мастерские не должны ломаться, а API подставляет fallback из профиля.
   contactPhone       String?
   pickupAddress      String?
-  status             ShopStatus @default(ACTIVE)
+  /// Условия возврата: публичная часть витрины бренда.
+  returnPolicy       String?
+  status             ShopStatus @default(DRAFT)
   isHidden           Boolean    @default(false)
   shippingPriceMinor Int        @default(0)
   pickupAvailable    Boolean    @default(true)
   createdAt          DateTime   @default(now())
   updatedAt          DateTime   @updatedAt
 
+  application      BrandApplication?
+  moderationEvents ShopModerationEvent[]
+
   @@index([status, isHidden])
+  @@schema("shops")
+}
+
+/// Заявка бренда на допуск: заполняется через `POST /shops/me/application`.
+model BrandApplication {
+  shopId                String    @id
+  legalName             String
+  inn                   String
+  contactPerson         String
+  contactEmail          String
+  portfolioUrls         String[]  @default([])
+  productionDescription String
+  rightsConfirmedAt     DateTime
+  /// Публичный текст последнего решения: его бренд видит в кабинете.
+  reviewMessage         String?
+  submittedAt           DateTime
+  updatedAt             DateTime  @updatedAt
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@schema("shops")
+}
+
+/// История решений модерации: кто, когда и почему менял статус бренда.
+model ShopModerationEvent {
+  id             String     @id @default(uuid(7))
+  shopId         String
+  fromStatus     ShopStatus
+  toStatus       ShopStatus
+  action         String
+  internalReason String?
+  publicMessage  String?
+  actorUserId    String
+  createdAt      DateTime   @default(now())
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([shopId, createdAt])
   @@schema("shops")
 }

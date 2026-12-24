@@ -36,6 +36,7 @@ function shop(id: string, overrides: Partial<Shop> = {}): Shop {
     logoUrl: null,
     contactPhone: null,
     pickupAddress: null,
+    returnPolicy: null,
     status: 'ACTIVE',
     isHidden: false,
     shippingPriceMinor: 0,

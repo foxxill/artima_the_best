@@ -7,7 +7,7 @@ import { AppModule } from '../../src/app.module.js';
 import { PrismaService } from '../../src/shared/database/prisma.service.js';
 import { loadConfig } from '../../src/shared/kernel/config/index.js';
 import { setupApp } from '../../src/shared/kernel/web/setup-app.js';
-import { registerUser } from '../support/auth.js';
+import { approveShop, registerUser } from '../support/auth.js';
 
 const runId = Date.now().toString(36);
 const suffix = `-${runId}`;
@@ -49,6 +49,7 @@ function productBody(slug: string, priceMinor: number): unknown {
 async function loginSeller(agent: Agent, email: string, slug: string): Promise<string> {
   const session = await registerUser(agent, email);
   const shop = await agent.post('/api/shops').send({ name: `Мастерская ${slug}`, slug }).expect(201);
+  await approveShop(app, shop.body.shop.id);
   accountIds.push(session.userId);
   shopIds.push(shop.body.shop.id);
   return shop.body.shop.id;

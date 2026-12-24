@@ -6,7 +6,13 @@ import { AppModule } from '../../src/app.module.js';
 import { PrismaService } from '../../src/shared/database/prisma.service.js';
 import { loadConfig } from '../../src/shared/kernel/config/index.js';
 import { setupApp } from '../../src/shared/kernel/web/setup-app.js';
-import { enableCsrf, loginUser, registerUser, TEST_PASSWORD } from '../support/auth.js';
+import {
+  approveShop,
+  enableCsrf,
+  loginUser,
+  registerUser,
+  TEST_PASSWORD,
+} from '../support/auth.js';
 
 const runId = Date.now().toString(36);
 const email = `e2e-buyer-${runId}@example.com`;
@@ -19,6 +25,7 @@ let prisma: PrismaService;
 let agent: ReturnType<typeof request.agent>;
 let accountId = '';
 let secondAccountId = '';
+let shopId = '';
 
 function setCookieOf(response: request.Response): string {
   return (response.headers['set-cookie'] as unknown as string[] | undefined)?.[0] ?? '';
@@ -144,12 +151,14 @@ describe('Этап 1: вход-заглушка, профиль, мастерс�
       .send({ name: 'Мастерская Анны', slug: slug.toUpperCase(), shippingPriceMinor: 50000 })
       .expect(201);
 
+    shopId = response.body.shop.id;
     expect(response.body.shop).toMatchObject({
       ownerUserId: accountId,
       slug,
       shippingPriceMinor: 50000,
       pickupAvailable: true,
-      status: 'ACTIVE',
+      status: 'DRAFT',
+      returnPolicy: null,
     });
     expect(response.body.user.roles).toEqual(['BUYER', 'SELLER']);
     expect(setCookieOf(response)).toContain('access_token=');
@@ -159,6 +168,10 @@ describe('Этап 1: вход-заглушка, профиль, мастерс�
   });
 
   it('витрина по slug доступна без входа', async () => {
+    // До одобрения бренд не виден на витрине: `DRAFT` даёт 404, как несуществующий.
+    await request(app.getHttpServer()).get(`/api/shops/${slug}`).expect(404);
+    await approveShop(app, shopId);
+
     const response = await request(app.getHttpServer()).get(`/api/shops/${slug}`).expect(200);
 
     expect(response.body).toMatchObject({ slug, name: 'Мастерская Анны' });

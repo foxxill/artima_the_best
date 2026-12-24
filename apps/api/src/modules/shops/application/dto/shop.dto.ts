@@ -3,11 +3,21 @@ import { z } from 'zod';
 /** Тот же формат, что проверяет `Shop_slug_format_chk` (MVP §9.2). */
 const SHOP_SLUG_PATTERN = /^[a-z0-9-]{3,60}$/;
 
-const trimmed = (min: number, max: number) =>
+export const trimmed = (min: number, max: number) =>
   z
     .string()
     .transform((value) => value.trim())
     .pipe(z.string().min(min).max(max));
+
+/** Необязательный текст: пустая строка очищает поле, иначе длина в пределах min–max. */
+const clearableText = (min: number, max: number) =>
+  z
+    .string()
+    .transform((value) => value.trim())
+    .refine((value) => value.length === 0 || (value.length >= min && value.length <= max), {
+      message: `От ${min} до ${max} символов`,
+    })
+    .transform((value) => (value.length === 0 ? null : value));
 
 /** Пустая строка превращается в `null`: в БД «нет описания» — это NULL, а не `''`. */
 const optionalText = (max: number) =>
@@ -46,6 +56,7 @@ export const updateShopSchema = z
     logoUrl: z.httpUrl().max(500).nullable().optional(),
     contactPhone: optionalText(30).nullable().optional(),
     pickupAddress: optionalText(300).nullable().optional(),
+    returnPolicy: clearableText(20, 2000).nullable().optional(),
     shippingPriceMinor: z.number().int().min(0).max(100_000_000).optional(),
     pickupAvailable: z.boolean().optional(),
   })

@@ -8,7 +8,7 @@ import { OrderService } from '../../src/modules/orders/index.js';
 import { PrismaService } from '../../src/shared/database/prisma.service.js';
 import { loadConfig } from '../../src/shared/kernel/config/index.js';
 import { setupApp } from '../../src/shared/kernel/web/setup-app.js';
-import { registerUser } from '../support/auth.js';
+import { approveShop, registerUser } from '../support/auth.js';
 
 const runId = Date.now().toString(36);
 const suffix = `-${runId}`;
@@ -95,6 +95,7 @@ describe('Этап 6: manual-оплата и просрочка', () => {
       .expect(201);
     shopId = shop.body.shop.id;
     shopIds.push(shopId);
+    await approveShop(app, shopId);
 
     const product = await seller
       .post('/api/seller/products')

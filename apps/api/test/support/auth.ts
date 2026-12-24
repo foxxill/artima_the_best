@@ -1,4 +1,6 @@
+import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
+import { PrismaService } from '../../src/shared/database/prisma.service.js';
 import {
   CSRF_TOKEN_COOKIE,
   CSRF_TOKEN_HEADER,
@@ -69,6 +71,15 @@ export async function registerUser(agent: Agent, email: string): Promise<TestSes
 
   enableCsrf(agent, response);
   return { userId: response.body.user.userId as string };
+}
+
+/**
+ * Одобренный бренд для e2e: новая мастерская стартует в `DRAFT` и ждёт модерации.
+ * Хелперы и фикстуры вызывают его сразу после `POST /api/shops`, чтобы проверять
+ * сценарии витрины и заказов, а не сам допуск.
+ */
+export async function approveShop(app: INestApplication, shopId: string): Promise<void> {
+  await app.get(PrismaService).shop.update({ where: { id: shopId }, data: { status: 'ACTIVE' } });
 }
 
 /** Вход уже зарегистрированного аккаунта: нужен для проверки cookie/логина. */

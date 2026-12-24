@@ -237,7 +237,7 @@ export class SellerCatalogService {
   async publishProduct(ownerUserId: string, productId: string): Promise<ProductWithVariants> {
     const shop = await this.shops.getMyShop(ownerUserId);
     if (shop.status !== 'ACTIVE') {
-      throw DomainError.precondition('SHOP_NOT_ACTIVE', 'Мастерская не активна');
+      throw DomainError.precondition('SHOP_NOT_ACTIVE', 'Бренд ещё не прошёл проверку');
     }
 
     const product = await this.products.findByShopAndId(shop.id, productId);

@@ -9,7 +9,7 @@ import { PrismaService } from '../../src/shared/database/prisma.service.js';
 import { loadConfig } from '../../src/shared/kernel/config/index.js';
 import { ObjectStorage } from '../../src/shared/kernel/storage/object-storage.js';
 import { setupApp } from '../../src/shared/kernel/web/setup-app.js';
-import { registerUser } from '../support/auth.js';
+import { approveShop, registerUser } from '../support/auth.js';
 import { InMemoryObjectStorage } from '../support/in-memory-object-storage.js';
 
 const runId = Date.now().toString(36);
@@ -43,6 +43,7 @@ let productId = '';
 async function loginSeller(agent: Agent, email: string, slug: string): Promise<string> {
   const session = await registerUser(agent, email);
   const shop = await agent.post('/api/shops').send({ name: `Медиа ${slug}`, slug }).expect(201);
+  await approveShop(app, shop.body.shop.id);
 
   accountIds.push(session.userId);
   shopIds.push(shop.body.shop.id);

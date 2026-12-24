@@ -12,7 +12,7 @@ import {
 import { PrismaService } from '../../src/shared/database/prisma.service.js';
 import { loadConfig } from '../../src/shared/kernel/config/index.js';
 import { setupApp } from '../../src/shared/kernel/web/setup-app.js';
-import { registerUser } from '../support/auth.js';
+import { approveShop, registerUser } from '../support/auth.js';
 import { FakeEmbeddingProvider } from '../support/fake-embedding-provider.js';
 
 const runId = Date.now().toString(36);
@@ -43,6 +43,7 @@ async function loginSeller(email: string, slug: string): Promise<void> {
     .send({ name: `Векторы ${slug}`, slug })
     .expect(201);
   shopId = shop.body.shop.id;
+  await approveShop(app, shopId);
 }
 
 async function createProduct(
