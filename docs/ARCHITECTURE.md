@@ -138,9 +138,9 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 apps/web/src/
   api/        fetch-клиент (cookie), типы контрактов (*-types.ts), модули эндпоинтов
   app/        App.tsx (роутинг), AppLayout, session, query-client, RequireAuth
-  features/   auth, catalog, product, search, cart, orders, seller, shop, profile,
-              recommendations, not-found
-  ui/         общие компоненты (Logo, Chip, Badge, PageState)
+  features/   home, catalog, product, search, cart, orders, seller, shop, profile,
+              recommendations, auth, not-found
+  ui/         общие компоненты (Container, Button, icons, Logo, Chip, Badge, PageState)
   lib/        деньги, даты
   test/       setup для Testing Library
 ```

@@ -113,7 +113,7 @@ describe('CatalogPage', () => {
   it('в поиске показывает результаты и плашку degraded, листинг не запрашивается', async () => {
     searchProductsMock.mockResolvedValue({ items: [found], degraded: true });
 
-    renderPage('/?q=плед');
+    renderPage('/catalog?q=плед');
 
     expect(await screen.findByText('Плед крупной вязки')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('AI-поиск недоступен');
@@ -122,14 +122,13 @@ describe('CatalogPage', () => {
     expect(listProductsMock).not.toHaveBeenCalled();
   });
 
-  it('без q показывает hero и каталог, поиск не вызывается', async () => {
+  it('без q показывает листинг, поиск не вызывается', async () => {
     listProductsMock.mockResolvedValue({ items: [listed], nextCursor: null });
 
-    renderPage('/');
+    renderPage('/catalog');
 
     expect(await screen.findByText('Плед из каталога')).toBeInTheDocument();
-    expect(screen.getByText('характером.')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 2, name: 'Свежее' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Свежее' })).toBeInTheDocument();
     expect(listProductsMock).toHaveBeenCalledWith(
       expect.objectContaining({ tags: [], sort: 'new', limit: 16 }),
     );
@@ -137,9 +136,9 @@ describe('CatalogPage', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
-  it('категория из рейла меняет запрос и скрывает hero', async () => {
+  it('категория из рейла меняет запрос и заголовок', async () => {
     const user = userEvent.setup();
-    renderPage('/');
+    renderPage('/catalog');
 
     const chip = await screen.findByRole('button', { name: 'Одежда и аксессуары' });
     expect(chip).toHaveAttribute('title', 'Одежда и аксессуары');
@@ -150,14 +149,13 @@ describe('CatalogPage', () => {
         expect.objectContaining({ category: 'odezhda' }),
       ),
     );
-    expect(screen.queryByText('характером.')).not.toBeInTheDocument();
     expect(
       screen.getByRole('heading', { level: 1, name: 'Одежда и аксессуары' }),
     ).toBeInTheDocument();
   });
 
   it('в рейле показывает короткие подписи верхних групп', async () => {
-    renderPage('/');
+    renderPage('/catalog');
 
     const chip = await screen.findByRole('button', { name: 'Кастомизация' });
     expect(chip).toHaveAttribute('title', 'Кастомизируемые и персонализированные товары');
@@ -165,7 +163,7 @@ describe('CatalogPage', () => {
 
   it('чип коллекции добавляет тег в запрос', async () => {
     const user = userEvent.setup();
-    renderPage('/');
+    renderPage('/catalog');
 
     await user.click(await screen.findByRole('button', { name: 'Лимит' }));
 
@@ -178,7 +176,7 @@ describe('CatalogPage', () => {
 
   it('сортировка по цене уходит в запрос', async () => {
     const user = userEvent.setup();
-    renderPage('/');
+    renderPage('/catalog');
 
     await user.selectOptions(await screen.findByLabelText('Сортировка'), 'price_asc');
 

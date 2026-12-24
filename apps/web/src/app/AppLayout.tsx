@@ -3,6 +3,8 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useCart } from '../features/cart/queries';
 import { shortCategoryName } from '../features/catalog/categories';
 import { useCategories } from '../features/catalog/queries';
+import { Container } from '../ui/Container';
+import { CartIcon, SearchIcon, UserIcon } from '../ui/icons';
 import { Logo } from '../ui/Logo';
 import { useLogout, useSession } from './session';
 
@@ -15,7 +17,7 @@ const FALLBACK_NAV = [
 ] as const;
 
 const navLinkClass = ({ isActive }: { isActive: boolean }): string =>
-  isActive ? 'shrink-0 text-ink no-underline' : 'shrink-0 text-muted no-underline hover:text-ink';
+  isActive ? 'text-ink no-underline' : 'text-muted no-underline hover:text-ink';
 
 const footerLinkClass = 'text-muted no-underline hover:text-ink';
 
@@ -28,105 +30,120 @@ export function AppLayout() {
   const location = useLocation();
   const categories = useCategories();
   const nav = categories.data ?? FALLBACK_NAV;
-  const currentQuery =
-    location.pathname === '/' ? (new URLSearchParams(location.search).get('q') ?? '') : '';
-  const currentCategory =
-    location.pathname === '/'
-      ? new URLSearchParams(location.search).get('category')
-      : null;
+  const search = new URLSearchParams(location.search);
+  const onCatalog = location.pathname === '/catalog';
+  const currentQuery = onCatalog ? (search.get('q') ?? '') : '';
+  const currentCategory = onCatalog ? search.get('category') : null;
 
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const value = String(new FormData(event.currentTarget).get('q') ?? '').trim();
     // Пустой запрос — обычный каталог: параметр в URL не тащим.
-    void navigate(value.length > 0 ? `/?q=${encodeURIComponent(value)}` : '/');
+    void navigate(value.length > 0 ? `/catalog?q=${encodeURIComponent(value)}` : '/catalog');
   }
 
   return (
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-40 border-b border-line bg-paper/95 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+        <Container className="flex flex-wrap items-center gap-x-6 gap-y-3 py-4">
           <Logo />
+
+          <nav
+            aria-label="Основная навигация"
+            className="hidden items-center gap-6 text-sm font-bold lg:flex"
+          >
+            <NavLink to="/catalog" className={navLinkClass}>
+              Каталог
+            </NavLink>
+            <NavLink to="/seller" className={navLinkClass}>
+              Авторам
+            </NavLink>
+          </nav>
 
           <form
             key={location.search}
             role="search"
             onSubmit={submitSearch}
-            className="order-3 flex w-full items-center gap-3 border-t border-line pt-2 sm:order-none sm:ml-auto sm:w-auto sm:border-0 sm:pt-0"
+            className="order-last flex w-full items-center gap-2 rounded-full border border-line bg-white px-4 py-2.5 text-muted md:order-none md:ml-auto md:w-64 lg:w-80"
           >
+            <SearchIcon />
             <input
               type="search"
               name="q"
               aria-label="Поиск товаров"
-              placeholder="Что ищем?"
+              placeholder="Поиск необычных вещей…"
               defaultValue={currentQuery}
-              className="w-full border-0 border-b border-line bg-transparent px-0 py-1 text-sm placeholder:text-muted focus:border-ink focus:outline-none sm:w-44 lg:w-64"
+              className="w-full bg-transparent text-sm text-ink placeholder:text-muted focus:outline-none"
             />
-            <button type="submit" className="label-micro shrink-0 hover:text-ink">
+            <button type="submit" className="sr-only">
               Найти
             </button>
           </form>
-
-          <div className="ml-auto flex items-center gap-4 text-sm sm:ml-0">
+          <div className="ml-auto flex items-center gap-5 md:ml-0">
             {isPending ? (
               <span className="text-muted">…</span>
-            ) : session ? (
+            ) : (
               <>
-                {session.roles.includes('SELLER') ? (
-                  <Link to="/seller" className="hidden text-muted no-underline hover:text-ink lg:inline">
+                {session?.roles.includes('SELLER') ? (
+                  <Link
+                    to="/seller"
+                    className="hidden text-sm font-bold text-muted no-underline hover:text-ink lg:inline"
+                  >
                     Кабинет
                   </Link>
                 ) : null}
-                <Link to="/profile" className="text-muted no-underline hover:text-ink">
-                  <span className="sm:hidden">Профиль</span>
-                  <span className="hidden max-w-36 truncate sm:inline">{session.email}</span>
+                <Link
+                  to={session ? '/profile' : '/login'}
+                  aria-label={session ? `Профиль: ${session.email}` : 'Войти'}
+                  title={session ? session.email : 'Войти'}
+                  className="text-ink no-underline hover:text-muted"
+                >
+                  <UserIcon />
                 </Link>
-                <Link to="/cart" className="no-underline">
-                  Корзина
+                <Link
+                  to="/cart"
+                  aria-label="Корзина"
+                  className="relative text-ink no-underline hover:text-muted"
+                >
+                  <CartIcon />
                   {cartCount > 0 ? (
-                    <span className="ml-1 inline-flex min-w-5 justify-center bg-ink px-1 text-[11px] leading-5 text-paper">
+                    <span className="absolute -right-2 -top-2 grid h-4 min-w-4 place-items-center rounded-full bg-signal px-1 text-[10px] font-bold leading-none text-white">
                       {cartCount}
                     </span>
                   ) : null}
                 </Link>
-                <button
-                  type="button"
-                  className="hidden text-muted hover:text-ink sm:inline"
-                  onClick={() => {
-                    logout.mutate(undefined, { onSuccess: () => void navigate('/') });
-                  }}
-                >
-                  Выйти
-                </button>
-              </>
-            ) : (
-              <>
-                <Link to="/login" className="no-underline">
-                  Войти
-                </Link>
-                <Link
-                  to="/register"
-                  className="hidden border border-ink px-3 py-1.5 no-underline hover:bg-ink hover:text-paper sm:inline"
-                >
-                  Регистрация
-                </Link>
+                {session ? (
+                  <button
+                    type="button"
+                    className="hidden text-sm text-muted hover:text-ink md:inline"
+                    onClick={() => {
+                      logout.mutate(undefined, { onSuccess: () => void navigate('/') });
+                    }}
+                  >
+                    Выйти
+                  </button>
+                ) : (
+                  <Link
+                    to="/register"
+                    className="hidden rounded-btn border border-ink px-3 py-1.5 text-sm font-bold no-underline hover:bg-ink hover:text-paper sm:inline"
+                  >
+                    Регистрация
+                  </Link>
+                )}
               </>
             )}
           </div>
-        </div>
+        </Container>
 
         <div className="border-t border-line">
           <nav
             aria-label="Категории"
-            className="mx-auto flex max-w-6xl items-center gap-5 overflow-x-auto px-4 py-2 text-sm"
+            className="mx-auto flex max-w-[1240px] items-center gap-5 overflow-x-auto px-6 py-2.5 text-sm font-medium"
           >
-            <NavLink to="/" end className={navLinkClass}>
-              Новое
-            </NavLink>
             {nav.map((item) => (
               <Link
                 key={item.slug}
-                to={`/?category=${item.slug}`}
+                to={`/catalog?category=${item.slug}`}
                 className={
                   currentCategory === item.slug
                     ? 'shrink-0 text-ink no-underline'
@@ -137,95 +154,50 @@ export function AppLayout() {
               </Link>
             ))}
             <Link
-              to="/seller"
+              to="/catalog"
               className="ml-auto hidden shrink-0 text-muted no-underline hover:text-ink md:inline"
             >
-              Авторам
+              Все категории →
             </Link>
           </nav>
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
+      <main className="mx-auto w-full max-w-[1240px] flex-1 px-6 py-8">
         <Outlet />
       </main>
 
-      <footer className="mt-16 border-t border-line bg-paper">
-        <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="space-y-2">
+      <footer className="mt-16 border-t border-line">
+        <Container className="flex flex-wrap items-center gap-x-8 gap-y-4 py-8">
+          <div className="flex flex-col gap-1.5">
             <Logo />
-            <p className="text-sm font-medium">Вещи с характером. Без компромиссов.</p>
-            <p className="max-w-xs text-xs leading-5 text-muted">
-              Отобранная витрина авторов: одежда, аксессуары, дом и коллекционное. Не масс-маркет.
+            <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-muted">
+              NOT FOR EVERYONE.
             </p>
           </div>
-
-          <nav aria-label="Каталог в подвале">
-            <h2 className="label-micro">Каталог</h2>
-            <ul className="mt-3 space-y-1.5 text-sm">
-              <li>
-                <Link to="/" className={footerLinkClass}>
-                  Новое
-                </Link>
-              </li>
-              {nav.map((item) => (
-                <li key={item.slug}>
-                  <Link to={`/?category=${item.slug}`} className={footerLinkClass}>
-                    {item.name}
-                  </Link>
-                </li>
-              ))}
-            </ul>
+          <nav aria-label="Навигация в подвале" className="flex flex-wrap gap-x-6 gap-y-2 text-sm font-bold">
+            <Link to="/catalog" className={footerLinkClass}>
+              Каталог
+            </Link>
+            <Link to="/seller" className={footerLinkClass}>
+              Авторам
+            </Link>
+            <Link to="/cart" className={footerLinkClass}>
+              Корзина
+            </Link>
+            <Link to="/orders" className={footerLinkClass}>
+              Заказы
+            </Link>
+            <Link to="/profile" className={footerLinkClass}>
+              Профиль
+            </Link>
           </nav>
-
-          <nav aria-label="Авторам">
-            <h2 className="label-micro">Авторам</h2>
-            <ul className="mt-3 space-y-1.5 text-sm">
-              <li>
-                <Link to="/seller" className={footerLinkClass}>
-                  Кабинет мастера
-                </Link>
-              </li>
-              <li>
-                <Link to="/register" className={footerLinkClass}>
-                  Регистрация
-                </Link>
-              </li>
-              <li>
-                <Link to="/login" className={footerLinkClass}>
-                  Вход
-                </Link>
-              </li>
-            </ul>
-          </nav>
-
-          <nav aria-label="Покупателям">
-            <h2 className="label-micro">Покупателям</h2>
-            <ul className="mt-3 space-y-1.5 text-sm">
-              <li>
-                <Link to="/cart" className={footerLinkClass}>
-                  Корзина
-                </Link>
-              </li>
-              <li>
-                <Link to="/orders" className={footerLinkClass}>
-                  Заказы
-                </Link>
-              </li>
-              <li>
-                <Link to="/profile" className={footerLinkClass}>
-                  Профиль
-                </Link>
-              </li>
-            </ul>
-          </nav>
-        </div>
-
+          <p className="text-xs text-muted lg:ml-auto">© 2026 ARTIMA</p>
+        </Container>
         <div className="border-t border-line">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-4 text-xs text-muted">
-            <span>© 2026 artima*</span>
-            <span>демо-стенд · оплата и доставка тестовые</span>
-          </div>
+          <Container className="py-4 text-xs text-muted">
+            демо-стенд · оплата и доставка тестовые
+          </Container>
         </div>
       </footer>
     </div>

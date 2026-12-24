@@ -7,7 +7,7 @@ export function NotFoundPage() {
       <h1 className="font-display text-3xl font-semibold tracking-tight">404</h1>
       <EmptyState>Такой страницы нет — возможно, товар снят с публикации.</EmptyState>
       <p>
-        <Link to="/">← В каталог</Link>
+        <Link to="/catalog">← В каталог</Link>
       </p>
     </div>
   );

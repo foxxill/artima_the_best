@@ -5,6 +5,7 @@ import { LoginPage } from '../features/auth/LoginPage';
 import { RegisterPage } from '../features/auth/RegisterPage';
 import { CartPage } from '../features/cart/CartPage';
 import { CatalogPage } from '../features/catalog/CatalogPage';
+import { HomePage } from '../features/home/HomePage';
 import { NotFoundPage } from '../features/not-found/NotFoundPage';
 import { CheckoutPage } from '../features/orders/CheckoutPage';
 import { DevPayPage } from '../features/orders/DevPayPage';
@@ -21,7 +22,8 @@ export function App() {
   return (
     <Routes>
       <Route element={<AppLayout />}>
-        <Route index element={<CatalogPage />} />
+        <Route index element={<HomePage />} />
+        <Route path="catalog" element={<CatalogPage />} />
         <Route path="shops/:shopSlug" element={<ShopPage />} />
         <Route path="shops/:shopSlug/products/:productSlug" element={<ProductPage />} />
         <Route path="login" element={<LoginPage />} />

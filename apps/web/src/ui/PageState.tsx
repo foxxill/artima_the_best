@@ -9,17 +9,25 @@ export function PageLoading() {
   );
 }
 
+interface ProductGridLoadingProps {
+  readonly count?: number;
+  readonly className?: string;
+}
+
 /** Скелетон сетки для каталога: форма карточек повторяет будущий результат. */
-export function ProductGridLoading({ count = 8 }: { readonly count?: number }) {
+export function ProductGridLoading({
+  count = 8,
+  className = 'grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-4',
+}: ProductGridLoadingProps) {
   return (
     <div role="status" aria-live="polite">
       <span className="sr-only">Загрузка каталога…</span>
-      <div className="grid grid-cols-2 gap-x-4 gap-y-8 lg:grid-cols-3 xl:grid-cols-4">
+      <div className={className}>
         {Array.from({ length: count }, (_, index) => (
           <div key={index} className="animate-pulse">
-            <div className="aspect-[4/5] bg-line/50" />
-            <div className="mt-3 h-3 w-3/4 bg-line/60" />
-            <div className="mt-2 h-3 w-1/2 bg-line/40" />
+            <div className="aspect-square rounded-card bg-card" />
+            <div className="mt-3 h-3 w-3/4 rounded-btn bg-card" />
+            <div className="mt-2 h-3 w-1/2 rounded-btn bg-card/70" />
           </div>
         ))}
       </div>
@@ -39,22 +47,26 @@ export function ErrorBox({ error }: { error: unknown }) {
   return (
     <div
       role="alert"
-      className="rounded-card border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900"
+      className="rounded-card border border-signal/30 bg-white px-4 py-3 text-sm text-ink"
     >
       {message}
-      {code ? <span className="ml-2 text-red-600">({code})</span> : null}
+      {code ? <span className="ml-2 text-signal">({code})</span> : null}
     </div>
   );
 }
 
 export function EmptyState({ children }: { children: ReactNode }) {
   return (
-    <div className="rounded-card border border-dashed border-line px-6 py-16 text-center text-sm text-muted">
+    <div className="rounded-card border border-dashed border-line bg-white/50 px-6 py-16 text-center text-sm text-muted">
       {children}
     </div>
   );
 }
 
 export function SectionTitle({ children }: { children: ReactNode }) {
-  return <h2 className="font-display text-xl font-semibold tracking-tight">{children}</h2>;
+  return (
+    <h2 className="font-display text-2xl font-extrabold uppercase tracking-[-0.03em]">
+      {children}
+    </h2>
+  );
 }

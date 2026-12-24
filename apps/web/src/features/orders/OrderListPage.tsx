@@ -19,7 +19,7 @@ export function OrderListPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-display text-2xl font-semibold tracking-tight">Мои заказы</h1>
-        <Link to="/" className="text-sm">
+        <Link to="/catalog" className="text-sm">
           В каталог →
         </Link>
       </div>

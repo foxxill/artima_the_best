@@ -73,7 +73,7 @@ export function ProductPage() {
   return (
     <div className="space-y-8">
       <nav className="text-sm text-muted">
-        <Link to="/" className="no-underline hover:underline">
+        <Link to="/catalog" className="no-underline hover:underline">
           Каталог
         </Link>
         <span className="px-2">/</span>

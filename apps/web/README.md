@@ -1,8 +1,33 @@
-# apps/web — витрина artima
+# apps/web — витрина ARTIMA
 
 SPA на Vite 8 + React 19 + TypeScript + Tailwind 4. Без SSR: важнее скорость и простая
-cookie-авторизация. Дизайн-токены — в `src/styles.css` через Tailwind 4 `@theme` (палитра
-`paper`/`ink`/`line`/`accent`, шрифты `Unbounded` + `Inter` подключены в `index.html`).
+cookie-авторизация.
+
+## Дизайн-система
+
+Визуальное направление — «Editorial Culture × Artistic Avant-garde»
+(`docs/main_spec/ARTIMA_Product_and_Brand_Strategy_v1.0.md`, §10, и ADR
+`docs/decisions/0002-frontend-visual-system.md`): плотная журнальная типографика, крупные
+заголовки прописными, тёплая бумага и один сигнальный акцент.
+
+Токены объявлены в `src/styles.css` через Tailwind 4 `@theme`:
+
+| Токен | Значение | Где применяется |
+|---|---|---|
+| `paper` | `#F4F1EA` | фон страниц |
+| `card` | `#E9E5DC` | подложки фото и плиток |
+| `ink` | `#111110` | текст, основные кнопки |
+| `muted` | `#6F6A61` | вторичный текст |
+| `line` | `#D3CDC0` | границы и разделители |
+| `signal` | `#E8320C` | красный акцент: точка логотипа, бейдж корзины, точка в hero, бейдж `NEW` |
+| `lime` | `#C9F200` | только баннер «Стать автором» |
+
+Шрифты: `Inter Tight` (700–900) — заголовки (`font-display`), `Inter` (400–700) — текст;
+подключены в `index.html`. Радиусы: `rounded-card` (10px), `rounded-btn` (6px).
+
+Язык интерфейса — русский, цены — рубли (API хранит копейки, `src/lib/money.ts`).
+По-английски остаются только бренд-константы: `ARTIMA.`, слоган `NOT FOR EVERYONE.`,
+`Independent design. Individual identity.`, акценты `NEW IN`, `ARTIMA SELECTS`, `JOIN ARTIMA`.
 
 ## Запуск
 
@@ -22,10 +47,10 @@ npm run web:check    # eslint + tsc + vitest
 src/
 ├── api/        # fetch-клиент, типы контрактов, модули эндпоинтов
 ├── app/        # роутинг, layout, сессия, query-client, RequireAuth
-├── features/   # auth, catalog, product, search, cart, orders, seller, shop, profile,
-│               # recommendations, not-found
+├── features/   # home, catalog, product, search, cart, orders, seller, shop, profile,
+│               # recommendations, auth, not-found
 ├── lib/        # деньги (копейки ↔ рубли), даты (isNewProduct)
-├── ui/         # Logo, Chip, Badge, PageState
+├── ui/         # Container, Button, icons, Logo, Chip, Badge, PageState
 └── test/       # setup для Testing Library
 ```
 
@@ -33,7 +58,8 @@ src/
 
 | Путь | Страница | Основные API |
 |---|---|---|
-| `/` | витрина: hero, рейл категорий, коллекции, фильтры, сортировка, «для вас» | `GET /api/categories`, `/api/products`, `/api/recommendations` |
+| `/` | главная: hero `NOT FOR EVERYONE.`, плитки категорий с обложками, «Новое» (`NEW IN`), баннеры подборок и «Стать автором», «Для вас» | `GET /api/categories`, `/api/products?sort=new`, `/api/recommendations` |
+| `/catalog` | каталог и поиск: `?q=`, категории, коллекции-теги, фильтры, сортировка, пагинация | `GET /api/products`, `/api/search`, `/api/categories` |
 | `/shops/:shopSlug` | витрина мастерской | `GET /api/shops/:slug`, `/api/products?shop=` |
 | `/shops/:shopSlug/products/:productSlug` | карточка товара и варианты | `GET /api/shops/:shopSlug/products/:slug` |
 | `/login`, `/register` | вход и регистрация по email+паролю | `POST /api/auth/login`, `/api/auth/register` |
@@ -46,6 +72,17 @@ src/
 
 ## Что важно помнить
 
+- старые адреса `/?category=…`, `/?q=…` и любые другие `/?…` `HomePage` перенаправляет на
+  `/catalog` с теми же параметрами — внешние ссылки не ломаются;
+- плитка товара (`features/catalog/ProductTile.tsx`) несёт кнопку быстрого «В корзину»
+  (`QuickAddButton.tsx`): она запрашивает карточку товара и добавляет вариант по умолчанию
+  (или первый доступный с остатком), гостя отправляет на `/login` с возвратом; выбор
+  конкретного варианта — на странице товара;
+- обложка плитки категории — первый товар категории (`GET /api/products?category=…&limit=1`):
+  отдельного поля картинки у категории нет, при пустой категории — типографская плитка;
+- «Best Sellers» и сердечки (избранное) из ранних макетов не реализованы осознанно:
+  сортировки по продажам и API избранного нет, а публикация товара не равна редакционному
+  отбору ARTIMA (§6C спецификации), поэтому на главной блок «Новое» (`sort=new`);
 - `slug` товара генерирует сервер из названия (транслит, `-2` при занятости) — в форме создания
   поля нет, а `CreateProductInput.slug` необязателен;
 - типы ответов синхронизируются с бэкендом **вручную** (`src/api/*-types.ts`), OpenAPI в MVP нет;
@@ -63,11 +100,20 @@ src/
   задаются внешними URL, до 10);
 - снятия с публикации, архивации и скрытия товара: API есть (`PATCH .../visibility`,
   `POST .../unpublish|archive|restore`), в кабинете — только публикация;
-- реальной оплаты: `/pay/sbp` и `/dev/pay` — заглушки, деньги не списываются.
+- реальной оплаты: `/pay/sbp` и `/dev/pay` — заглушки, деньги не списываются;
+- избранного, подписок, журнала и страниц «Бренды/О проекте» — соответствующих API нет.
+
+## Этапы переделки дизайна
+
+Этап 1 (сделан): дизайн-токены, UI-кит, новый `AppLayout`, главная `/`, каталог на `/catalog`,
+новые плитки товара и быстрый «В корзину».
+Следующие этапы: каталог (фильтры и мобильные панели), карточка товара, Brand Space,
+затем корзина/checkout/заказы/авторизация/профиль/кабинет.
 
 ## Тесты
 
 `vitest` + `jsdom` (Testing Library): деньги и конверт ошибок, query string листинга,
-страницы каталога, товара, корзины, checkout, редактирование товара, рекомендации,
-`shortCategoryName`, `isNewProduct`. Запросы подменяются через `vi.mock` модулей `src/api`
-(MSW не используется).
+главная (`HomePage`), быстрый add-to-cart (`QuickAddButton`), страницы каталога, товара,
+корзины, checkout, редактирование товара, рекомендации, `shortCategoryName`,
+`isNewProduct`. Запросы подменяются через `vi.mock` модулей `src/api` (MSW не используется).
+

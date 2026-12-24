@@ -4,20 +4,17 @@ interface LogoProps {
   readonly className?: string;
 }
 
-/** Вордмарк artima*: строчная антиква-геометрия + чёрный квадрат с лаймовым астериском. */
+/** Вордмарк ARTIMA: плотный гротеск прописными и красная точка — бренд-константа витрины. */
 export function Logo({ className = '' }: LogoProps) {
   return (
     <Link
       to="/"
-      aria-label="artima — на главную"
-      className={`inline-flex items-center gap-1.5 font-display text-xl font-semibold lowercase tracking-tight text-ink no-underline hover:no-underline ${className}`}
+      aria-label="ARTIMA — на главную"
+      className={`inline-flex items-baseline font-display text-[22px] font-extrabold uppercase leading-none tracking-[-0.04em] text-ink no-underline hover:no-underline ${className}`}
     >
-      artima
-      <span
-        aria-hidden="true"
-        className="inline-flex h-4 w-4 items-center justify-center bg-ink text-[13px] leading-none text-accent"
-      >
-        *
+      ARTIMA
+      <span aria-hidden="true" className="text-signal">
+        .
       </span>
     </Link>
   );

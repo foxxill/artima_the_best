@@ -1,15 +1,22 @@
 @import 'tailwindcss';
 
+/*
+ * Визуальная система ARTIMA: «Editorial Culture × Artistic Avant-garde»
+ * (docs/main_spec/ARTIMA_Product_and_Brand_Strategy_v1.0.md, §10).
+ * Красный (signal) — сигнальный акцент, лайм (lime) — только баннер «Стать автором».
+ */
 @theme {
-  --color-paper: #f5f2ec;
+  --color-paper: #f4f1ea;
+  --color-card: #e9e5dc;
   --color-ink: #111110;
   --color-muted: #6f6a61;
-  --color-line: #d9d3c7;
-  --color-accent: #d8ff3e;
-  --color-accent-soft: #f3ffc2;
-  --font-display: 'Unbounded', 'Segoe UI', system-ui, sans-serif;
+  --color-line: #d3cdc0;
+  --color-signal: #e8320c;
+  --color-lime: #c9f200;
+  --font-display: 'Inter Tight', 'Inter', 'Segoe UI', system-ui, sans-serif;
   --font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
-  --radius-card: 2px;
+  --radius-card: 10px;
+  --radius-btn: 6px;
 }
 
 @layer base {
@@ -26,8 +33,8 @@
   }
 
   ::selection {
-    background: var(--color-accent);
-    color: var(--color-ink);
+    background: var(--color-signal);
+    color: #fff;
   }
 
   :focus-visible {
@@ -38,7 +45,7 @@
 
 @layer components {
   .label-micro {
-    @apply text-[11px] font-medium uppercase tracking-[0.2em] text-muted;
+    @apply text-[11px] font-semibold uppercase tracking-[0.2em] text-muted;
   }
 
   .hairline {

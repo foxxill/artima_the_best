@@ -86,7 +86,7 @@ export function LoginPage() {
       </form>
 
       <p className="text-sm text-muted">
-        <Link to="/">← Вернуться в каталог</Link>
+        <Link to="/catalog">← Вернуться в каталог</Link>
       </p>
     </div>
   );

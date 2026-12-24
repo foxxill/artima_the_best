@@ -48,7 +48,7 @@ export function CheckoutPage() {
   if (!cart.data || cart.data.items.length === 0) {
     return (
       <EmptyState>
-        Корзина пуста. <Link to="/">Перейти в каталог →</Link>
+        Корзина пуста. <Link to="/catalog">Перейти в каталог →</Link>
       </EmptyState>
     );
   }

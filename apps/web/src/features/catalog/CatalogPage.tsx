@@ -5,7 +5,6 @@ import { parseRubles } from '../../lib/money';
 import { EmptyState, ErrorBox, ProductGridLoading } from '../../ui/PageState';
 import { RecommendationsBlock } from '../recommendations/RecommendationsBlock';
 import { useSearchProducts } from '../search/queries';
-import { CatalogHero } from './CatalogHero';
 import { CategoryRail } from './CategoryRail';
 import { CollectionChips } from './CollectionChips';
 import { FilterBar } from './FilterBar';
@@ -29,13 +28,6 @@ export function CatalogPage() {
   const maxPriceMinor = readMinor(maxRub);
   const hasPriceFilters = minPriceMinor !== undefined || maxPriceMinor !== undefined;
   const activeFilterCount = Number(hasPriceFilters) + Number(inStock) + Number(sort !== 'new');
-  const heroVisible =
-    !searching &&
-    !category &&
-    tags.length === 0 &&
-    !inStock &&
-    !hasPriceFilters &&
-    sort === 'new';
 
   // Поиск и листинг не ходят в сеть одновременно: `q` переключает режим.
   const products = useProductList(
@@ -51,7 +43,6 @@ export function CatalogPage() {
   const selectedCategoryName = category
     ? (findCategory(categories.data ?? [], category)?.name ?? 'Раздел')
     : undefined;
-  const Heading = heroVisible ? 'h2' : 'h1';
 
   function update(mutate: (next: URLSearchParams) => void) {
     const next = new URLSearchParams(params);
@@ -102,8 +93,6 @@ export function CatalogPage() {
 
   return (
     <div className="space-y-10">
-      {heroVisible ? <CatalogHero /> : null}
-
       <section className="space-y-5" aria-label="Разделы и фильтры">
         <CategoryRail
           nodes={categories.data ?? []}
@@ -136,9 +125,9 @@ export function CatalogPage() {
       <section id="catalog" className="scroll-mt-28 space-y-5">
         <header className="flex flex-wrap items-end justify-between gap-3 border-b border-line pb-3">
           <div>
-            <Heading className="font-display font-display text-2xl font-semibold tracking-tight">
+            <h1 className="font-display text-2xl font-extrabold uppercase tracking-[-0.03em]">
               {searching ? `Результаты: «${q}»` : (selectedCategoryName ?? 'Свежее')}
-            </Heading>
+            </h1>
             <p className="mt-1 text-sm text-muted">
               {searching
                 ? 'Поиск по смыслу — фильтры уточняют выдачу.'

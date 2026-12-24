@@ -1,0 +1,54 @@
+interface IconProps {
+  readonly className?: string;
+}
+
+/** Линейные иконки шапки и карточек — тон 1.8px, как в макете. */
+function iconProps(className: string) {
+  return {
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 1.8,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+    'aria-hidden': true,
+    className: `shrink-0 ${className}`,
+  };
+}
+
+export function SearchIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg {...iconProps(className)}>
+      <circle cx="11" cy="11" r="7" />
+      <path d="M20 20l-3.5-3.5" />
+    </svg>
+  );
+}
+
+export function UserIcon({ className = 'h-5 w-5' }: IconProps) {
+  return (
+    <svg {...iconProps(className)}>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21c0-4 4-6 8-6s8 2 8 6" />
+    </svg>
+  );
+}
+
+export function CartIcon({ className = 'h-5 w-5' }: IconProps) {
+  return (
+    <svg {...iconProps(className)}>
+      <circle cx="9" cy="20" r="1.5" />
+      <circle cx="18" cy="20" r="1.5" />
+      <path d="M2 3h3l3 13h10l2-9H7" />
+    </svg>
+  );
+}
+
+export function ArrowRightIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg {...iconProps(className)}>
+      <path d="M5 12h14" />
+      <path d="M13 6l6 6-6 6" />
+    </svg>
+  );
+}

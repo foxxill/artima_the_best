@@ -37,7 +37,7 @@ export function CartPage() {
       <div className="space-y-6">
         <h1 className="font-display text-2xl font-semibold tracking-tight">Корзина</h1>
         <EmptyState>
-          Корзина пуста. <Link to="/">Перейти в каталог →</Link>
+          Корзина пуста. <Link to="/catalog">Перейти в каталог →</Link>
         </EmptyState>
       </div>
     );

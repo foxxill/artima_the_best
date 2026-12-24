@@ -11,10 +11,10 @@ export function Chip({ active = false, className = '', type = 'button', ...rest 
       type={type}
       aria-pressed={active}
       className={[
-        'shrink-0 rounded-card border px-3 py-1.5 text-sm transition-colors',
+        'shrink-0 rounded-full border px-3.5 py-1.5 text-sm transition-colors',
         active
           ? 'border-ink bg-ink text-paper'
-          : 'border-line bg-transparent text-ink hover:border-ink',
+          : 'border-line bg-white/60 text-ink hover:border-ink',
         className,
       ].join(' ')}
       {...rest}

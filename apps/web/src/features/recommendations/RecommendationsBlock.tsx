@@ -19,12 +19,15 @@ export function RecommendationsBlock() {
   }
 
   return (
-    <section className="space-y-4">
+    <section aria-labelledby="recommendations-title" className="space-y-5">
       <div className="space-y-1">
-        <h2 className="font-display text-xl font-semibold tracking-tight">
+        <h2
+          id="recommendations-title"
+          className="font-display text-4xl font-extrabold uppercase leading-[0.9] tracking-[-0.03em]"
+        >
           {data.degraded ? 'Популярное' : 'Для вас'}
         </h2>
-        <p className="text-sm text-muted">
+        <p className="text-sm font-bold">
           {data.degraded
             ? 'Пока не хватает данных для персонального подбора — показываем то, что чаще покупают.'
             : 'Подобрано по товарам, которые вы смотрели, добавляли в корзину и покупали.'}

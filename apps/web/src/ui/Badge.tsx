@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
 
-export type BadgeTone = 'ink' | 'accent' | 'outline';
+export type BadgeTone = 'ink' | 'signal' | 'outline';
 
 const TONES: Record<BadgeTone, string> = {
   ink: 'bg-ink text-paper',
-  accent: 'bg-accent text-ink',
+  signal: 'bg-signal text-white',
   outline: 'border border-ink bg-paper/90 text-ink',
 };
 
@@ -17,7 +17,7 @@ interface BadgeProps {
 export function Badge({ children, tone = 'ink' }: BadgeProps) {
   return (
     <span
-      className={`inline-flex items-center px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.14em] ${TONES[tone]}`}
+      className={`inline-flex items-center rounded-btn px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] ${TONES[tone]}`}
     >
       {children}
     </span>
