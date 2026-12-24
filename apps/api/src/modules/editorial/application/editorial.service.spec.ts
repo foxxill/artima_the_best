@@ -1,0 +1,274 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { CatalogService, ProductListItem } from '../../catalog/index.js';
+import type {
+  CollectionStatus,
+  CollectionWithItems,
+  CreateCollectionData,
+  UpdateCollectionData,
+} from '../domain/collection.entity.js';
+import type { CollectionRepository } from '../domain/collection.repository.js';
+import { EditorialService } from './editorial.service.js';
+
+const NOW = new Date('2026-01-01T00:00:00.000Z');
+
+function collection(overrides: Partial<CollectionWithItems> = {}): CollectionWithItems {
+  return {
+    id: 'col-1',
+    slug: 'limit',
+    title: 'Лимит',
+    description: 'Лимитированные серии',
+    status: 'PUBLISHED',
+    isSponsored: false,
+    position: 0,
+    publishedAt: NOW,
+    createdByUserId: 'user-editor',
+    createdAt: NOW,
+    updatedAt: NOW,
+    items: [
+      { productId: 'p1', position: 0 },
+      { productId: 'p2', position: 1 },
+    ],
+    ...overrides,
+  };
+}
+
+function listItem(id: string): ProductListItem {
+  return {
+    id,
+    shopId: 'shop-1',
+    shopSlug: 'shop-1-slug',
+    shopName: 'Бренд',
+    slug: `product-${id}`,
+    title: `Товар ${id}`,
+    priceFromMinor: 100_000,
+    imageUrls: [],
+    imageThumbUrls: [],
+    publishedAt: NOW,
+    leadTimeDays: null,
+    tags: [],
+    category: { slug: 'limit', name: 'Лимит' },
+  };
+}
+
+interface Stubs {
+  collections?: Partial<CollectionRepository>;
+  catalog?: Partial<CatalogService>;
+}
+
+function build(stubs: Stubs = {}) {
+  const collections = {
+    listPublished: vi.fn(async () => [collection()]),
+    findPublishedBySlug: vi.fn(async () => collection()),
+    listAll: vi.fn(async () => [collection()]),
+    findById: vi.fn(async () => collection()),
+    create: vi.fn(async (data: CreateCollectionData) =>
+      collection({ ...data, status: 'DRAFT', publishedAt: null, items: [] }),
+    ),
+    update: vi.fn(async (_id: string, data: UpdateCollectionData) => collection(data)),
+    replaceItems: vi.fn(async (_id: string, productIds: readonly string[]) =>
+      collection({
+        items: productIds.map((productId, position) => ({ productId, position })),
+      }),
+    ),
+    setStatus: vi.fn(
+      async (_id: string, status: CollectionStatus, publishedAt: Date | null) =>
+        collection({ status, publishedAt }),
+    ),
+    ...stubs.collections,
+  };
+  const catalog = {
+    getListItemsByIds: vi.fn(async (ids: readonly string[]) => ids.map(listItem)),
+    ...stubs.catalog,
+  };
+
+  const service = new EditorialService(
+    collections as unknown as CollectionRepository,
+    catalog as unknown as CatalogService,
+  );
+  return { service, collections, catalog };
+}
+
+describe('EditorialService.listPublished', () => {
+  it('отдаёт сводки с числом товаров, без состава', async () => {
+    const { service } = build();
+
+    const list = await service.listPublished();
+
+    expect(list).toEqual([
+      {
+        slug: 'limit',
+        title: 'Лимит',
+        description: 'Лимитированные серии',
+        isSponsored: false,
+        position: 0,
+        publishedAt: NOW,
+        itemCount: 2,
+      },
+    ]);
+  });
+});
+
+describe('EditorialService.getPublished', () => {
+  it('разворачивает состав через catalog', async () => {
+    const { service, catalog } = build();
+
+    const view = await service.getPublished('limit');
+
+    expect(view.items.map((item) => item.id)).toEqual(['p1', 'p2']);
+    expect(catalog.getListItemsByIds).toHaveBeenCalledWith(['p1', 'p2']);
+  });
+
+  it('черновик и неизвестный slug — 404', async () => {
+    const { service } = build({
+      collections: { findPublishedBySlug: vi.fn(async () => null) },
+    });
+
+    await expect(service.getPublished('limit')).rejects.toMatchObject({
+      code: 'COLLECTION_NOT_FOUND',
+      httpStatus: 404,
+    });
+  });
+});
+
+describe('EditorialService.create', () => {
+  it('подставляет создателя, черновик, флаги по умолчанию', async () => {
+    const { service, collections } = build();
+
+    const view = await service.create('user-editor', {
+      slug: 'custom',
+      title: 'Кастом',
+      description: '',
+    });
+
+    expect(collections.create).toHaveBeenCalledWith({
+      slug: 'custom',
+      title: 'Кастом',
+      description: '',
+      isSponsored: false,
+      position: 0,
+      createdByUserId: 'user-editor',
+    });
+    expect(view.status).toBe('DRAFT');
+    expect(view.itemIds).toEqual([]);
+  });
+});
+
+describe('EditorialService.update', () => {
+  it('неизвестная подборка — 404', async () => {
+    const { service } = build({ collections: { update: vi.fn(async () => null) } });
+
+    await expect(service.update('nope', { title: 'Новое имя' })).rejects.toMatchObject({
+      code: 'COLLECTION_NOT_FOUND',
+      httpStatus: 404,
+    });
+  });
+});
+
+describe('EditorialService.replaceItems', () => {
+  it('схлопывает дубли и сохраняет порядок', async () => {
+    const { service, collections, catalog } = build();
+
+    const view = await service.replaceItems('col-1', ['p2', 'p1', 'p2']);
+
+    expect(collections.replaceItems).toHaveBeenCalledWith('col-1', ['p2', 'p1']);
+    expect(catalog.getListItemsByIds).toHaveBeenCalledWith(['p2', 'p1']);
+    expect(view.itemIds).toEqual(['p2', 'p1']);
+  });
+
+  it('скрытый товар, которого нет в подборке, добавить нельзя — 422', async () => {
+    const { service, collections } = build({
+      catalog: { getListItemsByIds: vi.fn(async () => [listItem('p1')]) },
+    });
+
+    await expect(service.replaceItems('col-1', ['p1', 'ghost'])).rejects.toMatchObject({
+      code: 'COLLECTION_PRODUCT_UNAVAILABLE',
+      httpStatus: 422,
+    });
+    expect(collections.replaceItems).not.toHaveBeenCalled();
+  });
+
+  it('уже добавленный товар остаётся, даже если стал невидимым', async () => {
+    const { service, collections } = build({
+      catalog: { getListItemsByIds: vi.fn(async () => [listItem('p1')]) },
+    });
+
+    await service.replaceItems('col-1', ['p1', 'p2']);
+
+    expect(collections.replaceItems).toHaveBeenCalledWith('col-1', ['p1', 'p2']);
+  });
+
+  it('больше 24 товаров — 422 COLLECTION_ITEMS_LIMIT', async () => {
+    const { service, collections } = build();
+    const ids = Array.from({ length: 25 }, (_, index) => `p${String(index + 1)}`);
+
+    await expect(service.replaceItems('col-1', ids)).rejects.toMatchObject({
+      code: 'COLLECTION_ITEMS_LIMIT',
+      httpStatus: 422,
+    });
+    expect(collections.replaceItems).not.toHaveBeenCalled();
+  });
+
+  it('неизвестная подборка — 404', async () => {
+    const { service } = build({ collections: { findById: vi.fn(async () => null) } });
+
+    await expect(service.replaceItems('nope', ['p1'])).rejects.toMatchObject({
+      code: 'COLLECTION_NOT_FOUND',
+      httpStatus: 404,
+    });
+  });
+});
+
+describe('EditorialService.publish и unpublish', () => {
+  it('публикует черновик и проставляет publishedAt', async () => {
+    const { service, collections } = build({
+      collections: {
+        findById: vi.fn(async () => collection({ status: 'DRAFT', publishedAt: null })),
+      },
+    });
+
+    const view = await service.publish('col-1');
+
+    expect(view.status).toBe('PUBLISHED');
+    const call = (collections.setStatus as unknown as { mock: { calls: unknown[][] } }).mock
+      .calls[0];
+    expect(call?.[0]).toBe('col-1');
+    expect(call?.[1]).toBe('PUBLISHED');
+    expect(call?.[2]).toBeInstanceOf(Date);
+  });
+
+  it('снимает с публикации и очищает publishedAt', async () => {
+    const { service, collections } = build();
+
+    const view = await service.unpublish('col-1');
+
+    expect(view.status).toBe('DRAFT');
+    expect(collections.setStatus).toHaveBeenCalledWith('col-1', 'DRAFT', null);
+  });
+
+  it('повторная публикация и снятие черновика — 412', async () => {
+    const { service } = build();
+    await expect(service.publish('col-1')).rejects.toMatchObject({
+      code: 'INVALID_STATUS_TRANSITION',
+      httpStatus: 412,
+    });
+
+    const draft = build({
+      collections: {
+        findById: vi.fn(async () => collection({ status: 'DRAFT', publishedAt: null })),
+      },
+    });
+    await expect(draft.service.unpublish('col-1')).rejects.toMatchObject({
+      code: 'INVALID_STATUS_TRANSITION',
+      httpStatus: 412,
+    });
+  });
+
+  it('неизвестная подборка — 404', async () => {
+    const { service } = build({ collections: { findById: vi.fn(async () => null) } });
+
+    await expect(service.publish('nope')).rejects.toMatchObject({
+      code: 'COLLECTION_NOT_FOUND',
+      httpStatus: 404,
+    });
+  });
+});

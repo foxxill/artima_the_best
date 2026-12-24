@@ -114,6 +114,7 @@ interface Stubs {
 function build(stubs: Stubs = {}) {
   const products = {
     listPublished: vi.fn(async () => ({ rows: [], nextCursor: null })),
+    listPublishedByIds: vi.fn(async () => []),
     findByShopAndSlug: vi.fn(async () => productWithVariants()),
     findSellableVariants: vi.fn(async () => []),
     ...stubs.products,
@@ -257,6 +258,37 @@ describe('CatalogService.listProducts', () => {
     await expect(
       service.listProducts({ cursor, sort: 'new', inStock: 'false', limit: 24 }),
     ).rejects.toMatchObject({ code: 'INVALID_CURSOR', httpStatus: 422 });
+  });
+});
+
+describe('CatalogService.getListItemsByIds', () => {
+  it('сохраняет порядок ids, схлопывает дубли и отбрасывает скрытое', async () => {
+    const rows = [listRow('p2', 'shop-1'), listRow('p1', 'shop-1'), listRow('p3', 'shop-2')];
+    const { service, products } = build({
+      products: { listPublishedByIds: vi.fn(async () => rows) },
+      shops: {
+        listActiveShopIds: vi.fn(async () => ['shop-1', 'shop-2']),
+        getShopsByIds: vi.fn(async () => [shop('shop-1'), shop('shop-2', { isHidden: true })]),
+      },
+    });
+
+    const items = await service.getListItemsByIds(['p1', 'p3', 'p2', 'p1']);
+
+    expect(items.map((item) => item.id)).toEqual(['p1', 'p2']);
+    expect(products.listPublishedByIds).toHaveBeenCalledWith(
+      ['p1', 'p3', 'p2'],
+      ['shop-1', 'shop-2'],
+    );
+  });
+
+  it('пустой список и отсутствие витринных брендов не ходят в SQL', async () => {
+    const empty = build();
+    expect(await empty.service.getListItemsByIds([])).toEqual([]);
+    expect(empty.products.listPublishedByIds).not.toHaveBeenCalled();
+
+    const noShops = build({ shops: { listActiveShopIds: vi.fn(async () => []) } });
+    expect(await noShops.service.getListItemsByIds(['p1'])).toEqual([]);
+    expect(noShops.products.listPublishedByIds).not.toHaveBeenCalled();
   });
 });
 

@@ -1,0 +1,44 @@
+/// Статус редакционной подборки: черновик виден только в админке.
+enum CollectionStatus {
+  DRAFT
+  PUBLISHED
+
+  @@schema("editorial")
+}
+
+/// Редакционная подборка ARTIMA SELECTS (этап 7 «Демо v1»): собирается вручную,
+/// товары хранятся ссылками без FK на `catalog` (MVP §4 — владелец строки `catalog`).
+model Collection {
+  id              String           @id @default(uuid(7))
+  slug            String           @unique
+  title           String
+  description     String
+  status          CollectionStatus @default(DRAFT)
+  /// Партнёрский материал: публичная метка на витрине.
+  isSponsored     Boolean          @default(false)
+  position        Int              @default(0)
+  publishedAt     DateTime?
+  /// Межмодульная ссылка без `@relation`: владелец — `identity` (MVP §4).
+  createdByUserId String
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  items CollectionItem[]
+
+  @@index([status, position])
+  @@schema("editorial")
+}
+
+/// Состав подборки: порядок задаёт `position`, лимит проверяет сервис (24).
+model CollectionItem {
+  collectionId String
+  /// Межмодульная ссылка без `@relation`: владелец — `catalog` (MVP §4).
+  productId    String
+  position     Int    @default(0)
+
+  collection Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+
+  @@id([collectionId, productId])
+  @@index([collectionId, position])
+  @@schema("editorial")
+}

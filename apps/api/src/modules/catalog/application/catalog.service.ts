@@ -11,6 +11,7 @@ import { CategoryRepository } from '../domain/category.repository.js';
 import { decodeListingCursor } from '../domain/listing-cursor.js';
 import type {
   ProductListItem,
+  ProductListRow,
   ProductPage,
   ProductWithVariants,
   SellableVariant,
@@ -97,16 +98,50 @@ export class CatalogService {
       limit: query.limit,
     });
 
-    if (page.rows.length === 0) {
-      return { items: [], nextCursor: page.nextCursor };
+    const items = await this.toListItems(page.rows);
+    return { items, nextCursor: page.nextCursor };
+  }
+
+  /**
+   * Видимые товары по списку id в исходном порядке (этап 7 «Демо v1»: редакционные
+   * подборки; дальше — избранное и проверка видимости). Невидимое и скрытое
+   * отбрасывается, дубли схлопываются.
+   */
+  async getListItemsByIds(ids: readonly string[]): Promise<ProductListItem[]> {
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) {
+      return [];
+    }
+
+    const shopIds = await this.shops.listActiveShopIds();
+    if (shopIds.length === 0) {
+      return [];
+    }
+
+    const rows = await this.products.listPublishedByIds(unique, shopIds);
+    const items = await this.toListItems(rows);
+    const byId = new Map(items.map((item) => [item.id, item]));
+    return unique.flatMap((id) => {
+      const item = byId.get(id);
+      return item ? [item] : [];
+    });
+  }
+
+  /**
+   * Строки листинга → элементы витрины. Данные мастерской добавляются публичным
+   * API `shops`, а не SQL-джойном (MVP §4).
+   */
+  private async toListItems(rows: readonly ProductListRow[]): Promise<ProductListItem[]> {
+    if (rows.length === 0) {
+      return [];
     }
 
     // Данные мастерской добавляются публичным API `shops`, а не SQL-джойном.
-    const shops = await this.shops.getShopsByIds([...new Set(page.rows.map((row) => row.shopId))]);
+    const shops = await this.shops.getShopsByIds([...new Set(rows.map((row) => row.shopId))]);
     const shopsById = new Map(shops.map((shop) => [shop.id, shop]));
 
     const items: ProductListItem[] = [];
-    for (const listingRow of page.rows) {
+    for (const listingRow of rows) {
       const shop = shopsById.get(listingRow.shopId);
       // Защита от гонки: мастерскую могли скрыть между двумя запросами.
       if (!shop || shop.status !== 'ACTIVE' || shop.isHidden) {
@@ -121,7 +156,7 @@ export class CatalogService {
       });
     }
 
-    return { items, nextCursor: page.nextCursor };
+    return items;
   }
 
   /** Карточка витрины: магазин проверяется тем же правилом, что и `GET /api/shops/:slug`. */

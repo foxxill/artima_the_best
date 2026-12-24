@@ -2,6 +2,7 @@ import type { DbTransaction } from '../../../shared/kernel/persistence/transacti
 import type {
   ProductListPage,
   ProductListQuery,
+  ProductListRow,
   ProductModerationEvent,
   ProductStatus,
   ProductVariant,
@@ -96,6 +97,16 @@ export abstract class ProductRepository {
    * Чужие таблицы не читаются: `shopIds` приходят из публичного API `shops` (MVP §4).
    */
   abstract listPublished(query: ProductListQuery): Promise<ProductListPage>;
+
+  /**
+   * Видимые опубликованные товары по списку id: для редакционных подборок
+   * (этап 7 «Демо v1»), избранного и проверки видимости. Порядок не гарантируется —
+   * его восстанавливает `CatalogService.getListItemsByIds`.
+   */
+  abstract listPublishedByIds(
+    ids: readonly string[],
+    shopIds: readonly string[],
+  ): Promise<ProductListRow[]>;
 
   abstract findByShopAndSlug(shopId: string, slug: string): Promise<ProductWithVariants | null>;
   abstract findByShopAndId(shopId: string, productId: string): Promise<ProductWithVariants | null>;
