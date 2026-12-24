@@ -49,6 +49,8 @@ const cart: CartView = {
       shopName: 'Мастерская Анны',
       shopShippingPriceMinor: 50_000,
       shopPickupAvailable: true,
+      leadTimeDays: 3,
+      shopReturnPolicy: 'Возврат в течение 14 дней после получения.',
       title: 'Плед крупной вязки',
       variantTitle: 'Серый',
       priceMinorSnapshot: 100_000,
@@ -108,12 +110,21 @@ beforeEach(() => {
 });
 
 describe('CheckoutPage', () => {
-  it('показывает мастерскую и самовывоз по умолчанию', async () => {
+  it('показывает бренд и самовывоз по умолчанию', async () => {
     renderPage();
 
     expect(await screen.findByText('Мастерская Анны')).toBeInTheDocument();
     expect(screen.getByText('Самовывоз')).toBeInTheDocument();
     expect(screen.getByDisplayValue('Иван Петров')).toBeInTheDocument();
+  });
+
+  it('показывает срок изготовления и условия возврата бренда до оплаты', async () => {
+    renderPage();
+
+    expect(await screen.findByText('Срок изготовления: до 3 дн.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Возврат в течение 14 дней после получения.'),
+    ).toBeInTheDocument();
   });
 
   it('отправляет контакты и способ получения с Idempotency-Key', async () => {

@@ -15,7 +15,12 @@ export function getShop(slug: string): Promise<PublicShop> {
   return apiRequest<PublicShop>(`/shops/${encodeURIComponent(slug)}`);
 }
 
-/** `null` — мастерской ещё нет (404 `SHOP_NOT_FOUND`), это штатное состояние кабинета. */
+/** Публичный список брендов для `/brands`: только активные и не скрытые, по имени. */
+export function listShops(): Promise<PublicShop[]> {
+  return apiRequest<PublicShop[]>('/shops');
+}
+
+/** `null` — бренда ещё нет (404 `SHOP_NOT_FOUND`), это штатное состояние кабинета. */
 export async function getMyShop(): Promise<Shop | null> {
   try {
     return await apiRequest<Shop>('/shops/me');

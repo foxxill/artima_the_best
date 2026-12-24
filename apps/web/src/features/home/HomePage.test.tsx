@@ -109,12 +109,12 @@ describe('HomePage', () => {
     );
   });
 
-  it('показывает баннеры подборок и приглашения авторам', async () => {
+  it('показывает баннеры подборок и приглашения брендам', async () => {
     renderHome();
 
     expect(await screen.findByRole('heading', { name: /ARTIMA SELECTS/ })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /JOIN ARTIMA/ })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Стать автором/ })).toHaveAttribute('href', '/seller');
+    expect(screen.getByRole('link', { name: /Стать брендом/ })).toHaveAttribute('href', '/seller');
     expect(screen.getByRole('link', { name: 'Лимит' })).toHaveAttribute(
       'href',
       '/catalog?tags=%D0%BB%D0%B8%D0%BC%D0%B8%D1%82',

@@ -74,6 +74,8 @@ function card(variants: readonly ProductCardVariant[]): ProductCard {
       name: 'Шум и буквы',
       city: null,
       logoUrl: null,
+      returnPolicy: null,
+      productionTerms: null,
       shippingPriceMinor: 0,
       pickupAvailable: false,
     },
@@ -163,9 +165,9 @@ describe('QuickAddButton', () => {
     expect(addCartItemMock).not.toHaveBeenCalled();
   });
 
-  it('объясняет отказ покупать у своей мастерской', async () => {
+  it('объясняет отказ покупать у своего бренда', async () => {
     addCartItemMock.mockRejectedValue(
-      new ApiError(403, 'OWN_SHOP_CHECKOUT', 'Нельзя оформить заказ у своей мастерской'),
+      new ApiError(403, 'OWN_SHOP_CHECKOUT', 'Нельзя купить у своего бренда'),
     );
     renderButton();
 

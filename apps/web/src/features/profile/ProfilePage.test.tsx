@@ -117,7 +117,7 @@ describe('ProfilePage', () => {
     expect(screen.getAllByText('Покупатель').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Бренд').length).toBeGreaterThan(0);
     expect(
-      screen.getAllByRole('link', { name: 'Кабинет автора' }).length,
+      screen.getAllByRole('link', { name: 'Кабинет бренда' }).length,
     ).toBeGreaterThan(0);
 
     expect(await screen.findByText('HM-2026-000001')).toBeInTheDocument();

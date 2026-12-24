@@ -216,13 +216,13 @@ function ProductView({
             )}
           </div>
 
-          <section className="rounded-card border border-line bg-paper p-4">
+          <section className="space-y-2 rounded-card border border-line bg-paper p-4">
             <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">
-              Мастерская
+              Бренд
             </h2>
             <Link
               to={`/shops/${product.shop.slug}`}
-              className="mt-1 block text-lg font-medium no-underline"
+              className="block text-lg font-medium no-underline"
             >
               {product.shop.name}
             </Link>
@@ -233,6 +233,18 @@ function ProductView({
                 ? 'бесплатно'
                 : formatMinor(product.shop.shippingPriceMinor)}
             </p>
+            <div className="text-sm">
+              <p className="font-medium">Условия возврата</p>
+              <p className="whitespace-pre-line text-muted">
+                {product.shop.returnPolicy ?? 'Бренд не указал условия возврата'}
+              </p>
+            </div>
+            {product.shop.productionTerms ? (
+              <div className="text-sm">
+                <p className="font-medium">Условия производства</p>
+                <p className="whitespace-pre-line text-muted">{product.shop.productionTerms}</p>
+              </div>
+            ) : null}
           </section>
 
           <section className="space-y-2">

@@ -47,6 +47,16 @@ export interface Shop {
   readonly slug: string;
   readonly name: string;
   readonly description: string | null;
+  /** Пространство бренда: публичные поля витрины (этап 5 «Демо v1»). */
+  readonly story: string | null;
+  readonly specialization: string | null;
+  readonly productionInfo: string | null;
+  readonly productionTerms: string | null;
+  readonly websiteUrl: string | null;
+  readonly coverUrl: string | null;
+  readonly logoMediaId: string | null;
+  readonly coverMediaId: string | null;
+  readonly socialLinks: readonly string[];
   readonly city: string | null;
   readonly logoUrl: string | null;
   readonly contactPhone: string | null;
@@ -71,6 +81,13 @@ export interface PublicShop {
   readonly slug: string;
   readonly name: string;
   readonly description: string | null;
+  readonly story: string | null;
+  readonly specialization: string | null;
+  readonly productionInfo: string | null;
+  readonly productionTerms: string | null;
+  readonly websiteUrl: string | null;
+  readonly coverUrl: string | null;
+  readonly socialLinks: readonly string[];
   readonly city: string | null;
   readonly logoUrl: string | null;
   readonly returnPolicy: string | null;
@@ -246,6 +263,9 @@ export interface ProductCard {
     readonly name: string;
     readonly city: string | null;
     readonly logoUrl: string | null;
+    /** Условия возврата и производства бренда: показываются до оплаты (этап 5). */
+    readonly returnPolicy: string | null;
+    readonly productionTerms: string | null;
     readonly shippingPriceMinor: number;
     readonly pickupAvailable: boolean;
   };
@@ -346,10 +366,20 @@ export interface CreateShopInput {
   readonly pickupAvailable?: boolean;
 }
 
-/** `PATCH /shops/me`: любое подмножество полей, включая условия возврата. */
+/** `PATCH /shops/me`: любое подмножество полей, включая пространство бренда. */
 export interface UpdateShopInput {
   readonly name?: string;
   readonly description?: string | null;
+  readonly story?: string | null;
+  readonly specialization?: string | null;
+  readonly productionInfo?: string | null;
+  readonly productionTerms?: string | null;
+  readonly websiteUrl?: string | null;
+  readonly coverUrl?: string | null;
+  /** Новый файл логотипа/обложки: `logoUrl`/`coverUrl` API берёт из `media`. */
+  readonly logoMediaId?: string;
+  readonly coverMediaId?: string;
+  readonly socialLinks?: readonly string[];
   readonly city?: string | null;
   readonly logoUrl?: string | null;
   readonly contactPhone?: string | null;

@@ -15,6 +15,9 @@ interface ShopGroup {
   readonly shopName: string;
   readonly shippingPriceMinor: number;
   readonly pickupAvailable: boolean;
+  /** Условия возврата и срок изготовления: показываются до оплаты (этап 5). */
+  readonly returnPolicy: string | null;
+  readonly leadTimeDays: number | null;
   readonly items: readonly CartItemView[];
   readonly itemsTotalMinor: number;
 }
@@ -119,7 +122,7 @@ export function CheckoutPage() {
       <div>
         <h1 className="font-display text-2xl font-semibold tracking-tight">Оформление заказа</h1>
         <p className="mt-1 text-sm text-muted">
-          Один заказ на мастерскую. Доставка и самовывоз выбираются отдельно для каждой.
+          Один заказ на бренд. Доставка и самовывоз выбираются отдельно для каждого.
         </p>
       </div>
 
@@ -204,6 +207,16 @@ export function CheckoutPage() {
                 ))}
               </ul>
 
+              <div className="space-y-1 text-sm">
+                {group.leadTimeDays !== null ? (
+                  <p className="text-muted">Срок изготовления: до {group.leadTimeDays} дн.</p>
+                ) : null}
+                <p className="whitespace-pre-line">
+                  <span className="text-muted">Условия возврата: </span>
+                  {group.returnPolicy ?? 'Бренд не указал условия возврата'}
+                </p>
+              </div>
+
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="block text-sm">
                   Получение
@@ -247,7 +260,7 @@ export function CheckoutPage() {
                   </label>
                 ) : (
                   <div className="self-end text-sm text-muted">
-                    Адрес мастерской придёт в заказе после оплаты.
+                    Адрес бренда придёт в заказе после оплаты.
                   </div>
                 )}
               </div>
@@ -310,6 +323,8 @@ function groupByShop(items: readonly CartItemView[]): ShopGroup[] {
     if (current) {
       groups.set(item.shopId, {
         ...current,
+        returnPolicy: current.returnPolicy ?? item.shopReturnPolicy,
+        leadTimeDays: maxLeadTime(current.leadTimeDays, item.leadTimeDays),
         items: [...current.items, item],
         itemsTotalMinor: current.itemsTotalMinor + item.priceMinorSnapshot * item.qty,
       });
@@ -317,12 +332,25 @@ function groupByShop(items: readonly CartItemView[]): ShopGroup[] {
     }
     groups.set(item.shopId, {
       shopId: item.shopId,
-      shopName: item.shopName ?? 'Мастерская недоступна',
+      shopName: item.shopName ?? 'Бренд недоступен',
       shippingPriceMinor: item.shopShippingPriceMinor ?? 0,
       pickupAvailable: item.shopPickupAvailable ?? false,
+      returnPolicy: item.shopReturnPolicy,
+      leadTimeDays: item.leadTimeDays,
       items: [item],
       itemsTotalMinor: item.priceMinorSnapshot * item.qty,
     });
   }
   return [...groups.values()];
+}
+
+/** Заказ ждёт самую долгую позицию бренда: берём максимальный срок изготовления. */
+function maxLeadTime(left: number | null, right: number | null): number | null {
+  if (left === null) {
+    return right;
+  }
+  if (right === null) {
+    return left;
+  }
+  return Math.max(left, right);
 }

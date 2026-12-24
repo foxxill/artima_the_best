@@ -9,7 +9,7 @@ const linkClass = ({ isActive }: { isActive: boolean }): string =>
       : 'border-line bg-white/60 text-ink hover:border-ink',
   ].join(' ');
 
-/** Разделы личного кабинета покупателя: профиль, заказы и кабинет автора при наличии роли. */
+/** Разделы личного кабинета покупателя: профиль, заказы и кабинет бренда при наличии роли. */
 export function AccountNav() {
   const session = useSession();
   const isSeller = session.data?.roles.includes('SELLER') ?? false;
@@ -24,7 +24,7 @@ export function AccountNav() {
       </NavLink>
       {isSeller ? (
         <NavLink to="/seller" className={linkClass}>
-          Кабинет автора
+          Кабинет бренда
         </NavLink>
       ) : null}
     </nav>

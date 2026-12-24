@@ -22,6 +22,7 @@ import { SellerOrdersPage } from '../features/orders/SellerOrdersPage';
 import { ProductPage } from '../features/product/ProductPage';
 import { ProfilePage } from '../features/profile/ProfilePage';
 import { SellerPage } from '../features/seller/SellerPage';
+import { BrandsPage } from '../features/shop/BrandsPage';
 import { ShopPage } from '../features/shop/ShopPage';
 import { STAFF_ROLES } from '../features/profile/roles';
 
@@ -31,6 +32,7 @@ export function App() {
       <Route element={<AppLayout />}>
         <Route index element={<HomePage />} />
         <Route path="catalog" element={<CatalogPage />} />
+        <Route path="brands" element={<BrandsPage />} />
         <Route path="shops/:shopSlug" element={<ShopPage />} />
         <Route path="shops/:shopSlug/products/:productSlug" element={<ProductPage />} />
         <Route path="login" element={<LoginPage />} />

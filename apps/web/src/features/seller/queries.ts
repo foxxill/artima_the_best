@@ -32,7 +32,7 @@ export function useMyShop() {
   });
 }
 
-/** Заявка бренда на допуск: грузится только когда мастерская уже есть. */
+/** Заявка бренда на допуск: грузится только когда бренд уже создан. */
 export function useMyApplication(enabled: boolean) {
   return useQuery({
     queryKey: myApplicationKey,
@@ -68,7 +68,7 @@ export function useCreateShop() {
   return useMutation({
     mutationFn: createShop,
     onSuccess: async () => {
-      // Cookie уже перевыпущен сервером с ролью SELLER — обновляем и сессию, и мастерскую.
+      // Cookie уже перевыпущен сервером с ролью SELLER — обновляем и сессию, и бренд.
       await Promise.all([
         client.invalidateQueries({ queryKey: myShopKey }),
         client.invalidateQueries({ queryKey: ['session'] }),

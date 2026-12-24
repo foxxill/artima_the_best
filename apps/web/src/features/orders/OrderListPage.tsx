@@ -27,7 +27,7 @@ export function OrderListPage() {
             Мои заказы
           </h1>
           <p className="mt-1 text-sm text-muted">
-            Один заказ на мастерскую: статусы, доставка и отправка видны отдельно.
+            Один заказ на бренд: статусы, доставка и отправка видны отдельно.
           </p>
         </div>
         <Link to="/catalog" className="text-sm">

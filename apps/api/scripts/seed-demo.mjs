@@ -911,6 +911,75 @@ async function ensureProducts(call, shop, products, categories) {
 const DEMO_RETURN_POLICY =
   'Возврат в течение 14 дней после получения, если товар не использовался и сохранена оригинальная упаковка.';
 
+/**
+ * Пространство бренда для витрины `/shops/...`: поля подставляются только если они
+ * ещё пустые, чтобы повторный запуск не затирал правки демо-брендов.
+ */
+const DEMO_SPACES = {
+  'keramika-u-morya': {
+    specialization: 'Керамика ручной работы',
+    story:
+      'Мастерская выросла из маленькой печи у моря: сначала чашки для друзей, потом — посуда для всех, кто любит вещи с историей.',
+    productionInfo:
+      'Формуем вручную на гончарном круге, глазурь замешиваем сами, обжигаем на дровах в два этапа.',
+    productionTerms:
+      'Изделия под заказ изготавливаем 7–14 дней; индивидуальный размер и цвет обсуждаем в переписке.',
+    websiteUrl: 'https://keramika-u-morya.example.com',
+    socialLinks: ['https://t.me/keramika_u_morya'],
+  },
+  'tkachestvo-severa': {
+    specialization: 'Тканые пледы и домашний текстиль',
+    story:
+      'Ткём на старинном станке в Вологде: узоры собираем по семейным записям и северным орнаментам.',
+    productionInfo:
+      'Пряжа из шерсти мериноса и льна, ручная заправка станка, каждый плед ткётся несколько дней.',
+    productionTerms:
+      'Пледы на заказ — 10–14 дней; готовые позиции отправляем в течение двух рабочих дней.',
+    websiteUrl: 'https://tkachestvo-severa.example.com',
+    socialLinks: ['https://vk.com/tkachestvo_severa'],
+  },
+  'svechnaya-masterskaya': {
+    specialization: 'Соевые свечи ручной работы',
+    story:
+      'Начали с одного рецепта хвойной свечи и деревянного фитиля — теперь это небольшая мастерская в Казани.',
+    productionInfo:
+      'Соевый воск, хлопковые и деревянные фитили, ароматические композиции собираем сами.',
+    productionTerms: 'Свечи отливаем партиями по 20–30 штук; под заказ — 3–5 дней.',
+    websiteUrl: 'https://svechnaya-masterskaya.example.com',
+    socialLinks: ['https://t.me/svechnaya_masterskaya'],
+  },
+  'shum-i-bukvy': {
+    specialization: 'Одежда с авторскими принтами',
+    story:
+      'Коллажи, леттеринг и немного дерзости: принты придумываем сами и печатаем малыми тиражами в Москве.',
+    productionInfo:
+      'Плотный хлопок и футер, шелкография и DTF-печать, каждый тираж проверяем вручную.',
+    productionTerms: 'Готовые тиражи отправляем сразу, печать под заказ — 5–7 дней.',
+    websiteUrl: 'https://shum-i-bukvy.example.com',
+    socialLinks: ['https://t.me/shum_i_bukvy'],
+  },
+  'vtoraya-zhizn': {
+    specialization: 'Аксессуары из находок и остатков',
+    story:
+      'Собираем вещи из остатков цепочек, стекла и находок с блошиных рынков — у каждой вещи уже есть прошлое.',
+    productionInfo:
+      'Ручная сборка в Санкт-Петербурге: сталь, стекло, дерево, немного фурнитуры с винтажных рынков.',
+    productionTerms: 'Каждая вещь в единственном экземпляре; повтор возможен только похожим.',
+    websiteUrl: 'https://vtoraya-zhizn.example.com',
+    socialLinks: ['https://t.me/vtoraya_zhizn'],
+  },
+  'tihie-veshchi': {
+    specialization: 'Кастом и вещи на каждый день',
+    story:
+      'Делаем чехлы, кружки и канцелярию, которые можно персонализировать: тихие вещи с вашим смыслом.',
+    productionInfo:
+      'Печать по вашему макету, согласование до производства, аккуратная упаковка для подарка.',
+    productionTerms: 'Кастомные заказы — 3–5 дней после согласования макета.',
+    websiteUrl: 'https://tihie-veshchi.example.com',
+    socialLinks: ['https://vk.com/tihie_veshchi'],
+  },
+};
+
 const DEMO_STAFF = [
   { email: 'demo.admin@example.com', role: 'ADMIN' },
   { email: 'demo.moderator@example.com', role: 'MODERATOR' },
@@ -1013,6 +1082,40 @@ async function ensureBrandApproved(adminCall, call, shop) {
   console.log(`  ok   бренд ${shop.profile.slug} одобрен`);
 }
 
+/** Пространство бренда: демо-тексты подставляются только в пустые поля. */
+async function ensureBrandSpace(call, shop) {
+  const space = DEMO_SPACES[shop.profile.slug];
+  if (!space) {
+    return;
+  }
+  const mine = await call('/shops/me');
+  if (mine.status !== 200) {
+    throw new Error(`чтение ${shop.profile.slug}: ${mine.status} ${JSON.stringify(mine.body)}`);
+  }
+  const current = mine.body;
+
+  const patch = {};
+  for (const key of ['story', 'specialization', 'productionInfo', 'productionTerms', 'websiteUrl']) {
+    if (current[key] === null && space[key]) {
+      patch[key] = space[key];
+    }
+  }
+  if ((current.socialLinks ?? []).length === 0 && space.socialLinks?.length) {
+    patch.socialLinks = space.socialLinks;
+  }
+  if (Object.keys(patch).length === 0) {
+    return;
+  }
+
+  const patched = await call('/shops/me', { method: 'PATCH', body: patch });
+  if (patched.status !== 200) {
+    throw new Error(
+      `пространство бренда ${shop.profile.slug}: ${patched.status} ${JSON.stringify(patched.body)}`,
+    );
+  }
+  console.log(`  ok   пространство бренда ${shop.profile.slug}`);
+}
+
 async function main() {
   if (process.env.NODE_ENV === 'production') {
     throw new Error('Демо-данные нельзя заливать в production');
@@ -1046,6 +1149,7 @@ async function main() {
   for (const shop of SHOPS) {
     await ensureShop(call, shop);
     await ensureBrandApproved(adminCall, call, shop);
+    await ensureBrandSpace(call, shop);
     await ensureProducts(call, shop, shop.products, categories);
   }
 

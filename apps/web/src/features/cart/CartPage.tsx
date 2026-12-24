@@ -221,7 +221,7 @@ export function CartPage() {
           <p className="mt-1 text-xs text-muted">
             {data.hasUnavailable
               ? 'Сначала удалите недоступные товары.'
-              : 'Один заказ на каждую мастерскую.'}
+              : 'Один заказ на каждый бренд.'}
           </p>
         </div>
       </section>
@@ -240,7 +240,7 @@ function groupByShop(items: readonly CartItemView[]): CartGroup[] {
     groups.set(item.shopId, {
       shopId: item.shopId,
       shopSlug: item.shopSlug,
-      shopName: item.shopName ?? 'Мастерская недоступна',
+      shopName: item.shopName ?? 'Бренд недоступен',
       items: [item],
     });
   }

@@ -41,7 +41,7 @@ export function SellerOrdersPage() {
       <SellerNav />
 
       <header className="space-y-1">
-        <p className="label-micro">Мастерская</p>
+        <p className="label-micro">Бренд</p>
         <h1 className="font-display text-3xl font-extrabold tracking-[-0.03em]">
           Заказы
         </h1>

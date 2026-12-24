@@ -23,7 +23,7 @@ export interface ProductGridItem {
   readonly category?: ProductCategoryRef;
 }
 
-/** Плитка товара по макету: фото на подложке `card`, название, мастерская, цена, «В корзину». */
+/** Плитка товара по макету: фото на подложке `card`, название, бренд, цена, «В корзину». */
 export function ProductTile({ item }: { readonly item: ProductGridItem }) {
   const tags = new Set((item.tags ?? []).map((tag) => tag.toLowerCase()));
   const limited = tags.has('лимит') || tags.has('limited');

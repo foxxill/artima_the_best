@@ -56,8 +56,11 @@ export function AppLayout() {
             <NavLink to="/catalog" className={navLinkClass}>
               Каталог
             </NavLink>
+            <NavLink to="/brands" className={navLinkClass}>
+              Бренды
+            </NavLink>
             <NavLink to="/seller" className={navLinkClass}>
-              Авторам
+              Брендам
             </NavLink>
           </nav>
 
@@ -188,8 +191,11 @@ export function AppLayout() {
             <Link to="/catalog" className={footerLinkClass}>
               Каталог
             </Link>
+            <Link to="/brands" className={footerLinkClass}>
+              Бренды
+            </Link>
             <Link to="/seller" className={footerLinkClass}>
-              Авторам
+              Брендам
             </Link>
             <Link to="/cart" className={footerLinkClass}>
               Корзина

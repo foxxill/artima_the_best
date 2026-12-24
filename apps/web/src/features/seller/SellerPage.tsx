@@ -65,7 +65,7 @@ export function SellerPage() {
       <header className="space-y-4 rounded-card border border-line bg-paper p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-2">
-            <p className="label-micro">Мастерская</p>
+            <p className="label-micro">Бренд</p>
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="font-display text-3xl font-extrabold tracking-[-0.03em]">
                 {data.name}
@@ -75,7 +75,7 @@ export function SellerPage() {
               </span>
               {data.isHidden ? (
                 <span className="rounded-full border border-signal/30 bg-signal/10 px-2.5 py-0.5 text-xs font-medium text-signal">
-                  скрыта с витрины
+                  скрыт с витрины
                 </span>
               ) : null}
             </div>
@@ -90,7 +90,7 @@ export function SellerPage() {
 
           <div className="flex flex-wrap gap-2">
             <Link to="/seller/orders" className={buttonClass('primary', 'sm')}>
-              Заказы мастерской
+              Заказы бренда
             </Link>
             {storefrontVisible ? (
               <Link to={`/shops/${data.slug}`} className={buttonClass('outline', 'sm')}>
@@ -102,7 +102,7 @@ export function SellerPage() {
               size="sm"
               onClick={() => setSettingsOpen((open) => !open)}
             >
-              {settingsOpen ? 'Скрыть настройки' : 'Настройки мастерской'}
+              {settingsOpen ? 'Скрыть настройки' : 'Настройки бренда'}
             </Button>
           </div>
         </div>
@@ -111,7 +111,7 @@ export function SellerPage() {
           <p className="max-w-3xl text-sm leading-6">{data.description}</p>
         ) : (
           <p className="text-sm text-muted">
-            Добавьте описание мастерской в настройках — оно появится на витрине.
+            Добавьте описание бренда в настройках — оно появится на витрине.
           </p>
         )}
       </header>

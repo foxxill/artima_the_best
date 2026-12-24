@@ -43,7 +43,7 @@ export function LoginPage() {
       <div>
         <h1 className="font-display text-2xl font-semibold tracking-tight">Вход в Art Shop</h1>
         <p className="mt-1 text-sm text-muted">
-          Войдите, чтобы оформлять заказы и управлять своей мастерской.
+          Войдите, чтобы оформлять заказы и управлять своим брендом.
         </p>
       </div>
 

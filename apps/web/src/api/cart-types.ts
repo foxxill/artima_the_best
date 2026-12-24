@@ -8,6 +8,9 @@ export interface CartItemView {
   readonly shopName: string | null;
   readonly shopShippingPriceMinor: number | null;
   readonly shopPickupAvailable: boolean | null;
+  /** Срок изготовления и условия возврата бренда: показываются до оплаты (этап 5). */
+  readonly leadTimeDays: number | null;
+  readonly shopReturnPolicy: string | null;
   readonly title: string;
   readonly variantTitle: string;
   readonly priceMinorSnapshot: number;

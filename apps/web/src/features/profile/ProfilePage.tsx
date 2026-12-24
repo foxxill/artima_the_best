@@ -114,7 +114,7 @@ export function ProfilePage() {
               Мои заказы
             </Link>
             <Link to="/seller" className={buttonClass('outline', 'sm')}>
-              {isSeller ? 'Кабинет автора' : 'Стать автором'}
+              {isSeller ? 'Кабинет бренда' : 'Стать брендом'}
             </Link>
           </div>
         </div>
@@ -128,7 +128,7 @@ export function ProfilePage() {
             </h2>
             <p className="mt-1 text-sm text-muted">
               Имя и телефон подставляются в оформление заказа. Адрес доставки
-              указывается отдельно для каждой мастерской.
+              указывается отдельно для каждого бренда.
             </p>
           </div>
 
@@ -141,7 +141,7 @@ export function ProfilePage() {
                 {...register('displayName')}
               />
               <span className="mt-1 block text-xs text-muted">
-                Имя видит мастерская в заказе и вы — в кабинете.
+                Имя видит бренд в заказе и вы — в кабинете.
               </span>
             </label>
 
@@ -216,7 +216,7 @@ export function ProfilePage() {
               Покупки
             </h2>
             <p className="text-muted">
-              Заказы собраны по мастерским: у каждой свой статус, доставка и
+              Заказы собраны по брендам: у каждого свой статус, доставка и
               отправка.
             </p>
             <Link to="/orders" className="inline-block text-sm font-medium">
@@ -255,7 +255,7 @@ export function ProfilePage() {
                   <div className="space-y-1">
                     <div className="font-medium">{order.number}</div>
                     <div className="text-sm text-muted">
-                      {order.sellerContacts?.name ?? 'Мастерская'} ·{' '}
+                      {order.sellerContacts?.name ?? 'Бренд'} ·{' '}
                       {new Date(order.createdAt).toLocaleDateString('ru-RU')}
                     </div>
                   </div>

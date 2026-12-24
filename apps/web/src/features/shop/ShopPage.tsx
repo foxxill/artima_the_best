@@ -32,6 +32,16 @@ export function ShopPage() {
 
   return (
     <div className="space-y-8">
+      {data.coverUrl ? (
+        <div className="overflow-hidden rounded-card border border-line">
+          <img
+            src={data.coverUrl}
+            alt={`Обложка бренда ${data.name}`}
+            className="h-40 w-full object-cover sm:h-56"
+          />
+        </div>
+      ) : null}
+
       <header className="flex flex-col gap-4 rounded-card border border-line bg-paper p-6 sm:flex-row sm:items-center">
         <div className="h-20 w-20 shrink-0 overflow-hidden rounded-full bg-line/40">
           {data.logoUrl ? (
@@ -49,11 +59,44 @@ export function ShopPage() {
             · доставка{' '}
             {data.shippingPriceMinor === 0 ? 'бесплатно' : formatMinor(data.shippingPriceMinor)}
           </p>
+          {data.specialization ? (
+            <p className="text-sm font-medium text-ink">{data.specialization}</p>
+          ) : null}
           {data.description ? (
             <p className="max-w-2xl text-sm leading-6 text-ink">{data.description}</p>
           ) : null}
         </div>
       </header>
+
+      {data.story ? (
+        <section className="rounded-card border border-line bg-paper p-5">
+          <h2 className="label-micro">История бренда</h2>
+          <p className="mt-2 max-w-3xl whitespace-pre-line text-sm leading-6 text-ink">
+            {data.story}
+          </p>
+        </section>
+      ) : null}
+
+      {data.productionInfo || data.productionTerms ? (
+        <section className="grid gap-4 md:grid-cols-2">
+          {data.productionInfo ? (
+            <div className="rounded-card border border-line bg-paper p-5">
+              <h2 className="label-micro">Производство</h2>
+              <p className="mt-2 whitespace-pre-line text-sm leading-6 text-ink">
+                {data.productionInfo}
+              </p>
+            </div>
+          ) : null}
+          {data.productionTerms ? (
+            <div className="rounded-card border border-line bg-paper p-5">
+              <h2 className="label-micro">Условия производства</h2>
+              <p className="mt-2 whitespace-pre-line text-sm leading-6 text-ink">
+                {data.productionTerms}
+              </p>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
 
       {data.returnPolicy ? (
         <section className="rounded-card border border-line bg-paper p-5">
@@ -64,13 +107,45 @@ export function ShopPage() {
         </section>
       ) : null}
 
+      {data.websiteUrl || data.socialLinks.length > 0 ? (
+        <section className="rounded-card border border-line bg-paper p-5">
+          <h2 className="label-micro">Ссылки</h2>
+          <ul className="mt-2 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+            {data.websiteUrl ? (
+              <li>
+                <a
+                  href={data.websiteUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline underline-offset-4 hover:text-signal"
+                >
+                  Сайт бренда
+                </a>
+              </li>
+            ) : null}
+            {data.socialLinks.map((link) => (
+              <li key={link}>
+                <a
+                  href={link}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline underline-offset-4 hover:text-signal"
+                >
+                  {linkLabel(link)}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       <section className="space-y-6">
-        <h2 className="font-display text-xl font-semibold tracking-tight">Товары мастерской</h2>
+        <h2 className="font-display text-xl font-semibold tracking-tight">Товары бренда</h2>
 
         {products.isPending ? <PageLoading /> : null}
         {products.error ? <ErrorBox error={products.error} /> : null}
         {products.data && items.length === 0 ? (
-          <EmptyState>Мастерская ещё не опубликовала товары.</EmptyState>
+          <EmptyState>Бренд ещё не опубликовал товары.</EmptyState>
         ) : null}
         {items.length > 0 ? <ProductGrid items={items} /> : null}
 
@@ -89,4 +164,13 @@ export function ShopPage() {
       </section>
     </div>
   );
+}
+
+/** Подпись ссылки: домен без схемы, чтобы список ссылок читался компактно. */
+function linkLabel(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return url;
+  }
 }

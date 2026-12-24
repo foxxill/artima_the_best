@@ -44,6 +44,8 @@ const card: ProductCard = {
     name: 'Мастерская Анны',
     city: 'Санкт-Петербург',
     logoUrl: null,
+    returnPolicy: 'Возврат в течение 14 дней после получения.',
+    productionTerms: 'Изготовление на заказ — 5 дней.',
     shippingPriceMinor: 50_000,
     pickupAvailable: true,
   },
@@ -118,5 +120,14 @@ describe('ProductPage', () => {
     fireEvent.click(screen.getByRole('radio', { name: /Срочный/ }));
 
     expect(await screen.findByText(/изготовление 2 дн\./)).toBeInTheDocument();
+  });
+
+  it('показывает условия возврата и производства бренда', async () => {
+    renderPage();
+
+    expect(
+      await screen.findByText('Возврат в течение 14 дней после получения.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Условия производства')).toBeInTheDocument();
   });
 });

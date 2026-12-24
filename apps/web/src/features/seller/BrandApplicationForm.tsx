@@ -121,7 +121,7 @@ export function BrandApplicationForm({
           Юридическое название
           <input
             className="mt-1 w-full rounded-card border border-line px-3 py-2"
-            placeholder="ООО «Мастерская» или ИП Иванова"
+            placeholder="ООО «Керамика у моря» или ИП Иванова"
             {...register('legalName')}
           />
         </label>

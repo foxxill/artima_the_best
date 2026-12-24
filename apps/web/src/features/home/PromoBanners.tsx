@@ -69,7 +69,7 @@ export function PromoBanners() {
           </p>
         </div>
         <Link to="/seller" className={buttonClass('primary', 'md', 'relative mt-6')}>
-          Стать автором
+          Стать брендом
           <ArrowRightIcon className="h-4 w-4" />
         </Link>
       </div>

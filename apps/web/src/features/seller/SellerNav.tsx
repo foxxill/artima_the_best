@@ -13,11 +13,11 @@ interface SellerNavProps {
   readonly showOrders?: boolean;
 }
 
-/** Рабочие разделы кабинета автора. Витрина открывается отдельно: это публичная страница. */
+/** Рабочие разделы кабинета бренда. Витрина открывается отдельно: это публичная страница. */
 export function SellerNav({ shopSlug, showOrders = true }: SellerNavProps) {
   return (
     <nav
-      aria-label="Кабинет автора"
+      aria-label="Кабинет бренда"
       className="flex flex-wrap items-center justify-between gap-3"
     >
       <div className="flex flex-wrap items-center gap-2">

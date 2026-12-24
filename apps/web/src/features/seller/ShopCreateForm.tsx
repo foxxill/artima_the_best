@@ -73,9 +73,10 @@ export function ShopCreateForm() {
   return (
     <div className="mx-auto max-w-xl space-y-6">
       <div>
-        <h1 className="font-display text-2xl font-semibold tracking-tight">Создайте мастерскую</h1>
+        <h1 className="font-display text-2xl font-semibold tracking-tight">Создайте бренд</h1>
         <p className="mt-1 text-sm text-muted">
-          Одна мастерская на аккаунт. После создания появится роль SELLER и кабинет с товарами.
+          Один бренд на аккаунт. После создания появится кабинет с товарами и настройками
+          витрины.
         </p>
       </div>
 
@@ -92,7 +93,7 @@ export function ShopCreateForm() {
         <label className="block text-sm">
           Адрес витрины
           <div className="mt-1 flex items-center gap-1 text-muted">
-            <span className="text-xs">/api/shops/</span>
+            <span className="text-xs">/shops/</span>
             <input
               className="w-full rounded-card border border-line px-3 py-2 text-ink"
               placeholder="keramika-u-morya"
@@ -129,7 +130,7 @@ export function ShopCreateForm() {
         </label>
 
         <label className="block text-sm">
-          О мастерской
+          О бренде
           <textarea
             rows={3}
             className="mt-1 w-full rounded-card border border-line px-3 py-2"
@@ -160,7 +161,7 @@ export function ShopCreateForm() {
           disabled={createShop.isPending || formState.isSubmitting}
           className="w-full rounded-card bg-ink px-4 py-2 font-medium text-paper hover:bg-ink/90 disabled:opacity-50"
         >
-          {createShop.isPending ? 'Создаём…' : 'Создать мастерскую'}
+          {createShop.isPending ? 'Создаём…' : 'Создать бренд'}
         </button>
       </form>
     </div>

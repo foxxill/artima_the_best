@@ -53,7 +53,7 @@ export function RegisterPage() {
       <div>
         <h1 className="font-display text-2xl font-semibold tracking-tight">Регистрация в Art Shop</h1>
         <p className="mt-1 text-sm text-muted">
-          Создайте аккаунт покупателя. Мастерскую можно открыть позже в личном кабинете.
+          Создайте аккаунт покупателя. Бренд можно открыть позже в личном кабинете.
         </p>
       </div>
 
