@@ -11,6 +11,61 @@ import 'dotenv/config';
 const BASE_URL = process.env.SMOKE_BASE_URL ?? 'http://localhost:3000';
 /** Пароль всех демо-аккаунтов; в docs/DEMO.md указан именно он. */
 const DEMO_PASSWORD = process.env.DEMO_PASSWORD ?? 'demo-password-123';
+/**
+ * Откуда браузер грузит демо-фото товаров: фронтенд раздаёт их из `apps/web/public/design`.
+ * `imageUrls` в API обязан быть абсолютным `http(s)`-URL, поэтому базу задаём явно.
+ */
+const WEB_PUBLIC_URL = (process.env.WEB_PUBLIC_URL ?? 'http://localhost:5173').replace(/\/+$/, '');
+
+/**
+ * Тематические фото демо-товаров: файлы лежат в `apps/web/public/design/products/`.
+ * Названия — по темам подкатегорий; товары одной категории получают разные обложки по кругу.
+ */
+const PRODUCT_IMAGES = {
+  keramika: ['keramika-1.jpg', 'keramika-2.jpg', 'keramika-3.jpg', 'keramika-4.jpg'],
+  svechi: ['candles-1.jpg', 'candles-2.jpg', 'candles-3.jpg'],
+  'futbolki-i-hudi': ['clothes-tshirt-1.jpg', 'clothes-hoodie-1.jpg'],
+  svitshoty: ['clothes-sweatshirt-1.jpg', 'clothes-hoodie-1.jpg'],
+  'golovnye-ubory': ['clothes-hat-1.jpg', 'clothes-hat-2.jpg'],
+  'nosti-i-perchatki': ['clothes-socks-1.jpg'],
+  sumki: ['clothes-bag-1.jpg', 'clothes-bag-2.jpg'],
+  tekstil: ['textile-scarf-1.jpg', 'textile-pillow-1.jpg'],
+  pledy: ['textile-blanket-1.jpg', 'textile-pillow-1.jpg'],
+  podushki: ['textile-pillow-1.jpg', 'textile-blanket-1.jpg'],
+  postery: ['poster-1.jpg'],
+  bloknoty: ['stationery-notebook-1.jpg', 'stationery-notebook-2.jpg'],
+  'ruchki-i-zakladki': ['stationery-pens-1.jpg'],
+  stikery: ['stationery-stickers-1.jpg'],
+  stikerpaki: ['stationery-stickers-1.jpg', 'stationery-notebook-1.jpg'],
+  'kruzhki-i-butylki': ['keramika-1.jpg', 'keramika-2.jpg'],
+  'podarochnye-nabory': ['gift-set-1.jpg', 'gift-set-2.jpg'],
+  parfyumeriya: ['perfume-1.jpg', 'perfume-2.jpg'],
+  chehly: ['phone-case-1.jpg'],
+  lampy: ['lamp-1.jpg', 'lamp-2.jpg'],
+  'eko-tovary': ['eco-bag-1.jpg'],
+  'rabochee-prostranstvo': ['desk-1.jpg'],
+  'aksessuary-dlya-gadzhetov': ['phone-case-1.jpg', 'desk-1.jpg'],
+  sergi: ['jewelry-earrings-1.jpg', 'jewelry-earrings-2.jpg'],
+  kolca: ['jewelry-ring-1.jpg', 'jewelry-ring-2.jpg'],
+  'chokery-i-cepochki': ['jewelry-choker-1.jpg', 'jewelry-choker-2.jpg'],
+  'znachki-i-nashivki': ['stationery-stickers-1.jpg'],
+  'limited-dropy': ['collectible-vinyl-1.jpg', 'collectible-figure-1.jpg'],
+  figurki: ['collectible-figure-1.jpg'],
+  ziny: ['collectible-zine-1.jpg'],
+  vinil: ['collectible-vinyl-1.jpg', 'collectible-vinyl-2.jpg'],
+};
+const DEFAULT_PRODUCT_IMAGES = ['desk-1.jpg', 'gift-set-1.jpg'];
+
+/**
+ * Картинки товара: обложка и, если в пуле есть другие файлы, «второй кадр» по кругу.
+ * Одиночный пул даёт галерею из одного фото — дубли в `imageUrls` не нужны.
+ */
+function demoImageUrls(categorySlug, index) {
+  const pool = PRODUCT_IMAGES[categorySlug] ?? DEFAULT_PRODUCT_IMAGES;
+  const first = pool[index % pool.length];
+  const files = pool.length === 1 ? [first] : [first, pool[(index + 1) % pool.length]];
+  return files.map((file) => `${WEB_PUBLIC_URL}/design/products/${file}`);
+}
 
 const SHOPS = [
   {
@@ -644,21 +699,41 @@ const SHOPS = [
 
 function createClient() {
   let cookie = '';
+  let csrf = '';
 
   function remember(response) {
     for (const item of response.headers.getSetCookie?.() ?? []) {
-      if (item.startsWith('access_token=')) {
-        cookie = item.split(';')[0];
+      const pair = item.split(';')[0] ?? '';
+      if (pair.startsWith('access_token=')) {
+        cookie = pair;
+      }
+      if (pair.startsWith('csrf_token=')) {
+        csrf = pair.slice('csrf_token='.length);
       }
     }
   }
 
+  /**
+   * CSRF-защита API — double-submit: cookie `csrf_token` + заголовок `x-csrf-token`.
+   * Cookie выдаётся только на безопасный GET, поэтому перед первым POST/PATCH делаем его.
+   */
+  async function ensureCsrf() {
+    if (csrf) return;
+    const response = await fetch(`${BASE_URL}/api/categories`);
+    remember(response);
+  }
+
   return async function call(path, { method = 'GET', body } = {}) {
+    if (method !== 'GET' && method !== 'HEAD') {
+      await ensureCsrf();
+    }
+    const requestCookie = [cookie, csrf ? `csrf_token=${csrf}` : ''].filter(Boolean).join('; ');
     const response = await fetch(`${BASE_URL}/api${path}`, {
       method,
       headers: {
         ...(body ? { 'content-type': 'application/json' } : {}),
-        ...(cookie ? { cookie } : {}),
+        ...(requestCookie ? { cookie: requestCookie } : {}),
+        ...(csrf ? { 'x-csrf-token': csrf } : {}),
       },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
@@ -740,11 +815,16 @@ async function ensureProducts(call, shop, products, categories) {
   const list = await call('/seller/products');
   const bySlug = new Map((list.body ?? []).map((product) => [product.slug, product]));
 
+  const counters = new Map();
   for (const product of products) {
     const categoryId = categories.get(product.categorySlug);
     if (!categoryId) {
       throw new Error(`нет категории ${product.categorySlug} — сначала seed:categories`);
     }
+
+    const index = counters.get(product.categorySlug) ?? 0;
+    counters.set(product.categorySlug, index + 1);
+    const imageUrls = demoImageUrls(product.categorySlug, index);
 
     let current = bySlug.get(product.slug);
     if (!current) {
@@ -757,10 +837,7 @@ async function ensureProducts(call, shop, products, categories) {
           description: product.description,
           materials: product.materials,
           tags: product.tags,
-          imageUrls: [
-            `https://picsum.photos/seed/${product.slug}/800/800`,
-            `https://picsum.photos/seed/${product.slug}-2/800/800`,
-          ],
+          imageUrls,
           leadTimeDays: product.leadTimeDays ?? null,
           variants: product.variants,
         },
@@ -771,6 +848,18 @@ async function ensureProducts(call, shop, products, categories) {
         );
       }
       current = created.body;
+    } else if (JSON.stringify(current.imageUrls ?? []) !== JSON.stringify(imageUrls)) {
+      // Галерея меняется целиком; остальные поля не трогаем, чтобы не сбросить правки демо.
+      const patched = await call(`/seller/products/${current.id}`, {
+        method: 'PATCH',
+        body: { imageUrls },
+      });
+      if (patched.status !== 200) {
+        throw new Error(
+          `галерея ${product.slug}: ${patched.status} ${JSON.stringify(patched.body)}`,
+        );
+      }
+      console.log(`  ok   галерея ${shop.profile.slug} / ${product.slug}`);
     }
 
     if (current.status !== 'PUBLISHED') {

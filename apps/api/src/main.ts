@@ -1,3 +1,7 @@
+/**
+ * Точка входа API: конфиг из env и общие пресеты HTTP (префикс `/api`, cookie, CORS,
+ * валидация) из `setupApp`. В dev — `npm run api:dev` (`nest --watch`), в проде — `api:start`.
+ */
 import 'dotenv/config';
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';

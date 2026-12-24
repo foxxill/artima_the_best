@@ -12,6 +12,10 @@
 - модульные границы: `media` владеет `MediaUsage`, `catalog` — жизненным циклом товара,
   `search` — self-contained read-model (этапы 11–12, см. `docs/history/dev_stages/stage11.md`,
   `stage12.md`); maintenance-воркеры по модулям;
+- витрина: редизайн по направлению «Editorial Culture × Artistic Avant-garde» (ADR-0002) —
+  главная `/` и каталог `/catalog`, новые плитки и быстрый «В корзину», демо-фото
+  в `apps/web/public/design/` вместо `picsum.photos` (этап 14,
+  см. `docs/history/dev_stages/stage14.md`);
 - документация: `docs/API.md`, `docs/ARCHITECTURE.md`, `DATA-MODEL`, `DEPLOYMENT`, `TESTING`,
   `TROUBLESHOOTING`, `SECURITY`, `DEMO`, `docs/history/`.
 

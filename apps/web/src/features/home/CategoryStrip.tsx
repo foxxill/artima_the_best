@@ -6,6 +6,7 @@ import { ArrowRightIcon } from '../../ui/icons';
 import { ErrorBox, ProductGridLoading } from '../../ui/PageState';
 import { shortCategoryName } from '../catalog/categories';
 import { useCategories } from '../catalog/queries';
+import { curatedCategoryCover } from './categoryCovers';
 
 const TILE_GRID = 'grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6';
 
@@ -44,8 +45,10 @@ export function CategoryStrip() {
 }
 
 function CategoryTile({ node }: { readonly node: Category }) {
-  const cover = useCategoryCover(node.slug);
+  const curated = curatedCategoryCover(node.slug);
+  const cover = useCategoryCover(node.slug, curated === null);
   const label = shortCategoryName(node);
+  const src = curated ?? cover.data ?? null;
 
   return (
     <li>
@@ -55,9 +58,9 @@ function CategoryTile({ node }: { readonly node: Category }) {
         className="group flex flex-col gap-2 no-underline hover:no-underline"
       >
         <span className="relative block aspect-[4/3] overflow-hidden rounded-card bg-card">
-          {cover.data ? (
+          {src ? (
             <img
-              src={cover.data}
+              src={src}
               alt=""
               aria-hidden="true"
               loading="lazy"
@@ -80,13 +83,14 @@ function CategoryTile({ node }: { readonly node: Category }) {
 
 /**
  * Обложка плитки — первый товар категории: отдельного поля картинки у категории нет.
- * Ошибка запроса не ломает полосу: остаётся типографская плитка.
+ * Ошибка запроса не ломает полосу: остаётся типографская плитка или курированная обложка.
  */
-function useCategoryCover(categorySlug: string) {
+function useCategoryCover(categorySlug: string, enabled: boolean) {
   return useQuery({
     queryKey: ['category-cover', categorySlug] as const,
     queryFn: () => listProducts({ category: categorySlug, limit: 1 }),
     select: (page) => page.items[0]?.imageUrls[0] ?? null,
+    enabled,
     staleTime: 5 * 60_000,
     retry: false,
   });

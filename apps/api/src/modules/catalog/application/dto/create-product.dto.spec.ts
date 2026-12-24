@@ -69,11 +69,21 @@ describe('createProductSchema', () => {
 
   it('проверяет imageUrls и лимит изображений', () => {
     expect(() => createProductSchema.parse({ ...base, imageUrls: ['not-a-url'] })).toThrow();
+    expect(() => createProductSchema.parse({ ...base, imageUrls: ['/design/products/a.jpg'] })).toThrow();
     expect(() =>
       createProductSchema.parse({
         ...base,
         imageUrls: Array.from({ length: 11 }, (_, index) => `https://example.com/${index}.png`),
       }),
     ).toThrow();
+  });
+
+  it('принимает localhost в imageUrls: там демо-статика фронтенда', () => {
+    const parsed = createProductSchema.parse({
+      ...base,
+      imageUrls: ['http://localhost:5173/design/products/keramika-1.jpg'],
+    });
+
+    expect(parsed.imageUrls).toEqual(['http://localhost:5173/design/products/keramika-1.jpg']);
   });
 });

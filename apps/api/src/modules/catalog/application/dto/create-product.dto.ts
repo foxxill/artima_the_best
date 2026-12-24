@@ -13,7 +13,29 @@ const trimmed = (min: number, max: number) =>
     .transform((value) => value.trim())
     .pipe(z.string().min(min).max(max));
 
-const imageUrl = z.httpUrl().max(500);
+/** Петлевые хосты, которые `z.httpUrl()` считает невалидными из-за отсутствия точки. */
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+
+/**
+ * Абсолютный http(s)-URL изображения. Своя проверка вместо `z.httpUrl()`: тот требует
+ * точку в домене и отвергает `localhost`, а на нём живёт демо-статика фронтенда
+ * (`apps/web/public/design`, см. `docs/DEMO.md`). Относительные пути и прочие схемы — нельзя.
+ */
+const imageUrl = z
+  .string()
+  .max(500)
+  .refine(
+    (value) => {
+      try {
+        const url = new URL(value);
+        if (url.protocol !== 'http:' && url.protocol !== 'https:') return false;
+        return url.hostname.includes('.') || LOOPBACK_HOSTS.has(url.hostname);
+      } catch {
+        return false;
+      }
+    },
+    { message: 'Некорректный URL изображения: нужен абсолютный http(s)-адрес' },
+  );
 
 export const productSlugSchema = z
   .string()

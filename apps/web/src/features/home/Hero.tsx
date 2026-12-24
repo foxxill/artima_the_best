@@ -1,7 +1,6 @@
 import { Link } from 'react-router';
 import { buttonClass } from '../../ui/Button';
 import { ArrowRightIcon } from '../../ui/icons';
-import { useProductList } from '../catalog/queries';
 
 const TICKER = [
   'ручная работа',
@@ -13,16 +12,10 @@ const TICKER = [
 
 /**
  * Hero главной: слоган NOT FOR EVERYONE. — бренд-константа (§1 спецификации).
- * Медиа-блок — графическая композиция (красная форма + обложки свежих товаров):
- * собственных фото-ассетов в репозитории нет.
+ * Медиа-блок — фото `/design/hero.jpg` в скруглённой рамке на `card`-подложке с красным
+ * овалом (плейсхолдер для демо, см. `public/design/CREDITS.md`).
  */
 export function Hero() {
-  const featured = useProductList({ inStock: false, sort: 'new' });
-  const covers = (featured.data?.pages[0]?.items ?? [])
-    .slice(0, 2)
-    .map((item) => item.imageUrls[0])
-    .filter((url): url is string => Boolean(url));
-
   return (
     <section className="border-b border-line pb-10">
       <div className="grid gap-10 lg:grid-cols-[1fr_1.15fr] lg:items-center">
@@ -46,31 +39,14 @@ export function Hero() {
         <div className="relative aspect-[16/10] overflow-hidden rounded-card bg-card">
           <div
             aria-hidden="true"
-            className="absolute -right-20 -top-28 h-[140%] w-[64%] rounded-[50%] bg-signal"
+            className="absolute -right-16 -top-20 h-[125%] w-[60%] rounded-[50%] bg-signal"
           />
-          {covers.length > 0 ? (
-            <div className="absolute inset-0 flex items-end justify-center gap-4 p-6 sm:p-10">
-              {covers.map((cover, index) => (
-                <img
-                  key={cover}
-                  src={cover}
-                  alt=""
-                  aria-hidden="true"
-                  loading="lazy"
-                  className={`aspect-square w-[38%] rounded-card object-cover shadow-[0_18px_40px_rgba(17,17,16,0.22)] ${
-                    index === 1 ? 'translate-y-3' : '-translate-y-2'
-                  }`}
-                />
-              ))}
-            </div>
-          ) : (
-            <span
-              aria-hidden="true"
-              className="absolute inset-0 grid place-items-center font-display text-5xl font-extrabold uppercase tracking-[-0.04em] text-ink/10"
-            >
-              ARTIMA
-            </span>
-          )}
+          <img
+            src="/design/hero.jpg"
+            alt=""
+            aria-hidden="true"
+            className="absolute bottom-0 left-0 right-10 top-8 h-[calc(100%-2rem)] w-[calc(100%-2.5rem)] rounded-card object-cover sm:right-16 sm:top-10 sm:h-[calc(100%-2.5rem)] sm:w-[calc(100%-4rem)]"
+          />
         </div>
       </div>
 

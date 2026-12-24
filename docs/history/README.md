@@ -5,7 +5,7 @@
 
 | Что | Когда | Файлы |
 |---|---|---|
-| Отчёты по этапам MVP | этапы 0–13 (ноябрь–декабрь 2026) | [`dev_stages/README.md`](dev_stages/README.md) |
+| Отчёты по этапам MVP | этапы 0–14 (ноябрь–декабрь 2026) | [`dev_stages/README.md`](dev_stages/README.md) |
 | Аудит проекта и техдолг | 30.11.2026, HEAD `6926480` | [`reports/01-project-audit.md`](reports/01-project-audit.md) |
 | Обзор архитектуры и строения | 02.12.2026, HEAD `930128c` | [`reports/02-architecture-overview.md`](reports/02-architecture-overview.md) |
 
