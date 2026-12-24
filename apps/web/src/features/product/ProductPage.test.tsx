@@ -32,6 +32,13 @@ vi.mock('../../api/community', () => ({
   unfollowShop: vi.fn(async () => undefined),
 }));
 
+vi.mock('../../api/reviews', () => ({
+  listReviews: vi.fn(async () => ({ items: [], count: 0, average: null })),
+  getReviewEligibility: vi.fn(async () => ({ canReview: false, review: null })),
+  upsertReview: vi.fn(),
+  hideReview: vi.fn(),
+}));
+
 const getProductCardMock = vi.mocked(getProductCard);
 const getSimilarProductsMock = vi.mocked(getSimilarProducts);
 const getMeMock = vi.mocked(getMe);

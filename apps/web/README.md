@@ -73,7 +73,7 @@ src/
 ├── api/        # fetch-клиент, типы контрактов, модули эндпоинтов
 ├── app/        # роутинг, layout, сессия, query-client, RequireAuth
 ├── features/   # home, catalog, product, search, selects, cart, orders, seller, shop,
-│               # profile, community, recommendations, auth, admin, not-found
+│               # profile, community, reviews, recommendations, auth, admin, not-found
 ├── lib/        # деньги (копейки ↔ рубли), даты (isNewProduct)
 ├── ui/         # Container, Button, icons, Logo, Chip, Badge, PageState
 └── test/       # setup для Testing Library
@@ -87,7 +87,7 @@ src/
 | `/catalog` | каталог и поиск: `?q=`, категории, метки-теги, фильтры, сортировка, пагинация | `GET /api/products`, `/api/search`, `/api/categories` |
 | `/selects`, `/selects/:slug` | подборки редакции ARTIMA SELECTS: список и карточка с товарами; метка «Партнёрский материал» | `GET /api/collections`, `/api/collections/:slug` |
 | `/shops/:shopSlug` | витрина мастерской | `GET /api/shops/:slug`, `/api/products?shop=` |
-| `/shops/:shopSlug/products/:productSlug` | карточка товара и варианты | `GET /api/shops/:shopSlug/products/:slug` |
+| `/shops/:shopSlug/products/:productSlug` | карточка товара, варианты, отзывы (средняя оценка, форма после получения заказа, скрытие для `ADMIN`/`MODERATOR`) | `GET /api/shops/:shopSlug/products/:slug`, `/api/products/:id/reviews*` |
 | `/login`, `/register` | вход и регистрация по email+паролю | `POST /api/auth/login`, `/api/auth/register` |
 | `/cart` | корзина: группировка по мастерским | `GET/POST/PATCH/DELETE /api/cart*` |
 | `/checkout` | контакты, доставка, итог | `POST /api/checkout` (`Idempotency-Key`) |
@@ -117,6 +117,11 @@ src/
   общего кэша `['favorites']` (гость запросов не делает, клик уводит на `/login` с
   возвратом); подписка на бренд — `FollowButton` в шапке витрины и в `/following`, лента
   подписок — до 24 новинок;
+- отзывы (этап 9) — `ReviewsBlock` на странице товара: средняя оценка и только видимые
+  отзывы, форма доступна покупателю с полученным заказом (`eligibility`), свой скрытый отзыв
+  виден автору с пометкой; `ADMIN`/`MODERATOR` скрывают отзыв с обязательной внутренней
+  причиной; ключи кэша избранного, подписок и `eligibility` включают `userId` — после выхода
+  чужое состояние не показывается;
 - подборки ARTIMA SELECTS собираются вручную в админке `/admin/collections` (вкладка
   «Подборки», роли `ADMIN`/`EDITOR`): поиск товаров, порядок, публикация; на главной баннер
   `ARTIMA SELECTS` показывается только при наличии опубликованных подборок, а чипы каталога
@@ -156,6 +161,6 @@ src/
 главная (`HomePage`), быстрый add-to-cart (`QuickAddButton`), страницы каталога, товара,
 корзины, checkout, редактирование товара, профиль и роли, действия жизненного цикла товара,
 избранное и подписки (`FavoriteButton`, `FollowButton`, `/favorites`, `/following`),
-рекомендации, `shortCategoryName`, `isNewProduct`. Запросы подменяются через `vi.mock`
+отзывы (`ReviewsBlock`), рекомендации, `shortCategoryName`, `isNewProduct`. Запросы подменяются через `vi.mock`
 модулей `src/api` (MSW не используется).
 

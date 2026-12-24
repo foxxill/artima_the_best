@@ -9,6 +9,7 @@ import { ErrorBox, PageLoading } from '../../ui/PageState';
 import { useAddToCart } from '../cart/queries';
 import { ProductGrid } from '../catalog/ProductGrid';
 import { FavoriteButton } from '../community/FavoriteButton';
+import { ReviewsBlock } from '../reviews/ReviewsBlock';
 import { useSimilarProducts } from '../search/queries';
 
 export function ProductPage() {
@@ -278,6 +279,8 @@ function ProductView({
           </section>
         </div>
       </div>
+
+      <ReviewsBlock productId={product.id} />
 
       {similar.data && similar.data.items.length > 0 ? (
         <section className="space-y-4">

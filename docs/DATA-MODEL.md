@@ -1,8 +1,8 @@
 # Карта данных (Gate 0)
 
 Источник истины — `apps/api/prisma/schema/*.prisma`. Ниже — обзор для нового разработчика.
-В БД 12 схем: `identity`, `users`, `media`, `shops`, `catalog`, `cart`, `orders`,
-`payments`, `search`, `platform`, `editorial`, `community`.
+В БД 13 схем: `identity`, `users`, `media`, `shops`, `catalog`, `cart`, `orders`,
+`payments`, `search`, `platform`, `editorial`, `community`, `reviews`.
 
 | Схема | Таблицы | Назначение |
 |---|---|---|
@@ -18,6 +18,7 @@
 | `platform` | `PlatformSetting`, `IdempotencyRecord` | настройки без релиза, идемпотентность |
 | `editorial` | `Collection`, `CollectionItem` | редакционные подборки ARTIMA SELECTS и их состав |
 | `community` | `Favorite`, `BrandFollow` | избранные товары и подписки покупателя на бренды |
+| `reviews` | `Review`, `ReviewModerationEvent` | отзывы покупателей и история решений модератора |
 
 ## Ключевые инварианты
 
@@ -77,6 +78,20 @@
 получает 6 товаров разных брендов в избранное и 2 подписки (`shum-i-bukvy`,
 `keramika-u-morya`).
 
+## Отзывы
+
+Схема `reviews` (этап 9 «Демо v1»): `Review` (`id`, `productId`, `shopId`, `authorUserId`,
+`orderId`, `authorName`, `rating Int`, `text?`, `status VISIBLE|HIDDEN`, `createdAt`,
+`updatedAt`; `@@unique([authorUserId, productId])`, `@@index([productId, status, createdAt])`) и
+`ReviewModerationEvent` (`action`, `internalReason?`, `publicMessage?`, `actorUserId`, cascade
+на `Review`). Все id чужих модулей — без FK (`productId` — `catalog`, `shopId` — `shops`,
+`authorUserId` — `identity`, `orderId` — `orders`); `authorName` — снимок («A.») на момент
+написания. Миграция добавляет `CHECK ("rating" BETWEEN 1 AND 5)`. Отзыв разрешён только после
+`COMPLETED`-заказа покупателя с этим товаром (`OrderService.findCompletedPurchase`); публичная
+выдача и средняя оценка считаются только по `VISIBLE`, правка автором статус не меняет.
+Демо-отзывов в seed нет: у `demo.buyer` нет завершённых заказов, первый отзыв появляется в
+ручном сценарии этапа 10.
+
 ## Статусы
 
 | Где | Значения |
@@ -89,6 +104,7 @@
 | `PaymentStatus` | `CREATED`, `REQUIRES_ACTION`, `SUCCEEDED`, `FAILED`, `CANCELLED` |
 | `EmbeddingJobStatus` | `PENDING`, `RUNNING`, `DONE`, `FAILED` |
 | `CollectionStatus` | `DRAFT`, `PUBLISHED` |
+| `ReviewStatus` | `VISIBLE`, `HIDDEN` |
 
 ## Не реализовано в схеме/коде
 

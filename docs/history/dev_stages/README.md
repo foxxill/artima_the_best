@@ -34,3 +34,4 @@
 | Демо v1 · 6 | [demo-v1-stage6.md](demo-v1-stage6.md) — шесть категорий: новое дерево `seed-categories`, навигация и подписи web, сетка 7 плиток | закрыт |
 | Демо v1 · 7 | [demo-v1-stage7.md](demo-v1-stage7.md) — редакционные подборки ARTIMA SELECTS: схема `editorial`, API, `/selects`, админка, 3 демо-подборки | закрыт |
 | Демо v1 · 8 | [demo-v1-stage8.md](demo-v1-stage8.md) — избранное и подписки: схема `community`, API `/me/favorites` и `/me/follows`, сердечки, `/favorites`, `/following`, seed | закрыт |
+| Демо v1 · 9 | [demo-v1-stage9.md](demo-v1-stage9.md) — отзывы: схема `reviews`, `PURCHASE_REQUIRED`, скрытие модератором, `ReviewsBlock` на странице товара | закрыт |

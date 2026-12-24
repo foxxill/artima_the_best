@@ -52,6 +52,7 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 | `cart` | `cart` | корзина в БД, снимки для рендера, пересчёт доступности | `CartService`, типы `CartView`/`CheckoutCart` |
 | `editorial` | `editorial` | редакционные подборки ARTIMA SELECTS: ручной состав, черновик и публикация | `EditorialService`, типы `CollectionSummary`/`CollectionView`/`AdminCollectionView` |
 | `community` | `community` | избранное и подписки покупателя: личные списки, лента новинок брендов | `CommunityService`, `FOLLOWS_FEED_LIMIT`, типы `FollowsFeed`/`FollowsResponse` |
+| `reviews` | `reviews` | отзывы покупателей: только после получения заказа, скрытие модератором | `ReviewService`, типы `ReviewView`/`ReviewList`/`ReviewEligibility` |
 | `orders` | `orders` | checkout по мастерским, заказы, статусы, история, резервы, воркеры срока | `CheckoutService`, `OrderService`, порт `PaymentProvider` |
 | `payments` | `payments` | **только** fake-провайдер (`@Global()` композиционный корень) | `FakePaymentProvider` |
 | `search` | `search` | read-model `ProductSearchDoc`, эмбеддинги, поиск, «похожие», рекомендации, сигналы | `SearchService`, `SearchProjection`, `RecommendationService`, `EmbeddingQueue`, `EmbeddingWorker` |
@@ -61,6 +62,7 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 Зависимости между модулями (только через `index.ts`):
 `cart` → `catalog`, `search`, `shops`; `catalog` → `search`, `shops`, `media`;
 `editorial` → `catalog`; `community` → `catalog`, `shops`;
+`reviews` → `orders`, `users`, `catalog`;
 `orders` → `cart`, `catalog`, `platform`, `search`, `shops` (+ `PaymentProvider` из глобального
 `payments`); `search` → `platform`, `shops`; `shops` → `identity`; `identity` → `users`.
 
@@ -121,6 +123,12 @@ ESM: относительные импорты только с `.js`; Prisma Cli
   `CatalogService.getListItemsByIds`, бренда — `ShopsService.getShopsByIds` + `ACTIVE && !isHidden`.
   Лента подписок — `CatalogService.listNewestByShops` (до 24 новинок, `publishedAt DESC`),
   данные брендов добавляет `toListItems` через `shops`.
+- **Отзывы** — `reviews.Review` (`@@unique([authorUserId, productId])`, `CHECK rating 1..5`,
+  `authorName` — снимок первой буквы имени) и `ReviewModerationEvent`; право на отзыв даёт
+  `OrderService.findCompletedPurchase` (`COMPLETED`-заказ покупателя с товаром, свежий по
+  `completedAt DESC NULLS LAST`), видимость товара — `CatalogService.getListItemsByIds`.
+  Публичная выдача и `average` считаются только по `VISIBLE`; правка автором статус не
+  меняет, скрытие/возврат пишут событие в одной транзакции.
 
 ## 6. Фоновые процессы
 
@@ -150,7 +158,7 @@ apps/web/src/
   api/        fetch-клиент (cookie), типы контрактов (*-types.ts), модули эндпоинтов
   app/        App.tsx (роутинг), AppLayout, session, query-client, RequireAuth
   features/   home, catalog, product, search, cart, orders, seller, shop, profile,
-              community, recommendations, auth, not-found
+              community, reviews, recommendations, auth, not-found
   ui/         общие компоненты (Container, Button, icons, Logo, Chip, Badge, PageState)
   lib/        деньги, даты
   test/       setup для Testing Library

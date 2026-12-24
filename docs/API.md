@@ -118,6 +118,22 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 после возврата товара в витрину он снова виден в избранном. Подписка на бренд не мешает
 отписаться от невидимого бренда (запись просто очищается). Для гостя все маршруты — `401`.
 
+## Отзывы
+
+| Метод | Путь | Примечание |
+|---|---|---|
+| `GET` | `/api/products/:productId/reviews` | публично; `{ items, count, average }`: только `VISIBLE`, сначала новые; `average` — один знак после запятой или `null`; скрытый/несуществующий товар — `404 PRODUCT_NOT_FOUND` |
+| `GET` | `/api/products/:productId/reviews/eligibility` | публично (optional auth); `{ canReview, review }`: гость получает `{ canReview: false, review: null }` без `401`; `review` — свой отзыв (включая `HIDDEN`) для предзаполнения формы |
+| `PUT` | `/api/products/:productId/reviews` | вошедший; `{ rating: 1..5, text?: string\|null (≤ 2000) }`; только после `COMPLETED`-заказа с этим товаром, иначе `403 PURCHASE_REQUIRED`; один отзыв на пару автор + товар, повтор обновляет запись и не снимает `HIDDEN` |
+| `POST` | `/api/admin/reviews/:id/hide` | `ADMIN`, `MODERATOR`; `{ internalReason, publicMessage? }`; причина обязательна (`422 MODERATION_REASON_REQUIRED`), неизвестный отзыв — `404 REVIEW_NOT_FOUND` |
+| `POST` | `/api/admin/reviews/:id/restore` | `ADMIN`, `MODERATOR`; те же поля, возвращает отзыв в `VISIBLE` |
+
+Публичный отзыв — `{ id, authorName, rating, text, createdAt, updatedAt }`: без `authorUserId`,
+`orderId` и `shopId`; `authorName` — первая буква имени заглавной и точка (`A.`). Скрытый
+отзыв не входит в `items`, `count` и `average`; правка автором статус не меняет. Скрытый
+товар отвечает `404 PRODUCT_NOT_FOUND` на все маршруты отзывов. Повторный `hide`/`restore`
+пишет новое событие модерации и не является ошибкой.
+
 ## Мастерская (нужен вход)
 
 | Метод | Путь | Роль | Примечание |
@@ -253,6 +269,7 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 `MODERATION_REASON_REQUIRED`, `MODERATION_MESSAGE_REQUIRED`,
 `COLLECTION_NOT_FOUND`, `COLLECTION_SLUG_TAKEN`, `COLLECTION_ITEMS_LIMIT`,
 `COLLECTION_PRODUCT_UNAVAILABLE`,
+`PURCHASE_REQUIRED`, `REVIEW_NOT_FOUND`,
 `MEDIA_NOT_FOUND`, `MEDIA_IN_USE`, `MEDIA_UNAVAILABLE`, `MEDIA_TOO_LARGE`,
 `MEDIA_INVALID_IMAGE`, `MEDIA_UPLOAD_MISSING`, `MEDIA_UPLOAD_INVALID`, `MEDIA_NOT_READY`,
 `EMBEDDING_DIMENSIONS_MISMATCH`, `INTERNAL_ERROR`.
@@ -262,6 +279,8 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 - `CATEGORY_NOT_FOUND` бывает `404` в фильтре листинга и `422` в теле создания товара;
 - `CHECKOUT_PAYMENT_FAILED` сохранён в `IdempotencyRecord`: повтор с тем же ключом вернёт
   ошибку, а не создаст второй checkout;
+- `403 PURCHASE_REQUIRED` — отзыв без полученного (`COMPLETED`) заказа с этим товаром;
+  `404 REVIEW_NOT_FOUND` — модерация неизвестного отзыва;
 - `409 EMAIL_TAKEN` — занятый email при регистрации; `401 INVALID_CREDENTIALS` — неверная
   пара email/пароль; `403 OWN_SHOP_CHECKOUT` — попытка купить у своей мастерской;
   `422 TOO_MANY_IMAGES` — больше 10 фото; `404 PAYMENT_NOT_FOUND` — платёж не найден.

@@ -441,3 +441,41 @@ export interface FollowsView {
   readonly shops: readonly PublicShop[];
   readonly newProducts: readonly ProductListItem[];
 }
+
+export type ReviewStatus = 'VISIBLE' | 'HIDDEN';
+
+/** Публичный отзыв товара: без автора-аккаунта и заказа (этап 9 «Демо v1»). */
+export interface Review {
+  readonly id: string;
+  readonly authorName: string;
+  readonly rating: number;
+  readonly text: string | null;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+/** Свой отзыв: дополнительно статус, чтобы автор видел скрытие. */
+export interface OwnReview extends Review {
+  readonly status: ReviewStatus;
+}
+
+export interface ReviewList {
+  readonly items: readonly Review[];
+  readonly count: number;
+  readonly average: number | null;
+}
+
+export interface ReviewEligibility {
+  readonly canReview: boolean;
+  readonly review: OwnReview | null;
+}
+
+export interface UpsertReviewInput {
+  readonly rating: number;
+  readonly text?: string | null;
+}
+
+export interface ReviewModerationInput {
+  readonly internalReason: string;
+  readonly publicMessage?: string;
+}
