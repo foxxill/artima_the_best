@@ -27,7 +27,8 @@ export function toSearchSnapshot(
         (variant.stockQty === null || variant.stockQty - variant.reservedQty > 0),
     ),
     isPublished: product.status === 'PUBLISHED',
-    isHidden: product.isHidden,
+    // Скрытый модератором товар уходит из поиска тем же полем, что и скрытый брендом.
+    isHidden: product.isHidden || product.moderationHiddenAt !== null,
     salesCount: product.salesCount,
     imageCardUrls: product.imageCardUrls,
     imageThumbUrls: product.imageThumbUrls,

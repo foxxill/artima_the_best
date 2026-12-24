@@ -59,6 +59,10 @@ class InMemoryShopRepository extends ShopRepository {
       .map((shop) => shop.id);
   }
 
+  override async findAllIds(): Promise<string[]> {
+    return [...this.shops.values()].map((shop) => shop.id);
+  }
+
   override async create(data: CreateShopData): Promise<Shop> {
     this.log.push('create');
     if (this.createError) {

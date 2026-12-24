@@ -128,7 +128,12 @@ export class CatalogService {
   async getProduct(shopSlug: string, slug: string): Promise<ProductCard> {
     const shop = await this.shops.getShopBySlug(shopSlug);
     const product = await this.products.findByShopAndSlug(shop.id, slug);
-    if (!product || product.status !== 'PUBLISHED' || product.isHidden) {
+    if (
+      !product ||
+      product.status !== 'PUBLISHED' ||
+      product.isHidden ||
+      product.moderationHiddenAt !== null
+    ) {
       throw DomainError.notFound('PRODUCT_NOT_FOUND', 'Товар не найден');
     }
 

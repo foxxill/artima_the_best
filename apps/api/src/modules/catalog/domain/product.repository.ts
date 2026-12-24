@@ -2,6 +2,7 @@ import type { DbTransaction } from '../../../shared/kernel/persistence/transacti
 import type {
   ProductListPage,
   ProductListQuery,
+  ProductModerationEvent,
   ProductStatus,
   ProductVariant,
   ProductWithVariants,
@@ -79,6 +80,15 @@ export interface SyncVariantData {
   readonly leadTimeDays?: number | null;
 }
 
+/** Данные скрытия/возврата товара модератором: товар и событие пишутся одной транзакцией. */
+export interface SetModerationHiddenData {
+  /** Публичное сообщение для бренда (`Product.moderationNote`); `null` очищает поле. */
+  readonly note: string | null;
+  readonly actorUserId: string;
+  readonly internalReason: string | null;
+  readonly publicMessage: string | null;
+}
+
 export abstract class ProductRepository {
   /**
    * Листинг одним SQL-запросом: keyset-курсор и «в наличии» (`stockQty - reservedQty > 0`)
@@ -126,6 +136,23 @@ export abstract class ProductRepository {
     isHidden: boolean,
     tx?: DbTransaction,
   ): Promise<ProductWithVariants | null>;
+
+  /** Товары перечисленных брендов: список админки без фильтра по статусу и скрытию. */
+  abstract listByShopIds(shopIds: readonly string[]): Promise<ProductWithVariants[]>;
+
+  /**
+   * Скрытие или возврат товара модератором: `moderationHiddenAt`, `moderationNote` и
+   * событие в одной транзакции. Гонка двух решений даёт `412 INVALID_STATUS_TRANSITION`;
+   * `null` — товара нет.
+   */
+  abstract setModerationHidden(
+    productId: string,
+    hidden: boolean,
+    data: SetModerationHiddenData,
+  ): Promise<ProductWithVariants | null>;
+
+  /** История решений модератора по товару: от старых к новым. */
+  abstract listModerationEvents(productId: string): Promise<ProductModerationEvent[]>;
 
   /**
    * Полная замена активного набора вариантов: пришедшие обновляются/создаются,

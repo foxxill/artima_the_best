@@ -79,6 +79,8 @@ function productWithVariants(overrides: Partial<ProductWithVariants> = {}): Prod
     imageThumbUrls: [],
     status: 'PUBLISHED',
     isHidden: false,
+    moderationHiddenAt: null,
+    moderationNote: null,
     publishedAt: NOW,
     priceFromMinor: 100_000,
     leadTimeDays: null,
@@ -278,6 +280,18 @@ describe('CatalogService.getProduct', () => {
     });
     await expect(hidden.service.getProduct('shop-1-slug', 'pled')).rejects.toMatchObject({
       code: 'PRODUCT_NOT_FOUND',
+    });
+
+    const moderationHidden = build({
+      products: {
+        findByShopAndSlug: vi.fn(async () =>
+          productWithVariants({ moderationHiddenAt: NOW, moderationNote: 'причина' }),
+        ),
+      },
+    });
+    await expect(moderationHidden.service.getProduct('shop-1-slug', 'pled')).rejects.toMatchObject({
+      code: 'PRODUCT_NOT_FOUND',
+      httpStatus: 404,
     });
   });
 });

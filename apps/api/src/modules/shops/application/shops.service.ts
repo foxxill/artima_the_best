@@ -49,6 +49,11 @@ export class ShopsService {
     return this.shops.findActiveIds();
   }
 
+  /** Все бренды: админскому списку товаров нужен id каждого магазина. */
+  listAllShopIds(): Promise<string[]> {
+    return this.shops.findAllIds();
+  }
+
   async createShop(ownerUserId: string, body: CreateShopBody): Promise<Result<CreatedShop>> {
     const existing = await this.shops.findByOwnerId(ownerUserId);
     if (existing) {

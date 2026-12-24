@@ -19,6 +19,9 @@ export abstract class ShopRepository {
   /** Витринные мастерские: `ACTIVE` и не скрытые. Нужны `catalog` вместо чтения `shops.*` напрямую. */
   abstract findActiveIds(): Promise<string[]>;
 
+  /** Все мастерские: админский список товаров без фильтра по бренду. */
+  abstract findAllIds(): Promise<string[]>;
+
   /** Конфликт уникальности приходит доменной ошибкой: `SLUG_TAKEN` или `SHOP_ALREADY_EXISTS`. */
   abstract create(data: CreateShopData): Promise<Shop>;
 

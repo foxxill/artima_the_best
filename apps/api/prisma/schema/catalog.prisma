@@ -57,6 +57,10 @@ model Product {
   imageThumbUrls String[]      @default([])
   status         ProductStatus @default(DRAFT)
   isHidden       Boolean       @default(false)
+  /// Скрыт модератором: снимается только явным `restore` (этап 4 «Демо v1»).
+  moderationHiddenAt DateTime?
+  /// Публичное сообщение модератора: видит только владелец в кабинете бренда.
+  moderationNote String?
   publishedAt    DateTime?
   priceFromMinor Int
   leadTimeDays   Int?
@@ -65,12 +69,28 @@ model Product {
   updatedAt      DateTime      @updatedAt
   category       Category      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
 
-  variants ProductVariant[]
-  images   ProductImage[]
+  variants         ProductVariant[]
+  images           ProductImage[]
+  moderationEvents ProductModerationEvent[]
 
   @@unique([shopId, slug])
   @@index([categoryId, status, publishedAt])
   @@index([shopId, status])
+  @@schema("catalog")
+}
+
+/// История скрытия и возврата товара модератором (этап 4 «Демо v1»).
+model ProductModerationEvent {
+  id             String   @id @default(uuid(7))
+  productId      String
+  action         String
+  internalReason String?
+  publicMessage  String?
+  actorUserId    String
+  createdAt      DateTime @default(now())
+  product        Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId, createdAt])
   @@schema("catalog")
 }
 

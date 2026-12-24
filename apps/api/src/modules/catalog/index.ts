@@ -1,6 +1,16 @@
 export { CatalogModule } from './catalog.module.js';
 export { CatalogService } from './application/catalog.service.js';
+export { ProductModerationService } from './application/product-moderation.service.js';
 export type { ProductCard } from './application/catalog.service.js';
+export type {
+  ModerationProductItem,
+  ModerationProductShop,
+  ProductReview,
+} from './application/product-moderation.service.js';
+export type {
+  ProductModerationBody,
+  ProductModerationQuery,
+} from './application/dto/product-moderation.dto.js';
 export type { ListProductsQueryBody } from './application/dto/list-products.query.js';
 export type {
   CreateProductBody,
@@ -12,6 +22,8 @@ export type { Category, CategoryNode } from './domain/category.entity.js';
 export type {
   Product,
   ProductListItem,
+  ProductModerationAction,
+  ProductModerationEvent,
   ProductPage,
   ProductStatus,
   ProductVariant,

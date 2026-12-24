@@ -2,6 +2,9 @@ import type { ListingCursor, ListingSort } from './listing-cursor.js';
 
 export type ProductStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
 
+/** Действия модератора по товару (этап 4 «Демо v1»). */
+export type ProductModerationAction = 'HIDE' | 'RESTORE';
+
 export interface ProductVariant {
   readonly id: string;
   readonly productId: string;
@@ -34,6 +37,10 @@ export interface Product {
   readonly imageThumbUrls: readonly string[];
   readonly status: ProductStatus;
   readonly isHidden: boolean;
+  /** Скрыт модератором: витрина, поиск и корзина не видят товар до явного `restore`. */
+  readonly moderationHiddenAt: Date | null;
+  /** Публичное сообщение модератора: видит только владелец в кабинете бренда. */
+  readonly moderationNote: string | null;
   readonly publishedAt: Date | null;
   readonly priceFromMinor: number;
   readonly leadTimeDays: number | null;
@@ -44,6 +51,17 @@ export interface Product {
 
 export interface ProductWithVariants extends Product {
   readonly variants: readonly ProductVariant[];
+}
+
+/** Событие модерации товара: причина и сообщение хранятся вместе с действием. */
+export interface ProductModerationEvent {
+  readonly id: string;
+  readonly productId: string;
+  readonly action: ProductModerationAction;
+  readonly internalReason: string | null;
+  readonly publicMessage: string | null;
+  readonly actorUserId: string;
+  readonly createdAt: Date;
 }
 
 /** Строка листинга: только то, что нужно карточке в сетке. */

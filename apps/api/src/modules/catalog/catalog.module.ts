@@ -3,6 +3,7 @@ import { MediaModule } from '../media/index.js';
 import { SearchModule } from '../search/index.js';
 import { ShopsModule } from '../shops/index.js';
 import { CatalogService } from './application/catalog.service.js';
+import { ProductModerationService } from './application/product-moderation.service.js';
 import { SellerCatalogService } from './application/seller-catalog.service.js';
 import { CategoryRepository } from './domain/category.repository.js';
 import { ProductRepository } from './domain/product.repository.js';
@@ -10,15 +11,22 @@ import { StockRepository } from './domain/stock.repository.js';
 import { PrismaCategoryRepository } from './infrastructure/prisma-category.repository.js';
 import { PrismaProductRepository } from './infrastructure/prisma-product.repository.js';
 import { PrismaStockRepository } from './infrastructure/prisma-stock.repository.js';
+import { AdminProductsController } from './presentation/admin-products.controller.js';
 import { CatalogController } from './presentation/catalog.controller.js';
 import { CategoriesController } from './presentation/categories.controller.js';
 import { SellerCatalogController } from './presentation/seller-catalog.controller.js';
 
 @Module({
   imports: [ShopsModule, MediaModule, SearchModule],
-  controllers: [CatalogController, CategoriesController, SellerCatalogController],
+  controllers: [
+    CatalogController,
+    CategoriesController,
+    SellerCatalogController,
+    AdminProductsController,
+  ],
   providers: [
     CatalogService,
+    ProductModerationService,
     SellerCatalogService,
     PrismaCategoryRepository,
     PrismaProductRepository,
@@ -27,6 +35,6 @@ import { SellerCatalogController } from './presentation/seller-catalog.controlle
     { provide: ProductRepository, useExisting: PrismaProductRepository },
     { provide: StockRepository, useExisting: PrismaStockRepository },
   ],
-  exports: [CatalogService],
+  exports: [CatalogService, ProductModerationService],
 })
 export class CatalogModule {}

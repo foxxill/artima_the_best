@@ -80,7 +80,8 @@ try {
   const products = await client.query(`
     SELECT p."id", p."shopId", p."slug", p."title", p."description",
            p."materials", p."tags", p."priceFromMinor",
-           p."status"::text AS "status", p."isHidden", p."publishedAt", p."salesCount",
+           p."status"::text AS "status", p."isHidden", p."moderationHiddenAt",
+           p."publishedAt", p."salesCount",
            p."imageCardUrls", p."imageThumbUrls",
            c."path" AS "categoryPath", c."name" AS "categoryTitle",
            COALESCE((
@@ -149,7 +150,7 @@ try {
         row.priceFromMinor,
         row.inStock,
         row.status === 'PUBLISHED',
-        row.isHidden,
+        row.isHidden || row.moderationHiddenAt !== null,
         row.salesCount,
         row.imageCardUrls,
         row.imageThumbUrls,

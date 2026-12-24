@@ -12,6 +12,7 @@ import type {
   ProductListPage,
   ProductListQuery,
   ProductListRow,
+  ProductModerationEvent,
   ProductStatus,
   ProductVariant,
   ProductWithVariants,
@@ -21,6 +22,7 @@ import {
   ProductRepository,
   type CreateProductData,
   type ProductImageData,
+  type SetModerationHiddenData,
   type SyncVariantData,
   type UpdateProductData,
 } from '../domain/product.repository.js';
@@ -54,6 +56,8 @@ interface ProductRow {
   imageThumbUrls: string[];
   status: string;
   isHidden: boolean;
+  moderationHiddenAt: Date | null;
+  moderationNote: string | null;
   publishedAt: Date | null;
   priceFromMinor: number;
   leadTimeDays: number | null;
@@ -61,6 +65,16 @@ interface ProductRow {
   createdAt: Date;
   updatedAt: Date;
   variants: VariantRow[];
+}
+
+interface ModerationEventRow {
+  id: string;
+  productId: string;
+  action: string;
+  internalReason: string | null;
+  publicMessage: string | null;
+  actorUserId: string;
+  createdAt: Date;
 }
 
 interface ListingRow {
@@ -128,6 +142,7 @@ export class PrismaProductRepository extends ProductRepository {
       JOIN "catalog"."Category" c ON c."id" = p."categoryId"
       WHERE p."status" = 'PUBLISHED'::"catalog"."ProductStatus"
         AND p."isHidden" = false
+        AND p."moderationHiddenAt" IS NULL
         AND p."publishedAt" IS NOT NULL
         AND p."shopId" IN (${Prisma.join(query.shopIds)})
         AND (${categoryPath}::text IS NULL OR c."path" LIKE ${categoryPath}::text || '%')
@@ -193,6 +208,18 @@ export class PrismaProductRepository extends ProductRepository {
   async listByShop(shopId: string): Promise<ProductWithVariants[]> {
     const rows = await this.prisma.product.findMany({
       where: { shopId },
+      orderBy: { createdAt: 'desc' },
+      include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] } },
+    });
+    return rows.map(toProduct);
+  }
+
+  async listByShopIds(shopIds: readonly string[]): Promise<ProductWithVariants[]> {
+    if (shopIds.length === 0) {
+      return [];
+    }
+    const rows = await this.prisma.product.findMany({
+      where: { shopId: { in: [...shopIds] } },
       orderBy: { createdAt: 'desc' },
       include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] } },
     });
@@ -365,6 +392,64 @@ export class PrismaProductRepository extends ProductRepository {
     return toProduct(row);
   }
 
+  async setModerationHidden(
+    productId: string,
+    hidden: boolean,
+    data: SetModerationHiddenData,
+  ): Promise<ProductWithVariants | null> {
+    const write = async (tx: Prisma.TransactionClient): Promise<ProductWithVariants | null> => {
+      const existing = await tx.product.findUnique({
+        where: { id: productId },
+        select: { id: true },
+      });
+      if (!existing) {
+        return null;
+      }
+
+      // Условный `updateMany`: гонка двух решений не запишет второе событие.
+      const result = await tx.product.updateMany({
+        where: { id: productId, moderationHiddenAt: hidden ? null : { not: null } },
+        data: {
+          moderationHiddenAt: hidden ? new Date() : null,
+          moderationNote: data.note,
+        },
+      });
+      if (result.count === 0) {
+        throw DomainError.precondition(
+          'INVALID_STATUS_TRANSITION',
+          hidden ? 'Товар уже скрыт модератором' : 'Товар не скрыт модератором',
+          { productId },
+        );
+      }
+
+      await tx.productModerationEvent.create({
+        data: {
+          productId,
+          action: hidden ? 'HIDE' : 'RESTORE',
+          internalReason: data.internalReason,
+          publicMessage: data.publicMessage,
+          actorUserId: data.actorUserId,
+        },
+      });
+
+      const row = await tx.product.findUnique({
+        where: { id: productId },
+        include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] } },
+      });
+      return row ? toProduct(row) : null;
+    };
+
+    return this.prisma.$transaction(write);
+  }
+
+  async listModerationEvents(productId: string): Promise<ProductModerationEvent[]> {
+    const rows = await this.prisma.productModerationEvent.findMany({
+      where: { productId },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+    return rows.map(toModerationEvent);
+  }
+
   async syncVariants(
     productId: string,
     variants: readonly SyncVariantData[],
@@ -498,6 +583,7 @@ export class PrismaProductRepository extends ProductRepository {
             shopId: true,
             status: true,
             isHidden: true,
+            moderationHiddenAt: true,
             title: true,
             slug: true,
             imageUrls: true,
@@ -519,7 +605,10 @@ export class PrismaProductRepository extends ProductRepository {
       priceMinor: row.priceMinor,
       availableQty: row.stockQty === null ? null : Math.max(row.stockQty - row.reservedQty, 0),
       isActive: row.isActive,
-      isProductAvailable: row.product.status === 'PUBLISHED' && !row.product.isHidden,
+      isProductAvailable:
+        row.product.status === 'PUBLISHED' &&
+        !row.product.isHidden &&
+        row.product.moderationHiddenAt === null,
       leadTimeDays: row.leadTimeDays,
       productLeadTimeDays: row.product.leadTimeDays,
     }));
@@ -619,6 +708,8 @@ function toProduct(row: ProductRow): ProductWithVariants {
     imageThumbUrls: row.imageThumbUrls ?? [],
     status: row.status as ProductStatus,
     isHidden: row.isHidden,
+    moderationHiddenAt: row.moderationHiddenAt,
+    moderationNote: row.moderationNote,
     publishedAt: row.publishedAt,
     priceFromMinor: row.priceFromMinor,
     leadTimeDays: row.leadTimeDays,
@@ -626,6 +717,18 @@ function toProduct(row: ProductRow): ProductWithVariants {
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     variants: row.variants.map(toVariant),
+  };
+}
+
+function toModerationEvent(row: ModerationEventRow): ProductModerationEvent {
+  return {
+    id: row.id,
+    productId: row.productId,
+    action: row.action as ProductModerationEvent['action'],
+    internalReason: row.internalReason,
+    publicMessage: row.publicMessage,
+    actorUserId: row.actorUserId,
+    createdAt: row.createdAt,
   };
 }
 
