@@ -46,6 +46,12 @@ export function AppLayout() {
 
   return (
     <div className="flex min-h-screen flex-col">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-btn focus:bg-ink focus:px-4 focus:py-2 focus:text-paper"
+      >
+        Перейти к содержимому
+      </a>
       <header className="sticky top-0 z-40 border-b border-line bg-paper/95 backdrop-blur">
         <Container className="flex flex-wrap items-center gap-x-6 gap-y-3 py-4">
           <Logo />
@@ -179,8 +185,10 @@ export function AppLayout() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-[1240px] flex-1 px-6 py-8">
-        <Outlet />
+      <main id="main" tabIndex={-1} className="w-full flex-1 scroll-mt-28 focus:outline-none">
+        <Container className="py-8">
+          <Outlet />
+        </Container>
       </main>
 
       <footer className="mt-16 border-t border-line">

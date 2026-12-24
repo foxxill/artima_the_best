@@ -1,5 +1,13 @@
 import { apiRequest } from './client';
-import type { Category, ListingSort, ProductCard, ProductPage } from './types';
+import type {
+  AdminCategory,
+  Category,
+  CreateCategoryInput,
+  ListingSort,
+  ProductCard,
+  ProductPage,
+  UpdateCategoryInput,
+} from './types';
 
 export interface CatalogQuery {
   readonly category?: string;
@@ -16,6 +24,33 @@ export interface CatalogQuery {
 
 export function listCategories(): Promise<Category[]> {
   return apiRequest<Category[]>('/categories');
+}
+
+/** Дерево категорий для админки (этап 4 «Демо v2», только `ADMIN`). */
+export function listAdminCategories(): Promise<AdminCategory[]> {
+  return apiRequest<AdminCategory[]>('/admin/categories');
+}
+
+export function createCategory(input: CreateCategoryInput): Promise<AdminCategory> {
+  return apiRequest<AdminCategory>('/admin/categories', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+/** Переименование, перенос и порядок: `slug` категории не меняется. */
+export function updateCategory(id: string, input: UpdateCategoryInput): Promise<AdminCategory> {
+  return apiRequest<AdminCategory>(`/admin/categories/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  });
+}
+
+/** Удалить можно только пустую категорию; иначе `409 CATEGORY_NOT_EMPTY`. */
+export function deleteCategory(id: string): Promise<void> {
+  return apiRequest<void>(`/admin/categories/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
 }
 
 export function listProducts(query: CatalogQuery = {}): Promise<ProductPage> {

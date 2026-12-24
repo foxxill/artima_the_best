@@ -50,7 +50,14 @@ export function ImageField({
       <div className="flex flex-wrap items-center gap-3">
         <div className="h-16 w-16 shrink-0 overflow-hidden rounded-card border border-line bg-line/30">
           {preview ? (
-            <img src={preview} alt={label} className="h-full w-full object-cover" />
+            <img
+              src={preview}
+              alt={label}
+              width={64}
+              height={64}
+              decoding="async"
+              className="h-full w-full object-cover"
+            />
           ) : (
             <div className="flex h-full items-center justify-center text-[10px] text-muted">нет</div>
           )}
@@ -84,7 +91,11 @@ export function ImageField({
           </button>
         ) : null}
       </div>
-      {error ? <p className="text-sm text-red-700">{error}</p> : null}
+      {error ? (
+        <p role="alert" className="text-sm text-signal">
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }

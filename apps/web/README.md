@@ -86,6 +86,7 @@ src/
 | `/` | главная: hero `NOT FOR EVERYONE.`, плитки категорий с обложками, «Новое» (`NEW IN`), баннеры подборок (скрыт, пока нет опубликованных) и «Стать брендом», «Для вас» | `GET /api/categories`, `/api/products?sort=new`, `/api/collections`, `/api/recommendations` |
 | `/catalog` | каталог и поиск: `?q=`, категории, метки-теги, фильтры, сортировка, пагинация | `GET /api/products`, `/api/search`, `/api/categories` |
 | `/selects`, `/selects/:slug` | подборки редакции ARTIMA SELECTS: список и карточка с товарами; метка «Партнёрский материал» | `GET /api/collections`, `/api/collections/:slug` |
+| `/brands` | каталог брендов: только активные и не скрытые, по имени | `GET /api/shops` |
 | `/shops/:shopSlug` | витрина мастерской | `GET /api/shops/:slug`, `/api/products?shop=` |
 | `/shops/:shopSlug/products/:productSlug` | карточка товара, варианты, отзывы (средняя оценка, форма после получения заказа, скрытие для `ADMIN`/`MODERATOR`) | `GET /api/shops/:shopSlug/products/:slug`, `/api/products/:id/reviews*` |
 | `/login`, `/register` | вход и регистрация по email+паролю | `POST /api/auth/login`, `/api/auth/register` |
@@ -94,9 +95,10 @@ src/
 | `/orders`, `/orders/:id` | заказы и заказ: история, действия; часть личного кабинета | `GET /api/orders*`, `POST .../complete`, `.../cancel` |
 | `/favorites` | избранное покупателя: сетка отмеченных товаров, сердечко на плитке снимает метку | `GET /api/me/favorites`, `PUT/DELETE /api/me/favorites/:productId` |
 | `/following` | подписки: бренды с отпиской и лента «Новинки брендов» (до 24 товаров) | `GET /api/me/follows`, `PUT/DELETE /api/me/follows/:shopId` |
-| `/seller`, `/seller/orders` | кабинет автора: навигация, сводка, товары и жизненный цикл, заказы мастерской | `/api/shops/me`, `/api/seller/products*`, `/api/seller/orders*` |
+| `/seller`, `/seller/orders` | кабинет бренда: навигация, сводка, товары с правкой галереи и категории, заказы с деталями, отправкой и отменой | `/api/shops/me`, `/api/seller/products*`, `/api/seller/orders*`, `DELETE /api/media/:id` |
 | `/pay/sbp/:orderId`, `/dev/pay/:orderId` | демо-оплата (`PAYMENT_FAKE_UI=sbp\|dev`) | `POST /api/orders/:id/pay` |
 | `/profile` | центр аккаунта: имя, телефон, аватар, роли, быстрые переходы и последние заказы | `GET/PATCH /api/profile`, `GET /api/orders` |
+| `/admin`, `/admin/brands`, `/admin/brands/:id`, `/admin/products`, `/admin/reviews`, `/admin/buyers`, `/admin/orders`, `/admin/categories`, `/admin/collections`, `/admin/staff` | админка команды: заявки брендов, модерация товаров, отзывы (скрытые и возврат), покупатели (поиск, карточка, блокировка), заказы (поиск по номеру, карточка, read-only), категории (дерево, перенос, порядок), подборки ARTIMA SELECTS, роли сотрудников; вкладки и действия зависят от роли (`ADMIN`, `MODERATOR`, `EDITOR`) | `/api/admin/*` |
 
 ## Что важно помнить
 
@@ -122,12 +124,43 @@ src/
   виден автору с пометкой; `ADMIN`/`MODERATOR` скрывают отзыв с обязательной внутренней
   причиной; ключи кэша избранного, подписок и `eligibility` включают `userId` — после выхода
   чужое состояние не показывается;
+- раздел «Отзывы» (`/admin/reviews`, роли `ADMIN`/`MODERATOR`, этап 3 «Демо v2»): фильтр
+  «Скрытые»/«Видимые», карточка (автор, товар, бренд, оценка, текст, последнее решение
+  модератора) и возврат с обязательной внутренней причиной; после возврата инвалидируются
+  `['admin-reviews']`, `reviews` и `review-eligibility`, поэтому страница товара и средняя
+  оценка обновляются без перезагрузки;
+- раздел «Категории» (`/admin/categories`, роль `ADMIN`, этап 4 «Демо v2»): дерево с путями и
+  числом товаров, создание (`name`, необязательный `slug`, родитель), переименование и перенос
+  (select родителя исключает саму категорию и её поддерево), порядок «Вверх/Вниз» (выравнивает
+  `position` соседей) и удаление пустой категории с показом `409 CATEGORY_NOT_EMPTY`; после
+  успеха инвалидируются `['admin-categories']`, `categories`, `products` и `search`;
+- раздел «Покупатели» (`/admin/buyers`, роли `ADMIN`/`MODERATOR`, этап 5 «Демо v2»): поиск по
+  email, фильтры статуса и роли, список с keyset-пагинацией, карточка (профиль, роли,
+  последний вход) и блокировка/разблокировка через `ConfirmDialog` (кнопка только у `ADMIN`;
+  модератор видит карточку без действия); ошибки `CANNOT_BLOCK_SELF`/`ACCOUNT_DELETED`
+  показываются в диалоге, после смены статуса инвалидируются `['admin-accounts']` и
+  `['admin-account', id]`;
+- раздел «Заказы» (`/admin/orders`, роль `ADMIN`, этап 6 «Демо v2», только чтение): поиск по
+  номеру, фильтры статуса и бренда (select из активных брендов), покупатель из query-параметра
+  `buyerUserId` (ссылка «Заказы покупателя →» из карточки покупателя), список с
+  keyset-пагинацией, карточка с позициями, суммами, доставкой/треком, историей и ссылками на
+  бренд и покупателей; статус — через общий `OrderStatusBadge`, мутаций статусов и денег нет;
 - подборки ARTIMA SELECTS собираются вручную в админке `/admin/collections` (вкладка
   «Подборки», роли `ADMIN`/`EDITOR`): поиск товаров, порядок, публикация; на главной баннер
   `ARTIMA SELECTS` показывается только при наличии опубликованных подборок, а чипы каталога
   «Метки» — это теги товаров, не подборки;
 - `slug` товара генерирует сервер из названия (транслит, `-2` при занятости) — в форме создания
   поля нет, а `CreateProductInput.slug` необязателен;
+- обратная связь (этап 1 «Демо v2»): успех — тост из `ui/Toaster` (`useToast`, `role="status"`,
+  `aria-live="polite"`), ошибки — `ErrorBox` (`role="alert"`); локальные «saved»-блоки не добавляем;
+- статусные цвета заказов, предупреждений и успеха — только токены `--color-status-*` из
+  `styles.css`; сырые `amber-*`/`emerald-*`/`red-*` в разметке не используем;
+- заголовки страниц: `label-micro` + `font-display text-3xl font-extrabold tracking-[-0.03em]`
+  (эталон — `ProfilePage`, `OrderListPage`), действия — `ui/Button`, контент — внутри
+  `ui/Container`; в `AppLayout` есть skip-link к `<main id="main">`;
+- поля форм: `label htmlFor`, `autoComplete`, `type="tel"`/`"url"`, inline-ошибка рядом с полем
+  (`aria-invalid` + `aria-describedby`), фокус на первой ошибке (эталон — `CheckoutPage`,
+  `ProfilePage`); у `<img>` — `width`/`height` и `loading="lazy"` для CLS;
 - типы ответов синхронизируются с бэкендом **вручную** (`src/api/*-types.ts`), OpenAPI в MVP нет;
 - ошибки приходят конвертом `{ code, message, details?, requestId }` → `ApiError`
   (`src/api/client.ts`); полный контракт — `docs/API.md`;
@@ -139,10 +172,11 @@ src/
 
 ## Чего в UI пока нет
 
-- редактирования галереи после создания товара (при создании фото загружаются в S3 или
-  задаются внешними URL, до 10);
 - реальной оплаты: `/pay/sbp` и `/dev/pay` — заглушки, деньги не списываются;
 - журнала и страницы «О проекте» — соответствующих API нет.
+
+Оставшиеся пункты плана цикла (харденинг закрытого стенда и приёмка) —
+[`docs/product/demo-v2-plan.md`](../../docs/product/demo-v2-plan.md).
 
 ## Этапы переделки дизайна
 
@@ -151,9 +185,9 @@ src/
 Этап 1.1 (сделан): фото-плейсхолдеры в `public/design/` (hero, обложки категорий, баннеры,
 пул товаров) и подключение их в hero/баннеры/плитки; демо-сид переведён с `picsum.photos`
 на локальные файлы.
-Сделан центр аккаунта (`/profile`, `/orders`) и кабинет автора (`/seller`, `/seller/orders`):
-общая навигация, сводка по витрине и заказам, действия жизненного цикла товара.
-Следующие этапы: каталог (фильтры и мобильные панели), карточка товара, Brand Space.
+Центр аккаунта (`/profile`, `/orders`), кабинет автора (`/seller`, `/seller/orders`) и
+пространства брендов (`/brands`, `/shops/:slug`) переведены на новую визуальную систему.
+Дальнейшая полировка интерфейса идёт по плану «Демо v2» (`docs/product/demo-v2-plan.md`).
 
 ## Тесты
 
@@ -161,6 +195,6 @@ src/
 главная (`HomePage`), быстрый add-to-cart (`QuickAddButton`), страницы каталога, товара,
 корзины, checkout, редактирование товара, профиль и роли, действия жизненного цикла товара,
 избранное и подписки (`FavoriteButton`, `FollowButton`, `/favorites`, `/following`),
-отзывы (`ReviewsBlock`), рекомендации, `shortCategoryName`, `isNewProduct`. Запросы подменяются через `vi.mock`
+отзывы (`ReviewsBlock`, `ReviewsPage`), категории (`CategoriesPage`), покупатели (`BuyersPage`), заказы (`AdminOrdersPage`), диалог подтверждения (`ConfirmDialog`), рекомендации, `shortCategoryName`, `isNewProduct`. Запросы подменяются через `vi.mock`
 модулей `src/api` (MSW не используется).
 

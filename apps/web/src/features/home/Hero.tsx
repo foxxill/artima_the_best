@@ -45,6 +45,9 @@ export function Hero() {
             src="/design/hero.jpg"
             alt=""
             aria-hidden="true"
+            width={1400}
+            height={1050}
+            decoding="async"
             className="absolute bottom-0 left-0 right-10 top-8 h-[calc(100%-2rem)] w-[calc(100%-2.5rem)] rounded-card object-cover sm:right-16 sm:top-10 sm:h-[calc(100%-2.5rem)] sm:w-[calc(100%-4rem)]"
           />
         </div>

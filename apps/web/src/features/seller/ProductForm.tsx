@@ -9,6 +9,7 @@ import { flattenCategories } from '../catalog/categories';
 import { useCategories } from '../catalog/queries';
 import { ImageUploader } from './ImageUploader';
 import { useCreateProduct } from './queries';
+import { useToast } from '../../ui/Toaster';
 
 interface VariantValues {
   title: string;
@@ -52,8 +53,8 @@ const EMPTY_FORM: ProductFormValues = {
 export function ProductForm() {
   const categories = useCategories();
   const createProduct = useCreateProduct();
+  const toast = useToast();
   const [error, setError] = useState<unknown>(null);
-  const [saved, setSaved] = useState(false);
   const [images, setImages] = useState<UploadedImage[]>([]);
 
   const { register, handleSubmit, control, reset, formState } = useForm<ProductFormValues>({
@@ -63,7 +64,6 @@ export function ProductForm() {
 
   const onSubmit = handleSubmit(async (values) => {
     setError(null);
-    setSaved(false);
 
     const parsed = baseSchema.safeParse(values);
     if (!parsed.success) {
@@ -124,7 +124,7 @@ export function ProductForm() {
       });
       reset(EMPTY_FORM);
       setImages([]);
-      setSaved(true);
+      toast.success('Товар создан черновиком — опубликуйте его в списке');
     } catch (submitError) {
       setError(submitError);
     }
@@ -293,11 +293,6 @@ export function ProductForm() {
       </section>
 
       {error ? <ErrorBox error={error} /> : null}
-      {saved ? (
-        <p className="rounded-card border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-          Товар создан черновиком. Опубликуйте его в списке ниже.
-        </p>
-      ) : null}
 
       <button
         type="submit"

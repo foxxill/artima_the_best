@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { uploadImage } from './media';
+import { deleteMedia, uploadImage } from './media';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -133,6 +133,32 @@ describe('uploadImage', () => {
     await expect(uploadImage(photo())).rejects.toMatchObject({
       status: 422,
       code: 'MEDIA_NOT_READY',
+    });
+  });
+});
+
+describe('deleteMedia', () => {
+  it('отправляет DELETE /media/:id', async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await deleteMedia('m1');
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/media/m1',
+      expect.objectContaining({ method: 'DELETE' }),
+    );
+  });
+
+  it('409 MEDIA_IN_USE приходит как ApiError с кодом', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => json({ code: 'MEDIA_IN_USE', message: 'Файл используется' }, 409)),
+    );
+
+    await expect(deleteMedia('m1')).rejects.toMatchObject({
+      status: 409,
+      code: 'MEDIA_IN_USE',
     });
   });
 });

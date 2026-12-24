@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { formatMinor } from '../../lib/money';
+import { Button, buttonClass } from '../../ui/Button';
 import { ErrorBox, PageLoading } from '../../ui/PageState';
 import { useCancelOrder, useCompleteOrder, useOrder } from './queries';
 import { OrderStatusBadge } from './OrderStatusBadge';
@@ -11,7 +12,6 @@ export function OrderPage() {
   const order = useOrder(id);
   const cancel = useCancelOrder();
   const complete = useCompleteOrder();
-  const navigate = useNavigate();
   const [error, setError] = useState<unknown>(null);
 
   if (order.isPending) {
@@ -52,7 +52,10 @@ export function OrderPage() {
           <Link to="/orders" className="text-sm text-muted">
             ← Мои заказы
           </Link>
-          <h1 className="mt-1 font-display text-2xl font-semibold tracking-tight">{data.number}</h1>
+          <p className="label-micro mt-2">Заказ</p>
+          <h1 className="font-display text-3xl font-extrabold tracking-[-0.03em] tabular-nums">
+            {data.number}
+          </h1>
           <p className="mt-1 text-sm text-muted">
             {data.sellerContacts?.name ?? data.shopId} ·{' '}
             {new Date(data.createdAt).toLocaleString('ru-RU')}
@@ -64,11 +67,11 @@ export function OrderPage() {
       {error ? <ErrorBox error={error} /> : null}
 
       {data.status === 'PENDING_PAYMENT' ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-status-pending-border bg-status-pending-bg p-4 text-sm text-status-pending-text">
           <span>Заказ ждёт оплаты. Оплатите через СБП — это демонстрационный режим.</span>
           <Link
             to={`/pay/sbp/${data.id}`}
-            className="rounded-card border border-amber-300 bg-paper px-3 py-1.5 font-medium no-underline"
+            className="rounded-card border border-status-pending-border bg-paper px-3 py-1.5 font-medium text-ink no-underline"
           >
             Перейти к оплате
           </Link>
@@ -91,6 +94,10 @@ export function OrderPage() {
                     <img
                       src={item.coverUrlSnapshot}
                       alt={item.titleSnapshot}
+                      width={160}
+                      height={160}
+                      loading="lazy"
+                      decoding="async"
                       className="h-full w-full object-cover"
                     />
                   ) : null}
@@ -151,33 +158,19 @@ export function OrderPage() {
 
           <div className="flex flex-wrap gap-2">
             {data.status === 'PENDING_PAYMENT' ? (
-              <button
-                type="button"
-                disabled={pending}
-                onClick={() => void cancelOrder()}
-                className="rounded-card border border-line px-4 py-2 text-sm hover:bg-line/30 disabled:opacity-50"
-              >
+              <Button variant="outline" size="sm" disabled={pending} onClick={() => void cancelOrder()}>
                 Отменить заказ
-              </button>
+              </Button>
             ) : null}
             {data.status === 'SHIPPED' ? (
-              <button
-                type="button"
-                disabled={pending}
-                onClick={() => void completeOrder()}
-                className="rounded-card bg-ink px-4 py-2 text-sm font-medium text-paper hover:bg-ink/90 disabled:opacity-50"
-              >
+              <Button size="sm" disabled={pending} onClick={() => void completeOrder()}>
                 Получил заказ
-              </button>
+              </Button>
             ) : null}
             {data.status === 'COMPLETED' ? (
-              <button
-                type="button"
-                onClick={() => void navigate('/')}
-                className="rounded-card border border-line px-4 py-2 text-sm hover:bg-line/30"
-              >
+              <Link to="/" className={buttonClass('outline', 'sm')}>
                 В каталог
-              </button>
+              </Link>
             ) : null}
           </div>
         </aside>
@@ -216,7 +209,7 @@ function Row({
   return (
     <div className={`flex justify-between ${strong ? 'font-semibold' : ''}`}>
       <span>{label}</span>
-      <span>{value}</span>
+      <span className="tabular-nums">{value}</span>
     </div>
   );
 }

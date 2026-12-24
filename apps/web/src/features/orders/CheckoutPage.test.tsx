@@ -141,4 +141,18 @@ describe('CheckoutPage', () => {
     });
     expect(key).toMatch(/^[0-9a-f-]{36}$/);
   });
+
+  it('показывает ошибку рядом с полем и не отправляет форму без имени', async () => {
+    renderPage();
+    const nameInput = await screen.findByDisplayValue('Иван Петров');
+    expect(nameInput).toHaveAttribute('autocomplete', 'name');
+
+    fireEvent.change(nameInput, { target: { value: 'А' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Подтвердить и оплатить' }));
+
+    expect(await screen.findByText('Укажите имя')).toBeInTheDocument();
+    expect(nameInput).toHaveAttribute('aria-invalid', 'true');
+    expect(nameInput).toHaveFocus();
+    expect(createCheckoutMock).not.toHaveBeenCalled();
+  });
 });

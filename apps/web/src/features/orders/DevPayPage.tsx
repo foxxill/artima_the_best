@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { listOrders } from '../../api/orders';
 import type { Order } from '../../api/orders-types';
 import { formatMinor } from '../../lib/money';
+import { Button } from '../../ui/Button';
 import { ErrorBox, PageLoading } from '../../ui/PageState';
 import { checkoutPosition, findNextUnpaidOrder } from './nextUnpaid';
 import { useOrder, useOrders, usePayOrder } from './queries';
@@ -70,7 +71,9 @@ function DevPayView({ id }: { readonly id: string }) {
         <Link to={`/orders/${data.id}`} className="text-sm text-muted">
           ← К заказу
         </Link>
-        <h1 className="mt-1 font-display text-2xl font-semibold tracking-tight">Оплата заказа</h1>
+        <h1 className="mt-1 font-display text-3xl font-extrabold tracking-[-0.03em]">
+          Оплата заказа
+        </h1>
         {position && position.total > 1 ? (
           <p className="mt-1 text-sm text-muted">
             Заказ {position.index} из {position.total}
@@ -90,29 +93,21 @@ function DevPayView({ id }: { readonly id: string }) {
           {data.sellerContacts?.name ?? data.shopId} ·{' '}
           {data.isPickupSnapshot ? 'самовывоз' : 'доставка'}
         </div>
-        <div className="text-2xl font-semibold">{formatMinor(data.totalMinor)}</div>
+        <div className="font-display text-3xl font-extrabold tabular-nums">
+          {formatMinor(data.totalMinor)}
+        </div>
       </section>
 
       {error ? <ErrorBox error={error} /> : null}
 
       {data.status === 'PENDING_PAYMENT' ? (
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            disabled={pay.isPending}
-            onClick={() => void submit('approve')}
-            className="rounded-card bg-emerald-700 px-5 py-2.5 font-medium text-paper hover:bg-emerald-600 disabled:opacity-50"
-          >
+          <Button disabled={pay.isPending} onClick={() => void submit('approve')}>
             {pay.isPending ? 'Обрабатываем…' : 'Оплатить'}
-          </button>
-          <button
-            type="button"
-            disabled={pay.isPending}
-            onClick={() => void submit('decline')}
-            className="rounded-card border border-line px-5 py-2.5 font-medium hover:bg-line/30 disabled:opacity-50"
-          >
+          </Button>
+          <Button variant="outline" disabled={pay.isPending} onClick={() => void submit('decline')}>
             Отклонить
-          </button>
+          </Button>
         </div>
       ) : (
         <p className="text-sm text-muted">

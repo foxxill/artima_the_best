@@ -1,3 +1,5 @@
+import type { Order, OrderStatus } from './orders-types';
+
 export type Role = 'BUYER' | 'SELLER' | 'ADMIN' | 'MODERATOR' | 'EDITOR';
 export type StaffRole = 'ADMIN' | 'MODERATOR' | 'EDITOR';
 export type AccountStatus = 'ACTIVE' | 'BLOCKED' | 'DELETED';
@@ -208,6 +210,29 @@ export interface Category {
   readonly children: readonly Category[];
 }
 
+/** Категория в админке (этап 4 «Демо v2»): дерево и число товаров в каждой категории. */
+export interface AdminCategory extends Category {
+  readonly productCount: number;
+  readonly children: readonly AdminCategory[];
+}
+
+export interface CreateCategoryInput {
+  readonly name: string;
+  /** Необязателен: без него сервер строит адрес из `name`. */
+  readonly slug?: string;
+  /** `null` или отсутствие — корневая категория. */
+  readonly parentId?: string | null;
+  readonly position?: number;
+}
+
+/** `PATCH /admin/categories/:id`: `slug` не меняется. */
+export interface UpdateCategoryInput {
+  readonly name?: string;
+  /** `null` — перенос в корень. */
+  readonly parentId?: string | null;
+  readonly position?: number;
+}
+
 export type ListingSort = 'new' | 'price_asc' | 'price_desc';
 
 export interface ProductCategoryRef {
@@ -297,7 +322,10 @@ export interface SellerProduct {
   readonly description: string;
   readonly materials: readonly string[];
   readonly tags: readonly string[];
+  /** Полные URL галереи: сначала файлы `media`, затем внешние ссылки. */
   readonly imageUrls: readonly string[];
+  /** Загруженные файлы в порядке галереи (внешние ссылки не входят). */
+  readonly imageMediaIds: readonly string[];
   readonly status: ProductStatus;
   readonly isHidden: boolean;
   /** Скрыт модератором: вернуть товар может только модератор. */
@@ -346,10 +374,17 @@ export interface UpdateProductVariantInput {
 }
 
 export interface UpdateProductInput {
+  readonly categoryId?: string;
   readonly title?: string;
   readonly description?: string;
   readonly materials?: readonly string[];
   readonly tags?: readonly string[];
+  /**
+   * Галерея: переданное поле заменяет свою часть (файлы `media` → внешние ссылки).
+   * Редактор всегда шлёт оба массива, чтобы не потерять привязки.
+   */
+  readonly imageUrls?: readonly string[];
+  readonly imageMediaIds?: readonly string[];
   readonly leadTimeDays?: number | null;
   readonly variants?: readonly UpdateProductVariantInput[];
 }
@@ -478,4 +513,117 @@ export interface UpsertReviewInput {
 export interface ReviewModerationInput {
   readonly internalReason: string;
   readonly publicMessage?: string;
+}
+
+/** Решение модератора по отзыву в списке админки (этап 3 «Демо v2»). */
+export interface AdminReviewEvent {
+  readonly action: 'HIDE' | 'RESTORE';
+  readonly internalReason: string | null;
+  readonly publicMessage: string | null;
+  readonly actorUserId: string;
+  readonly createdAt: string;
+}
+
+/**
+ * Отзыв в списке модерации: названия товара и бренда приходят из публичных портов,
+ * поэтому у скрытого/удалённого товара `productTitle` равен `null`.
+ */
+export interface AdminReviewItem {
+  readonly id: string;
+  readonly productId: string;
+  readonly productTitle: string | null;
+  readonly shopId: string;
+  readonly shopName: string | null;
+  readonly authorName: string;
+  readonly rating: number;
+  readonly text: string | null;
+  readonly status: ReviewStatus;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly lastEvent: AdminReviewEvent | null;
+}
+
+export interface AdminReviewList {
+  readonly items: readonly AdminReviewItem[];
+  readonly nextCursor: string | null;
+}
+
+export interface AdminReviewListQuery {
+  readonly status?: ReviewStatus;
+  readonly cursor?: string;
+  readonly limit?: number;
+}
+
+/** Аккаунт в админском списке (этап 5 «Демо v2»). */
+export interface AdminAccount {
+  readonly id: string;
+  readonly email: string;
+  readonly status: AccountStatus;
+  readonly roles: readonly Role[];
+  readonly lastLoginAt: string | null;
+  readonly createdAt: string;
+}
+
+/** Профиль в карточке покупателя; `null`, если профиль ещё не создавался. */
+export interface AdminAccountProfile {
+  readonly displayName: string | null;
+  readonly phone: string | null;
+  readonly avatarUrl: string | null;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface AdminAccountDetail extends AdminAccount {
+  readonly profile: AdminAccountProfile | null;
+}
+
+export interface AdminAccountList {
+  readonly items: readonly AdminAccount[];
+  readonly nextCursor: string | null;
+}
+
+export interface AdminAccountListQuery {
+  /** Подстрока email, регистронезависимо. */
+  readonly q?: string;
+  readonly status?: AccountStatus;
+  readonly role?: Role;
+  readonly cursor?: string;
+  readonly limit?: number;
+}
+
+/**
+ * Заказ в админском списке (этап 6 «Демо v2»): поля `Order` без позиций и истории
+ * плюс подпись бренда. Детали карточки — полный `Order`.
+ */
+export type AdminOrderSummary = Pick<
+  Order,
+  | 'id'
+  | 'number'
+  | 'status'
+  | 'totalMinor'
+  | 'shopId'
+  | 'buyerUserId'
+  | 'buyerContacts'
+  | 'createdAt'
+  | 'paidAt'
+  | 'shippedAt'
+  | 'completedAt'
+> & {
+  readonly shopName: string | null;
+  readonly shopSlug: string | null;
+};
+
+export interface AdminOrderList {
+  readonly items: readonly AdminOrderSummary[];
+  readonly nextCursor: string | null;
+}
+
+export interface AdminOrderListQuery {
+  /** Подстрока номера заказа, регистронезависимо. */
+  readonly q?: string;
+  readonly status?: OrderStatus;
+  readonly shopId?: string;
+  readonly buyerUserId?: string;
+  readonly cursor?: string;
+  readonly limit?: number;
 }

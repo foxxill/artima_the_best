@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Order } from '../../api/orders-types';
 import { listOrders } from '../../api/orders';
-import { getProfile } from '../../api/profile';
+import { getProfile, updateProfile } from '../../api/profile';
 import type { Profile } from '../../api/types';
 import { ProfilePage } from './ProfilePage';
 
@@ -122,5 +122,22 @@ describe('ProfilePage', () => {
 
     expect(await screen.findByText('HM-2026-000001')).toBeInTheDocument();
     expect(screen.getByText(/Керамика у моря/)).toBeInTheDocument();
+  });
+
+  it('показывает ошибку телефона рядом с полем и не вызывает API', async () => {
+    renderPage();
+
+    const phone = await screen.findByLabelText(/Телефон/);
+    expect(phone).toHaveAttribute('type', 'tel');
+    expect(phone).toHaveAttribute('autocomplete', 'tel');
+
+    fireEvent.change(phone, { target: { value: 'abc' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+
+    expect(
+      await screen.findByText('Телефон: цифры, пробел, скобки и дефис'),
+    ).toBeInTheDocument();
+    expect(phone).toHaveAttribute('aria-invalid', 'true');
+    await waitFor(() => expect(vi.mocked(updateProfile)).not.toHaveBeenCalled());
   });
 });

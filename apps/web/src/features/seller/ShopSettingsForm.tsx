@@ -4,6 +4,7 @@ import type { UploadedImage } from '../../api/media';
 import type { Shop } from '../../api/types';
 import { minorToRublesInput, parseRubles } from '../../lib/money';
 import { ErrorBox } from '../../ui/PageState';
+import { useToast } from '../../ui/Toaster';
 import { ImageField } from './ImageField';
 import { useUpdateMyShop } from './queries';
 
@@ -54,6 +55,7 @@ function isHttpLink(value: string): boolean {
 
 export function ShopSettingsForm({ shop, onClose }: { readonly shop: Shop; readonly onClose: () => void }) {
   const update = useUpdateMyShop();
+  const toast = useToast();
   const [error, setError] = useState<unknown>(null);
   const [logo, setLogo] = useState<UploadedImage | null>(null);
   const [cover, setCover] = useState<UploadedImage | null>(null);
@@ -119,6 +121,7 @@ export function ShopSettingsForm({ shop, onClose }: { readonly shop: Shop; reado
         ...(logo ? { logoMediaId: logo.mediaId } : {}),
         ...(cover ? { coverMediaId: cover.mediaId } : {}),
       });
+      toast.success('Настройки бренда сохранены');
       onClose();
     } catch (submitError) {
       setError(submitError);
@@ -140,6 +143,7 @@ export function ShopSettingsForm({ shop, onClose }: { readonly shop: Shop; reado
         <label className="block text-sm">
           Город
           <input
+            autoComplete="address-level2"
             className="mt-1 w-full rounded-card border border-line px-3 py-2"
             {...register('city')}
           />
@@ -147,6 +151,9 @@ export function ShopSettingsForm({ shop, onClose }: { readonly shop: Shop; reado
         <label className="block text-sm">
           Телефон для покупателей
           <input
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
             className="mt-1 w-full rounded-card border border-line px-3 py-2"
             {...register('contactPhone')}
           />
@@ -154,6 +161,7 @@ export function ShopSettingsForm({ shop, onClose }: { readonly shop: Shop; reado
         <label className="block text-sm">
           Адрес самовывоза
           <input
+            autoComplete="street-address"
             className="mt-1 w-full rounded-card border border-line px-3 py-2"
             {...register('pickupAddress')}
           />
@@ -227,6 +235,9 @@ export function ShopSettingsForm({ shop, onClose }: { readonly shop: Shop; reado
         <label className="block text-sm">
           Сайт бренда
           <input
+            type="url"
+            inputMode="url"
+            autoComplete="url"
             placeholder="https://example.com"
             className="mt-1 w-full rounded-card border border-line px-3 py-2"
             {...register('websiteUrl')}
@@ -236,6 +247,7 @@ export function ShopSettingsForm({ shop, onClose }: { readonly shop: Shop; reado
           Соцсети
           <textarea
             rows={3}
+            autoComplete="off"
             placeholder={'Одна ссылка на строку, например https://t.me/brand'}
             className="mt-1 w-full rounded-card border border-line px-3 py-2"
             {...register('socialLinks')}

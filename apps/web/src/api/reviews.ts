@@ -1,5 +1,8 @@
 import { apiRequest } from './client';
 import type {
+  AdminReviewItem,
+  AdminReviewList,
+  AdminReviewListQuery,
   OwnReview,
   ReviewEligibility,
   ReviewList,
@@ -33,4 +36,34 @@ export function hideReview(reviewId: string, input: ReviewModerationInput): Prom
     method: 'POST',
     body: JSON.stringify(input),
   });
+}
+
+/** Список отзывов для модерации (этап 3 «Демо v2»): без параметров API отдаёт скрытые. */
+export function listAdminReviews(query: AdminReviewListQuery = {}): Promise<AdminReviewList> {
+  const params = new URLSearchParams();
+  if (query.status) {
+    params.set('status', query.status);
+  }
+  if (query.cursor) {
+    params.set('cursor', query.cursor);
+  }
+  if (query.limit !== undefined) {
+    params.set('limit', String(query.limit));
+  }
+  const search = params.toString();
+  return apiRequest<AdminReviewList>(`/admin/reviews${search ? `?${search}` : ''}`);
+}
+
+/** Возврат отзыва на витрину: внутренняя причина обязательна. */
+export function restoreReview(
+  reviewId: string,
+  input: ReviewModerationInput,
+): Promise<AdminReviewItem> {
+  return apiRequest<AdminReviewItem>(
+    `/admin/reviews/${encodeURIComponent(reviewId)}/restore`,
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    },
+  );
 }

@@ -54,6 +54,17 @@ export function listSellerOrders(): Promise<Order[]> {
   return apiRequest<Order[]>('/seller/orders');
 }
 
+export function getSellerOrder(orderId: string): Promise<Order> {
+  return apiRequest<Order>(`/seller/orders/${encodeURIComponent(orderId)}`);
+}
+
+export function cancelSellerOrder(orderId: string, reason?: string): Promise<Order> {
+  return apiRequest<Order>(`/seller/orders/${encodeURIComponent(orderId)}/cancel`, {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
+  });
+}
+
 export function shipOrder(
   orderId: string,
   input: { readonly carrierName?: string; readonly trackingNumber?: string },

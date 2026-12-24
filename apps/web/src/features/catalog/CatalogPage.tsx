@@ -116,7 +116,7 @@ export function CatalogPage() {
       {searching && search.data?.degraded ? (
         <div
           role="status"
-          className="border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+          className="border border-status-pending-border bg-status-pending-bg px-4 py-3 text-sm text-status-pending-text"
         >
           AI-поиск недоступен — показываем результаты по словам.
         </div>

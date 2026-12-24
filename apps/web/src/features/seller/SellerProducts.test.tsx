@@ -38,6 +38,7 @@ const product: SellerProduct = {
   materials: ['шерсть'],
   tags: ['уют'],
   imageUrls: [],
+  imageMediaIds: [],
   status: 'PUBLISHED',
   isHidden: false,
   moderationHiddenAt: null,

@@ -10,10 +10,10 @@ export const ORDER_STATUS_LABEL: Readonly<Record<OrderStatus, string>> = {
 };
 
 export const ORDER_STATUS_CLASS: Readonly<Record<OrderStatus, string>> = {
-  PENDING_PAYMENT: 'bg-amber-50 text-amber-800 border-amber-200',
-  PAID: 'bg-sky-50 text-sky-800 border-sky-200',
-  SHIPPED: 'bg-indigo-50 text-indigo-800 border-indigo-200',
-  COMPLETED: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-  CANCELLED: 'bg-line/40 text-muted border-line',
-  REFUNDED: 'bg-line/40 text-muted border-line',
+  PENDING_PAYMENT: 'bg-status-pending-bg text-status-pending-text border-status-pending-border',
+  PAID: 'bg-status-info-bg text-status-info-text border-status-info-border',
+  SHIPPED: 'bg-status-progress-bg text-status-progress-text border-status-progress-border',
+  COMPLETED: 'bg-status-success-bg text-status-success-text border-status-success-border',
+  CANCELLED: 'bg-status-muted-bg text-status-muted-text border-status-muted-border',
+  REFUNDED: 'bg-status-muted-bg text-status-muted-text border-status-muted-border',
 };

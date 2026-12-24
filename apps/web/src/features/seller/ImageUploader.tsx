@@ -1,7 +1,9 @@
 import { useRef, useState } from 'react';
+import { ApiError } from '../../api/client';
 import {
   ALLOWED_IMAGE_TYPES,
   MAX_PRODUCT_IMAGES,
+  deleteMedia,
   uploadImage,
   type UploadedImage,
 } from '../../api/media';
@@ -10,16 +12,50 @@ interface ImageUploaderProps {
   readonly images: readonly UploadedImage[];
   readonly disabled?: boolean;
   readonly onChange: (images: UploadedImage[]) => void;
+  /**
+   * Файл уже привязан к сохранённому товару (`409 MEDIA_IN_USE`): из формы фото
+   * убирается, а удалить файл можно только после сохранения — родитель повторяет
+   * `DELETE` после успешного PATCH.
+   */
+  readonly onDeferredDelete?: (image: UploadedImage) => void;
 }
 
 /**
  * Загрузка фото товара: файл уходит напрямую в S3/MinIO по presigned URL,
  * API получает только `mediaId`. Порядок задаёт галерею, первый файл — обложка.
+ * При удалении фото файл удаляется через `DELETE /media/:id`.
  */
-export function ImageUploader({ images, disabled = false, onChange }: ImageUploaderProps) {
+export function ImageUploader({
+  images,
+  disabled = false,
+  onChange,
+  onDeferredDelete,
+}: ImageUploaderProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(0);
+  const [removingId, setRemovingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const remove = async (image: UploadedImage) => {
+    setError(null);
+    setNotice(null);
+    setRemovingId(image.mediaId);
+    try {
+      await deleteMedia(image.mediaId);
+    } catch (removeError) {
+      if (removeError instanceof ApiError && removeError.code === 'MEDIA_IN_USE') {
+        onDeferredDelete?.(image);
+        setNotice('Фото убрано из галереи — файл удалится после сохранения товара');
+      } else {
+        // Файл не удалился сразу — его добьёт фоновая очистка осиротевших медиа.
+        setNotice('Не удалось удалить файл — его удалит фоновая очистка');
+      }
+    } finally {
+      setRemovingId(null);
+    }
+    onChange(images.filter((item) => item.mediaId !== image.mediaId));
+  };
 
   const handleFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) {
@@ -99,7 +135,16 @@ export function ImageUploader({ images, disabled = false, onChange }: ImageUploa
         </span>
       </div>
 
-      {error ? <p className="text-sm text-red-700">{error}</p> : null}
+      {error ? (
+        <p role="alert" className="text-sm font-medium text-signal">
+          {error}
+        </p>
+      ) : null}
+      {notice ? (
+        <p role="status" className="text-sm text-muted">
+          {notice}
+        </p>
+      ) : null}
 
       {images.length > 0 ? (
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -111,6 +156,9 @@ export function ImageUploader({ images, disabled = false, onChange }: ImageUploa
               <img
                 src={image.thumbUrl}
                 alt={`Фото ${index + 1}`}
+                width={320}
+                height={320}
+                decoding="async"
                 className="aspect-square w-full object-cover"
                 loading="lazy"
               />
@@ -142,9 +190,9 @@ export function ImageUploader({ images, disabled = false, onChange }: ImageUploa
               <button
                 type="button"
                 aria-label="Удалить фото"
-                disabled={disabled}
-                onClick={() => onChange(images.filter((item) => item.mediaId !== image.mediaId))}
-                className="absolute bottom-1 right-1 rounded bg-paper/90 px-1.5 text-xs text-red-700 disabled:opacity-40"
+                disabled={disabled || removingId === image.mediaId}
+                onClick={() => void remove(image)}
+                className="absolute bottom-1 right-1 rounded bg-paper/90 px-1.5 text-xs text-signal disabled:opacity-40"
               >
                 ✕
               </button>

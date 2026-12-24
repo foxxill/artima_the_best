@@ -1,8 +1,14 @@
 import { useFieldArray, useForm } from 'react-hook-form';
 import { useState } from 'react';
+import { z } from 'zod';
+import { MAX_PRODUCT_IMAGES, deleteMedia, type UploadedImage } from '../../api/media';
 import type { SellerProduct } from '../../api/types';
 import { minorToRublesInput, parseRubles } from '../../lib/money';
 import { ErrorBox } from '../../ui/PageState';
+import { useToast } from '../../ui/Toaster';
+import { flattenCategories } from '../catalog/categories';
+import { useCategories } from '../catalog/queries';
+import { ImageUploader } from './ImageUploader';
 import { useUpdateProduct } from './queries';
 
 interface EditVariantValues {
@@ -15,20 +21,25 @@ interface EditVariantValues {
 }
 
 interface EditValues {
+  readonly categoryId: string;
   readonly title: string;
   readonly description: string;
   readonly materials: string;
   readonly tags: string;
+  readonly imageUrls: string;
   readonly leadTimeDays: string;
   readonly variants: EditVariantValues[];
 }
 
 function toDefaults(product: SellerProduct): EditValues {
   return {
+    categoryId: product.categoryId,
     title: product.title,
     description: product.description,
     materials: product.materials.join(', '),
     tags: product.tags.join(', '),
+    // Внешние ссылки идут в галерее после файлов `media`.
+    imageUrls: product.imageUrls.slice(product.imageMediaIds.length).join('\n'),
     leadTimeDays: product.leadTimeDays === null ? '' : String(product.leadTimeDays),
     variants: product.variants
       .filter((variant) => variant.isActive)
@@ -43,9 +54,24 @@ function toDefaults(product: SellerProduct): EditValues {
   };
 }
 
+/** Файлы `media` в порядке галереи: URL берётся из той же проекции `imageUrls`. */
+function toInitialImages(product: SellerProduct): UploadedImage[] {
+  return product.imageMediaIds.map((mediaId, index) => {
+    const url = product.imageUrls[index] ?? '';
+    return { mediaId, url, thumbUrl: url, width: 0, height: 0 };
+  });
+}
+
 function toCommaList(value: string): string[] {
   return value
     .split(',')
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+}
+
+function toLines(value: string): string[] {
+  return value
+    .split('\n')
     .map((item) => item.trim())
     .filter((item) => item.length > 0);
 }
@@ -59,15 +85,24 @@ export function ProductEditForm({
   readonly onClose: () => void;
 }) {
   const update = useUpdateProduct();
+  const toast = useToast();
+  const categories = useCategories();
+  const [images, setImages] = useState<UploadedImage[]>(() => toInitialImages(product));
+  const [deferredDeleteIds, setDeferredDeleteIds] = useState<string[]>([]);
   const [error, setError] = useState<unknown>(null);
   const { register, handleSubmit, control } = useForm<EditValues>({
     defaultValues: toDefaults(product),
   });
   const variants = useFieldArray({ control, name: 'variants' });
+  const categoriesOptions = flattenCategories(categories.data ?? []);
 
   const onSubmit = handleSubmit(async (values) => {
     setError(null);
 
+    if (values.categoryId.trim().length === 0) {
+      setError(new Error('Выберите категорию'));
+      return;
+    }
     if (values.title.trim().length < 3) {
       setError(new Error('Название от 3 символов'));
       return;
@@ -84,6 +119,17 @@ export function ProductEditForm({
     const leadTimeDays = parseLeadTime(values.leadTimeDays);
     if (leadTimeDays === INVALID_LEAD_TIME) {
       setError(new Error('Срок изготовления: целое число от 0 до 60'));
+      return;
+    }
+
+    const imageUrls = toLines(values.imageUrls);
+    if (imageUrls.length + images.length > MAX_PRODUCT_IMAGES) {
+      setError(new Error(`Фотографий не больше ${MAX_PRODUCT_IMAGES}`));
+      return;
+    }
+    const badUrl = imageUrls.find((url) => !z.httpUrl().safeParse(url).success);
+    if (badUrl) {
+      setError(new Error(`Ссылка на фото некорректна: ${badUrl}`));
       return;
     }
 
@@ -129,14 +175,27 @@ export function ProductEditForm({
       await update.mutateAsync({
         productId: product.id,
         body: {
+          categoryId: values.categoryId,
           title: values.title.trim(),
           description: values.description.trim(),
           materials: toCommaList(values.materials),
           tags: toCommaList(values.tags),
+          // Оба массива вместе: сервер не потеряет привязки к `media`.
+          imageUrls,
+          imageMediaIds: images.map((image) => image.mediaId),
           leadTimeDays,
           variants: variantsPayload,
         },
       });
+      // Фото, снятые с сохранённой галереи, теперь свободны — удаляем файлы.
+      // Ошибку не показываем: осиротевший файл добьёт фоновая очистка медиа.
+      if (deferredDeleteIds.length > 0) {
+        await Promise.all(
+          deferredDeleteIds.map((mediaId) => deleteMedia(mediaId).catch(() => undefined)),
+        );
+        setDeferredDeleteIds([]);
+      }
+      toast.success('Изменения товара сохранены');
       onClose();
     } catch (submitError) {
       setError(submitError);
@@ -151,6 +210,23 @@ export function ProductEditForm({
       <h4 className="text-sm font-semibold uppercase tracking-wide text-muted">
         Редактирование
       </h4>
+
+      <label className="block text-sm">
+        Категория
+        <select
+          className="mt-1 w-full rounded-card border border-line px-3 py-2 disabled:opacity-50"
+          disabled={categories.isPending}
+          {...register('categoryId')}
+        >
+          <option value="">— выберите —</option>
+          {categoriesOptions.map((option) => (
+            <option key={option.id} value={option.id}>
+              {`${'— '.repeat(option.depth)}${option.name}`}
+            </option>
+          ))}
+        </select>
+      </label>
+      {categories.error ? <ErrorBox error={categories.error} /> : null}
 
       <label className="block text-sm">
         Название
@@ -192,6 +268,29 @@ export function ProductEditForm({
             {...register('leadTimeDays')}
           />
         </label>
+      </div>
+
+      <div className="space-y-2 text-sm">
+        <span className="block">
+          Фото — загрузите файлы (до {MAX_PRODUCT_IMAGES}) или вставьте ссылки
+        </span>
+        <ImageUploader
+          images={images}
+          disabled={update.isPending}
+          onChange={setImages}
+          onDeferredDelete={(image) =>
+            setDeferredDeleteIds((ids) =>
+              ids.includes(image.mediaId) ? ids : [...ids, image.mediaId],
+            )
+          }
+        />
+        <textarea
+          rows={2}
+          aria-label="Ссылки на фото"
+          className="w-full rounded-card border border-line px-3 py-2"
+          placeholder="https://example.com/photo.jpg — по одной в строке"
+          {...register('imageUrls')}
+        />
       </div>
 
       <div className="space-y-2">

@@ -1,11 +1,18 @@
 import { useState } from 'react';
 import type { Order } from '../../api/orders-types';
 import { formatMinor } from '../../lib/money';
+import { Button } from '../../ui/Button';
 import { Chip } from '../../ui/Chip';
 import { EmptyState, ErrorBox, PageLoading } from '../../ui/PageState';
 import { SellerNav } from '../seller/SellerNav';
-import { useCancelOrder, useSellerOrders, useShipOrder } from './queries';
+import {
+  useCancelSellerOrder,
+  useSellerOrder,
+  useSellerOrders,
+  useShipOrder,
+} from './queries';
 import { OrderStatusBadge } from './OrderStatusBadge';
+import { ORDER_STATUS_LABEL } from './status';
 
 type OrderFilter = 'ALL' | 'PAID' | 'SHIPPED' | 'COMPLETED';
 
@@ -83,10 +90,11 @@ export function SellerOrdersPage() {
 
 function SellerOrderCard({ order }: { order: Order }) {
   const ship = useShipOrder();
-  const cancel = useCancelOrder();
+  const cancel = useCancelSellerOrder();
   const [carrier, setCarrier] = useState(order.carrierName ?? '');
   const [tracking, setTracking] = useState(order.trackingNumber ?? '');
   const [error, setError] = useState<unknown>(null);
+  const [expanded, setExpanded] = useState(false);
   const pending = ship.isPending || cancel.isPending;
 
   async function submitShip() {
@@ -136,6 +144,19 @@ function SellerOrderCard({ order }: { order: Order }) {
         ))}
       </ul>
 
+      <div className="flex flex-wrap gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((value) => !value)}
+        >
+          {expanded ? 'Свернуть' : 'Подробнее'}
+        </Button>
+      </div>
+
+      {expanded ? <SellerOrderDetails orderId={order.id} /> : null}
+
       {error ? <ErrorBox error={error} /> : null}
 
       {order.status === 'PAID' ? (
@@ -161,22 +182,12 @@ function SellerOrderCard({ order }: { order: Order }) {
             </label>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              disabled={pending}
-              onClick={() => void submitShip()}
-              className="rounded-card bg-ink px-4 py-2 text-sm font-medium text-paper hover:bg-ink/90 disabled:opacity-50"
-            >
+            <Button size="sm" disabled={pending} onClick={() => void submitShip()}>
               {ship.isPending ? 'Отправляем…' : 'Отметить отправленным'}
-            </button>
-            <button
-              type="button"
-              disabled={pending}
-              onClick={() => void cancelOrder()}
-              className="rounded-card border border-line px-4 py-2 text-sm hover:bg-line/30 disabled:opacity-50"
-            >
+            </Button>
+            <Button variant="outline" size="sm" disabled={pending} onClick={() => void cancelOrder()}>
               Отменить заказ
-            </button>
+            </Button>
           </div>
         </div>
       ) : null}
@@ -191,5 +202,77 @@ function SellerOrderCard({ order }: { order: Order }) {
         </div>
       ) : null}
     </section>
+  );
+}
+
+/** Детали заказа: грузятся отдельным seller-запросом при раскрытии карточки. */
+function SellerOrderDetails({ orderId }: { readonly orderId: string }) {
+  const details = useSellerOrder(orderId);
+
+  if (details.isPending) {
+    return <p className="text-sm text-muted">Загружаем детали заказа…</p>;
+  }
+  if (details.error) {
+    return <ErrorBox error={details.error} />;
+  }
+  const order = details.data;
+  if (!order) {
+    return null;
+  }
+
+  return (
+    <div className="space-y-3 rounded-card border border-line bg-paper p-4 text-sm">
+      <dl className="grid gap-2 sm:grid-cols-2">
+        <div>
+          <dt className="text-muted">Покупатель</dt>
+          <dd>
+            {order.buyerContacts?.name ?? '—'}
+            {order.buyerContacts?.phone ? ` · ${order.buyerContacts.phone}` : ''}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-muted">Доставка</dt>
+          <dd>
+            {order.shippingMethodName}
+            {order.shippingAddress?.line ? ` · ${order.shippingAddress.line}` : ''}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-muted">Товары</dt>
+          <dd className="tabular-nums">{formatMinor(order.itemsTotalMinor)}</dd>
+        </div>
+        <div>
+          <dt className="text-muted">Доставка</dt>
+          <dd className="tabular-nums">{formatMinor(order.shippingCostMinor)}</dd>
+        </div>
+        <div>
+          <dt className="text-muted">Комиссия платформы</dt>
+          <dd className="tabular-nums">{formatMinor(order.platformFeeMinor)}</dd>
+        </div>
+        <div>
+          <dt className="text-muted">Выплата бренду</dt>
+          <dd className="tabular-nums">{formatMinor(order.sellerPayoutMinor)}</dd>
+        </div>
+      </dl>
+
+      {order.cancelReason ? (
+        <p className="text-sm text-signal">Причина отмены: {order.cancelReason}</p>
+      ) : null}
+
+      {order.history.length > 0 ? (
+        <div>
+          <h3 className="label-micro">История</h3>
+          <ol className="mt-1 space-y-1 text-muted">
+            {order.history.map((entry) => (
+              <li key={entry.id}>
+                {new Date(entry.createdAt).toLocaleString('ru-RU')} ·{' '}
+                {ORDER_STATUS_LABEL[entry.toStatus]}
+                {entry.reason ? ` · ${entry.reason}` : ''}
+              </li>
+            ))}
+          </ol>
+        </div>
+      ) : null}
+    </div>
   );
 }

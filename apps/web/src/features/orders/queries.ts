@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   cancelOrder,
+  cancelSellerOrder,
   completeOrder,
   createCheckout,
   getOrder,
+  getSellerOrder,
   listOrders,
   listSellerOrders,
   payOrder,
@@ -16,6 +18,7 @@ import { recommendationsKey } from '../recommendations/queries';
 export const ordersKey = ['orders'] as const;
 export const sellerOrdersKey = ['seller-orders'] as const;
 export const orderKey = (id: string) => ['order', id] as const;
+export const sellerOrderKey = (id: string) => ['seller-order', id] as const;
 
 export function useOrders() {
   return useQuery({
@@ -43,6 +46,16 @@ export function useOrder(id: string | undefined) {
   });
 }
 
+/** Детали заказа бренда: грузятся только при раскрытии карточки. */
+export function useSellerOrder(id: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: sellerOrderKey(id ?? ''),
+    queryFn: () => getSellerOrder(id ?? ''),
+    enabled: Boolean(id) && enabled,
+    retry: false,
+  });
+}
+
 function useInvalidateOrders() {
   const client = useQueryClient();
   return async () => {
@@ -50,6 +63,7 @@ function useInvalidateOrders() {
       client.invalidateQueries({ queryKey: ordersKey }),
       client.invalidateQueries({ queryKey: sellerOrdersKey }),
       client.invalidateQueries({ queryKey: ['order'] }),
+      client.invalidateQueries({ queryKey: ['seller-order'] }),
       client.invalidateQueries({ queryKey: recommendationsKey }),
     ]);
   };
@@ -102,6 +116,22 @@ export function useCancelOrder() {
   return useMutation({
     mutationFn: (input: { readonly orderId: string; readonly reason?: string }) =>
       cancelOrder(input.orderId, input.reason),
+    onSuccess: async () => {
+      await Promise.all([
+        invalidate(),
+        client.invalidateQueries({ queryKey: cartKey }),
+      ]);
+    },
+  });
+}
+
+/** Отмена заказа продавцом: идёт через seller-маршрут, чтобы вернуть остаток. */
+export function useCancelSellerOrder() {
+  const invalidate = useInvalidateOrders();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { readonly orderId: string; readonly reason?: string }) =>
+      cancelSellerOrder(input.orderId, input.reason),
     onSuccess: async () => {
       await Promise.all([
         invalidate(),

@@ -2,11 +2,16 @@ import { Route, Routes } from 'react-router';
 import { AppLayout } from './AppLayout';
 import { RequireAuth } from './RequireAuth';
 import { RequireRole } from './RequireRole';
+import { ToastProvider } from '../ui/Toaster';
 import { AdminIndex, AdminLayout } from '../features/admin/AdminLayout';
 import { AdminProductsPage } from '../features/admin/AdminProductsPage';
 import { BrandQueuePage } from '../features/admin/BrandQueuePage';
 import { BrandReviewPage } from '../features/admin/BrandReviewPage';
 import { CollectionsPage } from '../features/admin/CollectionsPage';
+import { CategoriesPage } from '../features/admin/CategoriesPage';
+import { BuyersPage } from '../features/admin/BuyersPage';
+import { AdminOrdersPage } from '../features/admin/AdminOrdersPage';
+import { ReviewsPage } from '../features/admin/ReviewsPage';
 import { StaffPage } from '../features/admin/StaffPage';
 import { LoginPage } from '../features/auth/LoginPage';
 import { RegisterPage } from '../features/auth/RegisterPage';
@@ -32,6 +37,14 @@ import { ShopPage } from '../features/shop/ShopPage';
 import { STAFF_ROLES } from '../features/profile/roles';
 
 export function App() {
+  return (
+    <ToastProvider>
+      <AppRoutes />
+    </ToastProvider>
+  );
+}
+
+function AppRoutes() {
   return (
     <Routes>
       <Route element={<AppLayout />}>
@@ -164,6 +177,38 @@ export function App() {
             element={
               <RequireRole roles={['ADMIN', 'MODERATOR']}>
                 <AdminProductsPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="reviews"
+            element={
+              <RequireRole roles={['ADMIN', 'MODERATOR']}>
+                <ReviewsPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="categories"
+            element={
+              <RequireRole roles={['ADMIN']}>
+                <CategoriesPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="buyers"
+            element={
+              <RequireRole roles={['ADMIN', 'MODERATOR']}>
+                <BuyersPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="orders"
+            element={
+              <RequireRole roles={['ADMIN']}>
+                <AdminOrdersPage />
               </RequireRole>
             }
           />

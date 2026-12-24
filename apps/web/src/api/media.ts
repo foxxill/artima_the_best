@@ -47,6 +47,14 @@ export function completeUpload(mediaId: string): Promise<CompletedMedia> {
 }
 
 /**
+ * Удаление файла продавцом. Привязанный к товару файл API не удалит:
+ * `409 MEDIA_IN_USE` — сначала уберите фото из сохранённой галереи.
+ */
+export function deleteMedia(mediaId: string): Promise<void> {
+  return apiRequest<void>(`/media/${encodeURIComponent(mediaId)}`, { method: 'DELETE' });
+}
+
+/**
  * Три шага baseline §11.2: intent → PUT напрямую в S3/MinIO → complete.
  * Файл не идёт через API, поэтому фото не нагружают backend и не упираются
  * в лимит тела запроса Nest.

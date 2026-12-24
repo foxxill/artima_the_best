@@ -28,6 +28,7 @@ const item: AdminProductItem = {
     materials: ['шерсть'],
     tags: [],
     imageUrls: [],
+    imageMediaIds: [],
     status: 'PUBLISHED',
     isHidden: false,
     moderationHiddenAt: null,

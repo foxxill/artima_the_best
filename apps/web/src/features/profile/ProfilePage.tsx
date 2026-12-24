@@ -2,11 +2,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link } from 'react-router';
+import { z } from 'zod';
 import { getProfile, updateProfile, type ProfilePatch } from '../../api/profile';
 import { useSession } from '../../app/session';
 import { formatMinor } from '../../lib/money';
 import { Button, buttonClass } from '../../ui/Button';
 import { EmptyState, ErrorBox, PageLoading } from '../../ui/PageState';
+import { useToast } from '../../ui/Toaster';
 import { OrderStatusBadge } from '../orders/OrderStatusBadge';
 import { useOrders } from '../orders/queries';
 import { AccountNav } from './AccountNav';
@@ -18,15 +20,43 @@ interface ProfileForm {
   avatarUrl: string;
 }
 
+type ProfileField = keyof ProfileForm;
+
+/** Ограничения зеркалят `update-profile.dto.ts` на API; пустая строка означает «очистить». */
+const profileSchema = z.object({
+  displayName: z.string().trim().max(80, 'Имя не длиннее 80 символов'),
+  phone: z
+    .string()
+    .trim()
+    .refine(
+      (value) => value.length === 0 || /^\+?[0-9 ()-]{7,20}$/.test(value),
+      'Телефон: цифры, пробел, скобки и дефис',
+    ),
+  avatarUrl: z
+    .string()
+    .trim()
+    .refine(
+      (value) => value.length === 0 || z.httpUrl().safeParse(value).success,
+      'Ссылка на аватар: http(s)-адрес',
+    ),
+});
+
+const FIELD_IDS: Record<ProfileField, string> = {
+  displayName: 'profile-display-name',
+  phone: 'profile-phone',
+  avatarUrl: 'profile-avatar-url',
+};
+
 export function ProfilePage() {
   const session = useSession();
   const client = useQueryClient();
+  const toast = useToast();
   const profileQuery = useQuery({ queryKey: ['profile'], queryFn: getProfile });
   const orders = useOrders();
   const [error, setError] = useState<unknown>(null);
-  const [saved, setSaved] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<ProfileField, string>>>({});
 
-  const { register, handleSubmit, reset, formState } = useForm<ProfileForm>({
+  const { register, handleSubmit, reset, formState, setFocus } = useForm<ProfileForm>({
     defaultValues: { displayName: '', phone: '', avatarUrl: '' },
   });
 
@@ -44,17 +74,36 @@ export function ProfilePage() {
     mutationFn: updateProfile,
     onSuccess: (updated) => {
       client.setQueryData(['profile'], updated);
-      setSaved(true);
+      toast.success('Профиль сохранён');
     },
   });
 
   const onSubmit = handleSubmit(async (values) => {
-    setSaved(false);
     setError(null);
+
+    const parsed = profileSchema.safeParse(values);
+    if (!parsed.success) {
+      const nextErrors: Partial<Record<ProfileField, string>> = {};
+      const order: readonly ProfileField[] = ['displayName', 'phone', 'avatarUrl'];
+      for (const field of order) {
+        const issue = parsed.error.issues.find((item) => item.path[0] === field);
+        if (issue) {
+          nextErrors[field] = issue.message;
+        }
+      }
+      setFieldErrors(nextErrors);
+      const first = order.find((field) => nextErrors[field] !== undefined);
+      if (first) {
+        setFocus(first);
+      }
+      return;
+    }
+
+    setFieldErrors({});
     const patch: ProfilePatch = {
-      displayName: values.displayName.trim() === '' ? null : values.displayName.trim(),
-      phone: values.phone.trim() === '' ? null : values.phone.trim(),
-      avatarUrl: values.avatarUrl.trim() === '' ? null : values.avatarUrl.trim(),
+      displayName: parsed.data.displayName === '' ? null : parsed.data.displayName,
+      phone: parsed.data.phone === '' ? null : parsed.data.phone,
+      avatarUrl: parsed.data.avatarUrl === '' ? null : parsed.data.avatarUrl,
     };
 
     try {
@@ -132,46 +181,87 @@ export function ProfilePage() {
             </p>
           </div>
 
-          <form onSubmit={onSubmit} className="space-y-4">
-            <label className="block text-sm">
+          <form onSubmit={onSubmit} className="space-y-4" noValidate>
+            <label className="block text-sm" htmlFor={FIELD_IDS.displayName}>
               Имя
               <input
+                id={FIELD_IDS.displayName}
+                autoComplete="name"
+                aria-invalid={fieldErrors.displayName ? true : undefined}
+                aria-describedby={
+                  fieldErrors.displayName ? `${FIELD_IDS.displayName}-error` : undefined
+                }
                 className="mt-1 w-full rounded-card border border-line px-3 py-2"
                 placeholder="Как к вам обращаться"
                 {...register('displayName')}
               />
-              <span className="mt-1 block text-xs text-muted">
-                Имя видит бренд в заказе и вы — в кабинете.
-              </span>
+              {fieldErrors.displayName ? (
+                <span
+                  id={`${FIELD_IDS.displayName}-error`}
+                  className="mt-1 block text-xs font-medium text-signal"
+                >
+                  {fieldErrors.displayName}
+                </span>
+              ) : (
+                <span className="mt-1 block text-xs text-muted">
+                  Имя видит бренд в заказе и вы — в кабинете.
+                </span>
+              )}
             </label>
 
-            <label className="block text-sm">
+            <label className="block text-sm" htmlFor={FIELD_IDS.phone}>
               Телефон
               <input
+                id={FIELD_IDS.phone}
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                aria-invalid={fieldErrors.phone ? true : undefined}
+                aria-describedby={fieldErrors.phone ? `${FIELD_IDS.phone}-error` : undefined}
                 className="mt-1 w-full rounded-card border border-line px-3 py-2"
                 placeholder="+7 900 000-00-00"
                 {...register('phone')}
               />
+              {fieldErrors.phone ? (
+                <span
+                  id={`${FIELD_IDS.phone}-error`}
+                  className="mt-1 block text-xs font-medium text-signal"
+                >
+                  {fieldErrors.phone}
+                </span>
+              ) : null}
             </label>
 
-            <label className="block text-sm">
+            <label className="block text-sm" htmlFor={FIELD_IDS.avatarUrl}>
               Ссылка на аватар
               <input
+                id={FIELD_IDS.avatarUrl}
+                type="url"
+                inputMode="url"
+                autoComplete="url"
+                aria-invalid={fieldErrors.avatarUrl ? true : undefined}
+                aria-describedby={
+                  fieldErrors.avatarUrl ? `${FIELD_IDS.avatarUrl}-error` : undefined
+                }
                 className="mt-1 w-full rounded-card border border-line px-3 py-2"
                 placeholder="https://example.com/avatar.png"
                 {...register('avatarUrl')}
               />
-              <span className="mt-1 block text-xs text-muted">
-                Пока аватар задаётся ссылкой на изображение.
-              </span>
+              {fieldErrors.avatarUrl ? (
+                <span
+                  id={`${FIELD_IDS.avatarUrl}-error`}
+                  className="mt-1 block text-xs font-medium text-signal"
+                >
+                  {fieldErrors.avatarUrl}
+                </span>
+              ) : (
+                <span className="mt-1 block text-xs text-muted">
+                  Пока аватар задаётся ссылкой на изображение.
+                </span>
+              )}
             </label>
 
             {error ? <ErrorBox error={error} /> : null}
-            {saved ? (
-              <p className="rounded-card border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                Профиль сохранён.
-              </p>
-            ) : null}
 
             <Button
               type="submit"

@@ -63,7 +63,10 @@ function CategoryTile({ node }: { readonly node: Category }) {
               src={src}
               alt=""
               aria-hidden="true"
+              width={600}
+              height={450}
               loading="lazy"
+              decoding="async"
               className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
             />
           ) : (

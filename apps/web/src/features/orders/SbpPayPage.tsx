@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { listOrders } from '../../api/orders';
 import type { Order } from '../../api/orders-types';
 import { formatMinor } from '../../lib/money';
+import { Button } from '../../ui/Button';
 import { ErrorBox, PageLoading } from '../../ui/PageState';
 import { checkoutPosition, findNextUnpaidOrder } from './nextUnpaid';
 import { useOrder, useOrders, usePayOrder } from './queries';
@@ -69,7 +70,9 @@ function SbpPayView({ id }: { readonly id: string }) {
         <Link to={`/orders/${data.id}`} className="text-sm text-muted">
           ← К заказу
         </Link>
-        <h1 className="mt-1 font-display text-2xl font-semibold tracking-tight">Оплата через СБП</h1>
+        <h1 className="mt-1 font-display text-3xl font-extrabold tracking-[-0.03em]">
+          Оплата через СБП
+        </h1>
         {position && position.total > 1 ? (
           <p className="mt-1 text-sm text-muted">
             Заказ {position.index} из {position.total}
@@ -83,7 +86,7 @@ function SbpPayView({ id }: { readonly id: string }) {
 
       <div
         role="status"
-        className="rounded-card border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+        className="rounded-card border border-status-pending-border bg-status-pending-bg px-4 py-3 text-sm text-status-pending-text"
       >
         Тестовый режим: платёж подтверждается кнопкой ниже. Провайдер в базе — <code>fake</code>.
       </div>
@@ -115,29 +118,21 @@ function SbpPayView({ id }: { readonly id: string }) {
             ))}
           </div>
           <div className="text-sm text-muted">Сумма к оплате</div>
-          <div className="font-display text-3xl font-semibold tracking-tight">{formatMinor(data.totalMinor)}</div>
+          <div className="font-display text-3xl font-extrabold tabular-nums">
+            {formatMinor(data.totalMinor)}
+          </div>
         </div>
 
         {error ? <ErrorBox error={error} /> : null}
 
         {data.status === 'PENDING_PAYMENT' ? (
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              disabled={pay.isPending}
-              onClick={() => void submit('approve')}
-              className="rounded-card bg-emerald-700 px-5 py-2.5 font-medium text-paper hover:bg-emerald-600 disabled:opacity-50"
-            >
+            <Button disabled={pay.isPending} onClick={() => void submit('approve')}>
               {pay.isPending ? 'Подтверждаем…' : 'Я оплатил через СБП'}
-            </button>
-            <button
-              type="button"
-              disabled={pay.isPending}
-              onClick={() => void submit('decline')}
-              className="rounded-card border border-line px-5 py-2.5 font-medium hover:bg-line/30 disabled:opacity-50"
-            >
+            </Button>
+            <Button variant="outline" disabled={pay.isPending} onClick={() => void submit('decline')}>
               Отменить оплату
-            </button>
+            </Button>
           </div>
         ) : (
           <p className="text-sm text-muted">

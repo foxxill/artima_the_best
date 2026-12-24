@@ -5,7 +5,8 @@ import { getProductCard } from '../../api/catalog';
 import type { ProductCardVariant } from '../../api/types';
 import { useSession } from '../../app/session';
 import { formatMinor } from '../../lib/money';
-import { ErrorBox, PageLoading } from '../../ui/PageState';
+import { Button } from '../../ui/Button';
+import { EmptyState, ErrorBox, PageLoading, ProductGridLoading } from '../../ui/PageState';
 import { useAddToCart } from '../cart/queries';
 import { ProductGrid } from '../catalog/ProductGrid';
 import { FavoriteButton } from '../community/FavoriteButton';
@@ -114,6 +115,9 @@ function ProductView({
               <img
                 src={mainImage}
                 alt={product.title}
+                width={1000}
+                height={1000}
+                decoding="async"
                 className="h-full w-full object-cover"
               />
             ) : (
@@ -138,6 +142,8 @@ function ProductView({
                     <img
                       src={url}
                       alt=""
+                      width={160}
+                      height={160}
                       className="h-full w-full object-cover"
                       loading="lazy"
                     />
@@ -151,12 +157,12 @@ function ProductView({
         <div className="space-y-6">
           <div className="space-y-2">
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <h1 className="font-display text-2xl font-semibold tracking-tight">
+              <h1 className="font-display text-3xl font-extrabold leading-tight tracking-[-0.03em]">
                 {product.title}
               </h1>
               <FavoriteButton productId={product.id} withLabel />
             </div>
-            <p className="font-display text-3xl font-semibold">
+            <p className="font-display text-3xl font-extrabold tabular-nums">
               {formatMinor(selected?.priceMinor ?? product.priceFromMinor)}
             </p>
             <p className="text-sm text-muted">
@@ -196,8 +202,7 @@ function ProductView({
           </fieldset>
 
           <div className="space-y-2">
-            <button
-              type="button"
+            <Button
               disabled={
                 !selected ||
                 addToCart.isPending ||
@@ -205,13 +210,13 @@ function ProductView({
                 (selected.availableQty !== null && selected.availableQty <= 0)
               }
               onClick={() => void addSelected()}
-              className="w-full rounded-card bg-ink px-4 py-3 font-medium text-paper hover:bg-ink/90 disabled:cursor-not-allowed disabled:bg-line/70 disabled:text-muted"
+              className="w-full py-3"
             >
               {addToCart.isPending ? 'Добавляем…' : 'В корзину'}
-            </button>
+            </Button>
             {cartError ? <ErrorBox error={cartError} /> : null}
             {added ? (
-              <p className="text-sm text-green-700">
+              <p className="text-sm font-medium text-status-success-text">
                 Товар в корзине. <Link to="/cart">Перейти →</Link>
               </p>
             ) : (
@@ -282,12 +287,19 @@ function ProductView({
 
       <ReviewsBlock productId={product.id} />
 
-      {similar.data && similar.data.items.length > 0 ? (
-        <section className="space-y-4">
-          <h2 className="font-display text-xl font-semibold tracking-tight">Похожие товары</h2>
+      <section className="space-y-4">
+        <h2 className="font-display text-xl font-extrabold uppercase tracking-[-0.02em]">
+          Похожие товары
+        </h2>
+        {similar.isPending ? <ProductGridLoading count={6} /> : null}
+        {similar.error ? <ErrorBox error={similar.error} /> : null}
+        {similar.data && similar.data.items.length === 0 ? (
+          <EmptyState>Похожих товаров пока нет.</EmptyState>
+        ) : null}
+        {similar.data && similar.data.items.length > 0 ? (
           <ProductGrid items={similar.data.items} />
-        </section>
-      ) : null}
+        ) : null}
+      </section>
     </div>
   );
 }

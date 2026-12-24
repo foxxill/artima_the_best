@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import type { CartItemView } from '../../api/cart-types';
 import { formatMinor } from '../../lib/money';
 import { EmptyState, ErrorBox, PageLoading } from '../../ui/PageState';
+import { buttonClass } from '../../ui/Button';
 import {
   useCart,
   useClearCart,
@@ -35,7 +36,7 @@ export function CartPage() {
   if (!data || data.items.length === 0) {
     return (
       <div className="space-y-6">
-        <h1 className="font-display text-2xl font-semibold tracking-tight">Корзина</h1>
+        <CartHeading />
         <EmptyState>
           Корзина пуста. <Link to="/catalog">Перейти в каталог →</Link>
         </EmptyState>
@@ -78,8 +79,8 @@ export function CartPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-display text-2xl font-semibold tracking-tight">Корзина</h1>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <CartHeading />
         <button
           type="button"
           disabled={pending}
@@ -94,7 +95,7 @@ export function CartPage() {
       {data.hasUnavailable ? (
         <div
           role="status"
-          className="rounded-card border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+          className="rounded-card border border-status-pending-border bg-status-pending-bg px-4 py-3 text-sm text-status-pending-text"
         >
           Некоторые товары стали недоступны. Удалите их, чтобы перейти к оформлению.
         </div>
@@ -132,6 +133,10 @@ export function CartPage() {
                       <img
                         src={item.coverUrl}
                         alt={item.title}
+                        width={160}
+                        height={160}
+                        loading="lazy"
+                        decoding="async"
                         className="h-full w-full object-cover"
                       />
                     ) : (
@@ -207,14 +212,14 @@ export function CartPage() {
         </div>
         <div className="text-right">
           {data.hasUnavailable ? (
-            <span className="inline-block cursor-not-allowed rounded-card bg-line/70 px-5 py-2.5 font-medium text-muted">
+            <span
+              aria-disabled="true"
+              className={buttonClass('primary', 'md', 'pointer-events-none opacity-50')}
+            >
               Оформить заказ
             </span>
           ) : (
-            <Link
-              to="/checkout"
-              className="inline-block rounded-card bg-ink px-5 py-2.5 font-medium text-paper no-underline hover:bg-ink/90"
-            >
+            <Link to="/checkout" className={buttonClass('primary', 'md')}>
               Оформить заказ
             </Link>
           )}
@@ -225,6 +230,15 @@ export function CartPage() {
           </p>
         </div>
       </section>
+    </div>
+  );
+}
+
+function CartHeading() {
+  return (
+    <div>
+      <p className="label-micro">Покупки</p>
+      <h1 className="mt-1 font-display text-3xl font-extrabold tracking-[-0.03em]">Корзина</h1>
     </div>
   );
 }

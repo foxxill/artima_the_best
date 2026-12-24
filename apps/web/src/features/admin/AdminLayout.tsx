@@ -9,12 +9,16 @@ export interface AdminTab {
 }
 
 /**
- * Вкладки админки. Отдельной страницы отзывов нет: модератор скрывает отзыв на
- * странице товара (`ReviewsBlock`), поэтому пункт меню не нужен.
+ * Вкладки админки. Кнопка «Скрыть» остаётся на странице товара (`ReviewsBlock`),
+ * а ошибочно скрытый отзыв возвращается в разделе «Отзывы».
  */
 export const ADMIN_TABS: readonly AdminTab[] = [
   { to: '/admin/brands', label: 'Бренды', roles: ['ADMIN', 'MODERATOR'] },
   { to: '/admin/products', label: 'Товары', roles: ['ADMIN', 'MODERATOR'] },
+  { to: '/admin/reviews', label: 'Отзывы', roles: ['ADMIN', 'MODERATOR'] },
+  { to: '/admin/buyers', label: 'Покупатели', roles: ['ADMIN', 'MODERATOR'] },
+  { to: '/admin/orders', label: 'Заказы', roles: ['ADMIN'] },
+  { to: '/admin/categories', label: 'Категории', roles: ['ADMIN'] },
   { to: '/admin/collections', label: 'Подборки', roles: ['ADMIN', 'EDITOR'] },
   { to: '/admin/staff', label: 'Команда', roles: ['ADMIN'] },
 ];

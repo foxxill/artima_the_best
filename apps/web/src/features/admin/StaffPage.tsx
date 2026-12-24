@@ -4,6 +4,7 @@ import { listStaff, setStaffRoles } from '../../api/admin';
 import type { StaffRole } from '../../api/types';
 import { Button } from '../../ui/Button';
 import { EmptyState, ErrorBox, PageLoading } from '../../ui/PageState';
+import { useToast } from '../../ui/Toaster';
 import { ROLE_LABEL, roleLabels } from '../profile/roles';
 
 const STAFF_ROLE_OPTIONS: readonly StaffRole[] = ['ADMIN', 'MODERATOR', 'EDITOR'];
@@ -11,16 +12,16 @@ const STAFF_ROLE_OPTIONS: readonly StaffRole[] = ['ADMIN', 'MODERATOR', 'EDITOR'
 /** Команда: список сотрудников и назначение staff-ролей по email. Только для `ADMIN`. */
 export function StaffPage() {
   const client = useQueryClient();
+  const toast = useToast();
   const staff = useQuery({ queryKey: ['admin-staff'], queryFn: listStaff });
   const [email, setEmail] = useState('');
   const [roles, setRoles] = useState<StaffRole[]>([]);
   const [error, setError] = useState<unknown>(null);
-  const [saved, setSaved] = useState<string | null>(null);
 
   const mutation = useMutation({
     mutationFn: setStaffRoles,
     onSuccess: async (member) => {
-      setSaved(`Роли для ${member.email} сохранены`);
+      toast.success(`Роли для ${member.email} сохранены`);
       // `session` — на случай, если админ изменил свои же роли: меню и вкладки обновятся.
       await Promise.all([
         client.invalidateQueries({ queryKey: ['admin-staff'] }),
@@ -38,7 +39,6 @@ export function StaffPage() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    setSaved(null);
     try {
       await mutation.mutateAsync({ email: email.trim(), roles });
       setEmail('');
@@ -101,11 +101,6 @@ export function StaffPage() {
           </fieldset>
 
           {error ? <ErrorBox error={error} /> : null}
-          {saved ? (
-            <p role="status" className="text-sm text-muted">
-              {saved}
-            </p>
-          ) : null}
 
           <Button type="submit" disabled={mutation.isPending}>
             {mutation.isPending ? 'Сохранение…' : 'Сохранить роли'}

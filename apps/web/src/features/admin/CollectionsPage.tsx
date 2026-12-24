@@ -14,6 +14,7 @@ import { formatMinor } from '../../lib/money';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { EmptyState, ErrorBox, PageLoading } from '../../ui/PageState';
+import { useToast } from '../../ui/Toaster';
 import { useSearchProducts } from '../search/queries';
 
 const STATUS_LABEL: Readonly<Record<AdminCollection['status'], string>> = {
@@ -34,6 +35,7 @@ interface DraftItem {
  */
 export function CollectionsPage() {
   const client = useQueryClient();
+  const toast = useToast();
   const collections = useQuery({ queryKey: ['admin-collections'], queryFn: listAdminCollections });
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -60,6 +62,7 @@ export function CollectionsPage() {
         isSponsored: newSponsored,
       }),
     onSuccess: async (created) => {
+      toast.success('Черновик подборки создан');
       setNewTitle('');
       setNewSlug('');
       setNewDescription('');
@@ -212,6 +215,7 @@ function CollectionEditor({ collection, onChanged }: CollectionEditorProps) {
   const [query, setQuery] = useState('');
   const [appliedQuery, setAppliedQuery] = useState('');
   const [error, setError] = useState<unknown>(null);
+  const toast = useToast();
 
   const search = useSearchProducts({ q: appliedQuery, inStock: false });
 
@@ -231,7 +235,10 @@ function CollectionEditor({ collection, onChanged }: CollectionEditorProps) {
         description: description.trim(),
         isSponsored: sponsored,
       }),
-    onSuccess: onChanged,
+    onSuccess: async () => {
+      toast.success('Описание подборки сохранено');
+      await onChanged();
+    },
   });
 
   const itemsMutation = useMutation({
@@ -244,6 +251,7 @@ function CollectionEditor({ collection, onChanged }: CollectionEditorProps) {
       // Порядок сохранён: сверяем черновик с тем, что вернул сервер.
       setSavedIds([...updated.itemIds]);
       setDraftItems(toDraftItems(updated));
+      toast.success('Состав и порядок сохранены');
       await onChanged();
     },
   });
@@ -253,7 +261,14 @@ function CollectionEditor({ collection, onChanged }: CollectionEditorProps) {
       collection.status === 'PUBLISHED'
         ? unpublishCollection(collection.id)
         : publishCollection(collection.id),
-    onSuccess: onChanged,
+    onSuccess: async () => {
+      toast.success(
+        collection.status === 'PUBLISHED'
+          ? 'Подборка снята с публикации'
+          : 'Подборка опубликована',
+      );
+      await onChanged();
+    },
   });
 
   function submitSearch(event: FormEvent<HTMLFormElement>): void {

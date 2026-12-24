@@ -45,7 +45,10 @@ export function ProductTile({ item }: { readonly item: ProductGridItem }) {
               <img
                 src={cover}
                 alt={item.title}
+                width={800}
+                height={800}
                 loading="lazy"
+                decoding="async"
                 className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
               />
               {second ? (
@@ -53,6 +56,8 @@ export function ProductTile({ item }: { readonly item: ProductGridItem }) {
                   src={second}
                   alt=""
                   aria-hidden="true"
+                  width={800}
+                  height={800}
                   loading="lazy"
                   className="absolute inset-0 h-full w-full object-cover opacity-0 transition-opacity duration-500 group-hover:opacity-100"
                 />

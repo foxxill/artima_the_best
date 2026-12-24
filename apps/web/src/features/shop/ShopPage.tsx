@@ -38,6 +38,9 @@ export function ShopPage() {
           <img
             src={data.coverUrl}
             alt={`Обложка бренда ${data.name}`}
+            width={1200}
+            height={600}
+            decoding="async"
             className="h-40 w-full object-cover sm:h-56"
           />
         </div>
@@ -46,7 +49,14 @@ export function ShopPage() {
       <header className="flex flex-col gap-4 rounded-card border border-line bg-paper p-6 sm:flex-row sm:items-center">
         <div className="h-20 w-20 shrink-0 overflow-hidden rounded-full bg-line/40">
           {data.logoUrl ? (
-            <img src={data.logoUrl} alt={data.name} className="h-full w-full object-cover" />
+            <img
+              src={data.logoUrl}
+              alt={data.name}
+              width={96}
+              height={96}
+              decoding="async"
+              className="h-full w-full object-cover"
+            />
           ) : (
             <div className="flex h-full items-center justify-center text-xs text-muted">
               лого
@@ -55,7 +65,7 @@ export function ShopPage() {
         </div>
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="font-display text-2xl font-semibold tracking-tight">{data.name}</h1>
+            <h1 className="font-display text-3xl font-extrabold tracking-[-0.03em]">{data.name}</h1>
             <FollowButton shopId={data.id} />
           </div>
           <p className="text-sm text-muted">

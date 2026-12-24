@@ -52,7 +52,15 @@ export function OrderListPage() {
                 <div className="flex flex-wrap items-center gap-4">
                   <div className="h-16 w-16 shrink-0 overflow-hidden rounded-card bg-line/40">
                     {cover ? (
-                      <img src={cover} alt="" className="h-full w-full object-cover" />
+                      <img
+                        src={cover}
+                        alt=""
+                        width={160}
+                        height={160}
+                        loading="lazy"
+                        decoding="async"
+                        className="h-full w-full object-cover"
+                      />
                     ) : (
                       <div className="flex h-full items-center justify-center text-xs text-muted">
                         без фото

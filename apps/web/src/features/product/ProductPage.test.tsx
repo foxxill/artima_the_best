@@ -146,4 +146,19 @@ describe('ProductPage', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('Условия производства')).toBeInTheDocument();
   });
+
+  it('показывает пустое состояние, когда похожих товаров нет', async () => {
+    getSimilarProductsMock.mockResolvedValue({ items: [] });
+    renderPage();
+
+    expect(await screen.findByText('Похожих товаров пока нет.')).toBeInTheDocument();
+  });
+
+  it('показывает ошибку похожих товаров, не ломая карточку', async () => {
+    getSimilarProductsMock.mockRejectedValueOnce(new Error('Поиск недоступен'));
+    renderPage();
+
+    expect(await screen.findByText('Поиск недоступен')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Плед крупной вязки' })).toBeInTheDocument();
+  });
 });

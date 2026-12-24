@@ -38,8 +38,11 @@ export function BrandsPage() {
                     <img
                       src={shop.coverUrl}
                       alt=""
+                      width={1200}
+                      height={400}
                       className="h-full w-full object-cover"
                       loading="lazy"
+                      decoding="async"
                     />
                   ) : null}
                 </div>
@@ -49,8 +52,11 @@ export function BrandsPage() {
                       <img
                         src={shop.logoUrl}
                         alt={shop.name}
+                        width={96}
+                        height={96}
                         className="h-full w-full object-cover"
                         loading="lazy"
+                        decoding="async"
                       />
                     ) : null}
                   </div>

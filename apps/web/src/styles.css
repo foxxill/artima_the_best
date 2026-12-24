@@ -13,6 +13,22 @@
   --color-line: #d3cdc0;
   --color-signal: #e8320c;
   --color-lime: #c9f200;
+  /* Статусная палитра: фон, граница и текст для плашек, бейджей и тостов. */
+  --color-status-pending-bg: #fef3c7;
+  --color-status-pending-border: #fcd34d;
+  --color-status-pending-text: #78350f;
+  --color-status-info-bg: #e0f2fe;
+  --color-status-info-border: #7dd3fc;
+  --color-status-info-text: #075985;
+  --color-status-progress-bg: #e0e7ff;
+  --color-status-progress-border: #a5b4fc;
+  --color-status-progress-text: #3730a3;
+  --color-status-success-bg: #d1fae5;
+  --color-status-success-border: #6ee7b7;
+  --color-status-success-text: #065f46;
+  --color-status-muted-bg: #f4f1ea;
+  --color-status-muted-border: #d3cdc0;
+  --color-status-muted-text: #6f6a61;
   --font-display: 'Inter Tight', 'Inter', 'Segoe UI', system-ui, sans-serif;
   --font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
   --radius-card: 10px;
@@ -66,8 +82,24 @@
   animation: artima-marquee 36s linear infinite;
 }
 
+@keyframes artima-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-toast-in {
+  animation: artima-toast-in 160ms ease-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .animate-marquee {
+  .animate-marquee,
+  .animate-toast-in {
     animation: none;
   }
 }
