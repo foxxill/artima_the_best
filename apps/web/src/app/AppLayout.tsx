@@ -7,6 +7,7 @@ import { Container } from '../ui/Container';
 import { CartIcon, SearchIcon, UserIcon } from '../ui/icons';
 import { Logo } from '../ui/Logo';
 import { useLogout, useSession } from './session';
+import { isStaff } from '../features/profile/roles';
 
 const FALLBACK_NAV = [
   { slug: 'odezhda', name: 'Одежда и аксессуары' },
@@ -90,6 +91,14 @@ export function AppLayout() {
                     className="hidden text-sm font-bold text-muted no-underline hover:text-ink lg:inline"
                   >
                     Кабинет
+                  </Link>
+                ) : null}
+                {isStaff(session?.roles) ? (
+                  <Link
+                    to="/admin"
+                    className="hidden text-sm font-bold text-muted no-underline hover:text-ink lg:inline"
+                  >
+                    Админка
                   </Link>
                 ) : null}
                 <Link

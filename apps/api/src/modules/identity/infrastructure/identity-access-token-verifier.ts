@@ -7,8 +7,8 @@ import { AccountRepository } from '../domain/account.repository.js';
 import { TokenIssuer } from '../domain/ports/token-issuer.js';
 
 /**
- * Реализация порта kernel-гарда. Роли берутся из токена (MVP §5), а статус —
- * из БД: заблокированный аккаунт не должен работать до истечения токена.
+ * Реализация порта kernel-гарда. Роли и статус берутся из БД: отзыв прав,
+ * выдача staff-роли и блокировка действуют сразу, не дожидаясь истечения токена.
  */
 @Injectable()
 export class IdentityAccessTokenVerifier extends AccessTokenVerifier {
@@ -35,7 +35,7 @@ export class IdentityAccessTokenVerifier extends AccessTokenVerifier {
 
     return {
       ok: true,
-      principal: { userId: account.id, email: account.email, roles: user.roles },
+      principal: { userId: account.id, email: account.email, roles: account.roles },
     };
   }
 }

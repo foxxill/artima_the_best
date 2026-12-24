@@ -1,6 +1,9 @@
 import { Route, Routes } from 'react-router';
 import { AppLayout } from './AppLayout';
 import { RequireAuth } from './RequireAuth';
+import { RequireRole } from './RequireRole';
+import { AdminIndex, AdminLayout } from '../features/admin/AdminLayout';
+import { StaffPage } from '../features/admin/StaffPage';
 import { LoginPage } from '../features/auth/LoginPage';
 import { RegisterPage } from '../features/auth/RegisterPage';
 import { CartPage } from '../features/cart/CartPage';
@@ -17,6 +20,7 @@ import { ProductPage } from '../features/product/ProductPage';
 import { ProfilePage } from '../features/profile/ProfilePage';
 import { SellerPage } from '../features/seller/SellerPage';
 import { ShopPage } from '../features/shop/ShopPage';
+import { STAFF_ROLES } from '../features/profile/roles';
 
 export function App() {
   return (
@@ -100,6 +104,26 @@ export function App() {
             </RequireAuth>
           }
         />
+        <Route
+          path="admin"
+          element={
+            <RequireAuth>
+              <RequireRole roles={STAFF_ROLES}>
+                <AdminLayout />
+              </RequireRole>
+            </RequireAuth>
+          }
+        >
+          <Route index element={<AdminIndex />} />
+          <Route
+            path="staff"
+            element={
+              <RequireRole roles={['ADMIN']}>
+                <StaffPage />
+              </RequireRole>
+            }
+          />
+        </Route>
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

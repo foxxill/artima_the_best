@@ -1,7 +1,7 @@
 # ARTIMA — план доработки «Демо v1»
 
-**Статус:** в работе. Этап 0 закрыт (ADR-0003), этап 1 закрыт (отчёт
-`docs/history/dev_stages/demo-v1-stage1.md`); дальше — этапы по порядку.
+**Статус:** в работе. Закрыты этапы 0–2: ADR-0003 и отчёты
+`docs/history/dev_stages/demo-v1-stage1.md`, `demo-v1-stage2.md`; дальше — этапы по порядку.
 **Дата:** 2026-12-24.
 **Основа:** [`docs/main_spec/ARTIMA_Product_and_Brand_Strategy_v1.0.md`](../main_spec/ARTIMA_Product_and_Brand_Strategy_v1.0.md).
 **Как читать:** это задание для исполнителя: атомарные шаги с путями, именами и критериями проверки.
@@ -60,6 +60,8 @@
 2. Создать пустую миграцию **точно в такой форме** (корневой `npm run migrate:dev -- …` аргументы не пробрасывает):
    `npm run migrate:dev -w art-shop-backend -- --create-only --name <имя>`.
    После выполнения проверить, что появилась папка `API\prisma\migrations\<timestamp>_<имя>\migration.sql`.
+   В PowerShell `--` может не дойти до npm и Prisma получит `migrate dev <имя>` (висит на
+   приглашении); тогда запустить напрямую из `API`: `npx prisma migrate dev --create-only --name <имя>`.
 3. Прочитать SQL. Удалить не относящиеся к задаче `DROP INDEX` и `DROP CONSTRAINT`: в базе есть ручные индексы.
 4. Применить: `npm run migrate:deploy`, затем `npm run prisma:generate` и `npm run prisma:validate`.
 5. Если Prisma предлагает reset базы — остановиться и спросить владельца.

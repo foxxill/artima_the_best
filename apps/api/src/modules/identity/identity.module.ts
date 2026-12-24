@@ -14,6 +14,7 @@ import { IdentityAccessTokenVerifier } from './infrastructure/identity-access-to
 import { JoseTokenIssuer } from './infrastructure/jose-token-issuer.js';
 import { PrismaAccountRepository } from './infrastructure/prisma-account.repository.js';
 import { PrismaSessionRepository } from './infrastructure/prisma-session.repository.js';
+import { AdminStaffController } from './presentation/admin-staff.controller.js';
 import { AuthController } from './presentation/auth.controller.js';
 
 /**
@@ -23,7 +24,7 @@ import { AuthController } from './presentation/auth.controller.js';
 @Global()
 @Module({
   imports: [UsersModule],
-  controllers: [AuthController],
+  controllers: [AuthController, AdminStaffController],
   providers: [
     AuthService,
     SessionService,

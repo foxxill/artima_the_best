@@ -1,5 +1,13 @@
-export type Role = 'BUYER' | 'SELLER' | 'ADMIN';
+export type Role = 'BUYER' | 'SELLER' | 'ADMIN' | 'MODERATOR' | 'EDITOR';
+export type StaffRole = 'ADMIN' | 'MODERATOR' | 'EDITOR';
 export type AccountStatus = 'ACTIVE' | 'BLOCKED' | 'DELETED';
+
+/** Сотрудник в админке: роли — только staff, `BUYER`/`SELLER` API не отдаёт. */
+export interface StaffMember {
+  readonly userId: string;
+  readonly email: string;
+  readonly roles: readonly StaffRole[];
+}
 
 export interface AuthUser {
   readonly userId: string;

@@ -1,4 +1,4 @@
-import type { Account, Role } from './account.entity.js';
+import type { Account, Role, StaffRole } from './account.entity.js';
 
 export interface CreateAccountInput {
   readonly email: string;
@@ -26,4 +26,17 @@ export abstract class AccountRepository {
   abstract grantRole(accountId: string, role: Role): Promise<void>;
 
   abstract touchLastLogin(accountId: string, at: Date): Promise<void>;
+
+  /** Аккаунты с хотя бы одной staff-ролью: `roles` — только staff-роли, сортировка по email. */
+  abstract listStaff(): Promise<Account[]>;
+
+  /**
+   * Заменяет staff-роли аккаунта на `roles` и пишет `RoleChangeEvent` в той же транзакции.
+   * `BUYER`/`SELLER` не трогаются; пустой набор допустим.
+   */
+  abstract setStaffRoles(
+    accountId: string,
+    roles: readonly StaffRole[],
+    actorUserId: string,
+  ): Promise<Account>;
 }

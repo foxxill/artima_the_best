@@ -10,6 +10,8 @@ enum Role {
   BUYER
   SELLER
   ADMIN
+  MODERATOR
+  EDITOR
 
   @@schema("identity")
 }
@@ -24,8 +26,9 @@ model Account {
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
 
-  roles    AccountRole[]
-  sessions Session[]
+  roles            AccountRole[]
+  sessions         Session[]
+  roleChangeEvents RoleChangeEvent[]
 
   @@index([status])
   @@schema("identity")
@@ -38,6 +41,20 @@ model AccountRole {
   account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
 
   @@id([accountId, role])
+  @@schema("identity")
+}
+
+/// История изменений ролей команды: кто и когда выдал сотруднику набор staff-ролей.
+model RoleChangeEvent {
+  id          String   @id @default(uuid(7))
+  accountId   String
+  roles       Role[]
+  actorUserId String
+  createdAt   DateTime @default(now())
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, createdAt])
   @@schema("identity")
 }
 

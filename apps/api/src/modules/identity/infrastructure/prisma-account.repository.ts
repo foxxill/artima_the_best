@@ -7,7 +7,8 @@ import {
   type AccountCredentials,
   type CreateAccountInput,
 } from '../domain/account.repository.js';
-import type { Account, AccountStatus, Role } from '../domain/account.entity.js';
+import type { Account, AccountStatus, Role, StaffRole } from '../domain/account.entity.js';
+import { STAFF_ROLES } from '../domain/account.entity.js';
 
 interface AccountRow {
   id: string;
@@ -88,6 +89,43 @@ export class PrismaAccountRepository extends AccountRepository {
 
   async touchLastLogin(accountId: string, at: Date): Promise<void> {
     await this.prisma.account.update({ where: { id: accountId }, data: { lastLoginAt: at } });
+  }
+
+  async listStaff(): Promise<Account[]> {
+    const rows = await this.prisma.account.findMany({
+      where: { roles: { some: { role: { in: [...STAFF_ROLES] } } } },
+      include: {
+        roles: { where: { role: { in: [...STAFF_ROLES] } }, select: { role: true } },
+      },
+      orderBy: { email: 'asc' },
+    });
+    return rows.map(toAccount);
+  }
+
+  async setStaffRoles(
+    accountId: string,
+    roles: readonly StaffRole[],
+    actorUserId: string,
+  ): Promise<Account> {
+    const row = await this.prisma.$transaction(async (tx) => {
+      await tx.accountRole.deleteMany({
+        where: { accountId, role: { in: [...STAFF_ROLES], notIn: [...roles] } },
+      });
+      if (roles.length > 0) {
+        await tx.accountRole.createMany({
+          data: roles.map((role) => ({ accountId, role })),
+          skipDuplicates: true,
+        });
+      }
+      await tx.roleChangeEvent.create({
+        data: { accountId, roles: [...roles], actorUserId },
+      });
+      return tx.account.findUniqueOrThrow({
+        where: { id: accountId },
+        include: { roles: { select: { role: true } } },
+      });
+    });
+    return toAccount(row);
   }
 }
 

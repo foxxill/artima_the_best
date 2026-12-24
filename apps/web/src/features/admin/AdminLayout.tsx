@@ -1,0 +1,71 @@
+import { Navigate, NavLink, Outlet } from 'react-router';
+import type { Role } from '../../api/types';
+import { useSession } from '../../app/session';
+
+export interface AdminTab {
+  readonly to: string;
+  readonly label: string;
+  readonly roles: readonly Role[];
+}
+
+/**
+ * Вкладки админки. Разделы «Бренды», «Отзывы» и «Подборки» появятся вместе
+ * со своими страницами (этапы 4, 7 и 9); здесь же добавляются их пункты.
+ */
+export const ADMIN_TABS: readonly AdminTab[] = [
+  { to: '/admin/staff', label: 'Команда', roles: ['ADMIN'] },
+];
+
+/** Каркас админки: заголовок, вкладки по ролям и вложенная страница раздела. */
+export function AdminLayout() {
+  const { data: session } = useSession();
+  const tabs = visibleTabs(session?.roles ?? []);
+
+  return (
+    <div className="space-y-6">
+      <header>
+        <p className="label-micro">Админка</p>
+        <h1 className="mt-1 font-display text-3xl font-extrabold tracking-[-0.03em]">
+          Управление ARTIMA
+        </h1>
+      </header>
+
+      {tabs.length > 0 ? (
+        <nav
+          aria-label="Разделы админки"
+          className="flex flex-wrap gap-x-6 gap-y-2 border-b border-line pb-3 text-sm font-bold"
+        >
+          {tabs.map((tab) => (
+            <NavLink
+              key={tab.to}
+              to={tab.to}
+              className={({ isActive }) =>
+                isActive ? 'text-ink no-underline' : 'text-muted no-underline hover:text-ink'
+              }
+            >
+              {tab.label}
+            </NavLink>
+          ))}
+        </nav>
+      ) : null}
+
+      <Outlet />
+    </div>
+  );
+}
+
+/** Стартовая страница `/admin`: первый доступный раздел или пояснение, если его ещё нет. */
+export function AdminIndex() {
+  const { data: session } = useSession();
+  const first = visibleTabs(session?.roles ?? [])[0];
+  if (first) {
+    return <Navigate to={first.to} replace />;
+  }
+  return (
+    <p className="text-sm text-muted">Разделы админки для вашей роли появятся в следующих этапах.</p>
+  );
+}
+
+function visibleTabs(roles: readonly Role[]): AdminTab[] {
+  return ADMIN_TABS.filter((tab) => tab.roles.some((role) => roles.includes(role)));
+}

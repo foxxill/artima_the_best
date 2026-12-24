@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
 import { AccountRepository } from '../domain/account.repository.js';
-import type { Account, Role } from '../domain/account.entity.js';
+import type { Account, Role, StaffRole } from '../domain/account.entity.js';
 import type { AuthUser } from '../domain/auth-user.js';
 import { TokenIssuer } from '../domain/ports/token-issuer.js';
 
@@ -19,6 +19,32 @@ export class AuthService {
 
   async grantRole(accountId: string, role: Role): Promise<void> {
     await this.accounts.grantRole(accountId, role);
+  }
+
+  listStaff(): Promise<Account[]> {
+    return this.accounts.listStaff();
+  }
+
+  /**
+   * Меняет staff-роли по email. Снять `ADMIN` с самого себя нельзя: иначе
+   * в системе не останется того, кто может управлять командой.
+   */
+  async setStaffRoles(
+    actorId: string,
+    email: string,
+    roles: readonly StaffRole[],
+  ): Promise<Account> {
+    const account = await this.accounts.findByEmail(email);
+    if (!account) {
+      throw DomainError.notFound('ACCOUNT_NOT_FOUND', 'Аккаунт не найден');
+    }
+    if (account.id === actorId && !roles.includes('ADMIN')) {
+      throw DomainError.conflict(
+        'CANNOT_REVOKE_OWN_ADMIN',
+        'Нельзя снять с себя права администратора',
+      );
+    }
+    return this.accounts.setStaffRoles(account.id, roles, actorId);
   }
 
   /** Актуальные роли для нового токена: после выдачи `SELLER` старый cookie устарел. */

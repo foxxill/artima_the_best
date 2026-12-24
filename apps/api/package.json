@@ -16,6 +16,7 @@
     "prisma:validate": "prisma validate",
     "seed:categories": "node scripts/seed-categories.mjs",
     "seed:demo": "node scripts/seed-demo.mjs",
+    "staff:grant": "node scripts/grant-role.mjs",
     "media:init": "node scripts/media-init.mjs",
     "embeddings:backfill": "node scripts/embeddings-backfill.mjs",
     "embeddings:status": "node scripts/embeddings-status.mjs",

@@ -115,7 +115,7 @@ describe('ProfilePage', () => {
     expect(await screen.findByRole('heading', { name: 'Анна' })).toBeInTheDocument();
     expect(screen.getAllByText('anna@example.com').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Покупатель').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Автор').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Бренд').length).toBeGreaterThan(0);
     expect(
       screen.getAllByRole('link', { name: 'Кабинет автора' }).length,
     ).toBeGreaterThan(0);
