@@ -1,7 +1,9 @@
 # ARTIMA — план доработки «Демо v1»
 
-**Статус:** в работе. Закрыты этапы 0–9: ADR-0003 и отчёты
-`docs/history/dev_stages/demo-v1-stage1.md` … `demo-v1-stage9.md`; дальше — этапы по порядку.
+**Статус:** этапы 0–9 закрыты (ADR-0003 и отчёты `docs/history/dev_stages/demo-v1-stage1.md`
+… `demo-v1-stage9.md`). Этап 10 выполнен по документации и автоматическим проверкам
+(`demo-v1-stage10.md`); ручной браузерный прогон, 375 px и клавиатура выполняются по
+чек-листу `docs/DEMO.md` §4.
 **Дата:** 2026-12-24.
 **Основа:** [`docs/main_spec/ARTIMA_Product_and_Brand_Strategy_v1.0.md`](../main_spec/ARTIMA_Product_and_Brand_Strategy_v1.0.md).
 **Как читать:** это задание для исполнителя: атомарные шаги с путями, именами и критериями проверки.

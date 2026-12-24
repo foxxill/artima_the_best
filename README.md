@@ -1,7 +1,8 @@
-# artima — маркетплейс вещей с характером (MVP)
+# artima — маркетплейс вещей с характером (Демо v1)
 
-Монорепозиторий на npm workspaces: витрина и кабинет мастера для авторских, мелкосерийных
-и handmade-товаров. Сейчас это демо-стенд (Gate 0): реальной оплаты, refresh-сессий и
+Монорепозиторий на npm workspaces: витрина, кабинет бренда и админка для авторских,
+мелкосерийных и handmade-товаров. Сейчас это **демо-стенд «Демо v1»** (этапы 0–10 плана
+[`docs/product/demo-v1-plan.md`](docs/product/demo-v1-plan.md)): реальной оплаты и
 production-режима ещё нет — см. «Ограничения стенда».
 
 | Пакет | Что это |
@@ -29,13 +30,16 @@ npm run seed:categories
 
 npm run dev                               # API :3000 и Vite :5173 в одном терминале
 
-npm run seed:demo                         # демо: покупатель, 6 мастерских, 58 товаров (нужен запущенный API)
-npm run media:init                        # бакет, CORS и публичное чтение производных
+npm run seed:demo                         # демо: 10 аккаунтов, 6 брендов, 58 товаров, подборки (нужен API)
+npm run media:init                        # бакет, CORS и публичное чтение производных (если нужен S3)
 ```
 
-Демо-аккаунты и пароль — в [`docs/DEMO.md`](docs/DEMO.md). Без ключей AI поиск работает
-в деградированном режиме (FTS), без `S3_*` API стартует, но загрузка фото отвечает
-`503 MEDIA_UNAVAILABLE`.
+API слушает `PORT` из `apps/api/.env` (по умолчанию `3000`). Если порт другой (в локальном
+окружении — `3100`), укажите его же в `VITE_API_PROXY_TARGET` (`apps/web/.env.local`) и
+`SMOKE_BASE_URL` для `seed:demo`/smoke-скриптов. Демо-аккаунты, роли и пароль — в
+[`docs/DEMO.md`](docs/DEMO.md). Без ключей AI поиск работает в деградированном режиме (FTS);
+без `S3_*` включается локальный диск (`MEDIA_STORAGE=auto`), а при недоступном локальном
+хранилище загрузка фото отвечает `503 MEDIA_UNAVAILABLE`.
 
 Секреты живут только в `apps/api/.env` (в git не попадает, шаблон — `apps/api/.env.example`).
 
@@ -53,7 +57,7 @@ npm run media:init                        # бакет, CORS и публично
 | `npm run lint` / `npm run typecheck` | статические проверки обоих приложений |
 | `npm run prisma:generate` / `npm run prisma:validate` | клиент Prisma / проверка схемы |
 | `npm run migrate:dev` / `npm run migrate:deploy` | миграции Prisma |
-| `npm run seed:categories` / `npm run seed:demo` | справочник категорий / демо-данные |
+| `npm run seed:categories` / `npm run seed:demo` | справочник категорий / демо-данные (10 аккаунтов, 6 брендов, 58 товаров, 3 подборки, избранное и подписки покупателя) |
 | `npm run media:init` | бакет S3, CORS для загрузки, публичное чтение производных |
 | `npm run embeddings:backfill` / `npm run embeddings:status` | задачи пересчёта векторов / статус |
 | `npm run search:rebuild` | одноразовый backfill `search.ProductSearchDoc` из `catalog` |
@@ -88,23 +92,39 @@ docs/                          документация (карта — docs/REA
 | [`docs/SECURITY.md`](docs/SECURITY.md) | модель безопасности и известные ограничения |
 | [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md) | типовые ошибки окружения |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | что сделано и приоритеты после MVP |
-| [`docs/history/`](docs/history/README.md) | отчёты этапов 0–12, аудит и обзор архитектуры (снимки) |
+| [`docs/product/demo-v1-plan.md`](docs/product/demo-v1-plan.md) | план «Демо v1»: этапы 0–10, статусы и отчёты |
+| [`docs/history/`](docs/history/README.md) | отчёты этапов 0–14 и «Демо v1» 1–10, аудит и обзор архитектуры (снимки) |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | правила кода, миграций, проверок и коммитов |
 
-## Ограничения стенда (Gate 0)
+## Что умеет «Демо v1»
 
-- **Только development/demo.** `NODE_ENV=production` намеренно не стартует: fake-платежи и
-  отсутствие refresh/CSRF/rate-limit запрещены в проде (`docs/ROADMAP.md`).
+- витрина: 6 категорий, коллекции-теги, поиск (AI или FTS), «похожие», рекомендации;
+- бренды: заявка на допуск → решение модератора (`CHANGES_REQUESTED` → повтор → `APPROVED`),
+  кабинет бренда, публикация товаров, скрытие товаров модератором с причиной;
+- заказы: корзина, checkout по брендам, две оплаты подряд, отправка и получение;
+- редакция: ручные подборки ARTIMA SELECTS (`/selects`) и админка `/admin`;
+- покупатель: избранное (`/favorites`), подписки на бренды (`/following`), отзывы после
+  получения заказа; модератор может скрыть отзыв;
+- роли команды: `ADMIN`, `MODERATOR`, `EDITOR` (выдаются через админку/БД).
+
+## Ограничения стенда (Демо v1)
+
+- **Только development/demo.** `NODE_ENV=production` намеренно не стартует: `PAYMENT_PROVIDER=fake`
+  запрещён в проде (`docs/ROADMAP.md`).
 - **Оплата — заглушка.** `PAYMENT_PROVIDER=fake`: `PAYMENT_FAKE_MODE=auto` подтверждает сразу,
   `manual` ждёт демо-экран (`/pay/sbp/:id` при `PAYMENT_FAKE_UI=sbp` или `/dev/pay/:id` при `dev`).
   В БД провайдер всегда `fake`.
-- **Вход — email + пароль** (argon2id), JWT в `httpOnly` cookie `access_token` (7 дней).
-  Refresh/CSRF/rate-limit появятся в Gate 2.
+- **Вход — email + пароль** (argon2id): access-JWT в `httpOnly` cookie `access_token` (15 минут),
+  refresh-сессия в `httpOnly` cookie `refresh_token` (30 дней, ротация и отзыв семейства),
+  CSRF double-submit (`csrf_token` + `x-csrf-token`), rate limit в памяти процесса.
+  Сброса пароля и подтверждения email нет.
 - **Cookie требует одного origin.** Фронтенд ходит на `/api` через прокси Vite
   (`VITE_API_PROXY_TARGET`, по умолчанию `http://localhost:3000`); в проде фронт и API должны
   жить на одном сайте за reverse proxy.
 - **Поиск без AI деградирует** в FTS (`degraded: true`), «похожие» работают по сохранённым
   векторам, рекомендации — популярное.
+- **Нет браузерных e2e-тестов** (Playwright не подключён): ручной прогон и проверка 375 px —
+  по чек-листу [`docs/DEMO.md`](docs/DEMO.md).
 
 ## Правила
 

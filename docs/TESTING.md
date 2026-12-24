@@ -53,15 +53,23 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ??
 
 ## Что обязательно проверять перед демо
 
-1. `npm run check:all` — зелёный.
-2. `npm run api:build` и `npm run web:build`.
+1. `npm run check:all` — зелёный (API: lint, depcruise, tsc, unit, e2e/integration; web:
+   eslint, tsc, vitest).
+2. `npm run api:build` и `npm run web:build` — код 0.
 3. `npm run prisma:validate` и `prisma migrate status` (из `apps/api`).
-4. Сквозной сценарий: `seed:demo` → вход → товар → публикация → поиск → корзина →
-   checkout → заказ → повтор checkout с тем же `Idempotency-Key` → `manual`-оплата →
-   отправка/получение.
-5. `npm run embeddings:status` — нет неожиданных `FAILED`, векторов столько же,
+4. `npm run embeddings:status` — нет неожиданных `FAILED`, векторов столько же,
    сколько опубликованных товаров.
-6. `npm run smoke:stage1` и `npm run smoke:stage2` на запущенном API.
+5. `npm run seed:demo` дважды (идемпотентность) и `npm run embeddings:status` — для демо
+   ожидаются 6 брендов, 58 товаров, `docs: 58`, `vectors: 58`, `DONE 58`. Если API слушает
+   не `3000`, задайте `SMOKE_BASE_URL` (например, `http://localhost:3100`).
+6. `npm run smoke:stage1` и `npm run smoke:stage2` на запущенном API (тоже с
+   `SMOKE_BASE_URL`, если порт не `3000`).
+7. Ручной прогон по [`docs/DEMO.md`](DEMO.md) §4: заявка бренда → уточнения → одобрение →
+   товар; избранное/подписки → корзина двух брендов → две оплаты; отправка → получение →
+   отзыв; подборка редактора; скрытие товара модератором; 375 px и клавиатура (§4.8).
+
+Автотесты закрывают API-контракты и компоненты web, но **не заменяют** ручной визуальный
+прогон: браузерных e2e (Playwright) в проекте нет.
 
 ## Ограничения
 
@@ -69,4 +77,8 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ??
   одновременно;
 - тесты не проверяют реальную семантику эмбеддингов AITunnel (только SQL и контракт);
 - `smoke:stage1/2` — ручные скрипты, не часть `npm run check`;
-- компонентные тесты web подменяют модули `src/api` через `vi.mock`, MSW не используется.
+- компонентные тесты web подменяют модули `src/api` через `vi.mock`, MSW не используется;
+- `global-setup.ts` перед прогоном очищает в том числе таблицы `reviews`, `community`,
+  `editorial`, `shops.BrandApplication`/`ShopModerationEvent`,
+  `catalog.ProductModerationEvent`, `identity.RoleChangeEvent`, чтобы хвосты прошлых
+  запусков не влияли; каждый e2e-файл по-прежнему убирает свои данные в `afterAll`.

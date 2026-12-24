@@ -1,4 +1,4 @@
-# Карта данных (Gate 0)
+# Карта данных (Демо v1)
 
 Источник истины — `apps/api/prisma/schema/*.prisma`. Ниже — обзор для нового разработчика.
 В БД 13 схем: `identity`, `users`, `media`, `shops`, `catalog`, `cart`, `orders`,
@@ -108,11 +108,13 @@
 
 ## Не реализовано в схеме/коде
 
-- `Shop.isHidden` — ни API, ни UI: поле читается (скрытая мастерская не попадает на витрину),
-  но выставить его нечем;
 - `CheckoutStatus.FAILED` используется только как задел; `MediaStatus.UPLOADED/DELETED`
-  не выставляются; `OrderStatus.REFUNDED` не достигается;
-- `RefreshSession`/семейства refresh-токенов появятся в Gate 2; СБП — UI-режим,
-  `Payment.provider` остаётся `fake`.
+  не выставляются; `OrderStatus.REFUNDED` не достигается — реальных платежей, выплат и
+  возвратов в «Демо v1» нет (СБП — UI-режим, `Payment.provider` остаётся `fake`);
+- `Shop.isHidden` выставляется модерацией бренда (`SUSPEND`/скрытие), скрытые бренды не
+  попадают на витрину и в подписки;
+- refresh-сессии и отзыв семейства реализованы (`identity.Session`, этап 2);
+  модерация товаров и отзывов — этапы 4 и 9 (`ProductModerationEvent`,
+  `ReviewModerationEvent`).
 
-Это осознанные заделы Gate 0, а не рабочие сценарии (см. `docs/ROADMAP.md`).
+Это осознанные заделы демо-стенда, а не рабочие сценарии (см. `docs/ROADMAP.md`).

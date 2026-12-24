@@ -1,15 +1,17 @@
-# Запуск и деплой (Gate 0)
+# Запуск и деплой (демо-стенд «Демо v1»)
 
 ## 1. Режимы
 
 | Режим | Что работает | Ограничение |
 |---|---|---|
-| `development` / `test` | всё, что описано в README | парольный вход Gate 0, `PAYMENT_PROVIDER=fake` |
+| `development` / `test` | всё, что описано в README и `docs/DEMO.md` | `PAYMENT_PROVIDER=fake`, rate limit в памяти процесса |
 | `production` | **не запускается** | `loadConfig` намеренно бросает `FAKE_PAYMENTS_FORBIDDEN_IN_PRODUCTION` |
 
-Gate 0 — демонстрационный стенд. Для настоящего деплоя нужны: refresh/CSRF/rate-limit,
-реальный `PaymentProvider`, HTTPS, rate limit, бэкапы и секреты в vault. До этого
-`NODE_ENV=production` использовать нельзя.
+«Демо v1» — демонстрационный стенд. Для настоящего деплоя нужны: реальный
+`PaymentProvider`, HTTPS, распределённый rate limit, бэкапы, секреты в vault и
+security-review (см. `docs/SECURITY.md`, `docs/ROADMAP.md`). Вход уже использует
+access-JWT (15 минут), refresh-сессии с ротацией, CSRF double-submit и rate limit в
+памяти процесса. До этого `NODE_ENV=production` использовать нельзя.
 
 ## 2. Локальная инфраструктура
 
@@ -51,13 +53,16 @@ npm run api:build
 npm run migrate:deploy
 npm run seed:categories
 npm run media:init          # один раз на бакет
-npm run api:start           # API :3000
+npm run api:start           # API :${PORT} (по умолчанию 3000; здесь — 3100)
 # отдельный процесс/терминал:
 npm run web:build           # статика в apps/web/dist
-npm run seed:demo           # требует запущенного API
+npm run seed:demo           # требует запущенного API; SMOKE_BASE_URL, если PORT не 3000
 ```
 
 Для разработки вместо `api:start` + отдельного web — `npm run dev` (concurrently).
+Проверьте, что `VITE_API_PROXY_TARGET` (web) и `SMOKE_BASE_URL` (seed/smoke-скрипты)
+указывают на тот же порт, что `PORT` в `apps/api/.env`. После `seed:demo` полезно
+выполнить `npm run embeddings:status` (для демо — `docs: 58`, `vectors: 58`, `DONE 58`).
 
 ## 5. Reverse proxy
 
@@ -70,7 +75,7 @@ server {
   server_name shop.example.com;
 
   location /api/ {
-    proxy_pass http://127.0.0.1:3000;
+    proxy_pass http://127.0.0.1:3000;   # порт API (PORT)
     proxy_set_header Host $host;
     proxy_set_header X-Request-Id $request_id;
   }

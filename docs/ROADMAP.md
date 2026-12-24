@@ -5,7 +5,8 @@
 - аудит MVP и P0-исправления: TTL резервов из `PAYMENT_TTL_MINUTES`, `EXPIRED` для просроченных
   броней, сброс/очистка `IdempotencyRecord`, сохранение ошибки checkout, возврат зависших
   `RUNNING`-эмбеддингов в `PENDING`, «похожие» по сохранённому вектору;
-- Gate 0: парольный вход (argon2id), СБП-заглушка, refresh/CSRF/rate-limit отложены;
+- Gate 0/2: парольный вход (argon2id), СБП-заглушка, refresh-сессии с ротацией, CSRF
+  double-submit, rate limit в памяти процесса;
 - витрина artima: таксономия `Одежда и аксессуары / Дом и работа / Кастомизация / Повседневность / Коллекционное`,
   коллекции-теги `лимит`/`кастом`/`ручная работа`, сортировка по цене и keyset-курсор `v2`,
   демо-контент: 6 мастерских и 58 товаров;
@@ -17,7 +18,14 @@
   в `apps/web/public/design/` вместо `picsum.photos` (этап 14,
   см. `docs/history/dev_stages/stage14.md`);
 - документация: `docs/API.md`, `docs/ARCHITECTURE.md`, `DATA-MODEL`, `DEPLOYMENT`, `TESTING`,
-  `TROUBLESHOOTING`, `SECURITY`, `DEMO`, `docs/history/`.
+  `TROUBLESHOOTING`, `SECURITY`, `DEMO`, `docs/history/`;
+- **«Демо v1» (этапы 0–10 плана `docs/product/demo-v1-plan.md`):** роли команды
+  `ADMIN`/`MODERATOR`/`EDITOR`, заявки брендов и решения модератора, скрытие товаров,
+  ручные подборки `ARTIMA SELECTS`, избранное и подписки, отзывы после получения заказа
+  (скрытие модератором), админка `/admin`, витрина на 6 брендах и 58 товарах, runbook
+  приёмки `docs/DEMO.md`, отчёты `docs/history/dev_stages/demo-v1-stage*.md`.
+  Этап 10 закрыт по документации и автоматическим проверкам; ручной браузерный прогон
+  (375 px, клавиатура) — чек-лист `docs/DEMO.md` §4.8.
 
 Ниже — что осталось; закрытые пункты Gate 0 оставлены как контекст отклонений.
 
@@ -32,8 +40,9 @@
 - СБП — UI-режим `PAYMENT_FAKE_UI=sbp|dev` поверх `FakePaymentProvider`:
   `PAYMENT_PROVIDER=fake` и `payments.*.provider='fake'` не меняются (иначе отчёты
   с фильтром `provider <> 'fake'` начнут считать демо-деньги).
-- **Отклонения Gate 0:** нет refresh/CSRF/rate-limit; один access-JWT живёт 7 дней,
-  выход только очищает cookie. Закрыть в Gate 2.
+- **Отклонения Gate 0 (закрыты в Gate 2):** один access-JWT жил 7 дней, не было
+  refresh/CSRF/rate-limit. Сейчас access — 15 минут, refresh — 30 дней с ротацией,
+  CSRF и rate limit включены.
 
 ## Gate 2 — сессии, CSRF, rate limit (закрыт частично, 2026-12)
 
@@ -73,7 +82,9 @@
 3. Структурированные логи pino + `requestId`/`userId`/`durationMs`.
 4. Outbox + BullMQ при появлении нескольких процессов/воркеров.
 5. HNSW/`halfvec` после 5–10k товаров; гибрид RRF.
-6. Отзывы, рейтинг, админка, уведомления — по baseline 3.0.
+6. Отзывы и скрытие сделаны в «Демо v1» (этап 9); дальше — админ-раздел отзывов,
+   жалобы/апелляции, агрегаты рейтинга в проекциях (`RatingAggregate`), уведомления.
+   Отдельная админка команды/брендов/товаров/подборок уже есть (`/admin`).
 7. `payout`/выплаты, возвраты, трек-номера перевозчиков.
 8. ✅ `search` self-contained: `ProductSearchDoc`/`SearchCategory`/`UserProductSignal`,
    `SearchProjection.apply`, `search:rebuild` — stage 12.
