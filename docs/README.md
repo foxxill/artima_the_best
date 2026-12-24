@@ -18,6 +18,7 @@
 | Тесты и тестовая БД | [`docs/TESTING.md`](TESTING.md) |
 | Ошибки окружения | [`docs/TROUBLESHOOTING.md`](TROUBLESHOOTING.md) |
 | Что делать дальше | [`docs/ROADMAP.md`](ROADMAP.md) |
+| План текущего цикла «Демо v2» (этапы и статусы) | [`docs/product/demo-v2-plan.md`](product/demo-v2-plan.md) |
 | Принятые решения (ADR) | [`docs/decisions/`](decisions/0001-search-and-recommendations.md) |
 | Продукт, каталог, исследования | [`docs/product/`](product/README.md) |
 | История этапов и аудитов | [`docs/history/`](history/README.md) |
@@ -31,13 +32,14 @@
 | `DATA-MODEL.md` | нормативно | 13 схем, инварианты, статусы, что не реализовано |
 | `DEPLOYMENT.md`, `DEMO.md`, `SECURITY.md`, `TESTING.md`, `TROUBLESHOOTING.md` | нормативно | эксплуатация, демо, безопасность, тесты, разбор сбоев |
 | `ROADMAP.md` | нормативно | что сделано и приоритеты после MVP |
+| `product/demo-v2-plan.md` | нормативно (план цикла) | «Демо v2»: чистое состояние закрытого демо-стенда, этапы 0–7, решения и критерии приёмки |
 | `architecture/MVP.md` | история обоснований (заморожен на 1.11) | объём MVP, решения, changelog до этапа 7 |
 | `architecture/TARGET-baseline-3.0.md` | reference (цель) | полная архитектура продукта, не текущая реализация |
 | `decisions/0001-search-and-recommendations.md` | ADR, реализовано | почему поиск и рекомендации устроены именно так |
 | `decisions/0002-frontend-visual-system.md` | ADR, реализовано | визуальная система витрины: палитра, шрифты, язык и валюта, маршруты `/` и `/catalog` |
 | `decisions/0003-brand-approval-and-curation.md` | ADR, принято (Демо v1) | допуск брендов, роли команды, скрытие товаров, ручные подборки |
 | `product/` | черновики и исследования | концепция, таксономия, рыночный и UX/UI-анализ |
-| `history/dev_stages/` | история | отчёты по этапам 0–14 и «Демо v1» 1–10 |
+| `history/dev_stages/` | история | отчёты по этапам 0–14, «Демо v1» 1–10 и «Демо v2» 0–7 |
 | `history/reports/` | история | аудит проекта и обзор архитектуры (снимки 30.11 и 02.12.2026) |
 
 ## Правила движения

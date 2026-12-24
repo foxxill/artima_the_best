@@ -1,6 +1,6 @@
 # Архитектура artima — как устроено сейчас
 
-**Статус:** нормативный документ; обновляется вместе с кодом. **Срез:** 2026-12-24 (HEAD `005e4d0`).
+**Статус:** нормативный документ; обновляется вместе с кодом. **Срез:** 2026-12-24 (HEAD `ba9d5ad`).
 **Связанные:** [`API.md`](API.md) — HTTP-контракт, [`DATA-MODEL.md`](DATA-MODEL.md) — схема БД,
 [`CONTRIBUTING.md`](../CONTRIBUTING.md) — правила, [`architecture/MVP.md`](architecture/MVP.md) —
 обоснования MVP, [`architecture/TARGET-baseline-3.0.md`](architecture/TARGET-baseline-3.0.md) — цель.
@@ -44,16 +44,16 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 
 | Модуль | Схема БД | Ответственность | Публичный контракт (`index.ts`) |
 |---|---|---|---|
-| `identity` | `identity` | аккаунты, argon2id-пароли, JWT (`jose`), сессии и refresh-ротация, register/login/refresh/logout/me, выпуск cookie | `AuthService`, `setAuthCookie`/`setAuthCookies`/`clearAuthCookies`, типы `Account`, `AuthUser` |
+| `identity` | `identity` | аккаунты, argon2id-пароли, JWT (`jose`), сессии и refresh-ротация, register/login/refresh/logout/me, выпуск cookie, админ-аккаунты (список, карточка, блокировка/разблокировка) | `AuthService`, `AdminAccountService`, `setAuthCookie`/`setAuthCookies`/`clearAuthCookies`, типы `Account`, `AdminAccount`, `AccountStatus`, `AuthUser` |
 | `users` | `users` | профиль покупателя (имя, телефон, аватар) | `UsersService`, `Profile` |
 | `shops` | `shops` | мастерская: создание, настройки, витринные мастерские, роли `SELLER` | `ShopsService`, `Shop` |
-| `catalog` | `catalog` | категории, товары, варианты, остатки и резервы, жизненный цикл товара | `CatalogService` (карточка, листинг, `refreshSearch`), DTO, типы |
+| `catalog` | `catalog` | категории (дерево и CRUD из админки), товары, варианты, остатки и резервы, жизненный цикл товара | `CatalogService` (карточка, листинг, `refreshSearch`), `AdminCategoryService`, DTO, типы |
 | `media` | `media` | presigned-загрузка, `sharp` → webp, производные `full/card/thumb`, `MediaUsage`, очистка сирот | `MediaService` (в т.ч. `syncProductMedia`) |
 | `cart` | `cart` | корзина в БД, снимки для рендера, пересчёт доступности | `CartService`, типы `CartView`/`CheckoutCart` |
 | `editorial` | `editorial` | редакционные подборки ARTIMA SELECTS: ручной состав, черновик и публикация | `EditorialService`, типы `CollectionSummary`/`CollectionView`/`AdminCollectionView` |
 | `community` | `community` | избранное и подписки покупателя: личные списки, лента новинок брендов | `CommunityService`, `FOLLOWS_FEED_LIMIT`, типы `FollowsFeed`/`FollowsResponse` |
-| `reviews` | `reviews` | отзывы покупателей: только после получения заказа, скрытие модератором | `ReviewService`, типы `ReviewView`/`ReviewList`/`ReviewEligibility` |
-| `orders` | `orders` | checkout по мастерским, заказы, статусы, история, резервы, воркеры срока | `CheckoutService`, `OrderService`, порт `PaymentProvider` |
+| `reviews` | `reviews` | отзывы покупателей: только после получения заказа, скрытие модератором и список для возврата | `ReviewService`, типы `ReviewView`/`ReviewList`/`ReviewEligibility`/`AdminReviewList` |
+| `orders` | `orders` | checkout по мастерским, заказы, статусы, история, резервы, воркеры срока, админский список и карточка заказов (read-only) | `CheckoutService`, `OrderService`, `AdminOrderService`, порт `PaymentProvider`, типы `OrderDetails`, `AdminOrderSummary` |
 | `payments` | `payments` | **только** fake-провайдер (`@Global()` композиционный корень) | `FakePaymentProvider` |
 | `search` | `search` | read-model `ProductSearchDoc`, эмбеддинги, поиск, «похожие», рекомендации, сигналы | `SearchService`, `SearchProjection`, `RecommendationService`, `EmbeddingQueue`, `EmbeddingWorker` |
 | `platform` | `platform` | настройки без релиза (`PlatformSetting`), идемпотентность (`IdempotencyRecord`) | `PlatformSettingsService`, `IdempotencyService` |
@@ -62,7 +62,7 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 Зависимости между модулями (только через `index.ts`):
 `cart` → `catalog`, `search`, `shops`; `catalog` → `search`, `shops`, `media`;
 `editorial` → `catalog`; `community` → `catalog`, `shops`;
-`reviews` → `orders`, `users`, `catalog`;
+`reviews` → `orders`, `users`, `catalog`, `shops`;
 `orders` → `cart`, `catalog`, `platform`, `search`, `shops` (+ `PaymentProvider` из глобального
 `payments`); `search` → `platform`, `shops`; `shops` → `identity`; `identity` → `users`.
 
@@ -105,6 +105,8 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 - **Медиа** — `POST /api/media/uploads` → `PUT` в S3 → `POST /api/media/:id/complete`
   (`HEAD`-проверка, `sharp` → webp `full ≤ 2000` / `card 800` / `thumb 320`, исходник удаляется);
   привязки — `media.MediaUsage`; `DELETE /api/media/:id` → `409 MEDIA_IN_USE`, если файл в галерее.
+  `catalog.ProductImage.mediaId` — межмодульная ссылка без FK; ответ продавца отдаёт `imageMediaIds`,
+  чтобы кабинет бренда правил галерею, не теряя привязки.
   Хранилище — адаптер за портом `ObjectStorage`: `MEDIA_STORAGE=auto` выбирает S3, если он настроен,
   иначе локальный диск (`LocalDiskObjectStorage`): загрузка идёт `PUT` в API по подписанной HMAC-ссылке,
   производные раздаёт `GET /api/media/files/*`. Локальный режим — для разработки и одного инстанса.
@@ -128,7 +130,11 @@ ESM: относительные импорты только с `.js`; Prisma Cli
   `OrderService.findCompletedPurchase` (`COMPLETED`-заказ покупателя с товаром, свежий по
   `completedAt DESC NULLS LAST`), видимость товара — `CatalogService.getListItemsByIds`.
   Публичная выдача и `average` считаются только по `VISIBLE`; правка автором статус не
-  меняет, скрытие/возврат пишут событие в одной транзакции.
+  меняет, скрытие/возврат пишут событие в одной транзакции. Список модерации
+  (`GET /api/admin/reviews`, этап 3 «Демо v2») читает `Review` по `status` keyset-курсором
+  `(updatedAt, id)` с последним событием и подставляет названия товара/бренда через
+  `CatalogService.getListItemsByIds` и `ShopsService.getShopsByIds` (у скрытого товара
+  `productTitle: null`).
 
 ## 6. Фоновые процессы
 
@@ -180,6 +186,24 @@ apps/web/src/
 
 Реального платёжного провайдера и вебхуков, возвратов (`REFUNDED`), сброса пароля и
 подтверждения email, распределённого rate limit (сейчас счётчики в памяти процесса),
-отзывов и рейтингов, админки, выплат, структурированных логов (pino).
+выплат, структурированных логов (pino), браузерных e2e.
+
+Базовые security headers API (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+`Referrer-Policy`, `Permissions-Policy`) выставляет `securityHeadersMiddleware` в `setupApp`;
+CSP и HSTS — на reverse proxy (`docs/DEPLOYMENT.md` §5).
+
+Отзывы (включая раздел `/admin/reviews`: список скрытых и возврат), категории (раздел
+`/admin/categories` и `/api/admin/categories`: создание, переименование, перенос, порядок и
+удаление пустых), покупатели (раздел `/admin/buyers` и `/api/admin/accounts`: поиск по email,
+фильтры, карточка с профилем, блокировка/разблокировка), заказы (раздел `/admin/orders` и
+`/api/admin/orders`: поиск по номеру, фильтры, карточка с позициями и историей — только чтение),
+роли команды и админка `/admin` (бренды, товары, отзывы, покупатели, заказы, категории,
+подборки, команда) в системе есть; кабинет бренда редактирует галерею и категорию товара после
+создания и ведёт заказы через seller-маршруты (детали и отмена — `GET /api/seller/orders/:id`,
+`POST .../cancel`).
+Мутаций статусов и денег из админки нет: заказы доступны только в режиме чтения (этап 6
+«Демо v2»). Цикл «Демо v2» закрыт по коду и автоматике (этапы 0–7); ручная приёмка по
+`docs/DEMO.md` остаётся за владельцем. План и отчёты —
+[`docs/product/demo-v2-plan.md`](product/demo-v2-plan.md).
 Refresh-сессии, CSRF и rate limit на инстанс сделаны в Gate 2 (см. `docs/ROADMAP.md`).
 

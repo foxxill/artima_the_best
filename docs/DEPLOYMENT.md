@@ -1,4 +1,4 @@
-# Запуск и деплой (демо-стенд «Демо v1»)
+# Запуск и деплой (закрытый демо-стенд «Демо v2»)
 
 ## 1. Режимы
 
@@ -7,11 +7,17 @@
 | `development` / `test` | всё, что описано в README и `docs/DEMO.md` | `PAYMENT_PROVIDER=fake`, rate limit в памяти процесса |
 | `production` | **не запускается** | `loadConfig` намеренно бросает `FAKE_PAYMENTS_FORBIDDEN_IN_PRODUCTION` |
 
-«Демо v1» — демонстрационный стенд. Для настоящего деплоя нужны: реальный
+«Демо v2» — закрытый демонстрационный стенд. Для настоящего деплоя нужны: реальный
 `PaymentProvider`, HTTPS, распределённый rate limit, бэкапы, секреты в vault и
 security-review (см. `docs/SECURITY.md`, `docs/ROADMAP.md`). Вход уже использует
 access-JWT (15 минут), refresh-сессии с ротацией, CSRF double-submit и rate limit в
 памяти процесса. До этого `NODE_ENV=production` использовать нельзя.
+
+API отдаёт базовые security headers (`X-Content-Type-Options`, `X-Frame-Options`,
+`Referrer-Policy`, `Permissions-Policy`) на все ответы, включая ошибки; CSP и HSTS
+выставляет reverse proxy (§5). Стенд закрытый: перед ним ставится reverse proxy с
+`auth_basic` и/или allowlist по IP; Postgres и MinIO наружу не публикуются (см. §5 и
+`docs/SECURITY.md`).
 
 ## 2. Локальная инфраструктура
 
@@ -42,7 +48,10 @@ docker compose ps
   `MEDIA_STORAGE=auto` переключается на локальный диск (`MEDIA_LOCAL_DIR`), это только для
   разработки и одного инстанса — в проде задайте `MEDIA_STORAGE=s3`;
 - `AI_BASE_URL`, `AI_API_KEY`, `EMBEDDING_MODEL` — без них поиск деградирует в FTS,
-  воркер не запускается, `similar` работает по уже сохранённым векторам.
+  воркер не запускается, `similar` работает по уже сохранённым векторам;
+- оплата на стенде — канон: `PAYMENT_PROVIDER=fake`, `PAYMENT_FAKE_MODE=manual`,
+  `PAYMENT_FAKE_UI=sbp`; `auto` — только тесты/CI, `dev` — локальная отладка
+  (`/dev/pay/:id`); после смены режима перезапустите API. В БД провайдер всегда `fake`.
 
 ## 4. Порядок выкладки (demo)
 
@@ -67,17 +76,38 @@ npm run seed:demo           # требует запущенного API; SMOKE_B
 ## 5. Reverse proxy
 
 Фронт и API обязаны быть на одном сайте, иначе браузер не отправит `SameSite=Lax` cookie.
-Минимальный Nginx:
+Пример Nginx для закрытого стенда: базовые security headers API, CSP/HSTS и закрытие
+доступа на уровне прокси (своих `add_header` в `location` нет — иначе Nginx перестанет
+наследовать заголовки `server`):
 
 ```nginx
 server {
   listen 443 ssl;
   server_name shop.example.com;
+  server_tokens off;
+  client_max_body_size 12m;          # локальные медиа: лимит 10 МБ + запас
+
+  # Закрытый стенд: статика и /api/ только после входа или из allowlist.
+  auth_basic "Artima demo";
+  auth_basic_user_file /etc/nginx/.htpasswd;
+  # Вариант с allowlist вместо basic-auth:
+  # allow 203.0.113.0/24;
+  # deny all;
+
+  # CSP/HSTS — только на прокси и только по HTTPS.
+  add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+  add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" always;
+  add_header X-Content-Type-Options nosniff always;
+  add_header X-Frame-Options DENY always;
+  add_header Referrer-Policy strict-origin-when-cross-origin always;
+  add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
 
   location /api/ {
     proxy_pass http://127.0.0.1:3000;   # порт API (PORT)
     proxy_set_header Host $host;
     proxy_set_header X-Request-Id $request_id;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
   }
 
   location / {
@@ -89,6 +119,18 @@ server {
 
 SPA собрана в `apps/web/dist`, API слушает `:3000`. `CORS_ORIGINS` в проде нужен только
 если фронт обращается к API напрямую с другого origin (обычно не нужен).
+
+Пояснения к конфигу:
+- API уже отдаёт четыре базовых заголовка сам (`security-headers.middleware.ts`); дублирование
+  в Nginx безопасно и нужно для статики SPA, которой API-заголовки не достаются;
+- CSP: `style-src 'unsafe-inline'` нужен для inline-стилей React, `img-src ... https:` — для
+  медиа из S3/CDN (сузьте до конкретного домена стенда); `frame-ancestors 'none'` дублирует
+  `X-Frame-Options: DENY` для современных браузеров. После правок проверьте консоль браузера
+  на нарушения CSP;
+- `auth_basic` закрывает весь `server`, включая `/api/health`: снаружи health недоступен,
+  проверка идёт изнутри allowlist (или локально с `127.0.0.1`). Для allowlist-варианта оставьте
+  только `allow`/`deny` и проверьте, что без разрешённого IP сайт не открывается;
+- HSTS отправляйте только после того, как стенд стабильно работает по HTTPS.
 
 ## 6. Медиа
 

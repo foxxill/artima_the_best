@@ -127,6 +127,7 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 | `PUT` | `/api/products/:productId/reviews` | вошедший; `{ rating: 1..5, text?: string\|null (≤ 2000) }`; только после `COMPLETED`-заказа с этим товаром, иначе `403 PURCHASE_REQUIRED`; один отзыв на пару автор + товар, повтор обновляет запись и не снимает `HIDDEN` |
 | `POST` | `/api/admin/reviews/:id/hide` | `ADMIN`, `MODERATOR`; `{ internalReason, publicMessage? }`; причина обязательна (`422 MODERATION_REASON_REQUIRED`), неизвестный отзыв — `404 REVIEW_NOT_FOUND` |
 | `POST` | `/api/admin/reviews/:id/restore` | `ADMIN`, `MODERATOR`; те же поля, возвращает отзыв в `VISIBLE` |
+| `GET` | `/api/admin/reviews?status=&cursor=&limit=` | `ADMIN`, `MODERATOR`; список для модерации, по умолчанию `status=HIDDEN`; `limit` до 50 (по умолчанию 20); ответ `{ items, nextCursor }` |
 
 Публичный отзыв — `{ id, authorName, rating, text, createdAt, updatedAt }`: без `authorUserId`,
 `orderId` и `shopId`; `authorName` — первая буква имени заглавной и точка (`A.`). Скрытый
@@ -134,14 +135,31 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 товар отвечает `404 PRODUCT_NOT_FOUND` на все маршруты отзывов. Повторный `hide`/`restore`
 пишет новое событие модерации и не является ошибкой.
 
+Элемент списка модерации (`GET /api/admin/reviews`) — `{ id, productId, productTitle, shopId,
+shopName, authorName, rating, text, status, createdAt, updatedAt, lastEvent }`, где `lastEvent`
+— `{ action: 'HIDE'|'RESTORE', internalReason, publicMessage, actorUserId, createdAt }` или
+`null`. `authorUserId` и `orderId` в ответ не входят. Названия товара и бренда берутся через
+публичные порты `catalog`/`shops`, поэтому у скрытого или удалённого товара `productTitle:
+null`. Порядок — `updatedAt DESC, id DESC`, курсор keyset (`nextCursor`); невалидный курсор —
+`422 INVALID_CURSOR`, неизвестный `status` — `422 VALIDATION_ERROR`.
+
 ## Мастерская (нужен вход)
 
 | Метод | Путь | Роль | Примечание |
 |---|---|---|---|
 | `POST` | `/api/shops` | вошедший | создание; выдаёт `SELLER`, повтор → `409 SHOP_ALREADY_EXISTS` |
 | `GET` | `/api/shops/me` | вошедший | `404 SHOP_NOT_FOUND` = мастерской ещё нет |
+| `GET` | `/api/shops/me/application` | вошедший | `{ status, application }`: текущий статус бренда и последняя заявка (или `null`) |
+| `POST` | `/api/shops/me/application` | вошедший | заявка на допуск → `{ status: 'PENDING_REVIEW', application }`; см. ниже |
 | `PATCH` | `/api/shops/me` | `SELLER` | название, город, контакты, доставка |
+| `GET` | `/api/shops` | — | публичный список брендов: только `ACTIVE` и не скрытые, по имени (`PublicShop[]`) |
 | `GET` | `/api/shops/:slug` | — | только `ACTIVE` и не скрытая |
+
+Заявка на допуск (`POST /api/shops/me/application`): `{ legalName, inn, contactPerson, contactEmail,
+portfolioUrls, productionDescription, returnPolicy, rightsConfirmed: true }`; ИНН — 10 или 12 цифр,
+портфолио — до 10 http(s)-ссылок, описание и условия возврата — 20–2000 символов. Подать заявку
+можно из `DRAFT`, `CHANGES_REQUESTED` и `REJECTED`; после подачи бренд получает `PENDING_REVIEW`.
+Решение модератора — в разделе «Админка».
 
 ## Товары продавца (роль `SELLER`)
 
@@ -166,6 +184,80 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 Галерея: `imageMediaIds` (загруженные файлы) идут перед `imageUrls` (legacy-ссылки), всего
 ≤ 10 (`422 TOO_MANY_IMAGES`). Первый элемент — обложка. Правка цены/остатка не создаёт задачу
 эмбеддинга; правка названия, описания, категории, материалов, тегов или названий вариантов — создаёт.
+
+Ответ продавца (`GET /api/seller/products`, `POST /api/seller/products`, `PATCH /api/seller/products/:id`)
+дополнительно отдаёт `imageMediaIds` — идентификаторы загруженных файлов в порядке галереи (внешние
+ссылки в него не входят). В `PATCH` любое из полей галереи заменяет её целиком (`imageMediaIds` —
+файлы, `imageUrls` — внешние ссылки), поэтому кабинет бренда всегда присылает оба массива, чтобы
+не потерять привязки.
+
+## Админка (роли команды)
+
+Все маршруты требуют входа и staff-роли: покупатель или продавец без staff-роли получает
+`403 ROLE_REQUIRED`. Решения модератора пишут событие в историю.
+
+### Команда
+
+| Метод | Путь | Роль | Примечание |
+|---|---|---|---|
+| `GET` | `/api/admin/staff` | `ADMIN` | сотрудники `{ userId, email, roles }`; только staff-роли (`ADMIN`, `MODERATOR`, `EDITOR`) |
+| `PUT` | `/api/admin/staff` | `ADMIN` | `{ email, roles }` → `200`; неизвестный email — `404 ACCOUNT_NOT_FOUND`; снять `ADMIN` с себя — `409 CANNOT_REVOKE_OWN_ADMIN`; дубли ролей — `422 VALIDATION_ERROR`; роли `BUYER`/`SELLER` сохраняются |
+
+### Покупатели
+
+| Метод | Путь | Роль | Примечание |
+|---|---|---|---|
+| `GET` | `/api/admin/accounts` | `ADMIN`, `MODERATOR` | список аккаунтов: `{ items, nextCursor }`, элемент — `{ id, email, status, roles, lastLoginAt, createdAt }`; `q` — подстрока email (регистронезависимо), `status=ACTIVE\|BLOCKED\|DELETED`, `role=BUYER\|SELLER\|ADMIN\|MODERATOR\|EDITOR`, keyset-курсор `(createdAt, id)` (`limit` 20, максимум 50, мусорный курсор — `422 INVALID_CURSOR`) |
+| `GET` | `/api/admin/accounts/:id` | `ADMIN`, `MODERATOR` | аккаунт, роли, даты и `profile` (`displayName`, `phone`, `avatarUrl` из `users`; `null`, если профиль ещё не создавался); без пароля и сессий; неизвестный — `404 ACCOUNT_NOT_FOUND` |
+| `PATCH` | `/api/admin/accounts/:id/status` | `ADMIN` | `{ status: 'ACTIVE' \| 'BLOCKED' }`; блокировка самого себя — `409 CANNOT_BLOCK_SELF`, `DELETED` не реактивируется — `409 ACCOUNT_DELETED`; повторная установка того же статуса — `200` |
+
+`ACCOUNT_BLOCKED` действует сразу: `IdentityAccessTokenVerifier` читает статус из БД на каждом
+запросе, а `POST /api/auth/refresh` отзывает семейство сессий. Смена статуса пишется в лог только
+идентификаторами, статусами и актором (email/телефон не логируются). Просмотр списка и карточки
+открыт `MODERATOR` (раздел «Покупатели» в админке), мутация — только `ADMIN`.
+
+### Заказы (read-only)
+
+| Метод | Путь | Роль | Примечание |
+|---|---|---|---|
+| `GET` | `/api/admin/orders` | `ADMIN` | все заказы площадки: `{ items, nextCursor }`; элемент — `{ id, number, status, totalMinor, shopId, shopName, shopSlug, buyerUserId, buyerContacts, createdAt, paidAt, shippedAt, completedAt }`; фильтры `q` (подстрока номера, регистронезависимо, ≤40), `status`, `shopId`, `buyerUserId`; keyset-курсор `(createdAt, id)` (`limit` 20, максимум 50, мусорный курсор — `422 INVALID_CURSOR`) |
+| `GET` | `/api/admin/orders/:id` | `ADMIN` | `OrderDetails`: позиции, история, доставка, трек и снимок контактов покупателя; неизвестный — `404 ORDER_NOT_FOUND` |
+
+Только чтение: мутаций статусов, отмены, возвратов и оплаты из админки нет. Email покупателя
+в `orders` не хранится: отдаём снимок `buyerContacts` (`name`, `phone`) и `buyerUserId` для
+перехода в раздел «Покупатели». `shopName`/`shopSlug` подставляются из `shops` одним
+пакетным запросом на страницу (`ShopsService.getShopsByIds`).
+
+### Бренды (допуск)
+
+| Метод | Путь | Роль | Примечание |
+|---|---|---|---|
+| `GET` | `/api/admin/shops?status=` | `ADMIN`, `MODERATOR` | очередь модерации, по умолчанию `PENDING_REVIEW`; элемент — бренд с заявкой и `owner { userId, email }` |
+| `GET` | `/api/admin/shops/:id` | `ADMIN`, `MODERATOR` | бренд, заявка и история решений (`events`); свой бренд — `403 OWN_SHOP_MODERATION` |
+| `POST` | `/api/admin/shops/:id/decision` | `ADMIN`, `MODERATOR` | `{ action, internalReason?, publicMessage? }`: `APPROVE`, `REQUEST_CHANGES`, `REJECT`, `SUSPEND`, `REINSTATE`, `RECHECK`; недопустимый переход — `412 INVALID_STATUS_TRANSITION`; внутренняя причина обязательна для всех действий, кроме `APPROVE` (`422 MODERATION_REASON_REQUIRED`), публичное сообщение — для `REQUEST_CHANGES`, `REJECT`, `SUSPEND`, `RECHECK` (`422 MODERATION_MESSAGE_REQUIRED`) |
+
+### Товары
+
+| Метод | Путь | Роль | Примечание |
+|---|---|---|---|
+| `GET` | `/api/admin/products?shopId=&q=&hidden=` | `ADMIN`, `MODERATOR` | товары брендов: фильтр по бренду, подстрока названия/адреса, `hidden=true\|false`; элемент — `{ product, shop }` |
+| `GET` | `/api/admin/products/:id` | `ADMIN`, `MODERATOR` | карточка для решения `{ product, shop, events }`; свой бренд — `403 OWN_SHOP_MODERATION` |
+| `POST` | `/api/admin/products/:id/hide` | `ADMIN`, `MODERATOR` | `{ internalReason, publicMessage }`; оба обязательны (`422 MODERATION_REASON_REQUIRED`, `422 MODERATION_MESSAGE_REQUIRED`) |
+| `POST` | `/api/admin/products/:id/restore` | `ADMIN`, `MODERATOR` | `{ internalReason, publicMessage? }`; возвращает товар на витрину |
+
+### Категории
+
+| Метод | Путь | Роль | Примечание |
+|---|---|---|---|
+| `GET` | `/api/admin/categories` | `ADMIN` | дерево со счётчиком товаров: элемент — `{ id, parentId, slug, name, path, depth, position, productCount, children }`; `productCount` — все товары категории (любой статус) |
+| `POST` | `/api/admin/categories` | `ADMIN` | `{ name, slug?, parentId?, position? }` → `201`; без `slug` он строится из `name` (транслит, 3–120, при занятости суффикс `-2`, `-3`…); явный занятый `slug` — `409 SLUG_TAKEN`; неизвестный родитель — `404 CATEGORY_NOT_FOUND`; `position` по умолчанию — в конец соседей |
+| `PATCH` | `/api/admin/categories/:id` | `ADMIN` | `{ name?, parentId?, position? }`, хотя бы одно поле; `slug` не меняется; `parentId: null` — перенос в корень; перенос в себя или потомка — `409 CATEGORY_CYCLE`; `path` и `depth` всего поддерева пересчитываются одной транзакцией |
+| `DELETE` | `/api/admin/categories/:id` | `ADMIN` | `204`; только пустая категория (нет товаров и подкатегорий), иначе `409 CATEGORY_NOT_EMPTY`; неизвестная — `404 CATEGORY_NOT_FOUND` |
+
+После создания, переименования и переноса `catalog` обновляет снимок категорий
+(`search.SearchCategory`) и `ProductSearchDoc` товаров категории и её поддерева
+(`categoryPath`, `categoryTitle`); после удаления категория убирается из `SearchCategory`.
+Ошибки проекции не отменяют CRUD — проекцию восстанавливает `npm run search:rebuild`.
 
 ## Checkout и заказы
 
@@ -252,12 +344,14 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 
 `VALIDATION_ERROR`, `INVALID_EMAIL`, `INVALID_CURSOR`, `INVALID_QTY`, `EMPTY_RESERVATION`,
 `NO_ACTIVE_VARIANTS`, `UNAUTHORIZED`, `INVALID_TOKEN`, `CSRF_TOKEN_INVALID`, `RATE_LIMITED`,
-`ROLE_REQUIRED`, `ACCOUNT_BLOCKED`,
+`ROLE_REQUIRED`, `ACCOUNT_BLOCKED`, `CANNOT_REVOKE_OWN_ADMIN`, `CANNOT_BLOCK_SELF`,
+`ACCOUNT_DELETED`,
 `EMAIL_TAKEN`, `INVALID_CREDENTIALS`,
 `SHOP_NOT_FOUND`, `SHOP_NOT_ACTIVE`, `SHOP_ALREADY_EXISTS`, `SLUG_TAKEN`,
 `PRODUCT_NOT_FOUND`, `PRODUCT_SLUG_TAKEN`, `VARIANT_NOT_FOUND`, `VARIANT_CONFLICT`,
-`CATEGORY_NOT_FOUND`, `PROFILE_NOT_FOUND`, `ACCOUNT_NOT_FOUND`,
-`OWN_SHOP_CHECKOUT`, `TOO_MANY_IMAGES`,
+`CATEGORY_NOT_FOUND`, `CATEGORY_CYCLE`, `CATEGORY_NOT_EMPTY`,
+`PROFILE_NOT_FOUND`, `ACCOUNT_NOT_FOUND`,
+`OWN_SHOP_CHECKOUT`, `OWN_SHOP_MODERATION`, `TOO_MANY_IMAGES`,
 `CART_ITEM_NOT_FOUND`, `CART_ITEM_UNAVAILABLE`, `CART_EMPTY`,
 `ORDER_NOT_FOUND`, `OUT_OF_STOCK`, `MTO_WITH_ACTIVE_RESERVATIONS`, `STOCK_BELOW_RESERVED`,
 `PRICE_CHANGED`, `IDEMPOTENCY_KEY_REQUIRED`,
@@ -276,14 +370,20 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 
 Пояснения к отдельным кодам:
 
-- `CATEGORY_NOT_FOUND` бывает `404` в фильтре листинга и `422` в теле создания товара;
+- `CATEGORY_NOT_FOUND` бывает `404` в фильтре листинга, в теле создания товара и в админке
+  категорий; `409 CATEGORY_CYCLE` — перенос категории в себя или своего потомка;
+  `409 CATEGORY_NOT_EMPTY` — удаление категории с товарами или подкатегориями;
 - `CHECKOUT_PAYMENT_FAILED` сохранён в `IdempotencyRecord`: повтор с тем же ключом вернёт
   ошибку, а не создаст второй checkout;
 - `403 PURCHASE_REQUIRED` — отзыв без полученного (`COMPLETED`) заказа с этим товаром;
   `404 REVIEW_NOT_FOUND` — модерация неизвестного отзыва;
 - `409 EMAIL_TAKEN` — занятый email при регистрации; `401 INVALID_CREDENTIALS` — неверная
   пара email/пароль; `403 OWN_SHOP_CHECKOUT` — попытка купить у своей мастерской;
-  `422 TOO_MANY_IMAGES` — больше 10 фото; `404 PAYMENT_NOT_FOUND` — платёж не найден.
+  `422 TOO_MANY_IMAGES` — больше 10 фото; `404 PAYMENT_NOT_FOUND` — платёж не найден;
+  `403 OWN_SHOP_MODERATION` — попытка модерировать собственный бренд (заявку или товар);
+  `409 CANNOT_REVOKE_OWN_ADMIN` — администратор снимает роль `ADMIN` с самого себя;
+  `409 CANNOT_BLOCK_SELF` — попытка заблокировать собственный аккаунт;
+  `409 ACCOUNT_DELETED` — смена статуса soft-deleted аккаунта (`DELETED` не реактивируется).
 
 ## Корзина (нужен вход)
 

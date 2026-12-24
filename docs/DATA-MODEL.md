@@ -1,4 +1,4 @@
-# Карта данных (Демо v1)
+# Карта данных (Демо v2)
 
 Источник истины — `apps/api/prisma/schema/*.prisma`. Ниже — обзор для нового разработчика.
 В БД 13 схем: `identity`, `users`, `media`, `shops`, `catalog`, `cart`, `orders`,
@@ -25,6 +25,9 @@
 - деньги — `Int` в копейках, суффикс `Minor`; `Decimal` запрещён;
 - `Account.passwordHash` — argon2id; `NULL` только у аккаунтов до Gate 0 (вход невозможен
   до сброса/пересоздания);
+- `Account.status = BLOCKED` не удаляет сессии и профиль, но вход, refresh и каждый запрос с
+  access-cookie отклоняются (`403 ACCOUNT_BLOCKED`); `DELETED` не реактивируется админкой
+  (`409 ACCOUNT_DELETED`), смена статуса из админки — только `ACTIVE` ↔ `BLOCKED`;
 - межмодульные ссылки — `String` id без `@relation`; runtime-SQL не читает чужие схемы,
   владелец данных отдаёт снимок публичным портом (`SearchProjection.apply`, `syncProductMedia`);
 - `Product.priceFromMinor` — минимум по активным вариантам, пересчитывается при правке;
@@ -51,6 +54,15 @@
 в `dom`. Корень `povsednevnost` упразднён: прямые товары переносятся в `dom`, а строка удаляется
 и из `catalog."Category"`, и из проекции `search."SearchCategory"`. Устаревшие `kartiny-i-postery`,
 `dekor` удаляются так же. Переименование `dom-i-interer → dom` делается `UPDATE` на месте.
+
+Инварианты дерева (с этапа 4 «Демо v2» категориями управляет админка, `GET/POST/PATCH/DELETE
+/api/admin/categories`, только `ADMIN`): `path` — материализованный путь со слэшами по краям
+(`/roditel/rebenok/`), `depth` — 0 у корня, `position` — порядок среди соседей (сортировка
+`position`, затем `name`); `slug` уникален и после создания не меняется (внешние ссылки и путь
+на витрине стабильны). Перенос пересчитывает `path` и `depth` всей ветки одной транзакцией;
+перенос в себя или потомка запрещён (`409 CATEGORY_CYCLE`), цикл не создаётся и FK
+`parentId` с `ON DELETE RESTRICT`. Удаляется только пустая категория (`409 CATEGORY_NOT_EMPTY`).
+После правок `catalog` обновляет `search.SearchCategory` и `ProductSearchDoc` товаров поддерева.
 
 Метки каталога — **теги** `Product.tags`: `лимит`, `кастом`, `ручная работа` (чипы «Метки» на
 `/catalog`). Отдельных полей `isLimited`/`isCustomizable` в MVP нет; это осознанное упрощение,
@@ -89,6 +101,10 @@
 написания. Миграция добавляет `CHECK ("rating" BETWEEN 1 AND 5)`. Отзыв разрешён только после
 `COMPLETED`-заказа покупателя с этим товаром (`OrderService.findCompletedPurchase`); публичная
 выдача и средняя оценка считаются только по `VISIBLE`, правка автором статус не меняет.
+Список модерации (`GET /api/admin/reviews`, этап 3 «Демо v2») читает `Review` по `status`
+keyset-курсором `(updatedAt, id)` и последним событием `ReviewModerationEvent`; отдельного
+индекса под этот порядок нет — на объёмах демо-стенда достаточно существующего
+`@@index([productId, status, createdAt])`, кандидат на оптимизацию.
 Демо-отзывов в seed нет: у `demo.buyer` нет завершённых заказов, первый отзыв появляется в
 ручном сценарии этапа 10.
 

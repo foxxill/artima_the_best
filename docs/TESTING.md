@@ -24,6 +24,8 @@ npm run api:build / web:build    # сборка
 `npm run api:test` и `npm run web:test`. E2E-аккаунты регистрируются через `apps/api/test/support/auth.ts`
 (`registerUser`/`loginUser`), оплата в тестах — `PAYMENT_FAKE_MODE=auto`.
 
+План текущего цикла и критерии приёмки этапов «Демо v2» — [`docs/product/demo-v2-plan.md`](product/demo-v2-plan.md).
+
 ## Тестовая БД
 
 `apps/api/test/env.ts` **принудительно** переопределяет `DATABASE_URL`:

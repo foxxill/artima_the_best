@@ -10,6 +10,11 @@
   проверяются все изменяющие запросы с cookie входа, иначе `403 CSRF_TOKEN_INVALID`;
 - rate limit в памяти процесса (`RATE_LIMIT_*`): вход по `ip+email`, регистрация на IP,
   медиа, поиск, общий лимит; ответ `429 RATE_LIMITED` + `Retry-After`;
+- security headers API на всех ответах, включая ошибки
+  (`shared/kernel/web/security-headers.middleware.ts`): `X-Content-Type-Options: nosniff`,
+  `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`,
+  `Permissions-Policy: camera=(), microphone=(), geolocation=()`; CSP и HSTS — на reverse proxy
+  (`docs/DEPLOYMENT.md` §5);
 - проверка подписи и статуса аккаунта на каждом запросе; `BLOCKED`/`DELETED` не работают
   до истечения токена;
 - роли `BUYER`/`SELLER` проверяются гардами, владение ресурсом — use-case;
@@ -33,13 +38,14 @@
 | Риск | Состояние | Что нужно |
 |---|---|---|
 | Rate limit на инстанс | счётчики в памяти процесса: N инстансов = N× лимит | Redis/edge rate limit (или sticky-сессии) |
-| Нет security headers | нет helmet/CSP | helmet, CSP, HSTS за reverse proxy |
+| CSP/HSTS только на прокси | API отдаёт базовые заголовки (`nosniff`, `DENY`, `Referrer-Policy`, `Permissions-Policy`); CSP и HSTS настраиваются в Nginx (`docs/DEPLOYMENT.md` §5) — без прокси их нет | проверять конфиг прокси на стенде; HSTS только по HTTPS |
 | Fake-платежи | деньги не двигаются | ЮKassa, вебхуки, сверка |
 | Роли в токене | старый access-токен живёт до 15 минут после смены роли | перевыпуск на следующем refresh/действии |
 | Локальное медиа | `MEDIA_STORAGE=local` не масштабируется на несколько инстансов | в проде только S3 (`MEDIA_STORAGE=s3`) |
 | Медиа-сироты | `MediaCleanupWorker` чистит незавершённые и осиротевшие файлы (этап 11); нужна bucket policy/лимит на стороне хранилища | retention-настройки и bucket policy |
 | Нет сброса пароля/подтверждения email | — | сервис отправки писем (после демо) |
-| Нет отдельной страницы модерации отзывов | скрытие — на странице товара (`ADMIN`/`MODERATOR`), список скрытых отзывов — через API | админ-раздел отзывов при развитии |
+| PII в админке заказов | контакты и адрес из снимка заказа видят только `ADMIN`, режим read-only; email покупателя в `orders` не хранится | аудит доступа — следующий цикл |
+| PII в админке покупателей | email, имя и телефон видят `ADMIN` и `MODERATOR`; менять статус может только `ADMIN`; в лог пишутся id, статусы и актор, без email/телефона | аудит доступа и `AccountStatusEvent` — следующий цикл |
 | Логи | Nest Logger, `LOG_LEVEL` не применяется | pino + маскирование секретов |
 | Персональные данные | телефон/адрес в заказе | политика хранения, удаление, шифрование |
 

@@ -1,9 +1,10 @@
-# artima — маркетплейс вещей с характером (Демо v1)
+# artima — маркетплейс вещей с характером (Демо v2)
 
 Монорепозиторий на npm workspaces: витрина, кабинет бренда и админка для авторских,
-мелкосерийных и handmade-товаров. Сейчас это **демо-стенд «Демо v1»** (этапы 0–10 плана
-[`docs/product/demo-v1-plan.md`](docs/product/demo-v1-plan.md)): реальной оплаты и
-production-режима ещё нет — см. «Ограничения стенда».
+мелкосерийных и handmade-товаров. Сейчас это **закрытый демо-стенд «Демо v2»** (этапы 0–7
+плана [`docs/product/demo-v2-plan.md`](docs/product/demo-v2-plan.md), цикл закрыт по коду и
+автоматике; ручная приёмка — по [`docs/DEMO.md`](docs/DEMO.md)). Реальной оплаты и
+production-режима по-прежнему нет — см. «Ограничения стенда».
 
 | Пакет | Что это |
 |---|---|
@@ -23,6 +24,7 @@ docker compose up -d postgres minio       # инфраструктура
 
 npm install
 Copy-Item apps/api/.env.example apps/api/.env   # затем вписать секреты
+Copy-Item apps/web/.env.example apps/web/.env.local   # если API не на 3000 — поправить порт
 
 npm run api:build                         # prisma generate + tsc
 npm run migrate:deploy
@@ -92,31 +94,39 @@ docs/                          документация (карта — docs/REA
 | [`docs/SECURITY.md`](docs/SECURITY.md) | модель безопасности и известные ограничения |
 | [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md) | типовые ошибки окружения |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | что сделано и приоритеты после MVP |
+| [`docs/product/demo-v2-plan.md`](docs/product/demo-v2-plan.md) | план «Демо v2»: этапы доведения закрытого демо-стенда до чистого состояния |
 | [`docs/product/demo-v1-plan.md`](docs/product/demo-v1-plan.md) | план «Демо v1»: этапы 0–10, статусы и отчёты |
-| [`docs/history/`](docs/history/README.md) | отчёты этапов 0–14 и «Демо v1» 1–10, аудит и обзор архитектуры (снимки) |
+| [`docs/history/`](docs/history/README.md) | отчёты этапов 0–14, «Демо v1» 1–10 и «Демо v2» 0–7, аудит и обзор архитектуры (снимки) |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | правила кода, миграций, проверок и коммитов |
 
-## Что умеет «Демо v1»
+## Что умеет «Демо v2»
 
 - витрина: 6 категорий, коллекции-теги, поиск (AI или FTS), «похожие», рекомендации;
 - бренды: заявка на допуск → решение модератора (`CHANGES_REQUESTED` → повтор → `APPROVED`),
-  кабинет бренда, публикация товаров, скрытие товаров модератором с причиной;
+  кабинет бренда (медиа, категория, заказы), публикация товаров, скрытие товаров модератором
+  с причиной;
 - заказы: корзина, checkout по брендам, две оплаты подряд, отправка и получение;
 - редакция: ручные подборки ARTIMA SELECTS (`/selects`) и админка `/admin`;
 - покупатель: избранное (`/favorites`), подписки на бренды (`/following`), отзывы после
   получения заказа; модератор может скрыть отзыв;
-- роли команды: `ADMIN`, `MODERATOR`, `EDITOR` (выдаются через админку/БД).
+- админка команды: бренды, товары, отзывы (скрытые и возврат), покупатели (поиск, карточка,
+  блокировка), заказы (поиск по номеру, карточка — только чтение), категории (дерево, перенос,
+  порядок), подборки, роли `ADMIN`/`MODERATOR`/`EDITOR`;
+- харденинг стенда: security headers API, CSP/HSTS на reverse proxy, канон оплаты
+  `manual` + `sbp`, Nginx с `auth_basic`/allowlist (`docs/DEPLOYMENT.md` §5).
 
-## Ограничения стенда (Демо v1)
+## Ограничения стенда (Демо v2)
 
 - **Только development/demo.** `NODE_ENV=production` намеренно не стартует: `PAYMENT_PROVIDER=fake`
   запрещён в проде (`docs/ROADMAP.md`).
 - **Оплата — заглушка.** `PAYMENT_PROVIDER=fake`: `PAYMENT_FAKE_MODE=auto` подтверждает сразу,
   `manual` ждёт демо-экран (`/pay/sbp/:id` при `PAYMENT_FAKE_UI=sbp` или `/dev/pay/:id` при `dev`).
-  В БД провайдер всегда `fake`.
+  В БД провайдер всегда `fake`. Канон стенда — `manual` + `sbp`; `auto` — только тесты/CI
+  (`docs/DEPLOYMENT.md` §3).
 - **Вход — email + пароль** (argon2id): access-JWT в `httpOnly` cookie `access_token` (15 минут),
   refresh-сессия в `httpOnly` cookie `refresh_token` (30 дней, ротация и отзыв семейства),
   CSRF double-submit (`csrf_token` + `x-csrf-token`), rate limit в памяти процесса.
+  API отдаёт базовые security headers; CSP и HSTS — на reverse proxy (`docs/DEPLOYMENT.md` §5).
   Сброса пароля и подтверждения email нет.
 - **Cookie требует одного origin.** Фронтенд ходит на `/api` через прокси Vite
   (`VITE_API_PROXY_TARGET`, по умолчанию `http://localhost:3000`); в проде фронт и API должны
