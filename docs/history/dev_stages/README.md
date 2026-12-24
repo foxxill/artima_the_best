@@ -25,3 +25,4 @@
 | 12 | [stage12.md](stage12.md) — `search` self-contained (12A/11A): проекции, сигналы, backfill | закрыт |
 | 13 | [stage13.md](stage13.md) — окно оплаты 15 минут, локальное медиа, Gate 2: сессии/CSRF/rate limit | закрыт |
 | 14 | [stage14.md](stage14.md) — витрина ARTIMA: редизайн этапа 1 (`1af82f0`) и демо-фото этапа 1.1 | закрыт |
+| Демо v1 · 0 | [demo-v1-stage0.md](demo-v1-stage0.md) — подготовка: ADR-0003, baseline `check:all` | закрыт |
