@@ -277,16 +277,20 @@ export class MediaService {
     }
   }
 
+  /** Бакет записи: в локальном режиме — `local`, иначе имя S3-бакета. */
   private requireBucket(): string {
-    if (!this.config.isMediaConfigured || !this.config.S3_BUCKET) {
+    if (!this.config.isMediaConfigured) {
       throw new DomainError(
         'MEDIA_UNAVAILABLE',
-        'Загрузка файлов не настроена: нет S3-хранилища',
+        'Загрузка файлов не настроена: нет хранилища',
         undefined,
         503,
       );
     }
-    return this.config.S3_BUCKET;
+    if (this.config.mediaStorage === 'local') {
+      return 'local';
+    }
+    return this.config.S3_BUCKET ?? 'local';
   }
 }
 
