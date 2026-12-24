@@ -23,3 +23,4 @@
 | 10 | [stage10.md](stage10.md) — витрина artima: каталог, таксономия, листинг | закрыт |
 | 11 | [stage11.md](stage11.md) — границы модулей, жизненный цикл товара, медиа, maintenance | закрыт |
 | 12 | [stage12.md](stage12.md) — `search` self-contained (12A/11A): проекции, сигналы, backfill | закрыт |
+| 13 | [stage13.md](stage13.md) — окно оплаты 15 минут, локальное медиа, Gate 2: сессии/CSRF/rate limit | закрыт |

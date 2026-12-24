@@ -6,7 +6,8 @@ checkout, оплата через демо-СБП, заказ, кабинет м
 ## Текущее состояние стенда
 
 - Postgres 18 + pgvector: контейнер `art_shop_pg`, порт `5433`;
-- S3: локальный S3-совместимый сервер на `http://localhost:9000` (fallback `s3rver`,
+- S3: необязателен — в `MEDIA_STORAGE=auto` без S3 включается локальный диск (`.media`);
+  при желании — S3-совместимый сервер на `http://localhost:9000` (fallback `s3rver`,
   Docker-образ MinIO в этом окружении недоступен из реестров);
 - API: `http://localhost:3000`;
 - web: `http://localhost:5173`;
@@ -21,9 +22,14 @@ checkout, оплата через демо-СБП, заказ, кабинет м
 docker start art_shop_pg
 ```
 
-### 1.2. S3
+### 1.2. Фото: локальный диск или S3
 
-Предпочтительный вариант — MinIO из `docker-compose.yml`:
+Самый простой вариант — вообще не поднимать S3: при `MEDIA_STORAGE=auto` (по умолчанию) и
+заданном `APP_PUBLIC_URL` файлы пишутся в `apps/api/.media`, загружаются через
+`PUT /api/media/local-upload` и раздаются с `GET /api/media/files/*`. Ничего дополнительно
+запускать не нужно.
+
+Если нужен именно S3 — MinIO из `docker-compose.yml`:
 
 ```powershell
 docker compose up -d minio
@@ -115,6 +121,8 @@ DONE      58
 5. `/cart` — группировка по мастерским, количество.
 6. `/checkout` — контакты и способ получения; при `PAYMENT_FAKE_MODE=manual` откроется
    демо-экран СБП `/pay/sbp/:orderId` (тестовый режим), кнопка «Я оплатил через СБП».
+   Остаток резервируется на 15 минут (`PAYMENT_TTL_MINUTES`): не оплатили — заказ
+   отменяется таймером, товар возвращается в продажу.
 7. `/orders` → заказ, история, итог.
 8. Вход мастером `demo.svechi@example.com` → `/seller`:
    - «Мои товары», остатки;
@@ -142,8 +150,10 @@ DONE      58
 ## 7. Fallback и ограничения
 
 - AI недоступен → поиск работает по FTS, `degraded: true`; рекомендации — популярное.
-- S3 недоступен → seed-товары остаются с внешними `picsum.photos`, загрузку фото не показывать.
-- `PAYMENT_FAKE_MODE=manual` → checkout оставляет `PENDING_PAYMENT`, оплата на
+- S3 недоступен → при `MEDIA_STORAGE=auto` включается локальный диск (`.media`), фото
+  загружаются и раздаются через API; если и локальный режим недоступен (нет `APP_PUBLIC_URL`) —
+  seed-товары остаются с внешними `picsum.photos`, загрузку фото не показывать.
+- `PAYMENT_FAKE_MODE=manual` → checkout оставляет `PENDING_PAYMENT` (резерв на 15 минут), оплата на
   `/pay/sbp/:orderId` (`PAYMENT_FAKE_UI=sbp`) или `/dev/pay/:orderId` (`dev`); после смены
   режима перезапустить API. СБП — только UI: в БД провайдер `fake`.
 - В UI пока нет редактирования галереи, снятия с публикации и архива; не обещать их на демо.

@@ -31,10 +31,21 @@
 - **Отклонения Gate 0:** нет refresh/CSRF/rate-limit; один access-JWT живёт 7 дней,
   выход только очищает cookie. Закрыть в Gate 2.
 
+## Gate 2 — сессии, CSRF, rate limit (закрыт частично, 2026-12)
+
+- `POST /api/auth/refresh`: серверные сессии `identity.Session` (sha256-хеш refresh-токена),
+  ротация на каждый refresh, повтор старого токена отзывает всё семейство; `logout` отзывает
+  сессию; access-JWT живёт 15 минут (`JWT_ACCESS_TTL`), refresh — 30 дней (`JWT_REFRESH_TTL`).
+- CSRF — double-submit: cookie `csrf_token` + заголовок `x-csrf-token` для изменяющих
+  запросов с cookie входа (`403 CSRF_TOKEN_INVALID`).
+- Rate limit в памяти процесса (`RATE_LIMIT_*`): login (ip+email), register (ip/час), media,
+  search, общий лимит; ответ `429 RATE_LIMITED` + `Retry-After`.
+- **Осталось из Gate 2:** сброс пароля, подтверждение email; распределённый rate limit
+  (Redis/edge) при нескольких инстансах.
+
 ## P0 — до любого публичного запуска
 
-1. Gate 2: refresh-сессии с семьями, CSRF, throttling, rate limit, сброс пароля и
-   подтверждение email. Argon2id и register/login уже сделаны в Gate 0.
+1. Остаток Gate 2: сброс пароля и подтверждение email; распределённый rate limit.
 2. Реальный платёж: `YooKassaDealProvider`, вебхуки, сверка, `PaymentStatus.REFUNDED`.
 3. Убрать production-запреты только после 1–2; добавить security-review.
 4. Полная компенсация частичного checkout при сбое платёжного провайдера.

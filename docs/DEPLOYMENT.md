@@ -36,7 +36,9 @@ docker compose ps
 - `JWT_ACCESS_SECRET` — не короче 32 символов (старый `AUTH_DEV_JWT_SECRET` — fallback);
 - `DATABASE_URL` — PostgreSQL с pgvector, порт `5433` в dev;
 - `TEST_DATABASE_URL` — отдельная БД для e2e (по умолчанию `art_shop_test`);
-- `S3_*` + `MEDIA_PUBLIC_BASE_URL` — обязательны для загрузки фото;
+- `S3_*` + `MEDIA_PUBLIC_BASE_URL` — обязательны для загрузки фото в проде; без них
+  `MEDIA_STORAGE=auto` переключается на локальный диск (`MEDIA_LOCAL_DIR`), это только для
+  разработки и одного инстанса — в проде задайте `MEDIA_STORAGE=s3`;
 - `AI_BASE_URL`, `AI_API_KEY`, `EMBEDDING_MODEL` — без них поиск деградирует в FTS,
   воркер не запускается, `similar` работает по уже сохранённым векторам.
 

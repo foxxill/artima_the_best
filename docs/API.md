@@ -1,8 +1,13 @@
-# HTTP API (Gate 0)
+# HTTP API
 
 Базовый путь — `/api` (переменная `API_PREFIX`). Формат — JSON, деньги — целые копейки
-(`*Minor`). Cookie `access_token` (`httpOnly`, `SameSite=Lax`) обязателен для закрытых
-маршрутов; фронтенд ходит на тот же origin через прокси `/api`.
+(`*Minor`). Фронтенд ходит на тот же origin через прокси `/api`.
+
+Три cookie входа: `access_token` (`httpOnly`, `SameSite=Lax`, 15 минут), `refresh_token`
+(`httpOnly`, `path=/api/auth`, 30 дней) и `csrf_token` (читает JS, 30 дней).
+Все изменяющие запросы (`POST`/`PUT`/`PATCH`/`DELETE`) при наличии cookie входа требуют
+заголовок `x-csrf-token`, равный значению cookie `csrf_token` (double-submit); иначе
+`403 CSRF_TOKEN_INVALID`. Гостю `csrf_token` выдаётся на любой `GET`.
 
 ## Ошибки
 
@@ -13,24 +18,37 @@
 ```
 
 `requestId` — из `x-request-id` или сгенерирован сервером. `422` — валидация (zod),
-`400` — пустой поисковый запрос, `401/403` — вход/роль, `404` — ресурс не найден или
+`400` — пустой поисковый запрос, `401/403` — вход/роль/CSRF, `404` — ресурс не найден или
 чужой, `409` — конфликт, `412` — недопустимый переход, `413` — файл больше лимита,
+`429` — превышен лимит запросов (`RATE_LIMITED`, заголовок `Retry-After`),
 `503` — медиа недоступно. Полный реестр кодов — раздел «Реестр кодов ошибок» ниже.
 
 ## Аутентификация
 
 | Метод | Путь | Описание |
 |---|---|---|
-| `POST` | `/api/auth/register` | `{ email, password }` → `201 { user, profile }`, ставит cookie |
-| `POST` | `/api/auth/login` | `{ email, password }` → `200 { user, profile }`, ставит cookie |
-| `POST` | `/api/auth/logout` | `204`, очищает cookie |
+| `POST` | `/api/auth/register` | `{ email, password }` → `201 { user, profile }`, ставит cookie и создаёт сессию |
+| `POST` | `/api/auth/login` | `{ email, password }` → `200 { user, profile }`, ставит cookie и создаёт сессию |
+| `POST` | `/api/auth/refresh` | по cookie `refresh_token` → `200 { user }`, ротирует access/refresh/csrf |
+| `POST` | `/api/auth/logout` | `204`, отзывает сессию и очищает cookie |
 | `GET` | `/api/auth/me` | текущий аккаунт с ролями и статусом |
 | `GET/PATCH` | `/api/profile` | профиль текущего аккаунта |
 
 `register` создаёт покупателя (`BUYER`) и профиль; занятый email — `409 EMAIL_TAKEN`, пароль
 короче 8 символов — `422 VALIDATION_ERROR`. `login` проверяет argon2id-хеш и отвечает
-`401 INVALID_CREDENTIALS` при неверной паре. Создание мастерской перевыпускает cookie
-с ролью `SELLER`. Refresh/CSRF/rate-limit появятся в Gate 2.
+`401 INVALID_CREDENTIALS` при неверной паре. Создание мастерской перевыпускает access-cookie
+с ролью `SELLER`.
+
+Сессии серверные: в `identity.Session` лежит только sha256-хеш refresh-токена, сам токен —
+непрозрачные 32 байта. Каждый `refresh` ротирует токен в том же семействе; повтор уже
+использованного токена считается кражей — семейство отзывается целиком, ответ
+`401 INVALID_TOKEN`. Протухший или чужой refresh-токен даёт `401 INVALID_TOKEN` и чистит
+cookie. Фронтенд на `401 INVALID_TOKEN` один раз вызывает `/auth/refresh` и повторяет запрос.
+
+Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`): вход — по `ip+email`
+(`RATE_LIMIT_LOGIN_PER_MINUTE`), регистрация — на IP за час (`RATE_LIMIT_REGISTER_PER_HOUR`),
+медиа (`RATE_LIMIT_MEDIA_PER_MINUTE`), поиск (`RATE_LIMIT_SEARCH_PER_MINUTE`), остальное —
+общий лимит на IP (`RATE_LIMIT_GLOBAL_PER_MINUTE`).
 
 ## Health
 
@@ -145,7 +163,9 @@
 | `POST` | `/api/seller/orders/:id/cancel` | `SELLER`, `PAID`; возвращает остаток |
 
 Статусы: `PENDING_PAYMENT → PAID → SHIPPED → COMPLETED`; отмена — из `PENDING_PAYMENT`
-(покупатель/таймер) и `PAID` (продавец). `PAYMENT_PROVIDER=fake`: `auto` подтверждает
+(покупатель/таймер) и `PAID` (продавец). Резерв остатка и окно оплаты — 15 минут
+(`PAYMENT_TTL_MINUTES`): неоплаченный заказ отменяется таймером, остаток возвращается в продажу.
+`PAYMENT_PROVIDER=fake`: `auto` подтверждает
 сразу, `manual` ждёт `/pay/sbp/:orderId` (`PAYMENT_FAKE_UI=sbp`) или `/dev/pay/:orderId`
 (`PAYMENT_FAKE_UI=dev`). В БД провайдер всегда `fake`.
 
@@ -162,13 +182,24 @@
    сначала уберите его из галереи.
 
 Сервер проверяет реальный формат через `sharp`, перекодирует в webp и удаляет исходник.
-Лимиты: 10 МБ, 10 фото на товар, JPEG/PNG/WebP/AVIF. Без `S3_*` — `503 MEDIA_UNAVAILABLE`.
-Привязка файлов к товару хранится в `media.MediaUsage`; `media` не читает `catalog.*`.
+Лимиты: 10 МБ, 10 фото на товар, JPEG/PNG/WebP/AVIF. Привязка файлов к товару хранится в
+`media.MediaUsage`; `media` не читает `catalog.*`.
+
+Хранилище выбирается `MEDIA_STORAGE=auto|s3|local`: в `auto` — S3, если задан полный набор
+`S3_*` и `MEDIA_PUBLIC_BASE_URL`, иначе локальный диск (`MEDIA_LOCAL_DIR`, по умолчанию `.media`
+рядом с API). В локальном режиме шаг 2 — `PUT` по ссылке вида
+`/api/media/local-upload?key=…&ct=…&exp=…&sig=…` (подпись HMAC, тело — сырые байты, ответ `204`),
+а `urls` в шаге 3 указывают на `GET /api/media/files/<key>` (публично, `image/webp`,
+`Cache-Control: immutable`). Неверная, просроченная ссылка или другой `content-type` —
+`403 MEDIA_UPLOAD_INVALID`; в режиме S3 эти два маршрута отвечают `403`/`404`. Если не настроено
+ни S3, ни `APP_PUBLIC_URL` — `503 MEDIA_UNAVAILABLE`. Локальный режим годится для разработки и
+одного инстанса, в проде — только S3.
 
 ## Реестр кодов ошибок
 
 `VALIDATION_ERROR`, `INVALID_EMAIL`, `INVALID_CURSOR`, `INVALID_QTY`, `EMPTY_RESERVATION`,
-`NO_ACTIVE_VARIANTS`, `UNAUTHORIZED`, `INVALID_TOKEN`, `ROLE_REQUIRED`, `ACCOUNT_BLOCKED`,
+`NO_ACTIVE_VARIANTS`, `UNAUTHORIZED`, `INVALID_TOKEN`, `CSRF_TOKEN_INVALID`, `RATE_LIMITED`,
+`ROLE_REQUIRED`, `ACCOUNT_BLOCKED`,
 `EMAIL_TAKEN`, `INVALID_CREDENTIALS`,
 `SHOP_NOT_FOUND`, `SHOP_NOT_ACTIVE`, `SHOP_ALREADY_EXISTS`, `SLUG_TAKEN`,
 `PRODUCT_NOT_FOUND`, `PRODUCT_SLUG_TAKEN`, `VARIANT_NOT_FOUND`, `VARIANT_CONFLICT`,
@@ -183,7 +214,7 @@
 `PAYMENT_NOT_FOUND`, `PAYMENT_NOT_REQUIRED`, `CHECKOUT_PAYMENT_FAILED`,
 `INVALID_STATUS_TRANSITION`, `INVALID_PAYMENT_STATUS`,
 `MEDIA_NOT_FOUND`, `MEDIA_IN_USE`, `MEDIA_UNAVAILABLE`, `MEDIA_TOO_LARGE`,
-`MEDIA_INVALID_IMAGE`, `MEDIA_UPLOAD_MISSING`, `MEDIA_NOT_READY`,
+`MEDIA_INVALID_IMAGE`, `MEDIA_UPLOAD_MISSING`, `MEDIA_UPLOAD_INVALID`, `MEDIA_NOT_READY`,
 `EMBEDDING_DIMENSIONS_MISMATCH`, `INTERNAL_ERROR`.
 
 Пояснения к отдельным кодам:
@@ -205,5 +236,8 @@
 | `DELETE` | `/api/cart/items/:itemId` | удалить позицию |
 | `DELETE` | `/api/cart` | очистить, `204` |
 
-Корзина не резервирует остатки. Позиция скрытого/снятого товара остаётся с
-`isAvailable: false`; checkout её отклонит. Снимки названия/цены/обложки — для рендера.
+Корзина не резервирует остатки: бронь появляется только на checkout и живёт 15 минут.
+Позиция остаётся в корзине с `isAvailable: false` и `hasUnavailable: true`, если товар скрыли,
+сняли с публикации, купили или зарезервировали другие; checkout такую позицию отклонит
+(`409 CART_ITEM_UNAVAILABLE`). Если чужой заказ не оплачен за 15 минут, резерв снимается и
+позиция снова становится доступной. Снимки названия/цены/обложки — для рендера.

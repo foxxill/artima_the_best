@@ -13,16 +13,42 @@
 
 ## `503 MEDIA_UNAVAILABLE`
 
-- не заданы `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` или
-  `MEDIA_PUBLIC_BASE_URL`;
-- контейнер MinIO не запущен: `docker compose up -d minio`, затем `npm run media:init`;
-- проверьте `S3_ENDPOINT=http://localhost:9000` и `S3_FORCE_PATH_STYLE=true` для MinIO.
+- не заданы `APP_PUBLIC_URL` (нужен локальному режиму) и полный набор S3
+  (`S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `MEDIA_PUBLIC_BASE_URL`);
+- выбран `MEDIA_STORAGE=s3`, но набор S3-переменных неполный — уберите переменную или
+  заполните её (в `auto` без S3 включается локальный диск);
+- при S3-режиме: контейнер MinIO не запущен (`docker compose up -d minio`, затем
+  `npm run media:init`), проверьте `S3_ENDPOINT=http://localhost:9000` и
+  `S3_FORCE_PATH_STYLE=true`.
 
 ## Загрузка фото падает на `PUT` в браузере
 
-- не выполнен `npm run media:init` — нет CORS-правила для `PUT` с `http://localhost:5173`;
+- режим S3: не выполнен `npm run media:init` — нет CORS-правила для `PUT` с
+  `http://localhost:5173`;
 - `content-type` в `PUT` не совпадает с тем, что был в `POST /api/media/uploads`;
-- presigned URL истёк (`MEDIA_UPLOAD_TTL_SECONDS`, 600 с) — запросите новый intent.
+- ссылка истекла (`MEDIA_UPLOAD_TTL_SECONDS`, 600 с) — запросите новый intent;
+- режим `local`: `APP_PUBLIC_URL` не совпадает с адресом, по которому открыт API, —
+  ссылка загрузки ведёт на другой хост, а подпись привязана к `content-type` и сроку.
+
+## `401 INVALID_TOKEN` на каждом запросе
+
+- access-JWT живёт 15 минут (`JWT_ACCESS_TTL`) — SPA обновляет его сама через
+  `POST /api/auth/refresh`; если refresh не проходит, проверьте cookie `refresh_token`
+  (`httpOnly`, `path=/api/auth`) и срок `JWT_REFRESH_TTL`;
+- после рестарта БД/пересоздания аккаунта сессии могли остаться без аккаунта — войдите заново.
+
+## `403 CSRF_TOKEN_INVALID`
+
+- изменяющий запрос с cookie входа должен нести заголовок `x-csrf-token`, равный cookie
+  `csrf_token`; SPA берёт его из `document.cookie` автоматически;
+- сброс cookie в браузере лечит рассинхрон: `csrf_token` обновится на ближайшем `GET`.
+
+## `429 RATE_LIMITED`
+
+- сработал лимит (`RATE_LIMIT_*`, ответ содержит `Retry-After` и `details.retryAfterSeconds`);
+- вход считается по `ip+email`, регистрация — по IP за час, остальное — общий лимит на IP;
+- для e2e/нагрузочных прогонов поднимите лимиты в `.env` или выключите `RATE_LIMIT_ENABLED=false`;
+- счётчики живут в памяти процесса и сбрасываются при рестарте API.
 
 ## `EMBEDDING_DIMENSIONS_MISMATCH`
 

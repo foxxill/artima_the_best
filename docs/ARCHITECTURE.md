@@ -44,7 +44,7 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 
 | Модуль | Схема БД | Ответственность | Публичный контракт (`index.ts`) |
 |---|---|---|---|
-| `identity` | `identity` | аккаунты, argon2id-пароли, JWT (`jose`), register/login/logout/me, выпуск cookie | `AuthService`, `setAuthCookie`/`clearAuthCookie`, типы `Account`, `AuthUser` |
+| `identity` | `identity` | аккаунты, argon2id-пароли, JWT (`jose`), сессии и refresh-ротация, register/login/refresh/logout/me, выпуск cookie | `AuthService`, `setAuthCookie`/`setAuthCookies`/`clearAuthCookies`, типы `Account`, `AuthUser` |
 | `users` | `users` | профиль покупателя (имя, телефон, аватар) | `UsersService`, `Profile` |
 | `shops` | `shops` | мастерская: создание, настройки, витринные мастерские, роли `SELLER` | `ShopsService`, `Shop` |
 | `catalog` | `catalog` | категории, товары, варианты, остатки и резервы, жизненный цикл товара | `CatalogService` (карточка, листинг, `refreshSearch`), DTO, типы |
@@ -82,19 +82,27 @@ ESM: относительные импорты только с `.js`; Prisma Cli
   (`domain/slug.ts`: транслит в латиницу, `a-z0-9-`, 3–120, `tovar` как fallback) и сам берёт
   `-2`, `-3`… при занятости в мастерской; гонку ловит unique-индекс `(shopId, slug)` с повтором
   до 3 раз. После создания `slug` не меняется.
-- **Аутентификация** — argon2id, JWT HS256 в `httpOnly` cookie (7 дней, `JWT_ACCESS_TTL`), роли
-  в токене; создание мастерской перевыпускает cookie с ролью `SELLER`. Refresh/CSRF/rate-limit
-  отсутствуют — отклонение Gate 0, закрывается в Gate 2.
+- **Аутентификация** — argon2id, access-JWT HS256 в `httpOnly` cookie (15 минут, `JWT_ACCESS_TTL`),
+  роли в токене; создание мастерской перевыпускает access-cookie с ролью `SELLER`. Сессии
+  серверные: `identity.Session` хранит sha256-хеш refresh-токена, `POST /api/auth/refresh` ротирует
+  пару и отзывает семейство при повторе старого токена; `logout` отзывает сессию.
+  CSRF — double-submit (`csrf_token` cookie + `x-csrf-token`), rate limit — fixed-window в памяти
+  процесса (`RATE_LIMIT_*`). Оба гарда глобальные (`shared/kernel/web`), подключаются в `setupApp`.
 - **Checkout** — требует `Idempotency-Key`; один заказ на мастерскую, снимки цен и контактов,
   резерв остатков в той же транзакции, номер `HM-YYYY-NNNNNN`; статусы
   `PENDING_PAYMENT → PAID → SHIPPED → COMPLETED`, отмена из `PENDING_PAYMENT` и `PAID`.
-  Просрочка (`PAYMENT_TTL_MINUTES`) отменяет заказ и снимает резерв.
+  Корзина остатки не бронирует — резерв создаётся только на checkout. Просрочка
+  (`PAYMENT_TTL_MINUTES`, 15 минут) отменяет заказ и снимает резерв; пока резерв активен,
+  товар недоступен другим покупателям, а позиция в их корзине помечается `isAvailable: false`.
 - **Оплата** — `PAYMENT_PROVIDER=fake`: `PAYMENT_FAKE_MODE=auto|manual`, UI-режим
   `PAYMENT_FAKE_UI=dev|sbp` (`/dev/pay/:id`, `/pay/sbp/:id`); в БД провайдер всегда `fake`.
   `NODE_ENV=production` с fake-оплатой не стартует (`loadConfig`).
 - **Медиа** — `POST /api/media/uploads` → `PUT` в S3 → `POST /api/media/:id/complete`
   (`HEAD`-проверка, `sharp` → webp `full ≤ 2000` / `card 800` / `thumb 320`, исходник удаляется);
   привязки — `media.MediaUsage`; `DELETE /api/media/:id` → `409 MEDIA_IN_USE`, если файл в галерее.
+  Хранилище — адаптер за портом `ObjectStorage`: `MEDIA_STORAGE=auto` выбирает S3, если он настроен,
+  иначе локальный диск (`LocalDiskObjectStorage`): загрузка идёт `PUT` в API по подписанной HMAC-ссылке,
+  производные раздаёт `GET /api/media/files/*`. Локальный режим — для разработки и одного инстанса.
 - **Поиск** — документ товара (`ProductSearchDoc`) с `document`/`sourceHash`/`sourceVersion`;
   вектор `vector(1024)` (`embed-5-fast`) в `ProductEmbedding`; точный перебор по косинусу;
   при недоступном AI — FTS `to_tsvector('russian', document)` и `degraded: true`;
@@ -111,7 +119,7 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 |---|---|---|---|
 | `EmbeddingWorker` | `search` | забирает `EmbeddingJob` (`SKIP LOCKED`, пачка 5, интервал 2 с), считает эмбеддинг, 5 попыток → `FAILED` | `EMBEDDING_WORKER_ENABLED` |
 | `SearchMaintenanceWorker` | `search` | TTL сигналов интереса и завершённых задач эмбеддинга | `SEARCH_MAINTENANCE_WORKER_ENABLED`, `MAINTENANCE_INTERVAL_MINUTES` |
-| `OrderExpiryWorker` | `orders` | отменяет `PENDING_PAYMENT` старше `PAYMENT_TTL_MINUTES`, освобождает резервы | `PAYMENT_EXPIRY_WORKER_ENABLED` |
+| `OrderExpiryWorker` | `orders` | отменяет `PENDING_PAYMENT` старше `PAYMENT_TTL_MINUTES` (15 минут), освобождает резервы | `PAYMENT_EXPIRY_WORKER_ENABLED` |
 | `OrderMaintenanceWorker` | `orders` | чистит старые `Checkout` без заказов | `ORDER_MAINTENANCE_WORKER_ENABLED` |
 | `MediaCleanupWorker` | `media` | удаляет незавершённые и осиротевшие файлы | `MEDIA_CLEANUP_WORKER_ENABLED` |
 
@@ -149,9 +157,10 @@ apps/web/src/
 + `web:check` (eslint → tsc → vitest). E2E/интеграция идут на отдельной БД `art_shop_test`
 (`TEST_DATABASE_URL`), внешние сервисы заменены фейками.
 
-## 10. Чего в системе нет (осознанно, Gate 0)
+## 10. Чего в системе нет (осознанно)
 
-Реального платёжного провайдера и вебхуков, возвратов (`REFUNDED`), refresh-сессий/CSRF/rate-limit,
-подтверждения email, отзывов и рейтингов, админки, выплат, структурированных логов (pino).
-План и приоритеты — [`ROADMAP.md`](ROADMAP.md).
+Реального платёжного провайдера и вебхуков, возвратов (`REFUNDED`), сброса пароля и
+подтверждения email, распределённого rate limit (сейчас счётчики в памяти процесса),
+отзывов и рейтингов, админки, выплат, структурированных логов (pino).
+Refresh-сессии, CSRF и rate limit на инстанс сделаны в Gate 2 (см. `docs/ROADMAP.md`).
 
