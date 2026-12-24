@@ -21,6 +21,8 @@ export class DomainError extends Error {
     message: string,
     readonly meta?: Record<string, unknown>,
     readonly httpStatus: number = 400,
+    /** Доп. заголовки ответа (например, `Retry-After` у `429 RATE_LIMITED`). */
+    readonly headers?: Record<string, string>,
   ) {
     super(message);
     this.name = 'DomainError';

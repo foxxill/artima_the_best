@@ -30,7 +30,7 @@ async function clearVolatileTables(databaseUrl: string): Promise<void> {
       'TRUNCATE TABLE "orders"."OrderStatusHistory", "orders"."OrderItem", ' +
         '"orders"."Order", "orders"."Checkout", "payments"."Payment", ' +
         '"payments"."PaymentDeal", "platform"."IdempotencyRecord", ' +
-        '"cart"."CartItem", "cart"."Cart", ' +
+        '"cart"."CartItem", "cart"."Cart", "identity"."Session", ' +
         '"search"."UserInteraction", "search"."EmbeddingJob", ' +
         '"search"."ProductEmbedding", "search"."ProductSearchDoc", ' +
         '"search"."UserProductSignal", "search"."SearchCategory"',

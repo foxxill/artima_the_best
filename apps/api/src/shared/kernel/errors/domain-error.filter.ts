@@ -8,6 +8,7 @@ interface HttpRequestLike {
 
 interface HttpResponseLike {
   status(code: number): { json(body: unknown): void };
+  setHeader?(name: string, value: string): unknown;
 }
 
 /** Основной фильтр доменных ошибок: код и статус задаёт сам `DomainError`. */
@@ -19,6 +20,9 @@ export class DomainErrorFilter implements ExceptionFilter<DomainError> {
     const response = context.getResponse<HttpResponseLike>();
     const { status, body } = domainErrorResponse(error, request.requestId);
 
+    for (const [name, value] of Object.entries(error.headers ?? {})) {
+      response.setHeader?.(name, value);
+    }
     response.status(status).json(body);
   }
 }

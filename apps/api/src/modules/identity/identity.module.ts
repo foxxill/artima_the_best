@@ -4,13 +4,16 @@ import { UsersModule } from '../users/index.js';
 import { AuthService } from './application/auth.service.js';
 import { LoginUseCase } from './application/login.use-case.js';
 import { RegisterUseCase } from './application/register.use-case.js';
+import { SessionService } from './application/session.service.js';
 import { AccountRepository } from './domain/account.repository.js';
 import { PasswordHasher } from './domain/ports/password-hasher.js';
 import { TokenIssuer } from './domain/ports/token-issuer.js';
+import { SessionRepository } from './domain/session.repository.js';
 import { Argon2PasswordHasher } from './infrastructure/argon2-password-hasher.js';
 import { IdentityAccessTokenVerifier } from './infrastructure/identity-access-token-verifier.js';
 import { JoseTokenIssuer } from './infrastructure/jose-token-issuer.js';
 import { PrismaAccountRepository } from './infrastructure/prisma-account.repository.js';
+import { PrismaSessionRepository } from './infrastructure/prisma-session.repository.js';
 import { AuthController } from './presentation/auth.controller.js';
 
 /**
@@ -23,10 +26,13 @@ import { AuthController } from './presentation/auth.controller.js';
   controllers: [AuthController],
   providers: [
     AuthService,
+    SessionService,
     LoginUseCase,
     RegisterUseCase,
     PrismaAccountRepository,
+    PrismaSessionRepository,
     { provide: AccountRepository, useExisting: PrismaAccountRepository },
+    { provide: SessionRepository, useExisting: PrismaSessionRepository },
     Argon2PasswordHasher,
     { provide: PasswordHasher, useExisting: Argon2PasswordHasher },
     JoseTokenIssuer,

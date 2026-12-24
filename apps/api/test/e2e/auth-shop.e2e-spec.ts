@@ -6,7 +6,7 @@ import { AppModule } from '../../src/app.module.js';
 import { PrismaService } from '../../src/shared/database/prisma.service.js';
 import { loadConfig } from '../../src/shared/kernel/config/index.js';
 import { setupApp } from '../../src/shared/kernel/web/setup-app.js';
-import { loginUser, registerUser, TEST_PASSWORD } from '../support/auth.js';
+import { enableCsrf, loginUser, registerUser, TEST_PASSWORD } from '../support/auth.js';
 
 const runId = Date.now().toString(36);
 const email = `e2e-buyer-${runId}@example.com`;
@@ -52,6 +52,8 @@ describe('Этап 1: вход-заглушка, профиль, мастерс�
       .expect(201);
 
     accountId = response.body.user.userId;
+    // Агент зарегистрирован вручную (не через хелпер) — CSRF-токен запоминаем сами.
+    enableCsrf(agent, response);
     expect(response.body.user.email).toBe(email);
     expect(response.body.user.roles).toEqual(['BUYER']);
     expect(response.body.profile.displayName).toBe(localPart);
