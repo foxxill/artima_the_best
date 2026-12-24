@@ -8,6 +8,7 @@ import { IdentityModule } from './modules/identity/index.js';
 import { MediaModule } from './modules/media/index.js';
 import { OrdersModule } from './modules/orders/index.js';
 import { PaymentsModule } from './modules/payments/index.js';
+import { ReviewsModule } from './modules/reviews/index.js';
 import { SearchModule } from './modules/search/index.js';
 import { ShopsModule } from './modules/shops/index.js';
 import { UsersModule } from './modules/users/index.js';
@@ -30,6 +31,7 @@ import { AppConfigModule } from './shared/kernel/config/index.js';
     OrdersModule,
     EditorialModule,
     CommunityModule,
+    ReviewsModule,
   ],
 })
 export class AppModule {}

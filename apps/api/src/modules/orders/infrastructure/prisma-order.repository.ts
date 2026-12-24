@@ -13,7 +13,7 @@ import type {
   OrderStatusHistoryRecord,
   OrderTransitionInput,
 } from '../domain/order.entity.js';
-import { OrderRepository } from '../domain/order.repository.js';
+import { OrderRepository, type CompletedPurchase } from '../domain/order.repository.js';
 
 interface OrderRow {
   id: string;
@@ -199,6 +199,22 @@ export class PrismaOrderRepository extends OrderRepository {
       },
     });
     return rows.map(toDetails);
+  }
+
+  async findCompletedPurchase(
+    buyerUserId: string,
+    productId: string,
+  ): Promise<CompletedPurchase | null> {
+    const row = await this.prisma.order.findFirst({
+      where: {
+        buyerUserId,
+        status: 'COMPLETED',
+        items: { some: { productId } },
+      },
+      orderBy: [{ completedAt: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }],
+      select: { id: true, shopId: true },
+    });
+    return row ? { orderId: row.id, shopId: row.shopId } : null;
   }
 
   async findPendingByBuyerAndVariants(

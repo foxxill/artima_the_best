@@ -1,0 +1,46 @@
+/// Статус отзыва: скрытый модератором не попадает в публичную выдачу и среднюю оценку.
+enum ReviewStatus {
+  VISIBLE
+  HIDDEN
+
+  @@schema("reviews")
+}
+
+/// Отзыв покупателя о полученном товаре (этап 9 «Демо v1»): один отзыв на пару
+/// автор + товар. `productId`, `shopId`, `authorUserId`, `orderId` — id без FK на
+/// чужие модули (MVP §4); `authorName` — снимок имени на момент написания.
+model Review {
+  id           String       @id @default(uuid(7))
+  productId    String
+  shopId       String
+  authorUserId String
+  orderId      String
+  authorName   String
+  rating       Int
+  text         String?
+  status       ReviewStatus @default(VISIBLE)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  events ReviewModerationEvent[]
+
+  @@unique([authorUserId, productId])
+  @@index([productId, status, createdAt])
+  @@schema("reviews")
+}
+
+/// История решений модератора по отзыву: причина и публичное сообщение хранятся здесь.
+model ReviewModerationEvent {
+  id             String   @id @default(uuid(7))
+  reviewId       String
+  action         String
+  internalReason String?
+  publicMessage  String?
+  actorUserId    String
+  createdAt      DateTime @default(now())
+
+  review Review @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+
+  @@index([reviewId, createdAt])
+  @@schema("reviews")
+}

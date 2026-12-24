@@ -1,0 +1,21 @@
+import { Module } from '@nestjs/common';
+import { CatalogModule } from '../catalog/index.js';
+import { OrdersModule } from '../orders/index.js';
+import { UsersModule } from '../users/index.js';
+import { ReviewService } from './application/review.service.js';
+import { ReviewRepository } from './domain/review.repository.js';
+import { PrismaReviewRepository } from './infrastructure/prisma-review.repository.js';
+import { AdminReviewsController } from './presentation/admin-reviews.controller.js';
+import { ReviewsController } from './presentation/reviews.controller.js';
+
+@Module({
+  imports: [CatalogModule, OrdersModule, UsersModule],
+  controllers: [ReviewsController, AdminReviewsController],
+  providers: [
+    ReviewService,
+    PrismaReviewRepository,
+    { provide: ReviewRepository, useExisting: PrismaReviewRepository },
+  ],
+  exports: [ReviewService],
+})
+export class ReviewsModule {}

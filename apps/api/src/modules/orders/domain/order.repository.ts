@@ -6,6 +6,12 @@ import type {
   OrderTransitionInput,
 } from './order.entity.js';
 
+/** Последняя полученная покупка товара: по ней `reviews` разрешает отзыв. */
+export interface CompletedPurchase {
+  readonly orderId: string;
+  readonly shopId: string;
+}
+
 export abstract class OrderRepository {
   /** Глобальный номер из `orders.order_number_seq`; год добавляет реализация. */
   abstract nextNumber(tx?: DbTransaction): Promise<string>;
@@ -19,6 +25,15 @@ export abstract class OrderRepository {
   abstract listByBuyer(buyerUserId: string): Promise<OrderDetails[]>;
 
   abstract listByShop(shopId: string): Promise<OrderDetails[]>;
+
+  /**
+   * Последний `COMPLETED`-заказ покупателя с этим товаром: `completedAt DESC
+   * NULLS LAST`, затем `createdAt DESC`. Гость или неподтверждённая покупка — `null`.
+   */
+  abstract findCompletedPurchase(
+    buyerUserId: string,
+    productId: string,
+  ): Promise<CompletedPurchase | null>;
 
   /**
    * Неоплаченный заказ покупателя, в котором есть хотя бы один из вариантов:

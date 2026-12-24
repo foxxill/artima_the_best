@@ -7,6 +7,7 @@ export type {
 } from './application/checkout.service.js';
 export type { PayResponse } from './application/order.service.js';
 export { OrderRepository } from './domain/order.repository.js';
+export type { CompletedPurchase } from './domain/order.repository.js';
 export { PaymentProvider } from './domain/ports/payment-provider.port.js';
 export type {
   CreatePaymentInput,

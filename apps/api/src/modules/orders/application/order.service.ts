@@ -8,7 +8,7 @@ import { IdempotencyService } from '../../platform/index.js';
 import { RecommendationService } from '../../search/index.js';
 import { ShopsService, type Shop } from '../../shops/index.js';
 import type { OrderDetails } from '../domain/order.entity.js';
-import { OrderRepository } from '../domain/order.repository.js';
+import { OrderRepository, type CompletedPurchase } from '../domain/order.repository.js';
 import { PaymentProvider } from '../domain/ports/payment-provider.port.js';
 import type { CancelBody, PayBody, ShipBody } from './dto/checkout.dto.js';
 
@@ -35,6 +35,14 @@ export class OrderService {
 
   listMy(buyerUserId: string): Promise<OrderDetails[]> {
     return this.orders.listByBuyer(buyerUserId);
+  }
+
+  /** Последняя полученная покупка товара — условие для отзыва (этап 9 «Демо v1»). */
+  findCompletedPurchase(
+    buyerUserId: string,
+    productId: string,
+  ): Promise<CompletedPurchase | null> {
+    return this.orders.findCompletedPurchase(buyerUserId, productId);
   }
 
   async listMyShop(ownerUserId: string): Promise<OrderDetails[]> {

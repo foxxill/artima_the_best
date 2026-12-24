@@ -1,0 +1,63 @@
+import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
+
+export const REVIEW_STATUSES = ['VISIBLE', 'HIDDEN'] as const;
+
+export type ReviewStatus = (typeof REVIEW_STATUSES)[number];
+
+export type ReviewAction = 'HIDE' | 'RESTORE';
+
+/** Отзыв в хранилище: id чужих модулей без FK, имя автора — снимок на момент написания. */
+export interface ReviewRecord {
+  readonly id: string;
+  readonly productId: string;
+  readonly shopId: string;
+  readonly authorUserId: string;
+  readonly orderId: string;
+  readonly authorName: string;
+  readonly rating: number;
+  readonly text: string | null;
+  readonly status: ReviewStatus;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+}
+
+/** Данные создания и обновления отзыва: статус при правке не меняется. */
+export interface UpsertReviewData {
+  readonly productId: string;
+  readonly shopId: string;
+  readonly authorUserId: string;
+  readonly orderId: string;
+  readonly authorName: string;
+  readonly rating: number;
+  readonly text: string | null;
+}
+
+/**
+ * Публичное имя автора: первая буква отображаемого имени заглавная и точка.
+ * `anna.petrova@example.com` → `A.` (этап 9 «Демо v1»).
+ */
+export function toAuthorName(displayName: string | null): string {
+  const first = (displayName ?? '').trim().charAt(0);
+  return first.length > 0 ? `${first.toLocaleUpperCase('ru-RU')}.` : 'П.';
+}
+
+/**
+ * Причина модерации отзыва обязательна для любого решения; публичное сообщение
+ * необязательно и хранится только в событии (этап 9 «Демо v1»).
+ */
+export function assertReviewModerationNotes(
+  action: ReviewAction,
+  notes: { readonly internalReason: string | null },
+): void {
+  if (!hasText(notes.internalReason)) {
+    throw DomainError.validation(
+      'MODERATION_REASON_REQUIRED',
+      'Укажите внутреннюю причину решения',
+      { action },
+    );
+  }
+}
+
+function hasText(value: string | null): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
