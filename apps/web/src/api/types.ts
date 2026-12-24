@@ -435,3 +435,9 @@ export interface UpdateCollectionInput {
   readonly isSponsored?: boolean;
   readonly position?: number;
 }
+
+/** Ответ `GET /api/me/follows`: бренды подписки и их новинки (этап 8 «Демо v1»). */
+export interface FollowsView {
+  readonly shops: readonly PublicShop[];
+  readonly newProducts: readonly ProductListItem[];
+}

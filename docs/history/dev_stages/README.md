@@ -33,3 +33,4 @@
 | Демо v1 · 5 | [demo-v1-stage5.md](demo-v1-stage5.md) — пространства брендов: медиа логотипа/обложки, `/brands`, условия до оплаты, словарь «Бренд» | закрыт |
 | Демо v1 · 6 | [demo-v1-stage6.md](demo-v1-stage6.md) — шесть категорий: новое дерево `seed-categories`, навигация и подписи web, сетка 7 плиток | закрыт |
 | Демо v1 · 7 | [demo-v1-stage7.md](demo-v1-stage7.md) — редакционные подборки ARTIMA SELECTS: схема `editorial`, API, `/selects`, админка, 3 демо-подборки | закрыт |
+| Демо v1 · 8 | [demo-v1-stage8.md](demo-v1-stage8.md) — избранное и подписки: схема `community`, API `/me/favorites` и `/me/follows`, сердечки, `/favorites`, `/following`, seed | закрыт |

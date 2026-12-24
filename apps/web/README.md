@@ -73,7 +73,7 @@ src/
 ├── api/        # fetch-клиент, типы контрактов, модули эндпоинтов
 ├── app/        # роутинг, layout, сессия, query-client, RequireAuth
 ├── features/   # home, catalog, product, search, selects, cart, orders, seller, shop,
-│               # profile, recommendations, auth, admin, not-found
+│               # profile, community, recommendations, auth, admin, not-found
 ├── lib/        # деньги (копейки ↔ рубли), даты (isNewProduct)
 ├── ui/         # Container, Button, icons, Logo, Chip, Badge, PageState
 └── test/       # setup для Testing Library
@@ -92,6 +92,8 @@ src/
 | `/cart` | корзина: группировка по мастерским | `GET/POST/PATCH/DELETE /api/cart*` |
 | `/checkout` | контакты, доставка, итог | `POST /api/checkout` (`Idempotency-Key`) |
 | `/orders`, `/orders/:id` | заказы и заказ: история, действия; часть личного кабинета | `GET /api/orders*`, `POST .../complete`, `.../cancel` |
+| `/favorites` | избранное покупателя: сетка отмеченных товаров, сердечко на плитке снимает метку | `GET /api/me/favorites`, `PUT/DELETE /api/me/favorites/:productId` |
+| `/following` | подписки: бренды с отпиской и лента «Новинки брендов» (до 24 товаров) | `GET /api/me/follows`, `PUT/DELETE /api/me/follows/:shopId` |
 | `/seller`, `/seller/orders` | кабинет автора: навигация, сводка, товары и жизненный цикл, заказы мастерской | `/api/shops/me`, `/api/seller/products*`, `/api/seller/orders*` |
 | `/pay/sbp/:orderId`, `/dev/pay/:orderId` | демо-оплата (`PAYMENT_FAKE_UI=sbp\|dev`) | `POST /api/orders/:id/pay` |
 | `/profile` | центр аккаунта: имя, телефон, аватар, роли, быстрые переходы и последние заказы | `GET/PATCH /api/profile`, `GET /api/orders` |
@@ -107,9 +109,14 @@ src/
 - обложка плитки категории — сначала курированный файл из `features/home/categoryCovers.ts`
   (только корневые категории), иначе первый товар категории (`GET /api/products?category=…&limit=1`):
   отдельного поля картинки у категории нет, при пустой категории — типографская плитка;
-- «Best Sellers» и сердечки (избранное) из ранних макетов не реализованы осознанно:
-  сортировки по продажам и API избранного нет, а публикация товара не равна редакционному
-  отбору ARTIMA (§6C спецификации), поэтому на главной блок «Новое» (`sort=new`);
+- «Best Sellers» из ранних макетов не реализован осознанно: сортировки по продажам нет,
+  а публикация товара не равна редакционному отбору ARTIMA (§6C спецификации), поэтому на
+  главной блок «Новое» (`sort=new`);
+- сердечки избранного (этап 8) — сосед ссылки в `ProductTile` (`FavoriteButton`), поэтому
+  плитка получила `relative`, а кнопка — `absolute right-2 top-2`; состояние берётся из
+  общего кэша `['favorites']` (гость запросов не делает, клик уводит на `/login` с
+  возвратом); подписка на бренд — `FollowButton` в шапке витрины и в `/following`, лента
+  подписок — до 24 новинок;
 - подборки ARTIMA SELECTS собираются вручную в админке `/admin/collections` (вкладка
   «Подборки», роли `ADMIN`/`EDITOR`): поиск товаров, порядок, публикация; на главной баннер
   `ARTIMA SELECTS` показывается только при наличии опубликованных подборок, а чипы каталога
@@ -130,7 +137,7 @@ src/
 - редактирования галереи после создания товара (при создании фото загружаются в S3 или
   задаются внешними URL, до 10);
 - реальной оплаты: `/pay/sbp` и `/dev/pay` — заглушки, деньги не списываются;
-- избранного, подписок, журнала и страницы «О проекте» — соответствующих API нет.
+- журнала и страницы «О проекте» — соответствующих API нет.
 
 ## Этапы переделки дизайна
 
@@ -148,6 +155,7 @@ src/
 `vitest` + `jsdom` (Testing Library): деньги и конверт ошибок, query string листинга,
 главная (`HomePage`), быстрый add-to-cart (`QuickAddButton`), страницы каталога, товара,
 корзины, checkout, редактирование товара, профиль и роли, действия жизненного цикла товара,
+избранное и подписки (`FavoriteButton`, `FollowButton`, `/favorites`, `/following`),
 рекомендации, `shortCategoryName`, `isNewProduct`. Запросы подменяются через `vi.mock`
 модулей `src/api` (MSW не используется).
 

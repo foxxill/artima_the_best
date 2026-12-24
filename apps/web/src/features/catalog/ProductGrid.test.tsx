@@ -12,6 +12,15 @@ vi.mock('../../api/auth', () => ({
   logout: vi.fn(),
 }));
 
+vi.mock('../../api/community', () => ({
+  listFavorites: vi.fn(async () => []),
+  addFavorite: vi.fn(async () => undefined),
+  removeFavorite: vi.fn(async () => undefined),
+  getFollows: vi.fn(async () => ({ shops: [], newProducts: [] })),
+  followShop: vi.fn(async () => undefined),
+  unfollowShop: vi.fn(async () => undefined),
+}));
+
 const getMeMock = vi.mocked(getMe);
 
 const DAY_MS = 24 * 60 * 60 * 1000;

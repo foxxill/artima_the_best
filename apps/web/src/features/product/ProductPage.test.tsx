@@ -23,6 +23,15 @@ vi.mock('../../api/auth', async (importOriginal) => {
   return { ...actual, getMe: vi.fn() };
 });
 
+vi.mock('../../api/community', () => ({
+  listFavorites: vi.fn(async () => []),
+  addFavorite: vi.fn(async () => undefined),
+  removeFavorite: vi.fn(async () => undefined),
+  getFollows: vi.fn(async () => ({ shops: [], newProducts: [] })),
+  followShop: vi.fn(async () => undefined),
+  unfollowShop: vi.fn(async () => undefined),
+}));
+
 const getProductCardMock = vi.mocked(getProductCard);
 const getSimilarProductsMock = vi.mocked(getSimilarProducts);
 const getMeMock = vi.mocked(getMe);

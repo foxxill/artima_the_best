@@ -5,6 +5,7 @@ import { formatMinor } from '../../lib/money';
 import { EmptyState, ErrorBox, PageLoading } from '../../ui/PageState';
 import { ProductGrid } from '../catalog/ProductGrid';
 import { useProductList } from '../catalog/queries';
+import { FollowButton } from '../community/FollowButton';
 
 export function ShopPage() {
   const { shopSlug = '' } = useParams<{ shopSlug: string }>();
@@ -53,7 +54,10 @@ export function ShopPage() {
           )}
         </div>
         <div className="space-y-1">
-          <h1 className="font-display text-2xl font-semibold tracking-tight">{data.name}</h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="font-display text-2xl font-semibold tracking-tight">{data.name}</h1>
+            <FollowButton shopId={data.id} />
+          </div>
           <p className="text-sm text-muted">
             {data.city ?? 'Город не указан'} · {data.pickupAvailable ? 'самовывоз' : 'без самовывоза'}{' '}
             · доставка{' '}

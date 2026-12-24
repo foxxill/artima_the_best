@@ -25,6 +25,15 @@ vi.mock('../../api/auth', () => ({
   logout: vi.fn(),
 }));
 
+vi.mock('../../api/community', () => ({
+  listFavorites: vi.fn(async () => []),
+  addFavorite: vi.fn(async () => undefined),
+  removeFavorite: vi.fn(async () => undefined),
+  getFollows: vi.fn(async () => ({ shops: [], newProducts: [] })),
+  followShop: vi.fn(async () => undefined),
+  unfollowShop: vi.fn(async () => undefined),
+}));
+
 const listCategoriesMock = vi.mocked(listCategories);
 const listProductsMock = vi.mocked(listProducts);
 const searchProductsMock = vi.mocked(searchProducts);

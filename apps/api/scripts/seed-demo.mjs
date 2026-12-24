@@ -1227,6 +1227,95 @@ async function ensureCollections() {
   }
 }
 
+/** Сколько товаров разных брендов попадает в демо-избранное покупателя. */
+const DEMO_FAVORITES_LIMIT = 6;
+/** Бренды, на которые подписан `demo.buyer`. */
+const DEMO_FOLLOWS = ['shum-i-bukvy', 'keramika-u-morya'];
+
+/**
+ * Демо-избранное и подписки покупателя (этап 8 «Демо v1»): по одному товару
+ * каждого бренда из свежей витрины (до 6) и две подписки. Повторный запуск
+ * досоздаёт недостающее и ничего не дублирует.
+ */
+async function ensureCommunity() {
+  const buyerCall = createClient();
+  await loginOrRegister(buyerCall, 'demo.buyer@example.com');
+
+  const products = await fetchPublishedProducts(buyerCall);
+  // Только демо-бренды: посторонние товары из ручных проверок в избранное не попадают.
+  const knownShops = new Set(SHOPS.map((shop) => shop.profile.slug));
+  const favorites = [];
+  const seenShops = new Set();
+  for (const product of products) {
+    if (!knownShops.has(product.shopSlug) || seenShops.has(product.shopId)) {
+      continue;
+    }
+    seenShops.add(product.shopId);
+    favorites.push(product);
+    if (favorites.length >= DEMO_FAVORITES_LIMIT) {
+      break;
+    }
+  }
+  if (favorites.length === 0) {
+    throw new Error('избранное: на витрине нет опубликованных товаров');
+  }
+
+  const existingFavorites = await buyerCall('/me/favorites');
+  if (existingFavorites.status !== 200) {
+    throw new Error(
+      `избранное: ${existingFavorites.status} ${JSON.stringify(existingFavorites.body)}`,
+    );
+  }
+  const favoriteIds = new Set((existingFavorites.body ?? []).map((item) => item.id));
+  let addedFavorites = 0;
+  for (const product of favorites) {
+    if (favoriteIds.has(product.id)) {
+      continue;
+    }
+    const added = await buyerCall(`/me/favorites/${product.id}`, { method: 'PUT' });
+    if (added.status !== 204) {
+      throw new Error(`избранное ${product.slug}: ${added.status} ${JSON.stringify(added.body)}`);
+    }
+    addedFavorites += 1;
+  }
+
+  const shopsResponse = await buyerCall('/shops');
+  if (shopsResponse.status !== 200) {
+    throw new Error(`бренды: ${shopsResponse.status} ${JSON.stringify(shopsResponse.body)}`);
+  }
+  const shopsBySlug = new Map((shopsResponse.body ?? []).map((shop) => [shop.slug, shop]));
+  const followedShops = DEMO_FOLLOWS.map((slug) => shopsBySlug.get(slug)).filter(Boolean);
+  if (followedShops.length !== DEMO_FOLLOWS.length) {
+    throw new Error(`подписки: не найдены бренды ${DEMO_FOLLOWS.join(', ')}`);
+  }
+
+  const existingFollows = await buyerCall('/me/follows');
+  if (existingFollows.status !== 200) {
+    throw new Error(`подписки: ${existingFollows.status} ${JSON.stringify(existingFollows.body)}`);
+  }
+  const followedIds = new Set((existingFollows.body?.shops ?? []).map((shop) => shop.id));
+  let addedFollows = 0;
+  for (const shop of followedShops) {
+    if (followedIds.has(shop.id)) {
+      continue;
+    }
+    const added = await buyerCall(`/me/follows/${shop.id}`, { method: 'PUT' });
+    if (added.status !== 204) {
+      throw new Error(`подписка ${shop.slug}: ${added.status} ${JSON.stringify(added.body)}`);
+    }
+    addedFollows += 1;
+  }
+
+  if (addedFavorites === 0 && addedFollows === 0) {
+    console.log('  ok   избранное и подписки demo.buyer уже есть');
+    return;
+  }
+  console.log(
+    `  ok   demo.buyer: ${favorites.length} товаров в избранном, ` +
+      `подписки: ${followedShops.map((shop) => shop.slug).join(', ')}`,
+  );
+}
+
 async function main() {
   if (process.env.NODE_ENV === 'production') {
     throw new Error('Демо-данные нельзя заливать в production');
@@ -1265,11 +1354,14 @@ async function main() {
   }
 
   await ensureCollections();
+  await ensureCommunity();
 
   const productsCount = SHOPS.reduce((total, shop) => total + shop.products.length, 0);
   console.log(
     `\nДемо-данные готовы: ${SHOPS.length} мастерских, ${productsCount} товаров, ` +
-      `${DEMO_COLLECTIONS.length} подборок.`,
+      `${DEMO_COLLECTIONS.length} подборок, ` +
+      `${DEMO_FAVORITES_LIMIT} товаров в избранном и ${DEMO_FOLLOWS.length} подписки ` +
+      'у demo.buyer.',
   );
 }
 

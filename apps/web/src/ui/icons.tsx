@@ -52,3 +52,15 @@ export function ArrowRightIcon({ className = 'h-4 w-4' }: IconProps) {
     </svg>
   );
 }
+
+/** Сердечко избранного: заливается, когда товар уже в списке (этап 8). */
+export function HeartIcon({
+  className = 'h-5 w-5',
+  filled = false,
+}: IconProps & { readonly filled?: boolean }) {
+  return (
+    <svg {...iconProps(className)} fill={filled ? 'currentColor' : 'none'}>
+      <path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2Z" />
+    </svg>
+  );
+}

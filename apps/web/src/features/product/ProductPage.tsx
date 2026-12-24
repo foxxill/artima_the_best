@@ -8,6 +8,7 @@ import { formatMinor } from '../../lib/money';
 import { ErrorBox, PageLoading } from '../../ui/PageState';
 import { useAddToCart } from '../cart/queries';
 import { ProductGrid } from '../catalog/ProductGrid';
+import { FavoriteButton } from '../community/FavoriteButton';
 import { useSimilarProducts } from '../search/queries';
 
 export function ProductPage() {
@@ -148,7 +149,12 @@ function ProductView({
 
         <div className="space-y-6">
           <div className="space-y-2">
-            <h1 className="font-display text-2xl font-semibold tracking-tight">{product.title}</h1>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <h1 className="font-display text-2xl font-semibold tracking-tight">
+                {product.title}
+              </h1>
+              <FavoriteButton productId={product.id} withLabel />
+            </div>
             <p className="font-display text-3xl font-semibold">
               {formatMinor(selected?.priceMinor ?? product.priceFromMinor)}
             </p>

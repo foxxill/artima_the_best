@@ -3,6 +3,7 @@ import type { ProductCategoryRef } from '../../api/types';
 import { isNewProduct } from '../../lib/date';
 import { formatMinor } from '../../lib/money';
 import { Badge } from '../../ui/Badge';
+import { FavoriteButton } from '../community/FavoriteButton';
 import { QuickAddButton } from './QuickAddButton';
 
 /**
@@ -33,7 +34,7 @@ export function ProductTile({ item }: { readonly item: ProductGridItem }) {
   const [cover, second] = item.imageUrls;
 
   return (
-    <li className="group flex flex-col">
+    <li className="group relative flex flex-col">
       <Link
         to={`/shops/${item.shopSlug}/products/${item.slug}`}
         className="block no-underline hover:no-underline"
@@ -83,6 +84,9 @@ export function ProductTile({ item }: { readonly item: ProductGridItem }) {
           ) : null}
         </div>
       </Link>
+
+      {/* Сердечко сосед `<Link>`, а не вложено в него: кнопка внутри ссылки невалидна. */}
+      <FavoriteButton productId={item.id} className="absolute right-2 top-2 z-10" />
 
       <div className="mt-auto pt-3">
         <QuickAddButton shopSlug={item.shopSlug} productSlug={item.slug} />

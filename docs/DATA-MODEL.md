@@ -1,8 +1,8 @@
 # Карта данных (Gate 0)
 
 Источник истины — `apps/api/prisma/schema/*.prisma`. Ниже — обзор для нового разработчика.
-В БД 11 схем: `identity`, `users`, `media`, `shops`, `catalog`, `cart`, `orders`,
-`payments`, `search`, `platform`, `editorial`.
+В БД 12 схем: `identity`, `users`, `media`, `shops`, `catalog`, `cart`, `orders`,
+`payments`, `search`, `platform`, `editorial`, `community`.
 
 | Схема | Таблицы | Назначение |
 |---|---|---|
@@ -17,6 +17,7 @@
 | `search` | `ProductSearchDoc`, `ProductEmbedding`, `EmbeddingJob`, `SearchCategory`, `UserInteraction`, `UserProductSignal` | поиск, векторы, категории и сигналы рекомендаций |
 | `platform` | `PlatformSetting`, `IdempotencyRecord` | настройки без релиза, идемпотентность |
 | `editorial` | `Collection`, `CollectionItem` | редакционные подборки ARTIMA SELECTS и их состав |
+| `community` | `Favorite`, `BrandFollow` | избранные товары и подписки покупателя на бренды |
 
 ## Ключевые инварианты
 
@@ -63,6 +64,18 @@
 до 24 видимых опубликованных товаров, скрытый товар остаётся в `itemIds`, но не показывается
 публике. `publishedAt` ставится при публикации и очищается при снятии. Демо-наполнение —
 `seed-demo.mjs`: `limit`, `custom`, `handmade` по тегам товаров.
+
+## Избранное и подписки
+
+Схема `community` (этап 8 «Демо v1»): `Favorite` (`@@id([userId, productId])`,
+`@@index([userId, createdAt])`; `userId` — id без FK на `identity`, `productId` — id без FK на
+`catalog`) и `BrandFollow` (`@@id([userId, shopId])`, `@@index([userId, createdAt])`,
+`@@index([shopId])`; `shopId` — id без FK на `shops`). Составной первичный ключ делает
+повторные `PUT` идемпотентными, а `DELETE` — безопасным для отсутствующей записи. Видимость
+товара и бренда проверяет `CommunityService` через `catalog` и `shops`: скрытые строки
+остаются в БД, но не попадают в ответы. Демо-наполнение — `seed-demo.mjs`: `demo.buyer`
+получает 6 товаров разных брендов в избранное и 2 подписки (`shum-i-bukvy`,
+`keramika-u-morya`).
 
 ## Статусы
 

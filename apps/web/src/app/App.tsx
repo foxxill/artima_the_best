@@ -12,6 +12,8 @@ import { LoginPage } from '../features/auth/LoginPage';
 import { RegisterPage } from '../features/auth/RegisterPage';
 import { CartPage } from '../features/cart/CartPage';
 import { CatalogPage } from '../features/catalog/CatalogPage';
+import { FavoritesPage } from '../features/community/FavoritesPage';
+import { FollowingPage } from '../features/community/FollowingPage';
 import { HomePage } from '../features/home/HomePage';
 import { NotFoundPage } from '../features/not-found/NotFoundPage';
 import { CheckoutPage } from '../features/orders/CheckoutPage';
@@ -95,6 +97,22 @@ export function App() {
           element={
             <RequireAuth>
               <SbpPayPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="favorites"
+          element={
+            <RequireAuth>
+              <FavoritesPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="following"
+          element={
+            <RequireAuth>
+              <FollowingPage />
             </RequireAuth>
           }
         />
