@@ -95,6 +95,17 @@ async function cleanup() {
   }
 }
 
+/** Новый бренд стартует в `DRAFT`: для проверки каталога одобряем его, как модератор. */
+async function approveShop(slugValue) {
+  const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await client.connect();
+  try {
+    await client.query('UPDATE shops."Shop" SET status = \'ACTIVE\' WHERE slug = $1', [slugValue]);
+  } finally {
+    await client.end();
+  }
+}
+
 const health = await call('/health');
 check('GET /api/health = 200', health.status === 200, health);
 
@@ -111,6 +122,7 @@ const shop = await call('/shops', {
   body: { name: 'Смоук-2 мастерская', slug: shopSlug },
 });
 check('мастерская создана (201)', shop.status === 201, shop);
+await approveShop(shopSlug);
 
 const created = await call('/seller/products', {
   method: 'POST',

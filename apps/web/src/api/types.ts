@@ -32,7 +32,14 @@ export interface AuthResponse {
   readonly profile: Profile;
 }
 
-export type ShopStatus = 'DRAFT' | 'ACTIVE' | 'SUSPENDED' | 'CLOSED';
+export type ShopStatus =
+  | 'DRAFT'
+  | 'ACTIVE'
+  | 'SUSPENDED'
+  | 'CLOSED'
+  | 'PENDING_REVIEW'
+  | 'CHANGES_REQUESTED'
+  | 'REJECTED';
 
 export interface Shop {
   readonly id: string;
@@ -44,6 +51,7 @@ export interface Shop {
   readonly logoUrl: string | null;
   readonly contactPhone: string | null;
   readonly pickupAddress: string | null;
+  readonly returnPolicy: string | null;
   readonly status: ShopStatus;
   readonly isHidden: boolean;
   readonly shippingPriceMinor: number;
@@ -55,6 +63,88 @@ export interface Shop {
 export interface ShopWithUserResponse {
   readonly shop: Shop;
   readonly user: AuthUser;
+}
+
+/** Публичная витрина бренда: API не отдаёт владельца и контакты. */
+export interface PublicShop {
+  readonly id: string;
+  readonly slug: string;
+  readonly name: string;
+  readonly description: string | null;
+  readonly city: string | null;
+  readonly logoUrl: string | null;
+  readonly returnPolicy: string | null;
+  readonly shippingPriceMinor: number;
+  readonly pickupAvailable: boolean;
+}
+
+/** Заявка бренда на допуск, как её отдаёт API. */
+export interface BrandApplication {
+  readonly shopId: string;
+  readonly legalName: string;
+  readonly inn: string;
+  readonly contactPerson: string;
+  readonly contactEmail: string;
+  readonly portfolioUrls: readonly string[];
+  readonly productionDescription: string;
+  readonly rightsConfirmedAt: string;
+  readonly reviewMessage: string | null;
+  readonly submittedAt: string;
+  readonly updatedAt: string;
+}
+
+export interface BrandApplicationInput {
+  readonly legalName: string;
+  readonly inn: string;
+  readonly contactPerson: string;
+  readonly contactEmail: string;
+  readonly portfolioUrls: readonly string[];
+  readonly productionDescription: string;
+  readonly returnPolicy: string;
+  readonly rightsConfirmed: true;
+}
+
+export interface MyBrandApplication {
+  readonly status: ShopStatus;
+  readonly application: BrandApplication | null;
+}
+
+export type BrandModerationAction =
+  | 'APPROVE'
+  | 'REQUEST_CHANGES'
+  | 'REJECT'
+  | 'SUSPEND'
+  | 'REINSTATE'
+  | 'RECHECK';
+
+export interface BrandDecisionInput {
+  readonly action: BrandModerationAction;
+  readonly internalReason?: string;
+  readonly publicMessage?: string;
+}
+
+export interface ShopModerationEvent {
+  readonly id: string;
+  readonly shopId: string;
+  readonly fromStatus: ShopStatus;
+  readonly toStatus: ShopStatus;
+  readonly action: string;
+  readonly internalReason: string | null;
+  readonly publicMessage: string | null;
+  readonly actorUserId: string;
+  readonly createdAt: string;
+}
+
+export interface BrandQueueItem {
+  readonly shop: Shop;
+  readonly application: BrandApplication | null;
+  readonly owner: { readonly userId: string; readonly email: string | null };
+}
+
+export interface BrandReview {
+  readonly shop: Shop;
+  readonly application: BrandApplication | null;
+  readonly events: readonly ShopModerationEvent[];
 }
 
 export interface Category {
@@ -215,6 +305,19 @@ export interface CreateShopInput {
   readonly logoUrl?: string | null;
   readonly contactPhone?: string | null;
   readonly pickupAddress?: string | null;
+  readonly shippingPriceMinor?: number;
+  readonly pickupAvailable?: boolean;
+}
+
+/** `PATCH /shops/me`: любое подмножество полей, включая условия возврата. */
+export interface UpdateShopInput {
+  readonly name?: string;
+  readonly description?: string | null;
+  readonly city?: string | null;
+  readonly logoUrl?: string | null;
+  readonly contactPhone?: string | null;
+  readonly pickupAddress?: string | null;
+  readonly returnPolicy?: string | null;
   readonly shippingPriceMinor?: number;
   readonly pickupAvailable?: boolean;
 }

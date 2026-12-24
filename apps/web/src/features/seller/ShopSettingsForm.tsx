@@ -11,6 +11,7 @@ interface ShopValues {
   readonly city: string;
   readonly contactPhone: string;
   readonly pickupAddress: string;
+  readonly returnPolicy: string;
   readonly shippingRub: string;
   readonly pickupAvailable: boolean;
 }
@@ -22,6 +23,7 @@ function toDefaults(shop: Shop): ShopValues {
     city: shop.city ?? '',
     contactPhone: shop.contactPhone ?? '',
     pickupAddress: shop.pickupAddress ?? '',
+    returnPolicy: shop.returnPolicy ?? '',
     shippingRub: minorToRublesInput(shop.shippingPriceMinor),
     pickupAvailable: shop.pickupAvailable,
   };
@@ -47,6 +49,11 @@ export function ShopSettingsForm({ shop, onClose }: { readonly shop: Shop; reado
       setError(new Error('Название не больше 100 символов'));
       return;
     }
+    const returnPolicy = optional(values.returnPolicy);
+    if (returnPolicy !== null && (returnPolicy.length < 20 || returnPolicy.length > 2000)) {
+      setError(new Error('Условия возврата: от 20 до 2000 символов'));
+      return;
+    }
 
     const shippingPriceMinor = values.shippingRub.trim() === '' ? 0 : parseRubles(values.shippingRub);
     if (shippingPriceMinor === null) {
@@ -61,6 +68,7 @@ export function ShopSettingsForm({ shop, onClose }: { readonly shop: Shop; reado
         city: optional(values.city),
         contactPhone: optional(values.contactPhone),
         pickupAddress: optional(values.pickupAddress),
+        returnPolicy,
         shippingPriceMinor,
         pickupAvailable: values.pickupAvailable,
       });
@@ -122,6 +130,15 @@ export function ShopSettingsForm({ shop, onClose }: { readonly shop: Shop; reado
             rows={3}
             className="mt-1 w-full rounded-card border border-line px-3 py-2"
             {...register('description')}
+          />
+        </label>
+        <label className="block text-sm sm:col-span-2">
+          Условия возврата
+          <textarea
+            rows={3}
+            placeholder="От 20 до 2000 символов; показываются на витрине бренда"
+            className="mt-1 w-full rounded-card border border-line px-3 py-2"
+            {...register('returnPolicy')}
           />
         </label>
       </div>

@@ -3,6 +3,8 @@ import { AppLayout } from './AppLayout';
 import { RequireAuth } from './RequireAuth';
 import { RequireRole } from './RequireRole';
 import { AdminIndex, AdminLayout } from '../features/admin/AdminLayout';
+import { BrandQueuePage } from '../features/admin/BrandQueuePage';
+import { BrandReviewPage } from '../features/admin/BrandReviewPage';
 import { StaffPage } from '../features/admin/StaffPage';
 import { LoginPage } from '../features/auth/LoginPage';
 import { RegisterPage } from '../features/auth/RegisterPage';
@@ -115,6 +117,22 @@ export function App() {
           }
         >
           <Route index element={<AdminIndex />} />
+          <Route
+            path="brands"
+            element={
+              <RequireRole roles={['ADMIN', 'MODERATOR']}>
+                <BrandQueuePage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="brands/:id"
+            element={
+              <RequireRole roles={['ADMIN', 'MODERATOR']}>
+                <BrandReviewPage />
+              </RequireRole>
+            }
+          />
           <Route
             path="staff"
             element={

@@ -1,8 +1,18 @@
 import { ApiError, apiRequest } from './client';
-import type { CreateShopInput, Shop, ShopWithUserResponse } from './types';
+import type {
+  BrandApplication,
+  BrandApplicationInput,
+  CreateShopInput,
+  MyBrandApplication,
+  PublicShop,
+  Shop,
+  ShopStatus,
+  ShopWithUserResponse,
+  UpdateShopInput,
+} from './types';
 
-export function getShop(slug: string): Promise<Shop> {
-  return apiRequest<Shop>(`/shops/${encodeURIComponent(slug)}`);
+export function getShop(slug: string): Promise<PublicShop> {
+  return apiRequest<PublicShop>(`/shops/${encodeURIComponent(slug)}`);
 }
 
 /** `null` — мастерской ещё нет (404 `SHOP_NOT_FOUND`), это штатное состояние кабинета. */
@@ -24,6 +34,22 @@ export function createShop(body: CreateShopInput): Promise<ShopWithUserResponse>
   });
 }
 
-export function updateMyShop(patch: Partial<CreateShopInput>): Promise<Shop> {
+export function updateMyShop(patch: UpdateShopInput): Promise<Shop> {
   return apiRequest<Shop>('/shops/me', { method: 'PATCH', body: JSON.stringify(patch) });
+}
+
+export function getMyApplication(): Promise<MyBrandApplication> {
+  return apiRequest<MyBrandApplication>('/shops/me/application');
+}
+
+export interface BrandApplicationResult {
+  readonly status: ShopStatus;
+  readonly application: BrandApplication;
+}
+
+export function submitBrandApplication(body: BrandApplicationInput): Promise<BrandApplicationResult> {
+  return apiRequest<BrandApplicationResult>('/shops/me/application', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
 }

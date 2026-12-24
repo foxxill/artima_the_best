@@ -7,6 +7,7 @@
  * Через прокси Vite (проверка cookie/same-origin): `SMOKE_BASE_URL=http://localhost:5173`.
  */
 import 'dotenv/config';
+import pg from 'pg';
 
 const BASE_URL = process.env.SMOKE_BASE_URL ?? 'http://localhost:3000';
 /** Пароль всех демо-аккаунтов; в docs/DEMO.md указан именно он. */
@@ -759,8 +760,19 @@ function flattenCategories(nodes) {
   ]);
 }
 
-/** Новый демо-аккаунт регистрируется, существующий — входит с тем же паролем. */
+/** Вход существующего демо-аккаунта; новый регистрируется тем же паролем. */
 async function loginOrRegister(call, email) {
+  const login = await call('/auth/login', {
+    method: 'POST',
+    body: { email, password: DEMO_PASSWORD },
+  });
+  if (login.status === 200) {
+    return login;
+  }
+  if (login.status !== 401 || login.body?.code !== 'INVALID_CREDENTIALS') {
+    throw new Error(`вход ${email}: ${login.status} ${JSON.stringify(login.body)}`);
+  }
+
   const registered = await call('/auth/register', {
     method: 'POST',
     body: { email, password: DEMO_PASSWORD },
@@ -768,21 +780,42 @@ async function loginOrRegister(call, email) {
   if (registered.status === 201) {
     return registered;
   }
-  if (registered.status !== 409) {
-    throw new Error(`регистрация ${email}: ${registered.status} ${JSON.stringify(registered.body)}`);
-  }
-
-  const login = await call('/auth/login', {
-    method: 'POST',
-    body: { email, password: DEMO_PASSWORD },
-  });
-  if (login.status !== 200) {
+  if (registered.status === 409) {
     throw new Error(
-      `вход ${email}: ${login.status} ${JSON.stringify(login.body)}. ` +
+      `вход ${email}: аккаунт уже есть, но пароль не подошёл. ` +
         'Если аккаунт создан до Gate 0, удалите его и повторите seed.',
     );
   }
-  return login;
+  throw new Error(`регистрация ${email}: ${registered.status} ${JSON.stringify(registered.body)}`);
+}
+
+async function accountExists(email) {
+  const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await client.connect();
+  try {
+    const result = await client.query('SELECT 1 FROM identity."Account" WHERE email = $1', [email]);
+    return (result.rowCount ?? 0) > 0;
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Создаёт демо-аккаунт, только если его ещё нет: повторный запуск не тратит
+ * лимит `/auth/register` (20 в час) и остаётся идемпотентным.
+ */
+async function ensureAccount(email) {
+  if (await accountExists(email)) {
+    return;
+  }
+  const accountCall = createClient();
+  const registered = await accountCall('/auth/register', {
+    method: 'POST',
+    body: { email, password: DEMO_PASSWORD },
+  });
+  if (registered.status !== 201 && registered.status !== 409) {
+    throw new Error(`регистрация ${email}: ${registered.status} ${JSON.stringify(registered.body)}`);
+  }
 }
 
 async function ensureShop(call, shop) {
@@ -875,7 +908,116 @@ async function ensureProducts(call, shop, products, categories) {
   }
 }
 
+const DEMO_RETURN_POLICY =
+  'Возврат в течение 14 дней после получения, если товар не использовался и сохранена оригинальная упаковка.';
+
+const DEMO_STAFF = [
+  { email: 'demo.admin@example.com', role: 'ADMIN' },
+  { email: 'demo.moderator@example.com', role: 'MODERATOR' },
+  { email: 'demo.editor@example.com', role: 'EDITOR' },
+];
+
+/** Роли команды выдаются через БД, как в `grant-role.mjs`: cookie перевыпускать не нужно. */
+async function grantStaffRole(email, role) {
+  const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await client.connect();
+  try {
+    await client.query(
+      `INSERT INTO identity."AccountRole" ("accountId", "role", "grantedAt")
+       SELECT "id", $2::identity."Role", now()
+         FROM identity."Account"
+        WHERE "email" = $1
+       ON CONFLICT ("accountId", "role") DO NOTHING`,
+      [email, role],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+async function ensureDemoStaff() {
+  for (const staff of DEMO_STAFF) {
+    await ensureAccount(staff.email);
+    await grantStaffRole(staff.email, staff.role);
+    console.log(`  ok   сотрудник ${staff.email} (${staff.role})`);
+  }
+}
+
+/**
+ * Демо-бренд должен быть одобрен: новый магазин стартует в `DRAFT`.
+ * Повторный запуск безопасен: `ACTIVE` не трогаем, заявку не переподаём.
+ */
+async function ensureBrandApproved(adminCall, call, shop) {
+  const mine = await call('/shops/me');
+  if (mine.status !== 200) {
+    throw new Error(`чтение ${shop.profile.slug}: ${mine.status} ${JSON.stringify(mine.body)}`);
+  }
+  const current = mine.body;
+
+  if (current.returnPolicy === null) {
+    const patched = await call('/shops/me', {
+      method: 'PATCH',
+      body: { returnPolicy: DEMO_RETURN_POLICY },
+    });
+    if (patched.status !== 200) {
+      throw new Error(
+        `условия возврата ${shop.profile.slug}: ${patched.status} ${JSON.stringify(patched.body)}`,
+      );
+    }
+    console.log(`  ok   условия возврата ${shop.profile.slug}`);
+  }
+
+  if (current.status === 'ACTIVE') {
+    return;
+  }
+
+  if (['DRAFT', 'CHANGES_REQUESTED', 'REJECTED'].includes(current.status)) {
+    const application = await call('/shops/me/application');
+    if (application.status !== 200) {
+      throw new Error(
+        `заявка ${shop.profile.slug}: ${application.status} ${JSON.stringify(application.body)}`,
+      );
+    }
+    if (application.body?.application === null) {
+      const submitted = await call('/shops/me/application', {
+        method: 'POST',
+        body: {
+          legalName: `ИП «${shop.profile.name}»`,
+          inn: '7700000000',
+          contactPerson: 'Демо-менеджер бренда',
+          contactEmail: `demo-${shop.profile.slug}@example.com`,
+          portfolioUrls: ['https://example.com/portfolio'],
+          productionDescription: `Демонстрационный бренд «${shop.profile.name}»: изделия ручной работы небольшими партиями.`,
+          returnPolicy: DEMO_RETURN_POLICY,
+          rightsConfirmed: true,
+        },
+      });
+      if (submitted.status !== 201) {
+        throw new Error(
+          `подача заявки ${shop.profile.slug}: ${submitted.status} ${JSON.stringify(submitted.body)}`,
+        );
+      }
+      console.log(`  ok   заявка бренда ${shop.profile.slug} отправлена`);
+    }
+  }
+
+  const decision = await adminCall(`/admin/shops/${current.id}/decision`, {
+    method: 'POST',
+    body: { action: 'APPROVE' },
+  });
+  if (decision.status !== 201) {
+    throw new Error(
+      `одобрение ${shop.profile.slug}: ${decision.status} ${JSON.stringify(decision.body)}`,
+    );
+  }
+  console.log(`  ok   бренд ${shop.profile.slug} одобрен`);
+}
+
 async function main() {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Демо-данные нельзя заливать в production');
+  }
+
   const health = await fetch(`${BASE_URL}/api/health`).catch(() => null);
   if (!health || health.status !== 200) {
     throw new Error(`API недоступен по ${BASE_URL}: сначала npm run api:dev`);
@@ -893,11 +1035,17 @@ async function main() {
     ]),
   );
 
-  await loginOrRegister(call, 'demo.buyer@example.com');
+  await ensureAccount('demo.buyer@example.com');
   console.log('  ok   демо-покупатель demo.buyer@example.com');
+
+  await ensureDemoStaff();
+
+  const adminCall = createClient();
+  await loginOrRegister(adminCall, 'demo.admin@example.com');
 
   for (const shop of SHOPS) {
     await ensureShop(call, shop);
+    await ensureBrandApproved(adminCall, call, shop);
     await ensureProducts(call, shop, shop.products, categories);
   }
 

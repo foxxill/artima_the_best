@@ -55,6 +55,15 @@ export function ShopPage() {
         </div>
       </header>
 
+      {data.returnPolicy ? (
+        <section className="rounded-card border border-line bg-paper p-5">
+          <h2 className="label-micro">Условия возврата</h2>
+          <p className="mt-2 max-w-3xl whitespace-pre-line text-sm leading-6 text-ink">
+            {data.returnPolicy}
+          </p>
+        </section>
+      ) : null}
+
       <section className="space-y-6">
         <h2 className="font-display text-xl font-semibold tracking-tight">Товары мастерской</h2>
 

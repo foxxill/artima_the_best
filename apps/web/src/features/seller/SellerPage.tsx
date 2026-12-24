@@ -1,22 +1,37 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
+import type { BrandApplication, ShopStatus } from '../../api/types';
 import { formatMinor } from '../../lib/money';
 import { Button, buttonClass } from '../../ui/Button';
 import { ErrorBox, PageLoading, SectionTitle } from '../../ui/PageState';
 import { useSellerOrders } from '../orders/queries';
+import { BrandApplicationForm } from './BrandApplicationForm';
 import { ProductForm } from './ProductForm';
 import { SellerNav } from './SellerNav';
 import { SellerProducts } from './SellerProducts';
 import { ShopCreateForm } from './ShopCreateForm';
 import { ShopSettingsForm } from './ShopSettingsForm';
 import { SHOP_STATUS_LABEL } from './labels';
-import { useMyShop, useSellerProducts } from './queries';
+import { useMyApplication, useMyShop, useSellerProducts } from './queries';
+
+/** Статусы, в которых бренд может подать или исправить заявку. */
+const APPLICABLE_STATUSES: readonly ShopStatus[] = ['DRAFT', 'CHANGES_REQUESTED', 'REJECTED'];
+
+const STATUS_HINT: Readonly<Partial<Record<ShopStatus, string>>> = {
+  DRAFT: 'Заявка не отправлена: заполните данные бренда, чтобы модератор открыл витрину.',
+  PENDING_REVIEW: 'Заявка на проверке. Статус обновится здесь, когда модератор примет решение.',
+  CHANGES_REQUESTED: 'Нужны уточнения: исправьте заявку и отправьте её снова.',
+  REJECTED: 'Заявка отклонена: можно исправить данные и подать заново.',
+  SUSPENDED: 'Бренд приостановлен: витрина и товары скрыты до решения модератора.',
+  CLOSED: 'Бренд закрыт.',
+};
 
 export function SellerPage() {
   const shop = useMyShop();
   const hasShop = Boolean(shop.data);
   const products = useSellerProducts(hasShop);
   const orders = useSellerOrders(hasShop);
+  const application = useMyApplication(hasShop);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   if (shop.isPending) {
@@ -101,6 +116,14 @@ export function SellerPage() {
         )}
       </header>
 
+      <BrandStatusSection
+        status={data.status}
+        reviewMessage={application.data?.application?.reviewMessage ?? null}
+        application={application.data?.application ?? null}
+        returnPolicy={data.returnPolicy}
+      />
+      {application.error ? <ErrorBox error={application.error} /> : null}
+
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="На витрине" value={products.data ? storefrontCount : '—'} />
         <StatCard label="Черновики" value={products.data ? draftCount : '—'} />
@@ -131,6 +154,40 @@ export function SellerPage() {
         <ProductForm />
       </section>
     </div>
+  );
+}
+
+function BrandStatusSection({
+  status,
+  reviewMessage,
+  application,
+  returnPolicy,
+}: {
+  readonly status: ShopStatus;
+  readonly reviewMessage: string | null;
+  readonly application: BrandApplication | null;
+  readonly returnPolicy: string | null;
+}) {
+  if (status === 'ACTIVE') {
+    return null;
+  }
+  const canApply = APPLICABLE_STATUSES.includes(status);
+
+  return (
+    <section className="space-y-4">
+      <div
+        role="status"
+        className="rounded-card border border-line bg-card px-4 py-3 text-sm text-ink"
+      >
+        <p className="font-bold">{STATUS_HINT[status] ?? SHOP_STATUS_LABEL[status]}</p>
+        {reviewMessage ? (
+          <p className="mt-1">Сообщение модератора: {reviewMessage}</p>
+        ) : null}
+      </div>
+      {canApply ? (
+        <BrandApplicationForm application={application} returnPolicy={returnPolicy} />
+      ) : null}
+    </section>
   );
 }
 

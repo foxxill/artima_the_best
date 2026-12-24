@@ -28,3 +28,4 @@
 | Демо v1 · 0 | [demo-v1-stage0.md](demo-v1-stage0.md) — подготовка: ADR-0003, baseline `check:all` | закрыт |
 | Демо v1 · 1 | [demo-v1-stage1.md](demo-v1-stage1.md) — покупка: очередь оплаты, защита от дубля, карточка, поиск новых | закрыт |
 | Демо v1 · 2 | [demo-v1-stage2.md](demo-v1-stage2.md) — роли команды: MODERATOR/EDITOR, роли из БД, админка, `staff:grant` | закрыт |
+| Демо v1 · 3 | [demo-v1-stage3.md](demo-v1-stage3.md) — допуск брендов: заявка, модерация, `PublicShop`, веб-кабинет и админка, seed | закрыт |

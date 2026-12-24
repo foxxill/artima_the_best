@@ -71,6 +71,17 @@ async function cleanup() {
   }
 }
 
+/** Новый бренд стартует в `DRAFT`: одобряем его, как это сделал бы модератор в админке. */
+async function approveShop(slugValue) {
+  const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await client.connect();
+  try {
+    await client.query('UPDATE shops."Shop" SET status = \'ACTIVE\' WHERE slug = $1', [slugValue]);
+  } finally {
+    await client.end();
+  }
+}
+
 const health = await call('/health');
 check('GET /api/health = 200', health.status === 200, health);
 
@@ -96,11 +107,17 @@ const shop = await call('/shops', {
   body: { name: 'Смоук-мастерская', slug, shippingPriceMinor: 45000 },
 });
 check('создание мастерской = 201', shop.status === 201, shop);
+check('новая мастерская в статусе DRAFT', shop.body?.shop?.status === 'DRAFT', shop.body?.shop);
 check('роли после создания: BUYER+SELLER', shop.body?.user?.roles?.join(',') === 'BUYER,SELLER', shop.body?.user);
 
 const mine = await call('/shops/me');
 check('GET /shops/me = 200', mine.status === 200, mine);
 check('тариф доставки сохранён', mine.body?.shippingPriceMinor === 45000, mine.body);
+
+const hidden = await fetch(`${BASE_URL}/api/shops/${slug}`);
+check('до одобрения витрина = 404', hidden.status === 404, hidden.status);
+
+await approveShop(slug);
 
 const view = await fetch(`${BASE_URL}/api/shops/${slug}`);
 check('витрина по slug = 200', view.status === 200, view.status);

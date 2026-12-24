@@ -1,5 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { createShop, getMyShop, updateMyShop } from '../../api/shops';
+import {
+  createShop,
+  getMyApplication,
+  getMyShop,
+  submitBrandApplication,
+  updateMyShop,
+} from '../../api/shops';
 import {
   adjustStock,
   archiveProduct,
@@ -15,6 +21,7 @@ import {
 import type { SellerProduct, UpdateProductInput } from '../../api/types';
 
 export const myShopKey = ['my-shop'] as const;
+export const myApplicationKey = ['my-application'] as const;
 export const sellerProductsKey = ['seller-products'] as const;
 
 export function useMyShop() {
@@ -22,6 +29,29 @@ export function useMyShop() {
     queryKey: myShopKey,
     queryFn: getMyShop,
     retry: false,
+  });
+}
+
+/** Заявка бренда на допуск: грузится только когда мастерская уже есть. */
+export function useMyApplication(enabled: boolean) {
+  return useQuery({
+    queryKey: myApplicationKey,
+    queryFn: getMyApplication,
+    enabled,
+    retry: false,
+  });
+}
+
+export function useSubmitBrandApplication() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: submitBrandApplication,
+    onSuccess: async () => {
+      await Promise.all([
+        client.invalidateQueries({ queryKey: myShopKey }),
+        client.invalidateQueries({ queryKey: myApplicationKey }),
+      ]);
+    },
   });
 }
 

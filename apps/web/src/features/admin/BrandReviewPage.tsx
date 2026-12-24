@@ -1,0 +1,196 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState, type FormEvent } from 'react';
+import { Link, useParams } from 'react-router';
+import { decideBrand, getBrandReview } from '../../api/admin';
+import type {
+  BrandDecisionInput,
+  BrandModerationAction,
+  ShopModerationEvent,
+} from '../../api/types';
+import { Button } from '../../ui/Button';
+import { ErrorBox, PageLoading } from '../../ui/PageState';
+import { SHOP_STATUS_LABEL } from '../seller/labels';
+
+const ACTIONS: readonly { readonly action: BrandModerationAction; readonly label: string }[] = [
+  { action: 'APPROVE', label: 'Одобрить' },
+  { action: 'REQUEST_CHANGES', label: 'Нужны уточнения' },
+  { action: 'REJECT', label: 'Отклонить' },
+  { action: 'SUSPEND', label: 'Приостановить' },
+  { action: 'REINSTATE', label: 'Восстановить' },
+  { action: 'RECHECK', label: 'Вернуть на проверку' },
+];
+
+/** Карточка бренда: заявка, решение модератора и история. */
+export function BrandReviewPage() {
+  const { id = '' } = useParams<{ id: string }>();
+  const client = useQueryClient();
+  const review = useQuery({
+    queryKey: ['admin-brand-review', id],
+    queryFn: () => getBrandReview(id),
+    enabled: id !== '',
+  });
+  const [action, setAction] = useState<BrandModerationAction>('APPROVE');
+  const [internalReason, setInternalReason] = useState('');
+  const [publicMessage, setPublicMessage] = useState('');
+  const [error, setError] = useState<unknown>(null);
+
+  const mutation = useMutation({
+    mutationFn: (input: BrandDecisionInput) => decideBrand(id, input),
+    onSuccess: async () => {
+      setInternalReason('');
+      setPublicMessage('');
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ['admin-brand-review', id] }),
+        client.invalidateQueries({ queryKey: ['admin-brand-queue'] }),
+      ]);
+    },
+  });
+
+  if (review.isPending) {
+    return <PageLoading />;
+  }
+  if (review.error) {
+    return <ErrorBox error={review.error} />;
+  }
+
+  const { shop, application, events } = review.data;
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    try {
+      await mutation.mutateAsync({
+        action,
+        ...(internalReason.trim() ? { internalReason: internalReason.trim() } : {}),
+        ...(publicMessage.trim() ? { publicMessage: publicMessage.trim() } : {}),
+      });
+    } catch (submitError) {
+      setError(submitError);
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center gap-4">
+        <Link
+          to="/admin/brands"
+          className="text-sm text-muted underline underline-offset-4 hover:text-ink"
+        >
+          ← Все заявки
+        </Link>
+        <h2 className="font-display text-xl font-extrabold uppercase tracking-[-0.02em]">
+          {shop.name}
+        </h2>
+        <span className="rounded-full border border-line px-2.5 py-0.5 text-xs font-medium">
+          {SHOP_STATUS_LABEL[shop.status]}
+        </span>
+      </div>
+
+      <section className="rounded-card border border-line bg-paper p-5 text-sm">
+        <h3 className="label-micro">Заявка</h3>
+        {application ? (
+          <dl className="mt-3 grid gap-x-6 gap-y-2 sm:grid-cols-2">
+            <Row label="Юрлицо" value={application.legalName} />
+            <Row label="ИНН" value={application.inn} />
+            <Row
+              label="Контакт"
+              value={`${application.contactPerson}, ${application.contactEmail}`}
+            />
+            <Row label="Портфолио" value={application.portfolioUrls.join('\n') || '—'} />
+            <Row label="Производство" value={application.productionDescription} wide />
+            <Row label="Условия возврата" value={shop.returnPolicy ?? '—'} wide />
+          </dl>
+        ) : (
+          <p className="mt-2 text-muted">Заявки нет — бренд создан до введения проверки.</p>
+        )}
+      </section>
+
+      <form onSubmit={submit} className="space-y-3 rounded-card border border-line bg-paper p-5">
+        <h3 className="label-micro">Решение модератора</h3>
+        <div className="grid gap-3 sm:grid-cols-[240px_1fr]">
+          <label className="block text-sm">
+            Действие
+            <select
+              value={action}
+              onChange={(event) => setAction(event.target.value as BrandModerationAction)}
+              className="mt-1 w-full rounded-card border border-line px-3 py-2"
+            >
+              {ACTIONS.map((item) => (
+                <option key={item.action} value={item.action}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block text-sm">
+            Внутренняя причина
+            <input
+              value={internalReason}
+              onChange={(event) => setInternalReason(event.target.value)}
+              className="mt-1 w-full rounded-card border border-line px-3 py-2"
+              placeholder="Видна только команде; нужна для любого решения, кроме одобрения"
+            />
+          </label>
+          <label className="block text-sm sm:col-span-2">
+            Сообщение бренду
+            <textarea
+              rows={3}
+              value={publicMessage}
+              onChange={(event) => setPublicMessage(event.target.value)}
+              className="mt-1 w-full rounded-card border border-line px-3 py-2"
+              placeholder="Обязательно для уточнений, отказа, приостановки и повторной проверки"
+            />
+          </label>
+        </div>
+        {error ? <ErrorBox error={error} /> : null}
+        <Button type="submit" disabled={mutation.isPending}>
+          {mutation.isPending ? 'Сохраняем…' : 'Применить решение'}
+        </Button>
+      </form>
+
+      <section className="space-y-2">
+        <h3 className="label-micro">История решений</h3>
+        {events.length === 0 ? (
+          <p className="text-sm text-muted">Решений ещё не было.</p>
+        ) : (
+          <ul className="space-y-2 text-sm">
+            {events.map((event) => (
+              <EventItem key={event.id} event={event} />
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function Row({
+  label,
+  value,
+  wide = false,
+}: {
+  readonly label: string;
+  readonly value: string;
+  readonly wide?: boolean;
+}) {
+  return (
+    <div className={wide ? 'sm:col-span-2' : ''}>
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd className="whitespace-pre-line">{value}</dd>
+    </div>
+  );
+}
+
+function EventItem({ event }: { readonly event: ShopModerationEvent }) {
+  return (
+    <li className="rounded-card border border-line bg-white/60 px-4 py-2">
+      <p className="font-medium">
+        {SHOP_STATUS_LABEL[event.fromStatus]} → {SHOP_STATUS_LABEL[event.toStatus]} ·{' '}
+        {event.action}
+      </p>
+      <p className="text-xs text-muted">{new Date(event.createdAt).toLocaleString('ru-RU')}</p>
+      {event.internalReason ? <p>Причина: {event.internalReason}</p> : null}
+      {event.publicMessage ? <p>Бренду: {event.publicMessage}</p> : null}
+    </li>
+  );
+}
