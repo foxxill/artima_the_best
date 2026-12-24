@@ -1,15 +1,22 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { formatMinor } from '../../lib/money';
-import { ErrorBox, PageLoading } from '../../ui/PageState';
+import { Button, buttonClass } from '../../ui/Button';
+import { ErrorBox, PageLoading, SectionTitle } from '../../ui/PageState';
+import { useSellerOrders } from '../orders/queries';
 import { ProductForm } from './ProductForm';
+import { SellerNav } from './SellerNav';
 import { SellerProducts } from './SellerProducts';
 import { ShopCreateForm } from './ShopCreateForm';
 import { ShopSettingsForm } from './ShopSettingsForm';
-import { useMyShop } from './queries';
+import { SHOP_STATUS_LABEL } from './labels';
+import { useMyShop, useSellerProducts } from './queries';
 
 export function SellerPage() {
   const shop = useMyShop();
+  const hasShop = Boolean(shop.data);
+  const products = useSellerProducts(hasShop);
+  const orders = useSellerOrders(hasShop);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   if (shop.isPending) {
@@ -19,47 +26,125 @@ export function SellerPage() {
     return <ErrorBox error={shop.error} />;
   }
   if (!shop.data) {
-    return <ShopCreateForm />;
+    return (
+      <div className="space-y-6">
+        <SellerNav showOrders={false} />
+        <ShopCreateForm />
+      </div>
+    );
   }
 
   const data = shop.data;
+  const productList = products.data ?? [];
+  const storefrontCount = productList.filter(
+    (product) => product.status === 'PUBLISHED' && !product.isHidden,
+  ).length;
+  const draftCount = productList.filter((product) => product.status === 'DRAFT').length;
+  const toShipCount = (orders.data ?? []).filter((order) => order.status === 'PAID').length;
+  const storefrontVisible = data.status === 'ACTIVE' && !data.isHidden;
 
   return (
     <div className="space-y-8">
-      <header className="flex flex-wrap items-start justify-between gap-4 rounded-card border border-line bg-paper p-6">
-        <div className="space-y-1">
-          <h1 className="font-display text-2xl font-semibold tracking-tight">{data.name}</h1>
+      <SellerNav shopSlug={storefrontVisible ? data.slug : null} />
+
+      <header className="space-y-4 rounded-card border border-line bg-paper p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-2">
+            <p className="label-micro">Мастерская</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="font-display text-3xl font-extrabold tracking-[-0.03em]">
+                {data.name}
+              </h1>
+              <span className="rounded-full border border-line px-2.5 py-0.5 text-xs font-medium">
+                {SHOP_STATUS_LABEL[data.status]}
+              </span>
+              {data.isHidden ? (
+                <span className="rounded-full border border-signal/30 bg-signal/10 px-2.5 py-0.5 text-xs font-medium text-signal">
+                  скрыта с витрины
+                </span>
+              ) : null}
+            </div>
+            <p className="text-sm text-muted">
+              {data.city ?? 'Город не указан'} · доставка{' '}
+              {data.shippingPriceMinor === 0
+                ? 'бесплатно'
+                : formatMinor(data.shippingPriceMinor)}{' '}
+              · {data.pickupAvailable ? 'самовывоз' : 'без самовывоза'}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <Link to="/seller/orders" className={buttonClass('primary', 'sm')}>
+              Заказы мастерской
+            </Link>
+            {storefrontVisible ? (
+              <Link to={`/shops/${data.slug}`} className={buttonClass('outline', 'sm')}>
+                Открыть витрину
+              </Link>
+            ) : null}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setSettingsOpen((open) => !open)}
+            >
+              {settingsOpen ? 'Скрыть настройки' : 'Настройки мастерской'}
+            </Button>
+          </div>
+        </div>
+
+        {data.description ? (
+          <p className="max-w-3xl text-sm leading-6">{data.description}</p>
+        ) : (
           <p className="text-sm text-muted">
-            {data.status} · доставка{' '}
-            {data.shippingPriceMinor === 0 ? 'бесплатно' : formatMinor(data.shippingPriceMinor)} ·{' '}
-            {data.pickupAvailable ? 'самовывоз' : 'без самовывоза'}
+            Добавьте описание мастерской в настройках — оно появится на витрине.
           </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-4">
-          <Link to="/seller/orders">Заказы мастерской →</Link>
-          <Link to={`/shops/${data.slug}`}>Открыть витрину →</Link>
-          <button
-            type="button"
-            onClick={() => setSettingsOpen((open) => !open)}
-            className="rounded-card border border-line px-3 py-1.5 text-sm hover:bg-line/30"
-          >
-            {settingsOpen ? 'Скрыть настройки' : 'Настройки мастерской'}
-          </button>
-        </div>
+        )}
       </header>
+
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="На витрине" value={products.data ? storefrontCount : '—'} />
+        <StatCard label="Черновики" value={products.data ? draftCount : '—'} />
+        <StatCard label="К отправке" value={orders.data ? toShipCount : '—'} />
+        <StatCard label="Заказов всего" value={orders.data ? orders.data.length : '—'} />
+      </section>
+      {orders.error ? <ErrorBox error={orders.error} /> : null}
 
       {settingsOpen ? (
         <ShopSettingsForm shop={data} onClose={() => setSettingsOpen(false)} />
       ) : null}
 
       <section className="space-y-4">
-        <h2 className="font-display text-xl font-semibold tracking-tight">Мои товары</h2>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <SectionTitle>Мои товары</SectionTitle>
+          <span className="text-sm text-muted">
+            {storefrontCount} на витрине · черновиков: {draftCount}
+          </span>
+        </div>
         <SellerProducts shopSlug={data.slug} />
       </section>
 
-      <section>
+      <section className="space-y-3">
+        <SectionTitle>Новый товар</SectionTitle>
+        <p className="text-sm text-muted">
+          Черновик появится в списке выше; на витрину он попадёт после публикации.
+        </p>
         <ProductForm />
       </section>
+    </div>
+  );
+}
+
+function StatCard({
+  label,
+  value,
+}: {
+  readonly label: string;
+  readonly value: string | number;
+}) {
+  return (
+    <div className="rounded-card border border-line bg-paper p-4">
+      <div className="label-micro">{label}</div>
+      <div className="mt-1 font-display text-3xl font-extrabold tabular-nums">{value}</div>
     </div>
   );
 }

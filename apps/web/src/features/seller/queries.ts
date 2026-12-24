@@ -2,13 +2,17 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createShop, getMyShop, updateMyShop } from '../../api/shops';
 import {
   adjustStock,
+  archiveProduct,
   createProduct,
   listSellerProducts,
   publishProduct,
+  restoreProduct,
+  setProductVisibility,
+  unpublishProduct,
   updateProduct,
   type AdjustStockBody,
 } from '../../api/seller';
-import type { UpdateProductInput } from '../../api/types';
+import type { SellerProduct, UpdateProductInput } from '../../api/types';
 
 export const myShopKey = ['my-shop'] as const;
 export const sellerProductsKey = ['seller-products'] as const;
@@ -67,15 +71,48 @@ export function useCreateProduct() {
 }
 
 export function usePublishProduct() {
+  return useSellerProductCommand(publishProduct);
+}
+
+/** Общая инвалидация после смены статуса или видимости товара. */
+function useSellerCatalogInvalidation() {
   const client = useQueryClient();
+  return async () => {
+    await Promise.all([
+      client.invalidateQueries({ queryKey: sellerProductsKey }),
+      client.invalidateQueries({ queryKey: ['products'] }),
+      client.invalidateQueries({ queryKey: ['product'] }),
+      client.invalidateQueries({ queryKey: ['search'] }),
+    ]);
+  };
+}
+
+function useSellerProductCommand(command: (productId: string) => Promise<SellerProduct>) {
+  const invalidate = useSellerCatalogInvalidation();
   return useMutation({
-    mutationFn: publishProduct,
-    onSuccess: async () => {
-      await Promise.all([
-        client.invalidateQueries({ queryKey: sellerProductsKey }),
-        client.invalidateQueries({ queryKey: ['products'] }),
-      ]);
-    },
+    mutationFn: (productId: string) => command(productId),
+    onSuccess: invalidate,
+  });
+}
+
+export function useUnpublishProduct() {
+  return useSellerProductCommand(unpublishProduct);
+}
+
+export function useArchiveProduct() {
+  return useSellerProductCommand(archiveProduct);
+}
+
+export function useRestoreProduct() {
+  return useSellerProductCommand(restoreProduct);
+}
+
+export function useSetProductVisibility() {
+  const invalidate = useSellerCatalogInvalidation();
+  return useMutation({
+    mutationFn: (input: { readonly productId: string; readonly isHidden: boolean }) =>
+      setProductVisibility(input.productId, input.isHidden),
+    onSuccess: invalidate,
   });
 }
 

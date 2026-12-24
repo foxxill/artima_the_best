@@ -1,16 +1,37 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import type { SellerProduct, SellerVariant } from '../../api/types';
+import type { SellerVariant } from '../../api/types';
 import { formatMinor } from '../../lib/money';
+import { Badge } from '../../ui/Badge';
+import { Button } from '../../ui/Button';
 import { EmptyState, ErrorBox, PageLoading } from '../../ui/PageState';
 import { ProductEditForm } from './ProductEditForm';
-import { useAdjustStock, usePublishProduct, useSellerProducts } from './queries';
+import { PRODUCT_STATUS_LABEL } from './labels';
+import {
+  useAdjustStock,
+  useArchiveProduct,
+  usePublishProduct,
+  useRestoreProduct,
+  useSellerProducts,
+  useSetProductVisibility,
+  useUnpublishProduct,
+} from './queries';
 
 export function SellerProducts({ shopSlug }: { shopSlug: string }) {
   const products = useSellerProducts(true);
   const publish = usePublishProduct();
+  const unpublish = useUnpublishProduct();
+  const archive = useArchiveProduct();
+  const restore = useRestoreProduct();
+  const visibility = useSetProductVisibility();
   const [actionError, setActionError] = useState<unknown>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const busy =
+    publish.isPending ||
+    unpublish.isPending ||
+    archive.isPending ||
+    restore.isPending ||
+    visibility.isPending;
 
   if (products.isPending) {
     return <PageLoading />;
@@ -22,9 +43,9 @@ export function SellerProducts({ shopSlug }: { shopSlug: string }) {
     return <EmptyState>Товаров пока нет — создайте черновик в форме ниже.</EmptyState>;
   }
 
-  async function publishProduct(product: SellerProduct) {
+  async function runAction(action: () => Promise<unknown>) {
     try {
-      await publish.mutateAsync(product.id);
+      await action();
       setActionError(null);
     } catch (error) {
       setActionError(error);
@@ -39,32 +60,102 @@ export function SellerProducts({ shopSlug }: { shopSlug: string }) {
         {products.data.map((product) => (
           <li key={product.id} className="rounded-card border border-line bg-paper p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h3 className="font-medium">{product.title}</h3>
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="font-medium">{product.title}</h3>
+                  <Badge tone={product.status === 'PUBLISHED' ? 'ink' : 'outline'}>
+                    {PRODUCT_STATUS_LABEL[product.status]}
+                  </Badge>
+                  {product.isHidden ? <Badge tone="signal">скрыт</Badge> : null}
+                </div>
                 <p className="text-sm text-muted">
-                  {product.status} · от {formatMinor(product.priceFromMinor)} · slug: {product.slug}
+                  от {formatMinor(product.priceFromMinor)} · slug: {product.slug}
                 </p>
               </div>
-              <div className="flex flex-col items-end gap-2 text-sm">
-                {product.status === 'PUBLISHED' ? (
-                  <Link to={`/shops/${shopSlug}/products/${product.slug}`}>На витрине</Link>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={publish.isPending}
-                    onClick={() => void publishProduct(product)}
-                    className="rounded-card bg-ink px-3 py-1.5 text-paper hover:bg-ink/90 disabled:opacity-50"
+              <div className="flex max-w-full flex-wrap items-center justify-end gap-2 text-sm">
+                {product.status === 'PUBLISHED' && !product.isHidden ? (
+                  <Link
+                    to={`/shops/${shopSlug}/products/${product.slug}`}
+                    className="whitespace-nowrap text-sm"
+                  >
+                    На витрине
+                  </Link>
+                ) : null}
+
+                {product.status === 'DRAFT' ? (
+                  <Button
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => void runAction(() => publish.mutateAsync(product.id))}
                   >
                     Опубликовать
-                  </button>
+                  </Button>
+                ) : null}
+
+                {product.status === 'PUBLISHED' ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => void runAction(() => unpublish.mutateAsync(product.id))}
+                  >
+                    Снять с публикации
+                  </Button>
+                ) : null}
+
+                {product.status === 'PUBLISHED' ? (
+                  <>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() =>
+                        void runAction(() =>
+                          visibility.mutateAsync({
+                            productId: product.id,
+                            isHidden: !product.isHidden,
+                          }),
+                        )
+                      }
+                    >
+                      {product.isHidden ? 'Показать' : 'Скрыть'}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => void runAction(() => archive.mutateAsync(product.id))}
+                    >
+                      В архив
+                    </Button>
+                  </>
+                ) : product.status === 'DRAFT' ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => void runAction(() => archive.mutateAsync(product.id))}
+                  >
+                    В архив
+                  </Button>
+                ) : (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => void runAction(() => restore.mutateAsync(product.id))}
+                  >
+                    Восстановить
+                  </Button>
                 )}
-                <button
-                  type="button"
+
+                <Button
+                  variant="outline"
+                  size="sm"
                   onClick={() => setEditingId(editingId === product.id ? null : product.id)}
-                  className="rounded-card border border-line px-3 py-1 text-ink hover:bg-line/30"
                 >
                   {editingId === product.id ? 'Скрыть форму' : 'Изменить'}
-                </button>
+                </Button>
               </div>
             </div>
 

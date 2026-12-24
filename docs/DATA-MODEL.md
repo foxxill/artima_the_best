@@ -66,9 +66,6 @@
 
 ## Не реализовано в схеме/коде
 
-- `ProductStatus.ARCHIVED` и `Product.isHidden` — **API есть** (этап 11:
-  `publish`/`unpublish`/`archive`/`restore` и `PATCH .../visibility`), в UI кабинета мастера
-  статусных кнопок и скрытия пока нет — только публикация;
 - `Shop.isHidden` — ни API, ни UI: поле читается (скрытая мастерская не попадает на витрину),
   но выставить его нечем;
 - `CheckoutStatus.FAILED` используется только как задел; `MediaStatus.UPLOADED/DELETED`

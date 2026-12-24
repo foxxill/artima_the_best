@@ -25,10 +25,11 @@ export function useOrders() {
   });
 }
 
-export function useSellerOrders() {
+export function useSellerOrders(enabled = true) {
   return useQuery({
     queryKey: sellerOrdersKey,
     queryFn: listSellerOrders,
+    enabled,
     retry: false,
   });
 }

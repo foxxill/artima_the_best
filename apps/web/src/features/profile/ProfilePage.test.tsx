@@ -1,0 +1,125 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Order } from '../../api/orders-types';
+import { listOrders } from '../../api/orders';
+import { getProfile } from '../../api/profile';
+import type { Profile } from '../../api/types';
+import { ProfilePage } from './ProfilePage';
+
+vi.mock('../../app/session', () => ({
+  useSession: () => ({
+    data: {
+      userId: 'u1',
+      email: 'anna@example.com',
+      roles: ['BUYER', 'SELLER'],
+      status: 'ACTIVE',
+    },
+  }),
+}));
+
+vi.mock('../../api/profile', () => ({
+  getProfile: vi.fn(),
+  updateProfile: vi.fn(),
+}));
+
+vi.mock('../../api/orders', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/orders')>();
+  return { ...actual, listOrders: vi.fn() };
+});
+
+const getProfileMock = vi.mocked(getProfile);
+const listOrdersMock = vi.mocked(listOrders);
+
+const profile: Profile = {
+  id: 'profile-1',
+  accountId: 'u1',
+  displayName: 'Анна',
+  phone: '+7 900 000-00-00',
+  avatarUrl: null,
+};
+
+const order: Order = {
+  id: 'o1',
+  number: 'HM-2026-000001',
+  buyerUserId: 'u1',
+  shopId: 's1',
+  status: 'PAID',
+  currency: 'RUB',
+  itemsTotalMinor: 450_000,
+  shippingCostMinor: 0,
+  totalMinor: 450_000,
+  commissionRateBps: 1000,
+  platformFeeMinor: 45_000,
+  sellerPayoutMinor: 405_000,
+  shippingMethodName: 'Самовывоз',
+  isPickupSnapshot: true,
+  shippingAddress: null,
+  shippingNotes: null,
+  buyerContacts: { name: 'Анна', phone: '+7 900 000-00-00' },
+  sellerContacts: {
+    name: 'Керамика у моря',
+    phone: null,
+    city: 'Санкт-Петербург',
+    address: null,
+  },
+  carrierName: null,
+  trackingNumber: null,
+  paidAt: '2026-01-02T00:00:00.000Z',
+  shippedAt: null,
+  completedAt: null,
+  cancelledAt: null,
+  cancelReason: null,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  items: [
+    {
+      id: 'i1',
+      productId: 'p1',
+      variantId: 'v1',
+      titleSnapshot: 'Плед',
+      variantTitleSnapshot: 'Серый',
+      variantAttributes: {},
+      coverUrlSnapshot: null,
+      unitPriceMinor: 450_000,
+      qty: 1,
+      lineTotalMinor: 450_000,
+      leadTimeDays: 0,
+    },
+  ],
+  history: [],
+};
+
+function renderPage() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <ProfilePage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  getProfileMock.mockResolvedValue(profile);
+  listOrdersMock.mockResolvedValue([order]);
+});
+
+describe('ProfilePage', () => {
+  it('показывает роли человеческим языком и последний заказ', async () => {
+    renderPage();
+
+    expect(await screen.findByRole('heading', { name: 'Анна' })).toBeInTheDocument();
+    expect(screen.getAllByText('anna@example.com').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Покупатель').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Автор').length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByRole('link', { name: 'Кабинет автора' }).length,
+    ).toBeGreaterThan(0);
+
+    expect(await screen.findByText('HM-2026-000001')).toBeInTheDocument();
+    expect(screen.getByText(/Керамика у моря/)).toBeInTheDocument();
+  });
+});

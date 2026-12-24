@@ -90,10 +90,10 @@ src/
 | `/login`, `/register` | вход и регистрация по email+паролю | `POST /api/auth/login`, `/api/auth/register` |
 | `/cart` | корзина: группировка по мастерским | `GET/POST/PATCH/DELETE /api/cart*` |
 | `/checkout` | контакты, доставка, итог | `POST /api/checkout` (`Idempotency-Key`) |
-| `/orders`, `/orders/:id` | заказы и заказ: история, действия | `GET /api/orders*`, `POST .../complete`, `.../cancel` |
-| `/seller`, `/seller/orders` | кабинет мастера и заказы мастерской | `/api/shops/me`, `/api/seller/products*`, `/api/seller/orders*` |
+| `/orders`, `/orders/:id` | заказы и заказ: история, действия; часть личного кабинета | `GET /api/orders*`, `POST .../complete`, `.../cancel` |
+| `/seller`, `/seller/orders` | кабинет автора: навигация, сводка, товары и жизненный цикл, заказы мастерской | `/api/shops/me`, `/api/seller/products*`, `/api/seller/orders*` |
 | `/pay/sbp/:orderId`, `/dev/pay/:orderId` | демо-оплата (`PAYMENT_FAKE_UI=sbp\|dev`) | `POST /api/orders/:id/pay` |
-| `/profile` | имя, телефон, аватар | `GET/PATCH /api/profile` |
+| `/profile` | центр аккаунта: имя, телефон, аватар, роли, быстрые переходы и последние заказы | `GET/PATCH /api/profile`, `GET /api/orders` |
 
 ## Что важно помнить
 
@@ -124,8 +124,6 @@ src/
 
 - редактирования галереи после создания товара (при создании фото загружаются в S3 или
   задаются внешними URL, до 10);
-- снятия с публикации, архивации и скрытия товара: API есть (`PATCH .../visibility`,
-  `POST .../unpublish|archive|restore`), в кабинете — только публикация;
 - реальной оплаты: `/pay/sbp` и `/dev/pay` — заглушки, деньги не списываются;
 - избранного, подписок, журнала и страниц «Бренды/О проекте» — соответствующих API нет.
 
@@ -136,13 +134,15 @@ src/
 Этап 1.1 (сделан): фото-плейсхолдеры в `public/design/` (hero, обложки категорий, баннеры,
 пул товаров) и подключение их в hero/баннеры/плитки; демо-сид переведён с `picsum.photos`
 на локальные файлы.
-Следующие этапы: каталог (фильтры и мобильные панели), карточка товара, Brand Space,
-затем корзина/checkout/заказы/авторизация/профиль/кабинет.
+Сделан центр аккаунта (`/profile`, `/orders`) и кабинет автора (`/seller`, `/seller/orders`):
+общая навигация, сводка по витрине и заказам, действия жизненного цикла товара.
+Следующие этапы: каталог (фильтры и мобильные панели), карточка товара, Brand Space.
 
 ## Тесты
 
 `vitest` + `jsdom` (Testing Library): деньги и конверт ошибок, query string листинга,
 главная (`HomePage`), быстрый add-to-cart (`QuickAddButton`), страницы каталога, товара,
-корзины, checkout, редактирование товара, рекомендации, `shortCategoryName`,
-`isNewProduct`. Запросы подменяются через `vi.mock` модулей `src/api` (MSW не используется).
+корзины, checkout, редактирование товара, профиль и роли, действия жизненного цикла товара,
+рекомендации, `shortCategoryName`, `isNewProduct`. Запросы подменяются через `vi.mock`
+модулей `src/api` (MSW не используется).
 

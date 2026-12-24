@@ -23,6 +23,34 @@ export function publishProduct(productId: string): Promise<SellerProduct> {
   });
 }
 
+export function unpublishProduct(productId: string): Promise<SellerProduct> {
+  return apiRequest<SellerProduct>(`/seller/products/${encodeURIComponent(productId)}/unpublish`, {
+    method: 'POST',
+  });
+}
+
+export function archiveProduct(productId: string): Promise<SellerProduct> {
+  return apiRequest<SellerProduct>(`/seller/products/${encodeURIComponent(productId)}/archive`, {
+    method: 'POST',
+  });
+}
+
+export function restoreProduct(productId: string): Promise<SellerProduct> {
+  return apiRequest<SellerProduct>(`/seller/products/${encodeURIComponent(productId)}/restore`, {
+    method: 'POST',
+  });
+}
+
+export function setProductVisibility(
+  productId: string,
+  isHidden: boolean,
+): Promise<SellerProduct> {
+  return apiRequest<SellerProduct>(
+    `/seller/products/${encodeURIComponent(productId)}/visibility`,
+    { method: 'PATCH', body: JSON.stringify({ isHidden }) },
+  );
+}
+
 export function updateProduct(
   productId: string,
   body: UpdateProductInput,

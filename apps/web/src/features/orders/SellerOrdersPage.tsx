@@ -1,13 +1,24 @@
 import { useState } from 'react';
-import { Link } from 'react-router';
 import type { Order } from '../../api/orders-types';
 import { formatMinor } from '../../lib/money';
+import { Chip } from '../../ui/Chip';
 import { EmptyState, ErrorBox, PageLoading } from '../../ui/PageState';
+import { SellerNav } from '../seller/SellerNav';
 import { useCancelOrder, useSellerOrders, useShipOrder } from './queries';
 import { OrderStatusBadge } from './OrderStatusBadge';
 
+type OrderFilter = 'ALL' | 'PAID' | 'SHIPPED' | 'COMPLETED';
+
+const ORDER_FILTERS: ReadonlyArray<{ readonly key: OrderFilter; readonly label: string }> = [
+  { key: 'ALL', label: 'Все' },
+  { key: 'PAID', label: 'К отправке' },
+  { key: 'SHIPPED', label: 'Отправлены' },
+  { key: 'COMPLETED', label: 'Завершены' },
+];
+
 export function SellerOrdersPage() {
   const orders = useSellerOrders();
+  const [filter, setFilter] = useState<OrderFilter>('ALL');
 
   if (orders.isPending) {
     return <PageLoading />;
@@ -17,28 +28,54 @@ export function SellerOrdersPage() {
   }
 
   const items = orders.data ?? [];
+  const visible = filter === 'ALL' ? items : items.filter((order) => order.status === filter);
+  const counts: Record<OrderFilter, number> = {
+    ALL: items.length,
+    PAID: items.filter((order) => order.status === 'PAID').length,
+    SHIPPED: items.filter((order) => order.status === 'SHIPPED').length,
+    COMPLETED: items.filter((order) => order.status === 'COMPLETED').length,
+  };
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-semibold tracking-tight">Заказы мастерской</h1>
-          <p className="mt-1 text-sm text-muted">
-            Отправляйте оплаченные заказы и отменяйте те, которые не можете выполнить.
-          </p>
-        </div>
-        <Link to="/seller" className="text-sm">
-          ← Кабинет
-        </Link>
-      </div>
+      <SellerNav />
+
+      <header className="space-y-1">
+        <p className="label-micro">Мастерская</p>
+        <h1 className="font-display text-3xl font-extrabold tracking-[-0.03em]">
+          Заказы
+        </h1>
+        <p className="text-sm text-muted">
+          Отправляйте оплаченные заказы и отменяйте те, которые не можете выполнить.
+        </p>
+      </header>
 
       {items.length === 0 ? (
         <EmptyState>Заказов пока нет.</EmptyState>
       ) : (
-        <div className="space-y-4">
-          {items.map((order) => (
-            <SellerOrderCard key={order.id} order={order} />
-          ))}
-        </div>
+        <>
+          <div className="flex flex-wrap gap-2">
+            {ORDER_FILTERS.map((item) => (
+              <Chip
+                key={item.key}
+                active={filter === item.key}
+                onClick={() => setFilter(item.key)}
+              >
+                {item.label} · {counts[item.key]}
+              </Chip>
+            ))}
+          </div>
+
+          {visible.length === 0 ? (
+            <EmptyState>В этом статусе заказов нет.</EmptyState>
+          ) : (
+            <div className="space-y-4">
+              {visible.map((order) => (
+                <SellerOrderCard key={order.id} order={order} />
+              ))}
+            </div>
+          )}
+        </>
       )}
     </div>
   );

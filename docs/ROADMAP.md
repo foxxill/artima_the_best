@@ -58,7 +58,8 @@
 ## P1 — удобство мастера и данные
 
 1. ✅ Редактирование галереи после создания товара (`imageMediaIds`), stage 11.
-2. ✅ Снятие с публикации / архив / скрытие (`ARCHIVED`, `isHidden`), stage 11.
+2. ✅ Снятие с публикации / архив / скрытие (`ARCHIVED`, `isHidden`), stage 11; действия
+   доступны и в кабинете автора.
 3. ✅ Удаление медиа и очистка PENDING/READY-сирот; `DELETE /api/media/:id`, stage 11.
 4. ✅ `card`/`thumb` URL в листинге вместо `full`, stage 11.
 5. ✅ Maintenance-воркеры по модулям: `UserInteraction` TTL, старые `EmbeddingJob`, `Checkout`,
