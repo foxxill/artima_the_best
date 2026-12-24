@@ -115,6 +115,7 @@ function build(stubs: Stubs = {}) {
   const products = {
     listPublished: vi.fn(async () => ({ rows: [], nextCursor: null })),
     listPublishedByIds: vi.fn(async () => []),
+    listNewestPublishedByShopIds: vi.fn(async () => []),
     findByShopAndSlug: vi.fn(async () => productWithVariants()),
     findSellableVariants: vi.fn(async () => []),
     ...stubs.products,
@@ -289,6 +290,39 @@ describe('CatalogService.getListItemsByIds', () => {
     const noShops = build({ shops: { listActiveShopIds: vi.fn(async () => []) } });
     expect(await noShops.service.getListItemsByIds(['p1'])).toEqual([]);
     expect(noShops.products.listPublishedByIds).not.toHaveBeenCalled();
+  });
+});
+
+describe('CatalogService.listNewestByShops', () => {
+  it('передаёт уникальные id брендов и лимит, отдаёт строки в порядке SQL', async () => {
+    const rows = [listRow('p2', 'shop-1'), listRow('p1', 'shop-2')];
+    const { service, products } = build({
+      products: { listNewestPublishedByShopIds: vi.fn(async () => rows) },
+    });
+
+    const items = await service.listNewestByShops(['shop-1', 'shop-2', 'shop-1'], 24);
+
+    expect(products.listNewestPublishedByShopIds).toHaveBeenCalledWith(
+      ['shop-1', 'shop-2'],
+      24,
+    );
+    expect(items.map((item) => item.id)).toEqual(['p2', 'p1']);
+    expect(items[0]).toMatchObject({ shopSlug: 'shop-1-slug', category: { slug: 'pledy' } });
+  });
+
+  it('скрытую мастерскую отбрасывает, пустой список и нулевой лимит не ходят в SQL', async () => {
+    const hidden = build({
+      products: {
+        listNewestPublishedByShopIds: vi.fn(async () => [listRow('p1', 'shop-1')]),
+      },
+      shops: { getShopsByIds: vi.fn(async () => [shop('shop-1', { isHidden: true })]) },
+    });
+    expect(await hidden.service.listNewestByShops(['shop-1'], 24)).toEqual([]);
+
+    const empty = build();
+    expect(await empty.service.listNewestByShops([], 24)).toEqual([]);
+    expect(await empty.service.listNewestByShops(['shop-1'], 0)).toEqual([]);
+    expect(empty.products.listNewestPublishedByShopIds).not.toHaveBeenCalled();
   });
 });
 

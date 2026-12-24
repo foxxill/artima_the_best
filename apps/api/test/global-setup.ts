@@ -35,6 +35,7 @@ async function clearVolatileTables(databaseUrl: string): Promise<void> {
         '"catalog"."ProductModerationEvent", ' +
         '"shops"."ShopModerationEvent", "shops"."BrandApplication", ' +
         '"editorial"."CollectionItem", "editorial"."Collection", ' +
+        '"community"."Favorite", "community"."BrandFollow", ' +
         '"search"."UserInteraction", "search"."EmbeddingJob", ' +
         '"search"."ProductEmbedding", "search"."ProductSearchDoc", ' +
         '"search"."UserProductSignal", "search"."SearchCategory"',

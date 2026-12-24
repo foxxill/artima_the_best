@@ -128,6 +128,21 @@ export class CatalogService {
   }
 
   /**
+   * Новинки видимых товаров выбранных мастерских (`publishedAt DESC`): лента
+   * подписок покупателя (этап 8 «Демо v1»). Какие мастерские показывать, решает
+   * `community`; скрытые отбрасывает `toListItems` на случай гонки.
+   */
+  async listNewestByShops(shopIds: readonly string[], limit: number): Promise<ProductListItem[]> {
+    const unique = [...new Set(shopIds)];
+    if (unique.length === 0 || limit <= 0) {
+      return [];
+    }
+
+    const rows = await this.products.listNewestPublishedByShopIds(unique, limit);
+    return this.toListItems(rows);
+  }
+
+  /**
    * Строки листинга → элементы витрины. Данные мастерской добавляются публичным
    * API `shops`, а не SQL-джойном (MVP §4).
    */

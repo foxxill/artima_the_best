@@ -108,6 +108,15 @@ export abstract class ProductRepository {
     shopIds: readonly string[],
   ): Promise<ProductListRow[]>;
 
+  /**
+   * Новинки среди видимых опубликованных товаров перечисленных мастерских
+   * (`publishedAt DESC`): лента подписок покупателя (этап 8 «Демо v1»).
+   */
+  abstract listNewestPublishedByShopIds(
+    shopIds: readonly string[],
+    limit: number,
+  ): Promise<ProductListRow[]>;
+
   abstract findByShopAndSlug(shopId: string, slug: string): Promise<ProductWithVariants | null>;
   abstract findByShopAndId(shopId: string, productId: string): Promise<ProductWithVariants | null>;
   /** Снимки для проекции поиска после stock-команд. */

@@ -1,0 +1,25 @@
+/// Избранный товар покупателя (этап 8 «Демо v1»): пара `userId + productId` уникальна,
+/// поэтому повторное добавление идемпотентно. Межмодульные ссылки без FK: владелец
+/// `userId` — `identity`, владелец `productId` — `catalog` (MVP §4).
+model Favorite {
+  userId    String
+  productId String
+  createdAt DateTime @default(now())
+
+  @@id([userId, productId])
+  @@index([userId, createdAt])
+  @@schema("community")
+}
+
+/// Подписка покупателя на бренд (этап 8 «Демо v1»). `shopId` — ссылка без FK:
+/// владелец — `shops` (MVP §4).
+model BrandFollow {
+  userId    String
+  shopId    String
+  createdAt DateTime @default(now())
+
+  @@id([userId, shopId])
+  @@index([userId, createdAt])
+  @@index([shopId])
+  @@schema("community")
+}

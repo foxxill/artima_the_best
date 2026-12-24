@@ -214,6 +214,43 @@ export class PrismaProductRepository extends ProductRepository {
     return rows.map(toListRow);
   }
 
+  async listNewestPublishedByShopIds(
+    shopIds: readonly string[],
+    limit: number,
+  ): Promise<ProductListRow[]> {
+    if (shopIds.length === 0) {
+      return [];
+    }
+
+    // Видимость та же, что у `listPublished`: скрытые и снятые модератором товары
+    // в ленту подписок не попадают.
+    const rows = await this.prisma.$queryRaw<ListingRow[]>(Prisma.sql`
+      SELECT p."id"             AS "id",
+             p."shopId"         AS "shopId",
+             p."slug"           AS "slug",
+             p."title"          AS "title",
+             p."priceFromMinor" AS "priceFromMinor",
+             p."imageCardUrls"  AS "imageUrls",
+             p."imageThumbUrls" AS "imageThumbUrls",
+             p."publishedAt"    AS "publishedAt",
+             p."leadTimeDays"   AS "leadTimeDays",
+             p."tags"           AS "tags",
+             c."slug"           AS "categorySlug",
+             c."name"           AS "categoryName"
+      FROM "catalog"."Product" p
+      JOIN "catalog"."Category" c ON c."id" = p."categoryId"
+      WHERE p."status" = 'PUBLISHED'::"catalog"."ProductStatus"
+        AND p."isHidden" = false
+        AND p."moderationHiddenAt" IS NULL
+        AND p."publishedAt" IS NOT NULL
+        AND p."shopId" IN (${Prisma.join(shopIds)})
+      ORDER BY p."publishedAt" DESC, p."id" DESC
+      LIMIT ${limit}
+    `);
+
+    return rows.map(toListRow);
+  }
+
   async findByShopAndSlug(shopId: string, slug: string): Promise<ProductWithVariants | null> {
     const row = await this.prisma.product.findUnique({
       where: { shopId_slug: { shopId, slug } },
