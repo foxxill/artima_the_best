@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
 import type { CatalogService, ProductListItem } from '../../catalog/index.js';
 import type {
   CollectionStatus,
@@ -61,6 +62,7 @@ function build(stubs: Stubs = {}) {
     findPublishedBySlug: vi.fn(async () => collection()),
     listAll: vi.fn(async () => [collection()]),
     findById: vi.fn(async () => collection()),
+    existsBySlug: vi.fn(async () => false),
     create: vi.fn(async (data: CreateCollectionData) =>
       collection({ ...data, status: 'DRAFT', publishedAt: null, items: [] }),
     ),
@@ -150,6 +152,56 @@ describe('EditorialService.create', () => {
     });
     expect(view.status).toBe('DRAFT');
     expect(view.itemIds).toEqual([]);
+  });
+
+  it('без slug строит адрес из названия подборки', async () => {
+    const { service, collections } = build();
+
+    await service.create('user-editor', { title: 'Лимит', description: '' });
+
+    expect(collections.create).toHaveBeenCalledWith(
+      expect.objectContaining({ slug: 'limit', title: 'Лимит' }),
+    );
+  });
+
+  it('занятый сгенерированный адрес получает суффикс -2', async () => {
+    const { service, collections } = build({
+      collections: { existsBySlug: vi.fn(async (slug: string) => slug === 'limit') },
+    });
+
+    await service.create('user-editor', { title: 'Лимит', description: '' });
+
+    expect(collections.create).toHaveBeenCalledWith(expect.objectContaining({ slug: 'limit-2' }));
+  });
+
+  it('гонку за сгенерированный адрес переживает повтором', async () => {
+    const { service, collections } = build({
+      collections: { existsBySlug: vi.fn(async (slug: string) => slug === 'limit') },
+    });
+    const createMock = vi.mocked(collections.create);
+    createMock.mockRejectedValueOnce(
+      DomainError.conflict('COLLECTION_SLUG_TAKEN', 'Адрес подборки уже занят'),
+    );
+
+    await service.create('user-editor', { title: 'Лимит', description: '' });
+
+    expect(createMock).toHaveBeenCalledTimes(2);
+    expect(createMock).toHaveBeenLastCalledWith(expect.objectContaining({ slug: 'limit-2' }));
+  });
+
+  it('явный занятый slug не переписывается, а отдаёт 409', async () => {
+    const { service, collections } = build({
+      collections: {
+        create: vi.fn(async () => {
+          throw DomainError.conflict('COLLECTION_SLUG_TAKEN', 'Адрес подборки уже занят');
+        }),
+      },
+    });
+
+    await expect(
+      service.create('user-editor', { slug: 'limit', title: 'Лимит', description: '' }),
+    ).rejects.toMatchObject({ code: 'COLLECTION_SLUG_TAKEN', httpStatus: 409 });
+    expect(collections.create).toHaveBeenCalledTimes(1);
   });
 });
 

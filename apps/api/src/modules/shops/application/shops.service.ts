@@ -1,11 +1,22 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { DomainError, isDomainError } from '../../../shared/kernel/errors/domain-error.js';
 import { err, ok, type Result } from '../../../shared/kernel/result.js';
+import {
+  slugifyText,
+  withSlugSuffix,
+  withSlugTail,
+} from '../../../shared/kernel/slug.js';
 import { AuthService, type AuthUser } from '../../identity/index.js';
 import { MediaService, type MediaPublicUrls } from '../../media/index.js';
 import type { CreateShopBody, UpdateShopBody } from './dto/shop.dto.js';
-import type { Shop } from '../domain/shop.entity.js';
+import { SHOP_SLUG_RULES, type Shop } from '../domain/shop.entity.js';
 import { ShopRepository } from '../domain/shop.repository.js';
+
+/** Сколько суффиксов `-2`, `-3`… перебрать, прежде чем добавить случайный хвост. */
+const MAX_SLUG_PICK_ATTEMPTS = 20;
+/** Сколько раз повторить create, если адрес успел занять параллельный запрос. */
+const MAX_SLUG_RETRIES = 3;
 
 export interface CreatedShop {
   readonly shop: Shop;
@@ -80,28 +91,7 @@ export class ShopsService {
 
     let shop: Shop;
     try {
-      shop = await this.shops.create({
-        ownerUserId,
-        slug: body.slug,
-        name: body.name,
-        description: body.description ?? null,
-        story: null,
-        specialization: null,
-        productionInfo: null,
-        productionTerms: null,
-        websiteUrl: null,
-        coverUrl: null,
-        logoMediaId: null,
-        coverMediaId: null,
-        socialLinks: [],
-        city: body.city ?? null,
-        logoUrl: body.logoUrl ?? null,
-        contactPhone: body.contactPhone ?? null,
-        pickupAddress: body.pickupAddress ?? null,
-        returnPolicy: null,
-        shippingPriceMinor: body.shippingPriceMinor,
-        pickupAvailable: body.pickupAvailable,
-      });
+      shop = await this.createWithSlug(ownerUserId, body);
     } catch (error) {
       if (isDomainError(error)) {
         return err(error);
@@ -114,6 +104,65 @@ export class ShopsService {
     const token = await this.identity.issueToken(user);
 
     return ok({ shop, user, token });
+  }
+
+  /**
+   * `slug` не передан — адрес строится из названия бренда: `base`, `base-2`, `base-3` …
+   * Гонку двух одновременных create с одинаковым названием ловит unique-индекс:
+   * репозиторий отдаёт `SLUG_TAKEN`, и мы подбираем следующий свободный адрес.
+   * Явно переданный `slug` используется как есть, занятый — `409 SLUG_TAKEN`.
+   */
+  private async createWithSlug(ownerUserId: string, body: CreateShopBody): Promise<Shop> {
+    const requestedSlug = body.slug;
+
+    for (let attempt = 1; ; attempt += 1) {
+      const slug = requestedSlug ?? (await this.pickFreeSlug(body.name));
+      try {
+        return await this.shops.create({
+          ownerUserId,
+          slug,
+          name: body.name,
+          description: body.description ?? null,
+          story: null,
+          specialization: null,
+          productionInfo: null,
+          productionTerms: null,
+          websiteUrl: null,
+          coverUrl: null,
+          logoMediaId: null,
+          coverMediaId: null,
+          socialLinks: [],
+          city: body.city ?? null,
+          logoUrl: body.logoUrl ?? null,
+          contactPhone: body.contactPhone ?? null,
+          pickupAddress: body.pickupAddress ?? null,
+          returnPolicy: null,
+          shippingPriceMinor: body.shippingPriceMinor,
+          pickupAvailable: body.pickupAvailable,
+        });
+      } catch (error) {
+        const canRetry =
+          requestedSlug === undefined &&
+          attempt < MAX_SLUG_RETRIES &&
+          isDomainError(error) &&
+          error.code === 'SLUG_TAKEN';
+        if (!canRetry) {
+          throw error;
+        }
+      }
+    }
+  }
+
+  /** `base`, `base-2`, … до `MAX_SLUG_PICK_ATTEMPTS` попыток, дальше — случайный хвост. */
+  private async pickFreeSlug(name: string): Promise<string> {
+    const base = slugifyText(name, SHOP_SLUG_RULES);
+    for (let attempt = 1; attempt <= MAX_SLUG_PICK_ATTEMPTS; attempt += 1) {
+      const candidate = withSlugSuffix(base, attempt, SHOP_SLUG_RULES);
+      if (!(await this.shops.findBySlug(candidate))) {
+        return candidate;
+      }
+    }
+    return withSlugTail(base, randomUUID().replace(/-/g, '').slice(0, 6), SHOP_SLUG_RULES);
   }
 
   async updateMyShop(ownerUserId: string, body: UpdateShopBody): Promise<Shop> {

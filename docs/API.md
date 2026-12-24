@@ -90,7 +90,7 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 | `GET` | `/api/collections` | гость | только опубликованные, порядок `position` → `createdAt`; сводка `{ slug, title, description, isSponsored, position, publishedAt, itemCount }` |
 | `GET` | `/api/collections/:slug` | гость | опубликованная подборка с `items` (`ProductListItem[]` в заданном порядке); черновик — `404 COLLECTION_NOT_FOUND` |
 | `GET` | `/api/admin/collections` | `ADMIN`, `EDITOR` | все подборки: `id`, `slug`, `status`, `itemIds`, превью видимых `items` |
-| `POST` | `/api/admin/collections` | `ADMIN`, `EDITOR` | `{ slug, title, description?, isSponsored?, position? }` → `201`, черновик; занятый slug — `409 COLLECTION_SLUG_TAKEN` |
+| `POST` | `/api/admin/collections` | `ADMIN`, `EDITOR` | `{ slug?, title, description?, isSponsored?, position? }` → `201`, черновик; без `slug` он строится из `title` (транслит, 3–120, при занятости суффикс `-2`, `-3`…); явный занятый `slug` — `409 COLLECTION_SLUG_TAKEN` |
 | `PATCH` | `/api/admin/collections/:id` | `ADMIN`, `EDITOR` | `title`, `description`, `isSponsored`, `position`; `slug` не меняется |
 | `PUT` | `/api/admin/collections/:id/items` | `ADMIN`, `EDITOR` | `{ productIds }` — полная замена состава, до 24, порядок массива = порядок на витрине |
 | `POST` | `/api/admin/collections/:id/publish` | `ADMIN`, `EDITOR` | `DRAFT → PUBLISHED`, ставит `publishedAt`; повтор — `412 INVALID_STATUS_TRANSITION` |
@@ -147,7 +147,7 @@ null`. Порядок — `updatedAt DESC, id DESC`, курсор keyset (`nextC
 
 | Метод | Путь | Роль | Примечание |
 |---|---|---|---|
-| `POST` | `/api/shops` | вошедший | создание; выдаёт `SELLER`, повтор → `409 SHOP_ALREADY_EXISTS` |
+| `POST` | `/api/shops` | вошедший | `{ name, slug?, description?, city?, contactPhone?, pickupAddress?, shippingPriceMinor?, pickupAvailable? }`; без `slug` адрес строится из `name` (транслит, 3–60, при занятости суффикс `-2`, `-3`…), явный занятый `slug` — `409 SLUG_TAKEN`; выдаёт `SELLER`, повтор → `409 SHOP_ALREADY_EXISTS` |
 | `GET` | `/api/shops/me` | вошедший | `404 SHOP_NOT_FOUND` = мастерской ещё нет |
 | `GET` | `/api/shops/me/application` | вошедший | `{ status, application }`: текущий статус бренда и последняя заявка (или `null`) |
 | `POST` | `/api/shops/me/application` | вошедший | заявка на допуск → `{ status: 'PENDING_REVIEW', application }`; см. ниже |
@@ -180,6 +180,11 @@ portfolioUrls, productionDescription, returnPolicy, rightsConfirmed: true }`; И
 названия не выходит трёх символов, берётся `tovar`. Занятый в этой мастерской адрес получает
 суффикс `-2`, `-3`, … (после 20 попыток — случайный хвост). Явно переданный `slug` валидируется
 как раньше и при занятости даёт `409 PRODUCT_SLUG_TAKEN`. После создания `slug` не меняется.
+
+Тот же механизм действует для остальных адресов: категория (`POST /api/admin/categories`,
+из `name`, 3–120, fallback `tovar`), бренд (`POST /api/shops`, из `name`, 3–60, fallback `brend`)
+и подборка (`POST /api/admin/collections`, из `title`, 3–120, fallback `podborka`). Общий
+генератор — `apps/api/src/shared/kernel/slug.ts`; в интерфейсе поля «Адрес» нет нигде.
 
 Галерея: `imageMediaIds` (загруженные файлы) идут перед `imageUrls` (legacy-ссылки), всего
 ≤ 10 (`422 TOO_MANY_IMAGES`). Первый элемент — обложка. Правка цены/остатка не создаёт задачу

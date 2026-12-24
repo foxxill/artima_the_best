@@ -7,12 +7,6 @@ import { useCreateShop } from './queries';
 
 const shopSchema = z.object({
   name: z.string().trim().min(2, 'Название от 2 символов').max(100),
-  slug: z
-    .string()
-    .trim()
-    .min(3, 'Адрес от 3 символов')
-    .max(60)
-    .regex(/^[a-z0-9-]+$/, 'Только латиница, цифры и дефис'),
   city: z.string().trim().max(100),
   contactPhone: z.string().trim().max(30),
   pickupAddress: z.string().trim().max(300),
@@ -29,7 +23,6 @@ export function ShopCreateForm() {
   const { register, handleSubmit, formState } = useForm<ShopForm>({
     defaultValues: {
       name: '',
-      slug: '',
       city: '',
       contactPhone: '',
       pickupAddress: '',
@@ -57,7 +50,6 @@ export function ShopCreateForm() {
     try {
       await createShop.mutateAsync({
         name: parsed.data.name,
-        slug: parsed.data.slug,
         city: parsed.data.city === '' ? null : parsed.data.city,
         contactPhone: parsed.data.contactPhone === '' ? null : parsed.data.contactPhone,
         pickupAddress: parsed.data.pickupAddress === '' ? null : parsed.data.pickupAddress,
@@ -89,18 +81,9 @@ export function ShopCreateForm() {
             {...register('name')}
           />
         </label>
-
-        <label className="block text-sm">
-          Адрес витрины
-          <div className="mt-1 flex items-center gap-1 text-muted">
-            <span className="text-xs">/shops/</span>
-            <input
-              className="w-full rounded-card border border-line px-3 py-2 text-ink"
-              placeholder="keramika-u-morya"
-              {...register('slug')}
-            />
-          </div>
-        </label>
+        <p className="text-xs text-muted">
+          Адрес витрины создастся из названия автоматически — его видно в кабинете бренда.
+        </p>
 
         <label className="block text-sm">
           Город

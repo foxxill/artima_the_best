@@ -1,4 +1,5 @@
 import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
+import type { SlugRules } from '../../../shared/kernel/slug.js';
 
 /** Статус редакционной подборки: черновик виден только команде. */
 export type CollectionStatus = 'DRAFT' | 'PUBLISHED';
@@ -8,6 +9,13 @@ export type CollectionAction = 'PUBLISH' | 'UNPUBLISH';
 
 /** Лимит товаров в одной подборке (план «Демо v1», этап 7). */
 export const MAX_COLLECTION_ITEMS = 24;
+
+/** Правила адреса подборки: как у товара — 3–120 символов, fallback — `podborka`. */
+export const COLLECTION_SLUG_RULES: SlugRules = {
+  minLength: 3,
+  maxLength: 120,
+  fallback: 'podborka',
+};
 
 /** Ссылка на товар в составе подборки: порядок задаёт `position`. */
 export interface CollectionItemLink {

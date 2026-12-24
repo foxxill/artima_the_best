@@ -9,7 +9,8 @@ const collectionSlugSchema = z
 
 /** Создание подборки (`POST /admin/collections`). */
 export const createCollectionSchema = z.object({
-  slug: collectionSlugSchema,
+  /** Необязателен: без него `editorial` строит адрес из `title` (транслит, 3–120, `-2` при занятости). */
+  slug: collectionSlugSchema.optional(),
   title: z.string().trim().min(3, { message: 'Название: минимум 3 символа' }).max(120),
   description: z.string().trim().max(2000).default(''),
   isSponsored: z.boolean().optional(),

@@ -1,7 +1,14 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
+import { DomainError, isDomainError } from '../../../shared/kernel/errors/domain-error.js';
+import {
+  slugifyText,
+  withSlugSuffix,
+  withSlugTail,
+} from '../../../shared/kernel/slug.js';
 import { CatalogService, type ProductListItem } from '../../catalog/index.js';
 import {
+  COLLECTION_SLUG_RULES,
   nextCollectionStatus,
   normalizeItemIds,
   toCollectionSummary,
@@ -12,6 +19,11 @@ import {
 } from '../domain/collection.entity.js';
 import { CollectionRepository } from '../domain/collection.repository.js';
 import type { CreateCollectionBody, UpdateCollectionBody } from './dto/collection.dto.js';
+
+/** Сколько суффиксов `-2`, `-3`… перебрать, прежде чем добавить случайный хвост. */
+const MAX_SLUG_PICK_ATTEMPTS = 20;
+/** Сколько раз повторить create, если адрес успел занять параллельный запрос. */
+const MAX_SLUG_RETRIES = 3;
 
 /** Карточка опубликованной подборки: состав — только видимые товары. */
 export interface CollectionView extends CollectionSummary {
@@ -65,15 +77,55 @@ export class EditorialService {
   }
 
   async create(actorUserId: string, body: CreateCollectionBody): Promise<AdminCollectionView> {
-    const created = await this.collections.create({
-      slug: body.slug,
-      title: body.title,
-      description: body.description,
-      isSponsored: body.isSponsored ?? false,
-      position: body.position ?? 0,
-      createdByUserId: actorUserId,
-    });
+    const created = await this.createWithSlug(actorUserId, body);
     return this.toAdminView(created);
+  }
+
+  /**
+   * `slug` не передан — адрес строится из названия: `base`, `base-2`, `base-3` …
+   * Гонку ловит unique-индекс: репозиторий отдаёт `COLLECTION_SLUG_TAKEN`,
+   * и мы подбираем следующий свободный адрес. Явный занятый — `409`.
+   */
+  private async createWithSlug(
+    actorUserId: string,
+    body: CreateCollectionBody,
+  ): Promise<CollectionWithItems> {
+    const requestedSlug = body.slug;
+
+    for (let attempt = 1; ; attempt += 1) {
+      const slug = requestedSlug ?? (await this.pickFreeSlug(body.title));
+      try {
+        return await this.collections.create({
+          slug,
+          title: body.title,
+          description: body.description,
+          isSponsored: body.isSponsored ?? false,
+          position: body.position ?? 0,
+          createdByUserId: actorUserId,
+        });
+      } catch (error) {
+        const canRetry =
+          requestedSlug === undefined &&
+          attempt < MAX_SLUG_RETRIES &&
+          isDomainError(error) &&
+          error.code === 'COLLECTION_SLUG_TAKEN';
+        if (!canRetry) {
+          throw error;
+        }
+      }
+    }
+  }
+
+  /** `base`, `base-2`, … до `MAX_SLUG_PICK_ATTEMPTS` попыток, дальше — случайный хвост. */
+  private async pickFreeSlug(title: string): Promise<string> {
+    const base = slugifyText(title, COLLECTION_SLUG_RULES);
+    for (let attempt = 1; attempt <= MAX_SLUG_PICK_ATTEMPTS; attempt += 1) {
+      const candidate = withSlugSuffix(base, attempt, COLLECTION_SLUG_RULES);
+      if (!(await this.collections.existsBySlug(candidate))) {
+        return candidate;
+      }
+    }
+    return withSlugTail(base, randomUUID().replace(/-/g, '').slice(0, 6), COLLECTION_SLUG_RULES);
   }
 
   async update(id: string, body: UpdateCollectionBody): Promise<AdminCollectionView> {

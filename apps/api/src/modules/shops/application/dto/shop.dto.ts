@@ -3,6 +3,15 @@ import { z } from 'zod';
 /** Тот же формат, что проверяет `Shop_slug_format_chk` (MVP §9.2). */
 const SHOP_SLUG_PATTERN = /^[a-z0-9-]{3,60}$/;
 
+const shopSlugSchema = z
+  .string()
+  .min(3)
+  .max(60)
+  .transform((value) => value.trim().toLowerCase())
+  .refine((value) => SHOP_SLUG_PATTERN.test(value), {
+    message: 'Адрес: 3–60 символов, латиница, цифры и дефис',
+  });
+
 export const trimmed = (min: number, max: number) =>
   z
     .string()
@@ -29,14 +38,8 @@ const optionalText = (max: number) =>
 
 export const createShopSchema = z.object({
   name: trimmed(2, 100),
-  slug: z
-    .string()
-    .min(3)
-    .max(60)
-    .transform((value) => value.trim().toLowerCase())
-    .refine((value) => SHOP_SLUG_PATTERN.test(value), {
-      message: 'Адрес: 3–60 символов, латиница, цифры и дефис',
-    }),
+  /** Необязателен: без него `shops` строит адрес из `name` (транслит, 3–60, `-2` при занятости). */
+  slug: shopSlugSchema.optional(),
   description: optionalText(2000).optional(),
   city: optionalText(100).optional(),
   logoUrl: z.httpUrl().max(500).optional(),

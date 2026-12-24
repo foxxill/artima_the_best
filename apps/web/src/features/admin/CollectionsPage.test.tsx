@@ -94,13 +94,13 @@ beforeEach(() => {
 });
 
 describe('CollectionsPage', () => {
-  it('создаёт черновик подборки из формы', async () => {
+  it('создаёт черновик подборки из формы без ручного адреса', async () => {
     listMock.mockResolvedValue([]);
     renderPage();
     expect(await screen.findByText('Подборок ещё нет — создайте первую.')).toBeInTheDocument();
 
+    expect(screen.queryByLabelText(/Адрес/i)).not.toBeInTheDocument();
     fireEvent.change(screen.getByPlaceholderText('Лимит'), { target: { value: 'Лимит' } });
-    fireEvent.change(screen.getByPlaceholderText('limit'), { target: { value: 'limit' } });
     fireEvent.change(screen.getByPlaceholderText('Лимитированные серии и ручная работа'), {
       target: { value: 'Лимитированные серии' },
     });
@@ -108,7 +108,6 @@ describe('CollectionsPage', () => {
 
     await waitFor(() =>
       expect(createMock).toHaveBeenCalledWith({
-        slug: 'limit',
         title: 'Лимит',
         description: 'Лимитированные серии',
         isSponsored: false,

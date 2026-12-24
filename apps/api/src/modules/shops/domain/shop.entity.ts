@@ -1,3 +1,5 @@
+import type { SlugRules } from '../../../shared/kernel/slug.js';
+
 export const SHOP_STATUSES = [
   'DRAFT',
   'ACTIVE',
@@ -7,6 +9,13 @@ export const SHOP_STATUSES = [
   'CHANGES_REQUESTED',
   'REJECTED',
 ] as const;
+
+/** Правила адреса бренда: формат `Shop_slug_format_chk` (3–60), fallback — `brend`. */
+export const SHOP_SLUG_RULES: SlugRules = {
+  minLength: 3,
+  maxLength: 60,
+  fallback: 'brend',
+};
 
 export type ShopStatus = (typeof SHOP_STATUSES)[number];
 

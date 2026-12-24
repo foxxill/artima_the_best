@@ -391,7 +391,8 @@ export interface UpdateProductInput {
 
 export interface CreateShopInput {
   readonly name: string;
-  readonly slug: string;
+  /** Необязателен: без него сервер строит адрес бренда из `name`. */
+  readonly slug?: string;
   readonly description?: string | null;
   readonly city?: string | null;
   readonly logoUrl?: string | null;
@@ -457,7 +458,8 @@ export interface AdminCollection {
 }
 
 export interface CreateCollectionInput {
-  readonly slug: string;
+  /** Необязателен: без него сервер строит адрес подборки из `title`. */
+  readonly slug?: string;
   readonly title: string;
   readonly description?: string;
   readonly isSponsored?: boolean;

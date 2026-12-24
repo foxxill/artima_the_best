@@ -19,12 +19,14 @@ const email = `e2e-buyer-${runId}@example.com`;
 const localPart = `e2e-buyer-${runId}`;
 const slug = `e2e-shop-${runId}`;
 const secondEmail = `e2e-second-${runId}@example.com`;
+const thirdEmail = `e2e-third-${runId}@example.com`;
 
 let app: INestApplication;
 let prisma: PrismaService;
 let agent: ReturnType<typeof request.agent>;
 let accountId = '';
 let secondAccountId = '';
+let thirdAccountId = '';
 let shopId = '';
 
 function setCookieOf(response: request.Response): string {
@@ -44,7 +46,9 @@ describe('Этап 1: вход-заглушка, профиль, мастерс�
   });
 
   afterAll(async () => {
-    for (const id of [accountId, secondAccountId].filter((value) => value.length > 0)) {
+    for (const id of [accountId, secondAccountId, thirdAccountId].filter(
+      (value) => value.length > 0,
+    )) {
       await prisma.shop.deleteMany({ where: { ownerUserId: id } });
       await prisma.profile.deleteMany({ where: { accountId: id } });
       await prisma.account.deleteMany({ where: { id } });
@@ -197,6 +201,19 @@ describe('Этап 1: вход-заглушка, профиль, мастерс�
       .expect(409);
 
     expect(response.body.code).toBe('SLUG_TAKEN');
+  });
+
+  it('бренд без slug получает адрес из названия', async () => {
+    const third = request.agent(app.getHttpServer());
+    const session = await registerUser(third, thirdEmail);
+    thirdAccountId = session.userId;
+
+    const response = await third
+      .post('/api/shops')
+      .send({ name: `Керамика ${runId}` })
+      .expect(201);
+
+    expect(response.body.shop.slug).toBe(`keramika-${runId}`);
   });
 
   it('PATCH /api/shops/me меняет тариф доставки', async () => {

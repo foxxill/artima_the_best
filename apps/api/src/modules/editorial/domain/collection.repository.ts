@@ -17,6 +17,9 @@ export abstract class CollectionRepository {
 
   abstract findById(id: string): Promise<CollectionWithItems | null>;
 
+  /** Занят ли адрес: по нему сервис подбирает свободный `slug` из названия. */
+  abstract existsBySlug(slug: string): Promise<boolean>;
+
   /** Занятый `slug` — `409 COLLECTION_SLUG_TAKEN`. */
   abstract create(data: CreateCollectionData): Promise<CollectionWithItems>;
 

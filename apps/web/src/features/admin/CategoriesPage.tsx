@@ -12,7 +12,6 @@ import { Button } from '../../ui/Button';
 import { EmptyState, ErrorBox, PageLoading } from '../../ui/PageState';
 import { useToast } from '../../ui/Toaster';
 
-const SLUG_PATTERN = /^[a-z0-9-]{3,120}$/;
 const ADMIN_CATEGORIES_KEY = ['admin-categories'] as const;
 
 function invalidateCategories(client: QueryClient): Promise<unknown> {
@@ -64,7 +63,6 @@ export function CategoriesPage() {
     queryFn: listAdminCategories,
   });
   const [name, setName] = useState('');
-  const [slug, setSlug] = useState('');
   const [parentId, setParentId] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<unknown>(null);
@@ -74,7 +72,6 @@ export function CategoriesPage() {
     onSuccess: async (created) => {
       toast.success(`Категория «${created.name}» создана`);
       setName('');
-      setSlug('');
       setParentId('');
       await invalidateCategories(client);
     },
@@ -88,15 +85,9 @@ export function CategoriesPage() {
       setFormError('Название: минимум 2 символа');
       return;
     }
-    const normalizedSlug = slug.trim().toLowerCase();
-    if (normalizedSlug.length > 0 && !SLUG_PATTERN.test(normalizedSlug)) {
-      setFormError('Адрес: 3–120 символов, латиница, цифры и дефис');
-      return;
-    }
     setFormError(null);
     const input: CreateCategoryInput = {
       name: trimmedName,
-      ...(normalizedSlug ? { slug: normalizedSlug } : {}),
       ...(parentId ? { parentId } : {}),
     };
     try {
@@ -133,7 +124,10 @@ export function CategoriesPage() {
         className="space-y-3 rounded-card border border-line bg-paper p-4"
       >
         <h3 className="text-sm font-bold">Новая категория</h3>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <p className="text-xs text-muted">
+          Адрес категории создастся из названия автоматически.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2">
           <label className="block text-sm">
             Название
             <input
@@ -141,17 +135,6 @@ export function CategoriesPage() {
               aria-label="Название новой категории"
               placeholder="Например, Светильники"
               onChange={(event) => setName(event.target.value)}
-              className="mt-1 w-full rounded-card border border-line px-3 py-2"
-            />
-          </label>
-          <label className="block text-sm">
-            Адрес (slug)
-            <input
-              value={slug}
-              aria-label="Адрес новой категории"
-              placeholder="Необязателен — из названия"
-              maxLength={120}
-              onChange={(event) => setSlug(event.target.value)}
               className="mt-1 w-full rounded-card border border-line px-3 py-2"
             />
           </label>

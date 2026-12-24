@@ -160,6 +160,15 @@ describe('Этап 7: редакционные подборки', () => {
     expect(draft.body.code).toBe('COLLECTION_NOT_FOUND');
   });
 
+  it('подборка без slug получает адрес из названия', async () => {
+    const created = await editor
+      .post('/api/admin/collections')
+      .send({ title: `Лимит ${runId}`, description: '' })
+      .expect(201);
+
+    expect(created.body.slug).toBe(`limit-${runId}`);
+  });
+
   it('состав сохраняется в заданном порядке, публикация открывает подборку', async () => {
     const order = [productIds[2], productIds[0], productIds[1]];
     const updated = await editor

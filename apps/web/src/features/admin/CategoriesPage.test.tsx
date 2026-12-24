@@ -97,15 +97,13 @@ describe('CategoriesPage', () => {
     expect(screen.getByText('/dom/ · товаров: 0')).toBeInTheDocument();
   });
 
-  it('создаёт категорию с именем, адресом и родителем', async () => {
+  it('создаёт категорию с именем и родителем без ручного адреса', async () => {
     renderPage();
     await screen.findByRole('heading', { name: 'Дом' });
 
+    expect(screen.queryByLabelText('Адрес новой категории')).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Название новой категории'), {
       target: { value: '  Светильники  ' },
-    });
-    fireEvent.change(screen.getByLabelText('Адрес новой категории'), {
-      target: { value: ' Svetilniki ' },
     });
     fireEvent.change(screen.getByLabelText('Родитель новой категории'), {
       target: { value: 'k1' },
@@ -115,7 +113,6 @@ describe('CategoriesPage', () => {
     await waitFor(() =>
       expect(createMock).toHaveBeenCalledWith({
         name: 'Светильники',
-        slug: 'svetilniki',
         parentId: 'k1',
       }),
     );

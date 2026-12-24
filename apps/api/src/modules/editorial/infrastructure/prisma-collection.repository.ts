@@ -72,6 +72,11 @@ export class PrismaCollectionRepository extends CollectionRepository {
     return row ? toCollection(row) : null;
   }
 
+  async existsBySlug(slug: string): Promise<boolean> {
+    const count = await this.prisma.collection.count({ where: { slug } });
+    return count > 0;
+  }
+
   async create(data: CreateCollectionData): Promise<CollectionWithItems> {
     try {
       const row = await this.prisma.collection.create({

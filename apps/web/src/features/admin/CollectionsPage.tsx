@@ -40,7 +40,6 @@ export function CollectionsPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const [newTitle, setNewTitle] = useState('');
-  const [newSlug, setNewSlug] = useState('');
   const [newDescription, setNewDescription] = useState('');
   const [newSponsored, setNewSponsored] = useState(false);
   const [createError, setCreateError] = useState<unknown>(null);
@@ -56,7 +55,6 @@ export function CollectionsPage() {
   const createMutation = useMutation({
     mutationFn: () =>
       createCollection({
-        slug: newSlug.trim(),
         title: newTitle.trim(),
         description: newDescription.trim(),
         isSponsored: newSponsored,
@@ -64,7 +62,6 @@ export function CollectionsPage() {
     onSuccess: async (created) => {
       toast.success('Черновик подборки создан');
       setNewTitle('');
-      setNewSlug('');
       setNewDescription('');
       setNewSponsored(false);
       setSelectedId(created.id);
@@ -105,7 +102,10 @@ export function CollectionsPage() {
         className="space-y-3 rounded-card border border-line bg-paper p-4"
       >
         <h3 className="text-sm font-bold">Новая подборка</h3>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <p className="text-xs text-muted">
+          Адрес подборки создастся из названия автоматически — его видно в списке ниже.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2">
           <label className="block text-sm">
             Название
             <input
@@ -116,15 +116,6 @@ export function CollectionsPage() {
             />
           </label>
           <label className="block text-sm">
-            Адрес (slug)
-            <input
-              value={newSlug}
-              onChange={(event) => setNewSlug(event.target.value)}
-              placeholder="limit"
-              className="mt-1 w-full rounded-card border border-line px-3 py-2"
-            />
-          </label>
-          <label className="block text-sm sm:col-span-2">
             Описание
             <input
               value={newDescription}

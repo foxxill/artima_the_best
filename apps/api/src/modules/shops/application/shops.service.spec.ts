@@ -169,6 +169,13 @@ const shopBody = {
   pickupAvailable: true,
 };
 
+/** Тело без `slug`: адрес бренда сервер строит из названия. */
+const autoSlugBody = {
+  name: 'Мастерская Анны',
+  shippingPriceMinor: 0,
+  pickupAvailable: true,
+};
+
 describe('ShopsService', () => {
   it('выдаёт роль SELLER до создания мастерской и возвращает новый токен', async () => {
     const repository = new InMemoryShopRepository();
@@ -199,6 +206,58 @@ describe('ShopsService', () => {
       expect(result.error.httpStatus).toBe(409);
     }
     expect(log).toEqual([]);
+  });
+
+  it('без slug строит адрес бренда из названия', async () => {
+    const repository = new InMemoryShopRepository();
+    const service = makeService(repository);
+
+    const result = await service.createShop('u1', autoSlugBody);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.shop.slug).toBe('masterskaya-anny');
+  });
+
+  it('занятый сгенерированный адрес получает следующий суффикс', async () => {
+    const repository = new InMemoryShopRepository();
+    repository.shops.set(
+      'shop-1',
+      makeShop({ id: 'shop-1', ownerUserId: 'u2', slug: 'masterskaya-anny' }),
+    );
+    const service = makeService(repository);
+
+    const result = await service.createShop('u1', autoSlugBody);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.shop.slug).toBe('masterskaya-anny-2');
+  });
+
+  it('гонку за сгенерированный адрес переживает повтором', async () => {
+    const repository = new InMemoryShopRepository();
+    const service = makeService(repository);
+    const original = repository.create.bind(repository);
+    let calls = 0;
+    vi.spyOn(repository, 'create').mockImplementation(async (data) => {
+      calls += 1;
+      if (calls === 1) {
+        // Параллельный запрос занял адрес между подбором и вставкой.
+        repository.shops.set(
+          'racer',
+          makeShop({ id: 'racer', ownerUserId: 'u9', slug: data.slug }),
+        );
+        throw DomainError.conflict('SLUG_TAKEN', 'Этот адрес бренда уже занят');
+      }
+      return original(data);
+    });
+
+    const result = await service.createShop('u1', autoSlugBody);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.shop.slug).toBe('masterskaya-anny-2');
+    expect(calls).toBe(2);
   });
 
   it('занятый slug из репозитория превращается в доменную ошибку', async () => {
