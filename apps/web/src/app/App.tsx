@@ -6,6 +6,7 @@ import { AdminIndex, AdminLayout } from '../features/admin/AdminLayout';
 import { AdminProductsPage } from '../features/admin/AdminProductsPage';
 import { BrandQueuePage } from '../features/admin/BrandQueuePage';
 import { BrandReviewPage } from '../features/admin/BrandReviewPage';
+import { CollectionsPage } from '../features/admin/CollectionsPage';
 import { StaffPage } from '../features/admin/StaffPage';
 import { LoginPage } from '../features/auth/LoginPage';
 import { RegisterPage } from '../features/auth/RegisterPage';
@@ -22,6 +23,8 @@ import { SellerOrdersPage } from '../features/orders/SellerOrdersPage';
 import { ProductPage } from '../features/product/ProductPage';
 import { ProfilePage } from '../features/profile/ProfilePage';
 import { SellerPage } from '../features/seller/SellerPage';
+import { CollectionPage } from '../features/selects/CollectionPage';
+import { SelectsPage } from '../features/selects/SelectsPage';
 import { BrandsPage } from '../features/shop/BrandsPage';
 import { ShopPage } from '../features/shop/ShopPage';
 import { STAFF_ROLES } from '../features/profile/roles';
@@ -33,6 +36,8 @@ export function App() {
         <Route index element={<HomePage />} />
         <Route path="catalog" element={<CatalogPage />} />
         <Route path="brands" element={<BrandsPage />} />
+        <Route path="selects" element={<SelectsPage />} />
+        <Route path="selects/:slug" element={<CollectionPage />} />
         <Route path="shops/:shopSlug" element={<ShopPage />} />
         <Route path="shops/:shopSlug/products/:productSlug" element={<ProductPage />} />
         <Route path="login" element={<LoginPage />} />
@@ -141,6 +146,14 @@ export function App() {
             element={
               <RequireRole roles={['ADMIN', 'MODERATOR']}>
                 <AdminProductsPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="collections"
+            element={
+              <RequireRole roles={['ADMIN', 'EDITOR']}>
+                <CollectionsPage />
               </RequireRole>
             }
           />

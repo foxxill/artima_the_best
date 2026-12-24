@@ -83,6 +83,25 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 выдача строится по FTS и помечается `degraded: true`. `score` в FTS — `ts_rank_cd`,
 в векторном поиске — косинус; UI его не показывает.
 
+## Подборки (ARTIMA SELECTS)
+
+| Метод | Путь | Роль | Примечание |
+|---|---|---|---|
+| `GET` | `/api/collections` | гость | только опубликованные, порядок `position` → `createdAt`; сводка `{ slug, title, description, isSponsored, position, publishedAt, itemCount }` |
+| `GET` | `/api/collections/:slug` | гость | опубликованная подборка с `items` (`ProductListItem[]` в заданном порядке); черновик — `404 COLLECTION_NOT_FOUND` |
+| `GET` | `/api/admin/collections` | `ADMIN`, `EDITOR` | все подборки: `id`, `slug`, `status`, `itemIds`, превью видимых `items` |
+| `POST` | `/api/admin/collections` | `ADMIN`, `EDITOR` | `{ slug, title, description?, isSponsored?, position? }` → `201`, черновик; занятый slug — `409 COLLECTION_SLUG_TAKEN` |
+| `PATCH` | `/api/admin/collections/:id` | `ADMIN`, `EDITOR` | `title`, `description`, `isSponsored`, `position`; `slug` не меняется |
+| `PUT` | `/api/admin/collections/:id/items` | `ADMIN`, `EDITOR` | `{ productIds }` — полная замена состава, до 24, порядок массива = порядок на витрине |
+| `POST` | `/api/admin/collections/:id/publish` | `ADMIN`, `EDITOR` | `DRAFT → PUBLISHED`, ставит `publishedAt`; повтор — `412 INVALID_STATUS_TRANSITION` |
+| `POST` | `/api/admin/collections/:id/unpublish` | `ADMIN`, `EDITOR` | `PUBLISHED → DRAFT`, очищает `publishedAt` |
+
+Черновик виден только админке. Состав подборки обогащается `catalog` (видимые опубликованные
+товары витринных брендов): скрытый товар выпадает из публичного ответа, но остаётся в `itemIds`;
+добавить новый скрытый товар нельзя — `422 COLLECTION_PRODUCT_UNAVAILABLE`. Больше 24 товаров —
+`422 COLLECTION_ITEMS_LIMIT` (или `422 VALIDATION_ERROR` на уровне схемы). `isSponsored: true` —
+метка «Партнёрский материал» на витрине. Модератор получает `403 ROLE_REQUIRED`.
+
 ## Мастерская (нужен вход)
 
 | Метод | Путь | Роль | Примечание |
@@ -216,6 +235,8 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 `PAYMENT_NOT_FOUND`, `PAYMENT_NOT_REQUIRED`, `CHECKOUT_PAYMENT_FAILED`,
 `INVALID_STATUS_TRANSITION`, `INVALID_PAYMENT_STATUS`,
 `MODERATION_REASON_REQUIRED`, `MODERATION_MESSAGE_REQUIRED`,
+`COLLECTION_NOT_FOUND`, `COLLECTION_SLUG_TAKEN`, `COLLECTION_ITEMS_LIMIT`,
+`COLLECTION_PRODUCT_UNAVAILABLE`,
 `MEDIA_NOT_FOUND`, `MEDIA_IN_USE`, `MEDIA_UNAVAILABLE`, `MEDIA_TOO_LARGE`,
 `MEDIA_INVALID_IMAGE`, `MEDIA_UPLOAD_MISSING`, `MEDIA_UPLOAD_INVALID`, `MEDIA_NOT_READY`,
 `EMBEDDING_DIMENSIONS_MISMATCH`, `INTERNAL_ERROR`.

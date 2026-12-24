@@ -1,50 +1,68 @@
+import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
+import { listCollections } from '../../api/collections';
 import { buttonClass } from '../../ui/Button';
 import { ArrowRightIcon } from '../../ui/icons';
-import { COLLECTION_TAGS } from '../catalog/CollectionChips';
 
 /**
- * Два баннера как в макете: тёмный — редакционные подборки по тегам-коллекциям,
- * лаймовый — приглашение авторам (единственное место, где лайм используется).
- * Фото — плейсхолдеры из `public/design/` (см. `CREDITS.md`).
+ * Два баннера как в макете: тёмный — редакционные подборки ARTIMA SELECTS
+ * (скрыт, пока нет опубликованных подборок), лаймовый — приглашение авторам
+ * (единственное место, где лайм используется). Фото — плейсхолдеры из
+ * `public/design/` (см. `CREDITS.md`).
  */
 export function PromoBanners() {
+  const collections = useQuery({ queryKey: ['collections'], queryFn: listCollections });
+  const published = collections.data ?? [];
+  const hasSelects = published.length > 0;
+
   return (
-    <section aria-label="Подборки и авторам" className="grid gap-4 lg:grid-cols-2">
-      <div className="relative flex min-h-[260px] flex-col justify-between overflow-hidden rounded-card bg-ink p-8 text-paper">
-        <img
-          src="/design/banner-selects.jpg"
-          alt=""
-          aria-hidden="true"
-          loading="lazy"
-          className="absolute inset-0 h-full w-full object-cover opacity-70 grayscale"
-        />
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-r from-ink via-ink/85 to-ink/30"
-        />
-        <div className="relative">
-          <h2 className="font-display text-4xl font-extrabold uppercase leading-[0.9] tracking-[-0.03em]">
-            ARTIMA <br />
-            SELECTS
-          </h2>
-          <p className="mt-3 text-sm font-bold">
-            Подборки: лимитированные серии, ручная работа, кастом.
-          </p>
+    <section
+      aria-label="Подборки и авторам"
+      className={hasSelects ? 'grid gap-4 lg:grid-cols-2' : 'grid gap-4'}
+    >
+      {hasSelects ? (
+        <div className="relative flex min-h-[260px] flex-col justify-between overflow-hidden rounded-card bg-ink p-8 text-paper">
+          <img
+            src="/design/banner-selects.jpg"
+            alt=""
+            aria-hidden="true"
+            loading="lazy"
+            className="absolute inset-0 h-full w-full object-cover opacity-70 grayscale"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-r from-ink via-ink/85 to-ink/30"
+          />
+          <div className="relative">
+            <h2 className="font-display text-4xl font-extrabold uppercase leading-[0.9] tracking-[-0.03em]">
+              ARTIMA <br />
+              SELECTS
+            </h2>
+            <p className="mt-3 text-sm font-bold">
+              Подборки редакции: лимитированные серии, ручная работа, кастом.
+            </p>
+          </div>
+          <ul className="relative mt-6 flex flex-wrap gap-2">
+            {published.slice(0, 3).map((collection) => (
+              <li key={collection.slug}>
+                <Link
+                  to={`/selects/${collection.slug}`}
+                  className="inline-flex rounded-full border border-paper/40 px-3 py-1 text-xs font-bold text-paper no-underline hover:border-paper hover:no-underline"
+                >
+                  {collection.title}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <Link
+            to="/selects"
+            className="relative mt-4 inline-flex items-center gap-2 self-start text-sm font-bold text-paper underline underline-offset-4 hover:text-paper"
+          >
+            Все подборки
+            <ArrowRightIcon className="h-4 w-4" />
+          </Link>
         </div>
-        <ul className="relative mt-6 flex flex-wrap gap-2">
-          {COLLECTION_TAGS.map(({ tag, label }) => (
-            <li key={tag}>
-              <Link
-                to={`/catalog?tags=${encodeURIComponent(tag)}`}
-                className="inline-flex rounded-full border border-paper/40 px-3 py-1 text-xs font-bold text-paper no-underline hover:border-paper hover:no-underline"
-              >
-                {label}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </div>
+      ) : null}
 
       <div className="relative flex min-h-[260px] flex-col items-start justify-between overflow-hidden rounded-card bg-lime p-8 text-ink">
         <div

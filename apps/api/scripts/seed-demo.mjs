@@ -1116,6 +1116,117 @@ async function ensureBrandSpace(call, shop) {
   console.log(`  ok   пространство бренда ${shop.profile.slug}`);
 }
 
+/**
+ * Подборки ARTIMA SELECTS (этап 7 «Демо v1»): наполняются по тегам опубликованных
+ * товаров. Порядок массива задаёт `position` в публичном списке.
+ */
+const DEMO_COLLECTIONS = [
+  {
+    slug: 'limit',
+    title: 'Лимит',
+    description: 'Лимитированные серии и последние экземпляры — то, что не повторится.',
+    tag: 'лимит',
+    limit: 24,
+  },
+  {
+    slug: 'custom',
+    title: 'Кастом',
+    description: 'Вещи, которые бренды делают под заказ: цвет, размер, гравировка.',
+    tag: 'кастом',
+    limit: 24,
+  },
+  {
+    slug: 'handmade',
+    title: 'Ручная работа',
+    description: 'Изделия, сделанные руками мастеров небольшими партиями.',
+    tag: 'ручная работа',
+    limit: 24,
+  },
+];
+
+/** Все опубликованные видимые товары витрины: подборки наполняются по тегам. */
+async function fetchPublishedProducts(call) {
+  const items = [];
+  let cursor = null;
+  do {
+    const query = `sort=new&limit=48${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
+    const page = await call(`/products?${query}`);
+    if (page.status !== 200) {
+      throw new Error(`листинг товаров: ${page.status} ${JSON.stringify(page.body)}`);
+    }
+    items.push(...(page.body.items ?? []));
+    cursor = page.body.nextCursor ?? null;
+  } while (cursor);
+  return items;
+}
+
+/**
+ * Демо-подборки идемпотентны по slug: существующие не трогаем (ручные правки
+ * редактора сохраняются), недостающие создаём от имени `demo.editor` и публикуем.
+ */
+async function ensureCollections() {
+  const editorialCall = createClient();
+  await loginOrRegister(editorialCall, 'demo.editor@example.com');
+
+  const existing = await editorialCall('/admin/collections');
+  if (existing.status !== 200) {
+    throw new Error(`подборки: ${existing.status} ${JSON.stringify(existing.body)}`);
+  }
+  const existingSlugs = new Set((existing.body ?? []).map((collection) => collection.slug));
+  if (DEMO_COLLECTIONS.every((collection) => existingSlugs.has(collection.slug))) {
+    console.log('  ok   подборки ARTIMA SELECTS уже есть');
+    return;
+  }
+
+  const products = await fetchPublishedProducts(editorialCall);
+  for (const [position, collection] of DEMO_COLLECTIONS.entries()) {
+    if (existingSlugs.has(collection.slug)) {
+      continue;
+    }
+    const tag = collection.tag.toLowerCase();
+    const productIds = products
+      .filter((product) => (product.tags ?? []).some((value) => value.toLowerCase() === tag))
+      .slice(0, collection.limit)
+      .map((product) => product.id);
+
+    const created = await editorialCall('/admin/collections', {
+      method: 'POST',
+      body: {
+        slug: collection.slug,
+        title: collection.title,
+        description: collection.description,
+        position,
+      },
+    });
+    if (created.status !== 201) {
+      throw new Error(
+        `подборка ${collection.slug}: ${created.status} ${JSON.stringify(created.body)}`,
+      );
+    }
+    const id = created.body.id;
+
+    if (productIds.length > 0) {
+      const items = await editorialCall(`/admin/collections/${id}/items`, {
+        method: 'PUT',
+        body: { productIds },
+      });
+      if (items.status !== 200) {
+        throw new Error(
+          `товары подборки ${collection.slug}: ${items.status} ${JSON.stringify(items.body)}`,
+        );
+      }
+    }
+
+    const published = await editorialCall(`/admin/collections/${id}/publish`, { method: 'POST' });
+    if (published.status !== 201) {
+      throw new Error(
+        `публикация ${collection.slug}: ${published.status} ${JSON.stringify(published.body)}`,
+      );
+    }
+    console.log(`  ok   подборка ${collection.slug}: ${productIds.length} товаров`);
+  }
+}
+
 async function main() {
   if (process.env.NODE_ENV === 'production') {
     throw new Error('Демо-данные нельзя заливать в production');
@@ -1153,8 +1264,13 @@ async function main() {
     await ensureProducts(call, shop, shop.products, categories);
   }
 
+  await ensureCollections();
+
   const productsCount = SHOPS.reduce((total, shop) => total + shop.products.length, 0);
-  console.log(`\nДемо-данные готовы: ${SHOPS.length} мастерских, ${productsCount} товаров.`);
+  console.log(
+    `\nДемо-данные готовы: ${SHOPS.length} мастерских, ${productsCount} товаров, ` +
+      `${DEMO_COLLECTIONS.length} подборок.`,
+  );
 }
 
 main().catch((error) => {

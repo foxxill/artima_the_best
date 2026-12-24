@@ -50,6 +50,7 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 | `catalog` | `catalog` | категории, товары, варианты, остатки и резервы, жизненный цикл товара | `CatalogService` (карточка, листинг, `refreshSearch`), DTO, типы |
 | `media` | `media` | presigned-загрузка, `sharp` → webp, производные `full/card/thumb`, `MediaUsage`, очистка сирот | `MediaService` (в т.ч. `syncProductMedia`) |
 | `cart` | `cart` | корзина в БД, снимки для рендера, пересчёт доступности | `CartService`, типы `CartView`/`CheckoutCart` |
+| `editorial` | `editorial` | редакционные подборки ARTIMA SELECTS: ручной состав, черновик и публикация | `EditorialService`, типы `CollectionSummary`/`CollectionView`/`AdminCollectionView` |
 | `orders` | `orders` | checkout по мастерским, заказы, статусы, история, резервы, воркеры срока | `CheckoutService`, `OrderService`, порт `PaymentProvider` |
 | `payments` | `payments` | **только** fake-провайдер (`@Global()` композиционный корень) | `FakePaymentProvider` |
 | `search` | `search` | read-model `ProductSearchDoc`, эмбеддинги, поиск, «похожие», рекомендации, сигналы | `SearchService`, `SearchProjection`, `RecommendationService`, `EmbeddingQueue`, `EmbeddingWorker` |
@@ -58,6 +59,7 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 
 Зависимости между модулями (только через `index.ts`):
 `cart` → `catalog`, `search`, `shops`; `catalog` → `search`, `shops`, `media`;
+`editorial` → `catalog`;
 `orders` → `cart`, `catalog`, `platform`, `search`, `shops` (+ `PaymentProvider` из глобального
 `payments`); `search` → `platform`, `shops`; `shops` → `identity`; `identity` → `users`.
 

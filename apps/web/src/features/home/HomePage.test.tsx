@@ -5,7 +5,8 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getMe } from '../../api/auth';
 import { listCategories, listProducts } from '../../api/catalog';
-import type { Category, ProductListItem } from '../../api/types';
+import { listCollections } from '../../api/collections';
+import type { Category, CollectionSummary, ProductListItem } from '../../api/types';
 import { HomePage } from './HomePage';
 
 vi.mock('../../api/auth', () => ({
@@ -25,9 +26,24 @@ vi.mock('../../api/recommendations', () => ({
   getRecommendations: vi.fn(),
 }));
 
+vi.mock('../../api/collections', () => ({
+  listCollections: vi.fn(),
+}));
+
 const getMeMock = vi.mocked(getMe);
 const listCategoriesMock = vi.mocked(listCategories);
 const listProductsMock = vi.mocked(listProducts);
+const listCollectionsMock = vi.mocked(listCollections);
+
+const selects: CollectionSummary = {
+  slug: 'limit',
+  title: 'Лимит',
+  description: 'Лимитированные серии и ручная работа',
+  isSponsored: false,
+  position: 0,
+  publishedAt: '2026-01-01T00:00:00.000Z',
+  itemCount: 12,
+};
 
 const tree: Category[] = [
   {
@@ -87,6 +103,7 @@ beforeEach(() => {
   getMeMock.mockResolvedValue(null);
   listCategoriesMock.mockResolvedValue(tree);
   listProductsMock.mockResolvedValue({ items: [listed], nextCursor: null });
+  listCollectionsMock.mockResolvedValue([selects]);
 });
 
 describe('HomePage', () => {
@@ -115,10 +132,19 @@ describe('HomePage', () => {
     expect(await screen.findByRole('heading', { name: /ARTIMA SELECTS/ })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /JOIN ARTIMA/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Стать брендом/ })).toHaveAttribute('href', '/seller');
-    expect(screen.getByRole('link', { name: 'Лимит' })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'Лимит' })).toHaveAttribute(
       'href',
-      '/catalog?tags=%D0%BB%D0%B8%D0%BC%D0%B8%D1%82',
+      '/selects/limit',
     );
+    expect(screen.getByRole('link', { name: /Все подборки/ })).toHaveAttribute('href', '/selects');
+  });
+
+  it('без опубликованных подборок баннер ARTIMA SELECTS скрыт', async () => {
+    listCollectionsMock.mockResolvedValue([]);
+    renderHome();
+
+    expect(await screen.findByRole('heading', { name: /JOIN ARTIMA/ })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /ARTIMA SELECTS/ })).not.toBeInTheDocument();
   });
 
   it('старые ссылки с параметрами перенаправляет в каталог', async () => {

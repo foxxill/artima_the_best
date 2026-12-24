@@ -72,8 +72,8 @@ npm run web:check    # eslint + tsc + vitest
 src/
 ├── api/        # fetch-клиент, типы контрактов, модули эндпоинтов
 ├── app/        # роутинг, layout, сессия, query-client, RequireAuth
-├── features/   # home, catalog, product, search, cart, orders, seller, shop, profile,
-│               # recommendations, auth, not-found
+├── features/   # home, catalog, product, search, selects, cart, orders, seller, shop,
+│               # profile, recommendations, auth, admin, not-found
 ├── lib/        # деньги (копейки ↔ рубли), даты (isNewProduct)
 ├── ui/         # Container, Button, icons, Logo, Chip, Badge, PageState
 └── test/       # setup для Testing Library
@@ -83,8 +83,9 @@ src/
 
 | Путь | Страница | Основные API |
 |---|---|---|
-| `/` | главная: hero `NOT FOR EVERYONE.`, плитки категорий с обложками, «Новое» (`NEW IN`), баннеры подборок и «Стать автором», «Для вас» | `GET /api/categories`, `/api/products?sort=new`, `/api/recommendations` |
-| `/catalog` | каталог и поиск: `?q=`, категории, коллекции-теги, фильтры, сортировка, пагинация | `GET /api/products`, `/api/search`, `/api/categories` |
+| `/` | главная: hero `NOT FOR EVERYONE.`, плитки категорий с обложками, «Новое» (`NEW IN`), баннеры подборок (скрыт, пока нет опубликованных) и «Стать брендом», «Для вас» | `GET /api/categories`, `/api/products?sort=new`, `/api/collections`, `/api/recommendations` |
+| `/catalog` | каталог и поиск: `?q=`, категории, метки-теги, фильтры, сортировка, пагинация | `GET /api/products`, `/api/search`, `/api/categories` |
+| `/selects`, `/selects/:slug` | подборки редакции ARTIMA SELECTS: список и карточка с товарами; метка «Партнёрский материал» | `GET /api/collections`, `/api/collections/:slug` |
 | `/shops/:shopSlug` | витрина мастерской | `GET /api/shops/:slug`, `/api/products?shop=` |
 | `/shops/:shopSlug/products/:productSlug` | карточка товара и варианты | `GET /api/shops/:shopSlug/products/:slug` |
 | `/login`, `/register` | вход и регистрация по email+паролю | `POST /api/auth/login`, `/api/auth/register` |
@@ -109,6 +110,10 @@ src/
 - «Best Sellers» и сердечки (избранное) из ранних макетов не реализованы осознанно:
   сортировки по продажам и API избранного нет, а публикация товара не равна редакционному
   отбору ARTIMA (§6C спецификации), поэтому на главной блок «Новое» (`sort=new`);
+- подборки ARTIMA SELECTS собираются вручную в админке `/admin/collections` (вкладка
+  «Подборки», роли `ADMIN`/`EDITOR`): поиск товаров, порядок, публикация; на главной баннер
+  `ARTIMA SELECTS` показывается только при наличии опубликованных подборок, а чипы каталога
+  «Метки» — это теги товаров, не подборки;
 - `slug` товара генерирует сервер из названия (транслит, `-2` при занятости) — в форме создания
   поля нет, а `CreateProductInput.slug` необязателен;
 - типы ответов синхронизируются с бэкендом **вручную** (`src/api/*-types.ts`), OpenAPI в MVP нет;
@@ -125,7 +130,7 @@ src/
 - редактирования галереи после создания товара (при создании фото загружаются в S3 или
   задаются внешними URL, до 10);
 - реальной оплаты: `/pay/sbp` и `/dev/pay` — заглушки, деньги не списываются;
-- избранного, подписок, журнала и страниц «Бренды/О проекте» — соответствующих API нет.
+- избранного, подписок, журнала и страницы «О проекте» — соответствующих API нет.
 
 ## Этапы переделки дизайна
 

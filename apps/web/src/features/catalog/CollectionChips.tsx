@@ -15,7 +15,7 @@ interface CollectionChipsProps {
 export function CollectionChips({ active, onToggle }: CollectionChipsProps) {
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <span className="label-micro mr-1">Коллекции</span>
+      <span className="label-micro mr-1">Метки</span>
       {COLLECTION_TAGS.map(({ tag, label }) => (
         <Chip
           key={tag}

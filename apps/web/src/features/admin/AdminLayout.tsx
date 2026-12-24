@@ -9,12 +9,13 @@ export interface AdminTab {
 }
 
 /**
- * Вкладки админки. Разделы «Отзывы» и «Подборки» появятся вместе со своими
- * страницами (этапы 7 и 9); здесь же добавляются их пункты.
+ * Вкладки админки. Раздел «Отзывы» появится вместе со своей страницей (этап 9);
+ * здесь же добавляется его пункт.
  */
 export const ADMIN_TABS: readonly AdminTab[] = [
   { to: '/admin/brands', label: 'Бренды', roles: ['ADMIN', 'MODERATOR'] },
   { to: '/admin/products', label: 'Товары', roles: ['ADMIN', 'MODERATOR'] },
+  { to: '/admin/collections', label: 'Подборки', roles: ['ADMIN', 'EDITOR'] },
   { to: '/admin/staff', label: 'Команда', roles: ['ADMIN'] },
 ];
 

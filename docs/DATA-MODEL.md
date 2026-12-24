@@ -1,12 +1,12 @@
 # Карта данных (Gate 0)
 
 Источник истины — `apps/api/prisma/schema/*.prisma`. Ниже — обзор для нового разработчика.
-В БД 10 схем: `identity`, `users`, `media`, `shops`, `catalog`, `cart`, `orders`,
-`payments`, `search`, `platform`.
+В БД 11 схем: `identity`, `users`, `media`, `shops`, `catalog`, `cart`, `orders`,
+`payments`, `search`, `platform`, `editorial`.
 
 | Схема | Таблицы | Назначение |
 |---|---|---|
-| `identity` | `Account`, `AccountRole` | аккаунт по email, argon2id-хеш пароля, роли `BUYER`/`SELLER`/`ADMIN` |
+| `identity` | `Account`, `AccountRole` | аккаунт по email, argon2id-хеш пароля, роли `BUYER`/`SELLER`/`ADMIN`/`MODERATOR`/`EDITOR` |
 | `users` | `Profile` | имя, телефон, аватар |
 | `media` | `MediaAsset`, `MediaDerivative` | исходник и webp-производные `full/card/thumb` |
 | `shops` | `Shop` | мастерская, доставка/самовывоз, контакты |
@@ -16,6 +16,7 @@
 | `payments` | `PaymentDeal`, `Payment` | сделка и платёж (fake-провайдер) |
 | `search` | `ProductSearchDoc`, `ProductEmbedding`, `EmbeddingJob`, `SearchCategory`, `UserInteraction`, `UserProductSignal` | поиск, векторы, категории и сигналы рекомендаций |
 | `platform` | `PlatformSetting`, `IdempotencyRecord` | настройки без релиза, идемпотентность |
+| `editorial` | `Collection`, `CollectionItem` | редакционные подборки ARTIMA SELECTS и их состав |
 
 ## Ключевые инварианты
 
@@ -49,9 +50,19 @@
 и из `catalog."Category"`, и из проекции `search."SearchCategory"`. Устаревшие `kartiny-i-postery`,
 `dekor` удаляются так же. Переименование `dom-i-interer → dom` делается `UPDATE` на месте.
 
-Кураторские коллекции — **теги** `Product.tags`: `лимит`, `кастом`, `ручная работа`.
-Отдельных полей `isLimited`/`isCustomizable` в MVP нет; это осознанное упрощение,
+Метки каталога — **теги** `Product.tags`: `лимит`, `кастом`, `ручная работа` (чипы «Метки» на
+`/catalog`). Отдельных полей `isLimited`/`isCustomizable` в MVP нет; это осознанное упрощение,
 задел на будущую миграцию.
+
+## Редакционные подборки
+
+Схема `editorial` (этап 7 «Демо v1»): `Collection` (`slug @unique`, `title`, `description`,
+`status DRAFT|PUBLISHED`, `isSponsored`, `position`, `publishedAt?`, `createdByUserId` — id без FK
+на `identity`) и `CollectionItem` (`@@id([collectionId, productId])`, `position`; `productId` — id
+без FK на `catalog`). Состав проверяет и обогащает `CatalogService.getListItemsByIds`: в подборке
+до 24 видимых опубликованных товаров, скрытый товар остаётся в `itemIds`, но не показывается
+публике. `publishedAt` ставится при публикации и очищается при снятии. Демо-наполнение —
+`seed-demo.mjs`: `limit`, `custom`, `handmade` по тегам товаров.
 
 ## Статусы
 
@@ -64,6 +75,7 @@
 | `OrderStatus` | `PENDING_PAYMENT`, `PAID`, `SHIPPED`, `COMPLETED`, `CANCELLED`, `REFUNDED` |
 | `PaymentStatus` | `CREATED`, `REQUIRES_ACTION`, `SUCCEEDED`, `FAILED`, `CANCELLED` |
 | `EmbeddingJobStatus` | `PENDING`, `RUNNING`, `DONE`, `FAILED` |
+| `CollectionStatus` | `DRAFT`, `PUBLISHED` |
 
 ## Не реализовано в схеме/коде
 

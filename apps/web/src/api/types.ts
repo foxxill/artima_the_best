@@ -388,3 +388,50 @@ export interface UpdateShopInput {
   readonly shippingPriceMinor?: number;
   readonly pickupAvailable?: boolean;
 }
+
+export type CollectionStatus = 'DRAFT' | 'PUBLISHED';
+
+/** Публичная сводка подборки для списка `/selects` (этап 7 «Демо v1»). */
+export interface CollectionSummary {
+  readonly slug: string;
+  readonly title: string;
+  readonly description: string;
+  readonly isSponsored: boolean;
+  readonly position: number;
+  readonly publishedAt: string | null;
+  readonly itemCount: number;
+}
+
+/** Опубликованная подборка с товарами: только видимые позиции. */
+export interface CollectionDetail extends CollectionSummary {
+  readonly items: readonly ProductListItem[];
+}
+
+/** Подборка в админке: все статусы, id состава и превью видимых товаров. */
+export interface AdminCollection {
+  readonly id: string;
+  readonly slug: string;
+  readonly title: string;
+  readonly description: string;
+  readonly status: CollectionStatus;
+  readonly isSponsored: boolean;
+  readonly position: number;
+  readonly publishedAt: string | null;
+  readonly itemIds: readonly string[];
+  readonly items: readonly ProductListItem[];
+}
+
+export interface CreateCollectionInput {
+  readonly slug: string;
+  readonly title: string;
+  readonly description?: string;
+  readonly isSponsored?: boolean;
+  readonly position?: number;
+}
+
+export interface UpdateCollectionInput {
+  readonly title?: string;
+  readonly description?: string;
+  readonly isSponsored?: boolean;
+  readonly position?: number;
+}
