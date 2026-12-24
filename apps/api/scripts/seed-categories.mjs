@@ -11,12 +11,19 @@ import pg from 'pg';
 const TREE = [
   {
     slug: 'odezhda',
-    name: 'Одежда и аксессуары',
+    name: 'Одежда',
     children: [
       { slug: 'futbolki-i-hudi', name: 'Футболки и худи' },
       { slug: 'svitshoty', name: 'Свитшоты и лонгсливы' },
       { slug: 'golovnye-ubory', name: 'Головные уборы' },
       { slug: 'nosti-i-perchatki', name: 'Носки и перчатки' },
+      { slug: 'obuv', name: 'Обувь' },
+    ],
+  },
+  {
+    slug: 'aksessuary',
+    name: 'Аксессуары',
+    children: [
       { slug: 'sumki', name: 'Сумки, рюкзаки и шопперы' },
       {
         slug: 'ukrasheniya',
@@ -24,16 +31,17 @@ const TREE = [
         children: [
           { slug: 'sergi', name: 'Серьги' },
           { slug: 'kolca', name: 'Кольца' },
+          { slug: 'chokery-i-cepochki', name: 'Чокеры и цепочки' },
         ],
       },
-      { slug: 'chokery-i-cepochki', name: 'Чокеры и цепочки' },
+      { slug: 'aksessuary-dlya-gadzhetov', name: 'Аксессуары для гаджетов' },
+      { slug: 'parfyumeriya', name: 'Нишевая парфюмерия' },
     ],
   },
   {
     slug: 'dom',
-    name: 'Товары для дома и рабочего пространства',
+    name: 'Дом и объекты',
     children: [
-      { slug: 'postery', name: 'Постеры и арт-принты' },
       { slug: 'svechi', name: 'Свечи' },
       { slug: 'keramika', name: 'Керамика' },
       {
@@ -46,22 +54,6 @@ const TREE = [
       },
       { slug: 'lampy', name: 'Лампы и светильники' },
       { slug: 'rabochee-prostranstvo', name: 'Для рабочего стола' },
-    ],
-  },
-  {
-    slug: 'personalizaciya',
-    name: 'Кастомизируемые и персонализированные товары',
-    children: [
-      { slug: 'chehly', name: 'Чехлы для телефонов и ноутбуков' },
-      { slug: 'bloknoty', name: 'Ежедневники и блокноты' },
-      { slug: 'kruzhki-i-butylki', name: 'Кружки и бутылки' },
-      { slug: 'podarochnye-nabory', name: 'Подарочные наборы' },
-    ],
-  },
-  {
-    slug: 'povsednevnost',
-    name: 'Эстетичные товары для повседневности',
-    children: [
       {
         slug: 'kancelariya',
         name: 'Канцелярия с дизайном',
@@ -70,21 +62,38 @@ const TREE = [
           { slug: 'ruchki-i-zakladki', name: 'Ручки и закладки' },
         ],
       },
-      { slug: 'aksessuary-dlya-gadzhetov', name: 'Аксессуары для гаджетов' },
       { slug: 'eko-tovary', name: 'Эко-товары' },
-      { slug: 'parfyumeriya', name: 'Нишевая парфюмерия' },
+    ],
+  },
+  {
+    slug: 'art-print',
+    name: 'Искусство и печать',
+    children: [
+      { slug: 'postery', name: 'Постеры и арт-принты' },
+      { slug: 'grafika', name: 'Графика и иллюстрации' },
+      { slug: 'fotografiya', name: 'Фотография' },
+      { slug: 'ziny', name: 'Зины, арт-буки и фотокниги' },
     ],
   },
   {
     slug: 'kollektsionnoe',
-    name: 'Коллекционные и лимитированные серии',
+    name: 'Коллекционное',
     children: [
       { slug: 'limited-dropy', name: 'Лимитированные дропы' },
       { slug: 'figurki', name: 'Фигурки' },
       { slug: 'znachki-i-nashivki', name: 'Значки и нашивки' },
       { slug: 'stikerpaki', name: 'Стикерпаки' },
-      { slug: 'ziny', name: 'Зины, арт-буки и фотокниги' },
       { slug: 'vinil', name: 'Винил' },
+    ],
+  },
+  {
+    slug: 'personalizaciya',
+    name: 'Кастом и персонализация',
+    children: [
+      { slug: 'chehly', name: 'Чехлы для телефонов и ноутбуков' },
+      { slug: 'bloknoty', name: 'Ежедневники и блокноты' },
+      { slug: 'kruzhki-i-butylki', name: 'Кружки и бутылки' },
+      { slug: 'podarochnye-nabory', name: 'Подарочные наборы' },
     ],
   },
 ];
@@ -97,10 +106,10 @@ const RENAMES = [{ from: 'dom-i-interer', to: 'dom' }];
 
 /**
  * Категории вне нового дерева. Прямые товары переносим в fallback, чтобы
- * `GET /api/categories` отдавал ровно пять корней, а товары не осиротели.
+ * `GET /api/categories` отдавал ровно шесть корней, а товары не осиротели.
  */
 const OBSOLETE = [
-  { slug: 'aksessuary', fallbackSlug: 'odezhda' },
+  { slug: 'povsednevnost', fallbackSlug: 'dom' },
   { slug: 'kartiny-i-postery', fallbackSlug: 'dom' },
   { slug: 'dekor', fallbackSlug: 'dom' },
 ];
@@ -220,6 +229,8 @@ try {
     }
 
     await client.query('DELETE FROM catalog."Category" WHERE "id" = $1', [obsolete.id]);
+    // Проекция поиска не должна хранить удалённую категорию.
+    await client.query('DELETE FROM "search"."SearchCategory" WHERE "slug" = $1', [slug]);
     console.log(`  removed ${slug}`);
   }
 
