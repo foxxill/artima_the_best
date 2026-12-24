@@ -8,14 +8,14 @@ import { shortCategoryName } from '../catalog/categories';
 import { useCategories } from '../catalog/queries';
 import { curatedCategoryCover } from './categoryCovers';
 
-const TILE_GRID = 'grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6';
+const TILE_GRID = 'grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-7';
 
 /** Полоса корневых категорий с обложками и ссылкой «Все категории» — как в макете. */
 export function CategoryStrip() {
   const categories = useCategories();
 
   if (categories.isPending) {
-    return <ProductGridLoading count={6} className={TILE_GRID} />;
+    return <ProductGridLoading count={7} className={TILE_GRID} />;
   }
   if (categories.error) {
     return <ErrorBox error={categories.error} />;

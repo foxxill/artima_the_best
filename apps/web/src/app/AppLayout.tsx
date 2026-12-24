@@ -10,11 +10,12 @@ import { useLogout, useSession } from './session';
 import { isStaff } from '../features/profile/roles';
 
 const FALLBACK_NAV = [
-  { slug: 'odezhda', name: 'Одежда и аксессуары' },
-  { slug: 'dom', name: 'Дом и работа' },
-  { slug: 'personalizaciya', name: 'Кастомизация' },
-  { slug: 'povsednevnost', name: 'Повседневность' },
+  { slug: 'odezhda', name: 'Одежда' },
+  { slug: 'aksessuary', name: 'Аксессуары' },
+  { slug: 'dom', name: 'Дом и объекты' },
+  { slug: 'art-print', name: 'Искусство и печать' },
   { slug: 'kollektsionnoe', name: 'Коллекционное' },
+  { slug: 'personalizaciya', name: 'Кастом и персонализация' },
 ] as const;
 
 const navLinkClass = ({ isActive }: { isActive: boolean }): string =>

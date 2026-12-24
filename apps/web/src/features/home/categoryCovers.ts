@@ -7,7 +7,6 @@ const CATEGORY_COVERS: Readonly<Record<string, string>> = {
   odezhda: '/design/categories/odezhda.jpg',
   dom: '/design/categories/dom.jpg',
   personalizaciya: '/design/categories/personalizaciya.jpg',
-  povsednevnost: '/design/categories/povsednevnost.jpg',
   kollektsionnoe: '/design/categories/kollektsionnoe.jpg',
 };
 

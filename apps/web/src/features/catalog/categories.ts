@@ -19,11 +19,12 @@ export function flattenCategories(
 
 /** Короткие подписи верхних групп: полные названия не помещаются в рейл и шапку. */
 const SHORT_CATEGORY_NAMES: Readonly<Record<string, string>> = {
-  odezhda: 'Одежда и аксессуары',
-  dom: 'Дом и работа',
-  personalizaciya: 'Кастомизация',
-  povsednevnost: 'Повседневность',
+  odezhda: 'Одежда',
+  aksessuary: 'Аксессуары',
+  dom: 'Дом и объекты',
+  'art-print': 'Искусство и печать',
   kollektsionnoe: 'Коллекционное',
+  personalizaciya: 'Кастом и персонализация',
 };
 
 export function shortCategoryName(category: {

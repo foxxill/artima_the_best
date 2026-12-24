@@ -36,17 +36,18 @@
 ## Категории и коллекции
 
 Схема не менялась: дерево категорий — данные `apps/api/scripts/seed-categories.mjs`.
-Верхний уровень artima (ровно пять групп): `odezhda` («Одежда и аксессуары»), `dom`
-(«Товары для дома и рабочего пространства»), `personalizaciya` («Кастомизируемые и
-персонализированные товары»), `povsednevnost` («Эстетичные товары для повседневности»),
-`kollektsionnoe` («Коллекционные и лимитированные серии»). Подкатегории и `path`
-пересчитываются тем же скриптом.
+Верхний уровень artima (ровно шесть групп, этап 6 «Демо v1»): `odezhda` («Одежда»),
+`aksessuary` («Аксессуары»), `dom` («Дом и объекты»), `art-print` («Искусство и печать»),
+`kollektsionnoe` («Коллекционное»), `personalizaciya` («Кастом и персонализация»).
+Подкатегории и `path` пересчитываются тем же скриптом; slug существующих категорий сохранены.
 
-Перепривязка категорий сохраняет товары: `sumki`, `ukrasheniya`, `chokery-i-cepochki` входят в `odezhda`,
-`znachki-i-nashivki` — в `kollektsionnoe`, `bloknoty` — в `personalizaciya`, `kancelariya` —
-в `povsednevnost`. Устаревшие `aksessuary`, `kartiny-i-postery`, `dekor` удаляются: прямые
-товары сначала переносятся в fallback (`odezhda` или `dom`), поэтому сирот не остаётся.
-Переименование `dom-i-interer → dom` делается `UPDATE` на месте.
+Новые листья: `obuv` («Обувь»), `grafika` («Графика и иллюстрации»), `fotografiya` («Фотография»).
+Перепривязка категорий сохраняет товары: `sumki`, `ukrasheniya` (с `sergi`, `kolca`,
+`chokery-i-cepochki`), `aksessuary-dlya-gadzhetov`, `parfyumeriya` — в `aksessuary`;
+`postery`, `ziny` — в `art-print`; `kancelariya` (со `stikery`, `ruchki-i-zakladki`), `eko-tovary` —
+в `dom`. Корень `povsednevnost` упразднён: прямые товары переносятся в `dom`, а строка удаляется
+и из `catalog."Category"`, и из проекции `search."SearchCategory"`. Устаревшие `kartiny-i-postery`,
+`dekor` удаляются так же. Переименование `dom-i-interer → dom` делается `UPDATE` на месте.
 
 Кураторские коллекции — **теги** `Product.tags`: `лимит`, `кастом`, `ручная работа`.
 Отдельных полей `isLimited`/`isCustomizable` в MVP нет; это осознанное упрощение,

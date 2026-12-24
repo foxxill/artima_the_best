@@ -96,7 +96,7 @@ describe('HomePage', () => {
     expect(
       screen.getByRole('heading', { level: 1, name: /NOT FOR EVERYONE\./ }),
     ).toBeInTheDocument();
-    expect(await screen.findByRole('link', { name: 'Дом и работа' })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'Дом и объекты' })).toHaveAttribute(
       'href',
       '/catalog?category=dom',
     );

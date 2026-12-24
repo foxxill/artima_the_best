@@ -140,7 +140,7 @@ describe('CatalogPage', () => {
     const user = userEvent.setup();
     renderPage('/catalog');
 
-    const chip = await screen.findByRole('button', { name: 'Одежда и аксессуары' });
+    const chip = await screen.findByRole('button', { name: 'Одежда' });
     expect(chip).toHaveAttribute('title', 'Одежда и аксессуары');
     await user.click(chip);
 
@@ -157,7 +157,7 @@ describe('CatalogPage', () => {
   it('в рейле показывает короткие подписи верхних групп', async () => {
     renderPage('/catalog');
 
-    const chip = await screen.findByRole('button', { name: 'Кастомизация' });
+    const chip = await screen.findByRole('button', { name: 'Кастом и персонализация' });
     expect(chip).toHaveAttribute('title', 'Кастомизируемые и персонализированные товары');
   });
 
