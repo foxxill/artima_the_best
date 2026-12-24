@@ -23,6 +23,8 @@ const product: SellerProduct = {
   imageUrls: [],
   status: 'PUBLISHED',
   isHidden: false,
+  moderationHiddenAt: null,
+  moderationNote: null,
   publishedAt: '2026-01-01T00:00:00.000Z',
   priceFromMinor: 450_000,
   leadTimeDays: null,

@@ -40,6 +40,8 @@ const createdProduct: SellerProduct = {
   imageUrls: [],
   status: 'DRAFT',
   isHidden: false,
+  moderationHiddenAt: null,
+  moderationNote: null,
   publishedAt: null,
   priceFromMinor: 450_000,
   leadTimeDays: null,

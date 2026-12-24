@@ -40,6 +40,8 @@ const product: SellerProduct = {
   imageUrls: [],
   status: 'PUBLISHED',
   isHidden: false,
+  moderationHiddenAt: null,
+  moderationNote: null,
   publishedAt: '2026-01-01T00:00:00.000Z',
   priceFromMinor: 450_000,
   leadTimeDays: null,
@@ -118,5 +120,21 @@ describe('SellerProducts', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Восстановить' }));
 
     await waitFor(() => expect(restoreMock).toHaveBeenCalledWith('p1'));
+  });
+
+  it('товар, скрытый модератором, помечен, показывает сообщение и не ведёт на витрину', async () => {
+    listMock.mockResolvedValue([
+      {
+        ...product,
+        moderationHiddenAt: '2026-01-02T00:00:00.000Z',
+        moderationNote: 'Фото не соответствуют товару',
+      },
+    ]);
+    renderProducts();
+
+    expect(await screen.findByText('Плед')).toBeInTheDocument();
+    expect(screen.getByText('скрыт модератором')).toBeInTheDocument();
+    expect(screen.getByText('Модератор: Фото не соответствуют товару')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'На витрине' })).not.toBeInTheDocument();
   });
 });

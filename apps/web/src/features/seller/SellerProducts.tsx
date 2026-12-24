@@ -67,13 +67,23 @@ export function SellerProducts({ shopSlug }: { shopSlug: string }) {
                     {PRODUCT_STATUS_LABEL[product.status]}
                   </Badge>
                   {product.isHidden ? <Badge tone="signal">скрыт</Badge> : null}
+                  {product.moderationHiddenAt ? (
+                    <Badge tone="signal">скрыт модератором</Badge>
+                  ) : null}
                 </div>
                 <p className="text-sm text-muted">
                   от {formatMinor(product.priceFromMinor)} · slug: {product.slug}
                 </p>
+                {product.moderationHiddenAt ? (
+                  <p className="text-sm text-muted">
+                    Модератор: {product.moderationNote ?? 'сообщение не указано'}
+                  </p>
+                ) : null}
               </div>
               <div className="flex max-w-full flex-wrap items-center justify-end gap-2 text-sm">
-                {product.status === 'PUBLISHED' && !product.isHidden ? (
+                {product.status === 'PUBLISHED' &&
+                !product.isHidden &&
+                !product.moderationHiddenAt ? (
                   <Link
                     to={`/shops/${shopSlug}/products/${product.slug}`}
                     className="whitespace-nowrap text-sm"

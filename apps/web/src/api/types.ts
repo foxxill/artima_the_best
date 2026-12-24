@@ -147,6 +147,39 @@ export interface BrandReview {
   readonly events: readonly ShopModerationEvent[];
 }
 
+export type ProductModerationAction = 'HIDE' | 'RESTORE';
+
+export interface ProductModerationInput {
+  readonly internalReason?: string;
+  readonly publicMessage?: string;
+}
+
+export interface ProductModerationEvent {
+  readonly id: string;
+  readonly productId: string;
+  readonly action: ProductModerationAction;
+  readonly internalReason: string | null;
+  readonly publicMessage: string | null;
+  readonly actorUserId: string;
+  readonly createdAt: string;
+}
+
+/** Бренд товара в админском списке: поля для подписи и ссылки. */
+export interface AdminProductShop {
+  readonly id: string;
+  readonly slug: string;
+  readonly name: string;
+}
+
+export interface AdminProductItem {
+  readonly product: SellerProduct;
+  readonly shop: AdminProductShop;
+}
+
+export interface AdminProductReview extends AdminProductItem {
+  readonly events: readonly ProductModerationEvent[];
+}
+
 export interface Category {
   readonly id: string;
   readonly parentId: string | null;
@@ -247,6 +280,10 @@ export interface SellerProduct {
   readonly imageUrls: readonly string[];
   readonly status: ProductStatus;
   readonly isHidden: boolean;
+  /** Скрыт модератором: вернуть товар может только модератор. */
+  readonly moderationHiddenAt: string | null;
+  /** Публичное сообщение модератора, его видит бренд в кабинете. */
+  readonly moderationNote: string | null;
   readonly publishedAt: string | null;
   readonly priceFromMinor: number;
   readonly leadTimeDays: number | null;

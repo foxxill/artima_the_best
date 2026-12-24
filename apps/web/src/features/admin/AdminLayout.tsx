@@ -14,6 +14,7 @@ export interface AdminTab {
  */
 export const ADMIN_TABS: readonly AdminTab[] = [
   { to: '/admin/brands', label: 'Бренды', roles: ['ADMIN', 'MODERATOR'] },
+  { to: '/admin/products', label: 'Товары', roles: ['ADMIN', 'MODERATOR'] },
   { to: '/admin/staff', label: 'Команда', roles: ['ADMIN'] },
 ];
 

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
-import { decideBrand, getBrandReview } from '../../api/admin';
+import { decideBrand, getBrandReview, listAdminProducts } from '../../api/admin';
 import type {
   BrandDecisionInput,
   BrandModerationAction,
@@ -10,6 +10,7 @@ import type {
 import { Button } from '../../ui/Button';
 import { ErrorBox, PageLoading } from '../../ui/PageState';
 import { SHOP_STATUS_LABEL } from '../seller/labels';
+import { ProductModerationItem } from './ProductModerationItem';
 
 const ACTIONS: readonly { readonly action: BrandModerationAction; readonly label: string }[] = [
   { action: 'APPROVE', label: 'Одобрить' },
@@ -20,13 +21,18 @@ const ACTIONS: readonly { readonly action: BrandModerationAction; readonly label
   { action: 'RECHECK', label: 'Вернуть на проверку' },
 ];
 
-/** Карточка бренда: заявка, решение модератора и история. */
+/** Карточка бренда: заявка, товары, решение модератора и история. */
 export function BrandReviewPage() {
   const { id = '' } = useParams<{ id: string }>();
   const client = useQueryClient();
   const review = useQuery({
     queryKey: ['admin-brand-review', id],
     queryFn: () => getBrandReview(id),
+    enabled: id !== '',
+  });
+  const products = useQuery({
+    queryKey: ['admin-brand-products', id],
+    queryFn: () => listAdminProducts({ shopId: id }),
     enabled: id !== '',
   });
   const [action, setAction] = useState<BrandModerationAction>('APPROVE');
@@ -102,6 +108,23 @@ export function BrandReviewPage() {
           </dl>
         ) : (
           <p className="mt-2 text-muted">Заявки нет — бренд создан до введения проверки.</p>
+        )}
+      </section>
+
+      <section className="space-y-2">
+        <h3 className="label-micro">Товары бренда</h3>
+        {products.isPending ? (
+          <p className="text-sm text-muted">Загружаем товары…</p>
+        ) : products.error ? (
+          <ErrorBox error={products.error} />
+        ) : products.data.length === 0 ? (
+          <p className="text-sm text-muted">У бренда пока нет товаров.</p>
+        ) : (
+          <ul className="space-y-2">
+            {products.data.map((item) => (
+              <ProductModerationItem key={item.product.id} product={item.product} />
+            ))}
+          </ul>
         )}
       </section>
 
