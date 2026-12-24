@@ -13,27 +13,34 @@ const password = process.env.SMOKE_PASSWORD ?? 'demo-password-123';
 const shopSlug = `smoke2-shop-${id}`;
 const productSlug = `smoke2-product-${id}`;
 
-let cookie = '';
+const cookies = new Map();
 let failures = 0;
 
-function rememberCookie(response) {
+function rememberCookies(response) {
   for (const item of response.headers.getSetCookie?.() ?? []) {
-    if (item.startsWith('access_token=')) {
-      cookie = item.split(';')[0];
+    const pair = item.split(';')[0];
+    const separator = pair.indexOf('=');
+    if (separator > 0) {
+      cookies.set(pair.slice(0, separator), pair.slice(separator + 1));
     }
   }
 }
 
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
 async function call(path, { method = 'GET', body } = {}) {
+  const cookie = [...cookies].map(([name, value]) => `${name}=${value}`).join('; ');
+  const csrfToken = cookies.get('csrf_token');
   const response = await fetch(`${BASE_URL}/api${path}`, {
     method,
     headers: {
       ...(body ? { 'content-type': 'application/json' } : {}),
       ...(cookie ? { cookie } : {}),
+      ...(!SAFE_METHODS.has(method) && csrfToken ? { 'x-csrf-token': csrfToken } : {}),
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
-  rememberCookie(response);
+  rememberCookies(response);
 
   const text = await response.text();
   let payload = null;
@@ -60,8 +67,23 @@ async function cleanup() {
   const variantsOfShop = `SELECT v."id" FROM catalog."ProductVariant" v
       JOIN catalog."Product" p ON p."id" = v."productId"
      WHERE p."shopId" IN (SELECT "id" FROM shops."Shop" WHERE "slug" = $1)`;
+  const productsOfShop = `SELECT "id" FROM catalog."Product"
+     WHERE "shopId" IN (SELECT "id" FROM shops."Shop" WHERE "slug" = $1)`;
 
   try {
+    // Проекция поиска и задачи эмбеддинга не имеют FK на товар — убираем явно.
+    await client.query(
+      `DELETE FROM search."EmbeddingJob" WHERE "productId" IN (${productsOfShop})`,
+      [shopSlug],
+    );
+    await client.query(
+      `DELETE FROM search."ProductEmbedding" WHERE "productId" IN (${productsOfShop})`,
+      [shopSlug],
+    );
+    await client.query(
+      `DELETE FROM search."ProductSearchDoc" WHERE "productId" IN (${productsOfShop})`,
+      [shopSlug],
+    );
     await client.query(
       `DELETE FROM catalog."StockMovement" WHERE "variantId" IN (${variantsOfShop})`,
       [shopSlug],

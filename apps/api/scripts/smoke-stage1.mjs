@@ -12,27 +12,34 @@ const email = `smoke-stage1-${id}@example.com`;
 const slug = `smoke-stage1-${id}`;
 const password = process.env.SMOKE_PASSWORD ?? 'demo-password-123';
 
-let cookie = '';
+const cookies = new Map();
 let failures = 0;
 
-function rememberCookie(response) {
+function rememberCookies(response) {
   for (const item of response.headers.getSetCookie?.() ?? []) {
-    if (item.startsWith('access_token=')) {
-      cookie = item.split(';')[0];
+    const pair = item.split(';')[0];
+    const separator = pair.indexOf('=');
+    if (separator > 0) {
+      cookies.set(pair.slice(0, separator), pair.slice(separator + 1));
     }
   }
 }
 
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
 async function call(path, { method = 'GET', body } = {}) {
+  const cookie = [...cookies].map(([name, value]) => `${name}=${value}`).join('; ');
+  const csrfToken = cookies.get('csrf_token');
   const response = await fetch(`${BASE_URL}/api${path}`, {
     method,
     headers: {
       ...(body ? { 'content-type': 'application/json' } : {}),
       ...(cookie ? { cookie } : {}),
+      ...(!SAFE_METHODS.has(method) && csrfToken ? { 'x-csrf-token': csrfToken } : {}),
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
-  rememberCookie(response);
+  rememberCookies(response);
 
   const text = await response.text();
   let payload = null;
@@ -87,7 +94,7 @@ check('GET /api/health = 200', health.status === 200, health);
 
 const login = await call('/auth/register', { method: 'POST', body: { email, password } });
 check('регистрация = 201', login.status === 201, login);
-check('cookie access_token выставлен', cookie.length > 0, cookie);
+check('cookie access_token выставлен', cookies.has('access_token'), [...cookies.keys()]);
 check('роль BUYER', login.body?.user?.roles?.join(',') === 'BUYER', login.body);
 check('профиль создан', login.body?.profile?.displayName === `smoke-stage1-${id}`, login.body?.profile);
 
