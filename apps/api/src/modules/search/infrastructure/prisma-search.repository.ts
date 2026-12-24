@@ -316,6 +316,7 @@ export class PrismaSearchRepository extends SearchRepository {
     const categoryPath = input.categoryPath ?? null;
     const minPriceMinor = input.minPriceMinor ?? null;
     const maxPriceMinor = input.maxPriceMinor ?? null;
+    const model = input.withoutEmbeddingModel ?? null;
 
     const rows = await this.prisma.$queryRaw<RawSearchRow[]>`
       SELECT d."productId"      AS "productId",
@@ -336,6 +337,12 @@ export class PrismaSearchRepository extends SearchRepository {
          AND (${categoryPath}::text IS NULL OR d."categoryPath" LIKE ${categoryPath}::text || '%')
          AND (${minPriceMinor}::int IS NULL OR d."priceFromMinor" >= ${minPriceMinor}::int)
          AND (${maxPriceMinor}::int IS NULL OR d."priceFromMinor" <= ${maxPriceMinor}::int)
+         AND (${model}::text IS NULL OR NOT EXISTS (
+           SELECT 1 FROM "search"."ProductEmbedding" pe
+            WHERE pe."productId" = d."productId"
+              AND pe."model" = ${model}::text
+              AND pe."embedding" IS NOT NULL
+         ))
          AND to_tsvector('russian', d."document") @@ q
        ORDER BY "score" DESC,
                 d."publishedAt" DESC NULLS LAST,

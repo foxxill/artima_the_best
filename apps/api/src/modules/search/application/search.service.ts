@@ -6,6 +6,7 @@ import { EmbeddingProvider } from '../domain/ports/embedding-provider.port.js';
 import type {
   SearchFilters,
   SearchResult,
+  SearchRow,
   SimilarResult,
 } from '../domain/search-result.entity.js';
 import { SearchRepository } from '../domain/search.repository.js';
@@ -56,10 +57,22 @@ export class SearchService {
     };
 
     const vector = await this.embedQuery(query.q);
-    const rows =
-      vector === null
-        ? await this.search.searchByText({ ...filters, query: query.q })
-        : await this.search.searchByVector({ ...filters, vector, model: this.provider.model });
+    let rows: SearchRow[];
+    if (vector === null) {
+      rows = await this.search.searchByText({ ...filters, query: query.q });
+    } else {
+      // Товары без вектора иначе не найти, пока их не обработал воркер: их текстовые
+      // совпадения добавляем к векторной выдаче первыми, затем обрезаем по limit.
+      const [vectorRows, plainRows] = await Promise.all([
+        this.search.searchByVector({ ...filters, vector, model: this.provider.model }),
+        this.search.searchByText({
+          ...filters,
+          query: query.q,
+          withoutEmbeddingModel: this.provider.model,
+        }),
+      ]);
+      rows = [...plainRows, ...vectorRows].slice(0, filters.limit);
+    }
 
     return { items: await toSearchItems(rows, this.shops), degraded: vector === null };
   }

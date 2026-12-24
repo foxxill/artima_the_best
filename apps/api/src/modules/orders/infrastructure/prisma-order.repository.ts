@@ -201,6 +201,22 @@ export class PrismaOrderRepository extends OrderRepository {
     return rows.map(toDetails);
   }
 
+  async findPendingByBuyerAndVariants(
+    buyerUserId: string,
+    variantIds: readonly string[],
+  ): Promise<{ orderId: string; number: string } | null> {
+    const row = await this.prisma.order.findFirst({
+      where: {
+        status: 'PENDING_PAYMENT',
+        buyerUserId,
+        items: { some: { variantId: { in: [...variantIds] } } },
+      },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, number: true },
+    });
+    return row ? { orderId: row.id, number: row.number } : null;
+  }
+
   async transition(input: OrderTransitionInput, transaction?: DbTransaction): Promise<boolean> {
     const db = transaction ? asTransaction(transaction) : this.prisma;
     const data: Prisma.OrderUpdateManyMutationInput = { status: input.toStatus };

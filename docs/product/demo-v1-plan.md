@@ -1,6 +1,7 @@
 # ARTIMA — план доработки «Демо v1»
 
-**Статус:** согласованный план работ. Исполняется по этапам.
+**Статус:** в работе. Этап 0 закрыт (ADR-0003), этап 1 закрыт (отчёт
+`docs/history/dev_stages/demo-v1-stage1.md`); дальше — этапы по порядку.
 **Дата:** 2026-12-24.
 **Основа:** [`docs/main_spec/ARTIMA_Product_and_Brand_Strategy_v1.0.md`](../main_spec/ARTIMA_Product_and_Brand_Strategy_v1.0.md).
 **Как читать:** это задание для исполнителя: атомарные шаги с путями, именами и критериями проверки.
@@ -73,8 +74,9 @@
 
 ### Как запускать проверки
 
-1. Поднять БД: `docker compose up -d postgres` — контейнер `art_shop_pg`, порт 5433.
-   MinIO для тестов не нужен: `InMemoryObjectStorage`.
+1. Поднять БД: `docker start art_shop_pg` — контейнер `art_shop_pg`, порт 5433 (создан вне
+   этого compose-проекта, поэтому `docker compose up` его не поднимает и создаёт пустые
+   сеть/том). MinIO для тестов не нужен: `InMemoryObjectStorage`.
 2. Проверки этапа (см. ниже). Один файл e2e быстрее гонять отдельно:
    `npm run test:e2e -w art-shop-backend -- test/e2e/<файл>`; unit:
    `npm run test:unit -w art-shop-backend -- src/modules/<путь>`.
@@ -96,7 +98,7 @@
 
 1. План уже лежит в `ROOT\docs\product\demo-v1-plan.md`, строка в таблице `ROOT\docs\product\README.md` со статусом «план (2026-12-24)» уже добавлена (коммит `869d7f0`) — только проверить, что она на месте.
 2. Создать `ROOT\docs\decisions\0003-brand-approval-and-curation.md` (ADR): контекст (стратегия, §6 Mixed Curation и §15), решения из раздела 0, последствия и компромиссы.
-3. Поднять БД (`docker compose up -d postgres`), выполнить `npm run check:all` и зафиксировать результат до изменений.
+3. Поднять БД (`docker start art_shop_pg`), выполнить `npm run check:all` и зафиксировать результат до изменений.
 
 **Проверка:** все тесты зелёные. Если нет — сообщить владельцу до начала работ.
 

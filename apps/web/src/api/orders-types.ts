@@ -47,6 +47,7 @@ export interface OrderHistoryEntry {
 export interface Order {
   readonly id: string;
   readonly number: string;
+  readonly checkoutId: string;
   readonly buyerUserId: string;
   readonly shopId: string;
   readonly status: OrderStatus;

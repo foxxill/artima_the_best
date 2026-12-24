@@ -112,6 +112,19 @@ export class CheckoutService {
       if (cart.items.length === 0) {
         throw new DomainError('CART_EMPTY', 'Корзина пуста');
       }
+      // Корзина до оплаты не очищается: пока заказ ждёт оплаты, повторный checkout
+      // не должен создавать второй заказ на те же варианты. Существующий `catch`
+      // ниже сам снимает ключ идемпотентности, поэтому после отмены/оплаты повтор пройдёт.
+      const pending = await this.orders.findPendingByBuyerAndVariants(
+        buyerUserId,
+        [...new Set(cart.items.map((item) => item.variantId))],
+      );
+      if (pending) {
+        throw DomainError.conflict('UNPAID_ORDER_EXISTS', 'У вас уже есть неоплаченный заказ', {
+          orderId: pending.orderId,
+          number: pending.number,
+        });
+      }
       cartCurrency = cart.currency;
       prepared = await this.prepare(cart, body, buyerUserId);
     } catch (error) {

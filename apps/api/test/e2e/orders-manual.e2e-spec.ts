@@ -233,4 +233,43 @@ describe('Этап 6: manual-оплата и просрочка', () => {
     const payment = await prisma.payment.findFirstOrThrow({ where: { orderId } });
     expect(payment.status).toBe('CANCELLED');
   });
+
+  it('повторный checkout с новым ключом даёт 409 UNPAID_ORDER_EXISTS, после отмены проходит', async () => {
+    await buyer.delete('/api/cart').expect(204);
+    const first = await checkout(1, `manual-dup-first${suffix}`);
+    remember(first);
+    const firstOrder = first.body.orders[0];
+    const body = {
+      contactName: 'Ручной Покупатель',
+      contactPhone: '+7 900 222-33-44',
+      delivery: [{ shopId, method: 'pickup' }],
+    };
+
+    idempotencyKeys.push(`manual-dup-second${suffix}`);
+    const duplicate = await buyer
+      .post('/api/checkout')
+      .set('Idempotency-Key', `manual-dup-second${suffix}`)
+      .send(body)
+      .expect(409);
+    expect(duplicate.body.code).toBe('UNPAID_ORDER_EXISTS');
+    expect(duplicate.body.details).toEqual({
+      orderId: firstOrder.id,
+      number: firstOrder.number,
+    });
+
+    const cancelled = await buyer
+      .post(`/api/orders/${firstOrder.id}/cancel`)
+      .send({ reason: 'передумал' })
+      .expect(201);
+    expect(cancelled.body.status).toBe('CANCELLED');
+
+    const afterCancel = await buyer
+      .post('/api/checkout')
+      .set('Idempotency-Key', `manual-dup-after${suffix}`)
+      .send(body)
+      .expect(201);
+    idempotencyKeys.push(`manual-dup-after${suffix}`);
+    remember(afterCancel);
+    expect(afterCancel.body.orders[0]).toMatchObject({ status: 'PENDING_PAYMENT' });
+  });
 });

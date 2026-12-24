@@ -31,6 +31,11 @@ export interface VectorSearchInput extends SearchFilters {
 
 export interface TextSearchInput extends SearchFilters {
   readonly query: string;
+  /**
+   * Модель, для которой нужны только товары без вектора: такие строки
+   * добавляются к векторной выдаче, чтобы новый товар находился до обработки воркером.
+   */
+  readonly withoutEmbeddingModel?: string;
 }
 
 export interface SimilarSearchInput extends SearchFilters {

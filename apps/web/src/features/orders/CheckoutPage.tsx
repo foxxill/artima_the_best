@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { ApiError } from '../../api/client';
 import { getProfile } from '../../api/profile';
 import type { CartItemView } from '../../api/cart-types';
 import type { CheckoutDelivery } from '../../api/orders-types';
@@ -60,6 +61,7 @@ export function CheckoutPage() {
   const total = cart.data.itemsTotalMinor + shippingTotal;
   const hasUnavailable = cart.data.hasUnavailable;
   const pending = checkout.isPending;
+  const unpaidOrderId = unpaidOrderIdFrom(error);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -121,7 +123,21 @@ export function CheckoutPage() {
         </p>
       </div>
 
+      {groups.length > 1 ? (
+        <div
+          role="status"
+          className="rounded-card border border-line bg-card px-4 py-3 text-sm text-ink"
+        >
+          Будет создано {groups.length} {ordersWord(groups.length)}, по одному на бренд. Они
+          отправляются отдельно, сроки и стоимость доставки различаются.
+        </div>
+      ) : null}
       {error ? <ErrorBox error={error} /> : null}
+      {unpaidOrderId ? (
+        <p className="text-sm">
+          <Link to={`/orders/${unpaidOrderId}`}>Открыть неоплаченный заказ →</Link>
+        </p>
+      ) : null}
       {hasUnavailable ? (
         <div
           role="status"
@@ -260,6 +276,31 @@ export function CheckoutPage() {
 
 function defaultDelivery(group: ShopGroup): DeliveryChoice {
   return { method: group.pickupAvailable ? 'pickup' : 'shipping', address: '' };
+}
+
+/** `409 UNPAID_ORDER_EXISTS` несёт `details.orderId` — даём ссылку на неоплаченный заказ. */
+function unpaidOrderIdFrom(error: unknown): string | null {
+  if (!(error instanceof ApiError) || error.code !== 'UNPAID_ORDER_EXISTS') {
+    return null;
+  }
+  const details = error.details;
+  if (typeof details !== 'object' || details === null || !('orderId' in details)) {
+    return null;
+  }
+  return typeof details.orderId === 'string' ? details.orderId : null;
+}
+
+/** «2 заказа», «5 заказов» — для уведомления о нескольких брендах в корзине. */
+function ordersWord(count: number): string {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 === 1 && mod100 !== 11) {
+    return 'заказ';
+  }
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+    return 'заказа';
+  }
+  return 'заказов';
 }
 
 function groupByShop(items: readonly CartItemView[]): ShopGroup[] {

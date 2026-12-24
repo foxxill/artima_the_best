@@ -1,0 +1,122 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { getMe } from '../../api/auth';
+import { getProductCard } from '../../api/catalog';
+import { getSimilarProducts } from '../../api/search';
+import type { ProductCard } from '../../api/types';
+import { ProductPage } from './ProductPage';
+
+vi.mock('../../api/catalog', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/catalog')>();
+  return { ...actual, getProductCard: vi.fn() };
+});
+
+vi.mock('../../api/search', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/search')>();
+  return { ...actual, getSimilarProducts: vi.fn() };
+});
+
+vi.mock('../../api/auth', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/auth')>();
+  return { ...actual, getMe: vi.fn() };
+});
+
+const getProductCardMock = vi.mocked(getProductCard);
+const getSimilarProductsMock = vi.mocked(getSimilarProducts);
+const getMeMock = vi.mocked(getMe);
+
+const card: ProductCard = {
+  id: 'p1',
+  slug: 'pled-krupnoy-vyazki',
+  title: 'Плед крупной вязки',
+  description: 'Тёплый плед ручной вязки',
+  materials: ['шерсть'],
+  tags: ['ручная работа'],
+  imageUrls: ['https://cdn.example.com/pled-1.jpg', 'https://cdn.example.com/pled-2.jpg'],
+  priceFromMinor: 450_000,
+  leadTimeDays: 5,
+  publishedAt: '2026-01-01T00:00:00.000Z',
+  category: { slug: 'tekstil', name: 'Текстиль', path: '/dom/tekstil/' },
+  shop: {
+    slug: 'anna',
+    name: 'Мастерская Анны',
+    city: 'Санкт-Петербург',
+    logoUrl: null,
+    shippingPriceMinor: 50_000,
+    pickupAvailable: true,
+  },
+  variants: [
+    {
+      id: 'v1',
+      title: 'Серый',
+      attributes: { цвет: 'серый' },
+      priceMinor: 450_000,
+      stockQty: 3,
+      availableQty: 3,
+      isDefault: true,
+      leadTimeDays: null,
+    },
+    {
+      id: 'v2',
+      title: 'Срочный',
+      attributes: {},
+      priceMinor: 500_000,
+      stockQty: 1,
+      availableQty: 1,
+      isDefault: false,
+      leadTimeDays: 2,
+    },
+  ],
+};
+
+function renderPage() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/shops/anna/products/pled-krupnoy-vyazki']}>
+        <Routes>
+          <Route
+            path="/shops/:shopSlug/products/:productSlug"
+            element={<ProductPage />}
+          />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  getProductCardMock.mockResolvedValue(card);
+  getSimilarProductsMock.mockResolvedValue({ items: [] });
+  getMeMock.mockResolvedValue(null);
+});
+
+describe('ProductPage', () => {
+  it('показывает главное фото товара и переключает его по клику на миниатюру', async () => {
+    renderPage();
+
+    const mainImage = await screen.findByRole('img', { name: 'Плед крупной вязки' });
+    expect(mainImage).toHaveAttribute('src', 'https://cdn.example.com/pled-1.jpg');
+
+    const second = screen.getByRole('button', { name: 'Фото 2' });
+    expect(screen.getByRole('button', { name: 'Фото 1' })).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(second);
+
+    expect(mainImage).toHaveAttribute('src', 'https://cdn.example.com/pled-2.jpg');
+    expect(second).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('показывает срок изготовления выбранного варианта', async () => {
+    renderPage();
+
+    expect(await screen.findByText(/изготовление 5 дн\./)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('radio', { name: /Срочный/ }));
+
+    expect(await screen.findByText(/изготовление 2 дн\./)).toBeInTheDocument();
+  });
+});

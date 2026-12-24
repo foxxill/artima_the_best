@@ -46,7 +46,9 @@ function setup(
 ) {
   const repository = {
     searchByVector: vi.fn(async () => [row()]),
-    searchByText: vi.fn(async () => [row({ score: 0.1 })]),
+    searchByText: vi.fn(async () => [
+      row({ productId: 'p-plain', slug: 'pled-plain', title: 'Плед без вектора', score: 0.1 }),
+    ]),
     findSimilar: vi.fn(async () => [row({ productId: 'p2', slug: 'pled-b' })]),
     findEmbeddingModel: vi.fn(async (): Promise<string | null> => 'fake-model'),
     findCategoryPath: vi.fn(async (): Promise<string | null> => '/dom-i-interier/tekstil/'),
@@ -109,23 +111,43 @@ describe('SearchService.searchProducts', () => {
       inStock: true,
       limit: 12,
     });
-    expect(repository.searchByText).not.toHaveBeenCalled();
+    expect(repository.searchByText).toHaveBeenCalledWith({
+      shopIds: ['shop-1'],
+      categoryPath: '/dom-i-interier/tekstil/',
+      minPriceMinor: 100_000,
+      maxPriceMinor: 500_000,
+      inStock: true,
+      limit: 12,
+      query: 'плед',
+      withoutEmbeddingModel: 'fake-model',
+    });
     expect(result.degraded).toBe(false);
-    expect(result.items).toEqual([
-      {
-        id: 'p1',
-        slug: 'pled-merinos',
-        title: 'Плед из мериноса',
-        shopId: 'shop-1',
-        shopSlug: 'anna-shop',
-        shopName: 'Мастерская Анны',
-        priceFromMinor: 450_000,
-        imageUrls: ['https://media.test/pled.webp'],
-        imageThumbUrls: ['https://media.test/pled-thumb.webp'],
-        publishedAt: NOW,
-        score: 0.91,
-      },
+    expect(result.items.map((item) => item.id)).toEqual(['p-plain', 'p1']);
+    expect(result.items[1]).toEqual({
+      id: 'p1',
+      slug: 'pled-merinos',
+      title: 'Плед из мериноса',
+      shopId: 'shop-1',
+      shopSlug: 'anna-shop',
+      shopName: 'Мастерская Анны',
+      priceFromMinor: 450_000,
+      imageUrls: ['https://media.test/pled.webp'],
+      imageThumbUrls: ['https://media.test/pled-thumb.webp'],
+      publishedAt: NOW,
+      score: 0.91,
+    });
+  });
+
+  it('необработанные товары идут первыми и обрезаются по limit', async () => {
+    const { service, repository } = setup();
+    repository.searchByVector.mockResolvedValue([
+      row({ productId: 'p-vec-1', slug: 'vec-1' }),
+      row({ productId: 'p-vec-2', slug: 'vec-2' }),
     ]);
+
+    const result = await service.searchProducts({ q: 'плед', inStock: 'false', limit: 2 });
+
+    expect(result.items.map((item) => item.id)).toEqual(['p-plain', 'p-vec-1']);
   });
 
   it('неизвестная категория — 404 до вызова модели', async () => {

@@ -16,6 +16,24 @@ export function ProductPage() {
     productSlug: string;
   }>();
 
+  // `key` сбрасывает выбранный вариант, фото и состояние корзины при переходе
+  // на другой товар: иначе хуки нового товара унаследуют чужое состояние.
+  return (
+    <ProductView
+      key={`${shopSlug}/${productSlug}`}
+      shopSlug={shopSlug}
+      productSlug={productSlug}
+    />
+  );
+}
+
+function ProductView({
+  shopSlug,
+  productSlug,
+}: {
+  readonly shopSlug: string;
+  readonly productSlug: string;
+}) {
   const card = useQuery({
     queryKey: ['product', shopSlug, productSlug],
     queryFn: () => getProductCard(shopSlug, productSlug),
@@ -23,6 +41,7 @@ export function ProductPage() {
     retry: false,
   });
   const [variantId, setVariantId] = useState<string | null>(null);
+  const [activeImage, setActiveImage] = useState(0);
   const [cartError, setCartError] = useState<unknown>(null);
   const [added, setAdded] = useState(false);
   const session = useSession();
@@ -48,6 +67,8 @@ export function ProductPage() {
     product.variants.find((variant) => variant.id === variantId) ??
     product.variants.find((variant) => variant.isDefault) ??
     product.variants[0];
+  const leadTimeDays = selected?.leadTimeDays ?? product.leadTimeDays;
+  const mainImage = product.imageUrls[activeImage] ?? product.imageUrls[0];
 
   async function addSelected() {
     if (!selected) {
@@ -87,9 +108,9 @@ export function ProductPage() {
       <div className="grid gap-8 lg:grid-cols-2">
         <div className="overflow-hidden rounded-card border border-line bg-paper">
           <div className="aspect-square bg-line/40">
-            {product.imageUrls[0] ? (
+            {mainImage ? (
               <img
-                src={product.imageUrls[0]}
+                src={mainImage}
                 alt={product.title}
                 className="h-full w-full object-cover"
               />
@@ -99,11 +120,26 @@ export function ProductPage() {
               </div>
             )}
           </div>
-          {product.imageUrls.length > 1 ? (
-            <ul className="flex gap-2 p-3">
-              {product.imageUrls.slice(1, 5).map((url) => (
-                <li key={url} className="h-16 w-16 overflow-hidden rounded-card bg-line/40">
-                  <img src={url} alt="" className="h-full w-full object-cover" loading="lazy" />
+          {product.imageUrls.length > 0 ? (
+            <ul className="flex flex-wrap gap-2 p-3">
+              {product.imageUrls.map((url, index) => (
+                <li key={`${url}-${index}`}>
+                  <button
+                    type="button"
+                    aria-label={`Фото ${index + 1}`}
+                    aria-pressed={activeImage === index}
+                    onClick={() => setActiveImage(index)}
+                    className={`h-16 w-16 overflow-hidden rounded-card bg-line/40 ${
+                      activeImage === index ? 'ring-2 ring-ink ring-offset-2 ring-offset-paper' : ''
+                    }`}
+                  >
+                    <img
+                      src={url}
+                      alt=""
+                      className="h-full w-full object-cover"
+                      loading="lazy"
+                    />
+                  </button>
                 </li>
               ))}
             </ul>
@@ -118,7 +154,7 @@ export function ProductPage() {
             </p>
             <p className="text-sm text-muted">
               Категория: {product.category.name}
-              {product.leadTimeDays !== null ? ` · изготовление ${product.leadTimeDays} дн.` : ''}
+              {leadTimeDays !== null ? ` · изготовление ${leadTimeDays} дн.` : ''}
             </p>
           </div>
 

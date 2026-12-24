@@ -21,6 +21,15 @@ export abstract class OrderRepository {
   abstract listByShop(shopId: string): Promise<OrderDetails[]>;
 
   /**
+   * Неоплаченный заказ покупателя, в котором есть хотя бы один из вариантов:
+   * защита от повторного checkout, пока предыдущий заказ ждёт оплаты.
+   */
+  abstract findPendingByBuyerAndVariants(
+    buyerUserId: string,
+    variantIds: readonly string[],
+  ): Promise<{ orderId: string; number: string } | null>;
+
+  /**
    * Условный `UPDATE … WHERE id = $1 AND status = $2`: гонка двух переходов
    * возвращает `false`, а не перезаписывает статус. История пишется в той же транзакции.
    */

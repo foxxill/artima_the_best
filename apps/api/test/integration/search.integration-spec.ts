@@ -4,7 +4,7 @@ import type { Server } from 'node:http';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../../src/app.module.js';
-import { EmbeddingProvider } from '../../src/modules/search/index.js';
+import { EmbeddingProvider, SearchRepository } from '../../src/modules/search/index.js';
 import { PrismaService } from '../../src/shared/database/prisma.service.js';
 import { loadConfig } from '../../src/shared/kernel/config/index.js';
 import { setupApp } from '../../src/shared/kernel/web/setup-app.js';
@@ -95,7 +95,8 @@ async function saveSearchDoc(input: {
   shopId: string;
   published?: boolean;
   hidden?: boolean;
-  vector: number[];
+  /** Нет вектора — документ считается необработанным воркером. */
+  vector?: number[];
 }): Promise<void> {
   const product = await prisma.product.findUniqueOrThrow({
     where: { id: input.productId },
@@ -119,6 +120,10 @@ async function saveSearchDoc(input: {
       publishedAt: new Date('2026-01-01T00:00:00.000Z'),
     },
   });
+
+  if (!input.vector) {
+    return;
+  }
 
   await prisma.$executeRaw`
     INSERT INTO "search"."ProductEmbedding"
@@ -337,6 +342,43 @@ describe('Этап 4: поиск и похожие', () => {
       shopId: shop1Id,
       vector: vectorD,
     });
+
+    // K — опубликован, но вектора ещё нет: должен находиться по словам из названия.
+    const k = await createProduct({
+      key: 'k',
+      shopId: shop1Id,
+      categoryId: childCategoryId,
+      slug: `svecha-k${suffix}`,
+      title: 'Свеча ручной работы',
+      description: 'Воск и фитиль',
+      priceFromMinor: 130_000,
+    });
+    await saveSearchDoc({
+      productId: k,
+      document: 'Свеча ручной работы. Воск и фитиль.',
+      priceFromMinor: 130_000,
+      inStock: true,
+      shopId: shop1Id,
+    });
+
+    // J — та же тема, но вектор уже есть: в текстовую выдачу без вектора не попадает.
+    const j = await createProduct({
+      key: 'j',
+      shopId: hiddenShopId,
+      categoryId: childCategoryId,
+      slug: `svecha-j${suffix}`,
+      title: 'Свеча восковая',
+      description: 'Восковая свеча',
+      priceFromMinor: 140_000,
+    });
+    await saveSearchDoc({
+      productId: j,
+      document: 'Свеча восковая. Воск.',
+      priceFromMinor: 140_000,
+      inStock: true,
+      shopId: hiddenShopId,
+      vector: vectorC,
+    });
   });
 
   afterAll(async () => {
@@ -390,6 +432,31 @@ describe('Этап 4: поиск и похожие', () => {
       `q=${encodeURIComponent('плед')}&category=${otherSlug}&limit=48`,
     ).expect(200);
     expect(other.body.items.map((item: { id: string }) => item.id)).not.toContain(ids.a);
+  });
+
+  it('новый товар без вектора находится по слову из названия до обработки воркером', async () => {
+    provider.nextVector = vectorA;
+
+    const response = await search(`q=${encodeURIComponent('свеча')}&limit=48`).expect(200);
+
+    expect(response.body.degraded).toBe(false);
+    expect(response.body.items[0].id).toBe(ids.k);
+    expect(response.body.items.map((item: { id: string }) => item.id)).toContain(ids.k);
+  });
+
+  it('searchByText с withoutEmbeddingModel отбирает только документы без вектора', async () => {
+    const repository = app.get(SearchRepository);
+    const filters = { shopIds: [shop1Id, hiddenShopId], inStock: false, limit: 24 };
+
+    const plainOnly = await repository.searchByText({
+      ...filters,
+      query: 'свеча',
+      withoutEmbeddingModel: provider.model,
+    });
+    expect(plainOnly.map((row) => row.productId)).toEqual([ids.k]);
+
+    const all = await repository.searchByText({ ...filters, query: 'свеча' });
+    expect(new Set(all.map((row) => row.productId))).toEqual(new Set([ids.k, ids.j]));
   });
 
   it('без AI — FTS по словам и degraded: true, скрытые не находятся', async () => {

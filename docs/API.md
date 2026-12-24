@@ -148,7 +148,9 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 Один checkout создаёт один заказ на мастерскую. Позиции и цены перечитываются из каталога:
 `409 PRICE_CHANGED`, `409 OUT_OF_STOCK`, `409 CART_ITEM_UNAVAILABLE` блокируют оформление.
 Повтор с тем же `Idempotency-Key` и телом возвращает сохранённый ответ, другое тело —
-`409 IDEMPOTENCY_KEY_REUSED`.
+`409 IDEMPOTENCY_KEY_REUSED`. Пока у покупателя есть `PENDING_PAYMENT`-заказ с тем же
+вариантом, новый checkout (даже с новым ключом) возвращает `409 UNPAID_ORDER_EXISTS` с
+`details: { orderId, number }` — после отмены или оплаты повтор проходит.
 
 | Метод | Путь | Доступ |
 |---|---|---|
@@ -208,7 +210,7 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 `CART_ITEM_NOT_FOUND`, `CART_ITEM_UNAVAILABLE`, `CART_EMPTY`,
 `ORDER_NOT_FOUND`, `OUT_OF_STOCK`, `MTO_WITH_ACTIVE_RESERVATIONS`, `STOCK_BELOW_RESERVED`,
 `PRICE_CHANGED`, `IDEMPOTENCY_KEY_REQUIRED`,
-`IDEMPOTENCY_IN_PROGRESS`, `IDEMPOTENCY_KEY_REUSED`,
+`IDEMPOTENCY_IN_PROGRESS`, `IDEMPOTENCY_KEY_REUSED`, `UNPAID_ORDER_EXISTS`,
 `PICKUP_UNAVAILABLE`, `DELIVERY_ADDRESS_REQUIRED`, `DELIVERY_REQUIRED`,
 `DELIVERY_SHOP_MISMATCH`, `DUPLICATE_DELIVERY`, `TRACKING_REQUIRED`,
 `PAYMENT_NOT_FOUND`, `PAYMENT_NOT_REQUIRED`, `CHECKOUT_PAYMENT_FAILED`,

@@ -1,17 +1,27 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { listOrders } from '../../api/orders';
+import type { Order } from '../../api/orders-types';
 import { formatMinor } from '../../lib/money';
 import { ErrorBox, PageLoading } from '../../ui/PageState';
-import { useOrder, usePayOrder } from './queries';
+import { checkoutPosition, findNextUnpaidOrder } from './nextUnpaid';
+import { useOrder, useOrders, usePayOrder } from './queries';
 import { OrderStatusBadge } from './OrderStatusBadge';
 
 /**
  * Демо-экран СБП. Это не отдельный платёжный провайдер: страница вызывает
  * тот же `POST /orders/:id/pay`, а в БД платёж остаётся `provider='fake'`.
+ * Заказы одного checkout оплачиваются по очереди: `key={id}` перемонтирует
+ * экран и пересоздаёт ключи идемпотентности для следующего заказа.
  */
 export function SbpPayPage() {
   const { id } = useParams();
+  return <SbpPayView key={id ?? ''} id={id ?? ''} />;
+}
+
+function SbpPayView({ id }: { readonly id: string }) {
   const order = useOrder(id);
+  const orders = useOrders();
   const pay = usePayOrder();
   const navigate = useNavigate();
   const [error, setError] = useState<unknown>(null);
@@ -31,11 +41,22 @@ export function SbpPayPage() {
   }
 
   const data = order.data;
+  const position = orders.data ? checkoutPosition(orders.data, data) : null;
 
   async function submit(action: 'approve' | 'decline') {
     try {
       await pay.mutateAsync({ orderId: data.id, action, key: idempotencyKeys[action] });
       setError(null);
+      if (action === 'approve') {
+        let next: Order | null = null;
+        try {
+          next = findNextUnpaidOrder(await listOrders(), data);
+        } catch {
+          next = null;
+        }
+        void navigate(next ? `/pay/sbp/${next.id}` : `/orders/${data.id}`);
+        return;
+      }
       void navigate(`/orders/${data.id}`);
     } catch (payError) {
       setError(payError);
@@ -49,6 +70,11 @@ export function SbpPayPage() {
           ← К заказу
         </Link>
         <h1 className="mt-1 font-display text-2xl font-semibold tracking-tight">Оплата через СБП</h1>
+        {position && position.total > 1 ? (
+          <p className="mt-1 text-sm text-muted">
+            Заказ {position.index} из {position.total}
+          </p>
+        ) : null}
         <p className="mt-1 text-sm text-muted">
           Отсканируйте QR-код в приложении банка. Деньги не списываются — это демонстрационный
           режим.

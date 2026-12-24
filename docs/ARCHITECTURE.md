@@ -105,6 +105,8 @@ ESM: относительные импорты только с `.js`; Prisma Cli
   производные раздаёт `GET /api/media/files/*`. Локальный режим — для разработки и одного инстанса.
 - **Поиск** — документ товара (`ProductSearchDoc`) с `document`/`sourceHash`/`sourceVersion`;
   вектор `vector(1024)` (`embed-5-fast`) в `ProductEmbedding`; точный перебор по косинусу;
+  товары без вектора (ещё не обработаны воркером) добираются FTS-выдачей по словам запроса
+  и идут первыми, затем выдача обрезается по `limit`;
   при недоступном AI — FTS `to_tsvector('russian', document)` и `degraded: true`;
   «похожие» считаются по сохранённому вектору, порог — `platform.PlatformSetting.similar_threshold`.
 - **Рекомендации** — сигналы `search.UserInteraction` (`VIEW`/`CART`/`ORDER` = 1/2/3, окно 50

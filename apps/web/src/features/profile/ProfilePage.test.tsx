@@ -43,6 +43,7 @@ const profile: Profile = {
 const order: Order = {
   id: 'o1',
   number: 'HM-2026-000001',
+  checkoutId: 'c1',
   buyerUserId: 'u1',
   shopId: 's1',
   status: 'PAID',
