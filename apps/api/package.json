@@ -29,7 +29,7 @@
     "test:e2e": "vitest run --config vitest.e2e.config.ts",
     "lint": "eslint .",
     "depcruise": "depcruise src --config .dependency-cruiser.cjs",
-    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
+    "typecheck": "prisma generate && tsc --noEmit && tsc -p tsconfig.test.json",
     "check": "npm run lint && npm run depcruise && npm run typecheck && npm run test"
   },
   "dependencies": {
