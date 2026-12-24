@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { CatalogService } from '../../catalog/index.js';
 import type { OrderService } from '../../orders/index.js';
+import type { ShopsService } from '../../shops/index.js';
 import type { UsersService } from '../../users/index.js';
+import { encodeModerationCursor } from '../domain/moderation-cursor.js';
 import { toAuthorName, type ReviewRecord } from '../domain/review.entity.js';
 import type { ReviewRepository } from '../domain/review.repository.js';
 import { ReviewService } from './review.service.js';
@@ -30,11 +32,13 @@ interface Stubs {
   catalog?: Partial<CatalogService>;
   orders?: Partial<OrderService>;
   users?: Partial<UsersService>;
+  shops?: Partial<ShopsService>;
 }
 
 function build(stubs: Stubs = {}) {
   const reviews = {
     listVisibleByProduct: vi.fn(async () => [review()]),
+    listForModeration: vi.fn(async () => ({ rows: [], nextCursor: null })),
     findByAuthorAndProduct: vi.fn(async () => null),
     findById: vi.fn(async () => review()),
     upsert: vi.fn(async (data: Parameters<ReviewRepository['upsert']>[0]) =>
@@ -46,7 +50,9 @@ function build(stubs: Stubs = {}) {
     ...stubs.reviews,
   };
   const catalog = {
-    getListItemsByIds: vi.fn(async (ids: readonly string[]) => ids.map((id) => ({ id }))),
+    getListItemsByIds: vi.fn(async (ids: readonly string[]) =>
+      ids.map((id) => ({ id, title: `Товар ${id}` })),
+    ),
     ...stubs.catalog,
   };
   const orders = {
@@ -57,14 +63,21 @@ function build(stubs: Stubs = {}) {
     getProfile: vi.fn(async () => ({ displayName: 'anna.petrova' })),
     ...stubs.users,
   };
+  const shops = {
+    getShopsByIds: vi.fn(async (ids: readonly string[]) =>
+      ids.map((id) => ({ id, name: `Бренд ${id}` })),
+    ),
+    ...stubs.shops,
+  };
 
   const service = new ReviewService(
     reviews as unknown as ReviewRepository,
     catalog as unknown as CatalogService,
     orders as unknown as OrderService,
     users as unknown as UsersService,
+    shops as unknown as ShopsService,
   );
-  return { service, reviews, catalog, orders, users };
+  return { service, reviews, catalog, orders, users, shops };
 }
 
 describe('toAuthorName', () => {
@@ -270,5 +283,115 @@ describe('ReviewService.hide и restore', () => {
     await expect(
       service.hide('mod-1', 'missing', { internalReason: 'спам' }),
     ).rejects.toMatchObject({ code: 'REVIEW_NOT_FOUND', httpStatus: 404 });
+  });
+});
+
+describe('ReviewService.listForModeration', () => {
+  it('отдаёт названия товара и бренда из портов, последнее событие и курсор страницы', async () => {
+    const page = {
+      rows: [
+        {
+          review: review({ id: 'r1', status: 'HIDDEN' }),
+          lastEvent: {
+            id: 'e1',
+            reviewId: 'r1',
+            action: 'HIDE' as const,
+            internalReason: 'спам',
+            publicMessage: 'Нарушение правил',
+            actorUserId: 'mod-1',
+            createdAt: NOW,
+          },
+        },
+      ],
+      nextCursor: 'cursor-1',
+    };
+    const { service, reviews, catalog, shops } = build({
+      reviews: { listForModeration: vi.fn(async () => page) },
+    });
+
+    const list = await service.listForModeration({ status: 'HIDDEN', limit: 20 });
+
+    expect(reviews.listForModeration).toHaveBeenCalledWith({ status: 'HIDDEN', limit: 20 });
+    expect(catalog.getListItemsByIds).toHaveBeenCalledWith(['p1']);
+    expect(shops.getShopsByIds).toHaveBeenCalledWith(['shop-1']);
+    expect(list).toEqual({
+      items: [
+        {
+          id: 'r1',
+          productId: 'p1',
+          productTitle: 'Товар p1',
+          shopId: 'shop-1',
+          shopName: 'Бренд shop-1',
+          authorName: 'A.',
+          rating: 5,
+          text: 'Отличная вещь',
+          status: 'HIDDEN',
+          createdAt: NOW,
+          updatedAt: NOW,
+          lastEvent: {
+            action: 'HIDE',
+            internalReason: 'спам',
+            publicMessage: 'Нарушение правил',
+            actorUserId: 'mod-1',
+            createdAt: NOW,
+          },
+        },
+      ],
+      nextCursor: 'cursor-1',
+    });
+  });
+
+  it('скрытый товар и неизвестный бренд дают null в названиях', async () => {
+    const { service } = build({
+      reviews: {
+        listForModeration: vi.fn(async () => ({
+          rows: [{ review: review({ status: 'HIDDEN' }), lastEvent: null }],
+          nextCursor: null,
+        })),
+      },
+      catalog: { getListItemsByIds: vi.fn(async () => []) },
+      shops: { getShopsByIds: vi.fn(async () => []) },
+    });
+
+    const list = await service.listForModeration({ status: 'HIDDEN', limit: 20 });
+
+    expect(list.items[0]).toMatchObject({
+      productTitle: null,
+      shopName: null,
+      lastEvent: null,
+    });
+  });
+
+  it('валидный курсор декодируется и уходит в репозиторий', async () => {
+    const { service, reviews } = build();
+    const cursor = encodeModerationCursor({ updatedAt: NOW, id: 'review-12345678' });
+
+    await service.listForModeration({ status: 'VISIBLE', cursor, limit: 5 });
+
+    expect(reviews.listForModeration).toHaveBeenCalledWith({
+      status: 'VISIBLE',
+      cursor: { updatedAt: NOW, id: 'review-12345678' },
+      limit: 5,
+    });
+  });
+
+  it('некорректный курсор — 422 INVALID_CURSOR без запроса к репозиторию', async () => {
+    const { service, reviews } = build();
+
+    await expect(
+      service.listForModeration({ status: 'HIDDEN', cursor: 'not-a-cursor', limit: 20 }),
+    ).rejects.toMatchObject({ code: 'INVALID_CURSOR', httpStatus: 422 });
+    expect(reviews.listForModeration).not.toHaveBeenCalled();
+  });
+
+  it('пустая страница не ходит в порты названий', async () => {
+    const { service, catalog, shops } = build();
+
+    expect(await service.listForModeration({ status: 'HIDDEN', limit: 20 })).toEqual({
+      items: [],
+      nextCursor: null,
+    });
+    expect(catalog.getListItemsByIds).not.toHaveBeenCalled();
+    expect(shops.getShopsByIds).not.toHaveBeenCalled();
   });
 });

@@ -2,7 +2,9 @@ import { Injectable } from '@nestjs/common';
 import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
 import { CatalogService } from '../../catalog/index.js';
 import { OrderService } from '../../orders/index.js';
+import { ShopsService } from '../../shops/index.js';
 import { UsersService } from '../../users/index.js';
+import { decodeModerationCursor } from '../domain/moderation-cursor.js';
 import {
   assertReviewModerationNotes,
   toAuthorName,
@@ -11,7 +13,11 @@ import {
   type ReviewStatus,
 } from '../domain/review.entity.js';
 import { ReviewRepository } from '../domain/review.repository.js';
-import type { ReviewModerationBody, UpsertReviewBody } from './dto/review.dto.js';
+import type {
+  AdminReviewListQueryBody,
+  ReviewModerationBody,
+  UpsertReviewBody,
+} from './dto/review.dto.js';
 
 /** Публичный отзыв: без автора-аккаунта, заказа и служебных полей. */
 export interface ReviewView {
@@ -44,6 +50,40 @@ export interface ReviewEligibility {
 /** Отзыв в ответе модерации: полные поля для админских действий. */
 export type AdminReviewView = ReviewRecord;
 
+/** Последнее решение модератора в списке админки: кто, когда и почему. */
+export interface AdminReviewEventView {
+  readonly action: ReviewAction;
+  readonly internalReason: string | null;
+  readonly publicMessage: string | null;
+  readonly actorUserId: string;
+  readonly createdAt: Date;
+}
+
+/**
+ * Отзыв в списке модерации (этап 3 «Демо v2»): названия товара и бренда приходят
+ * из публичных портов `catalog`/`shops`, поэтому для скрытого товара — `null`.
+ */
+export interface AdminReviewListItem {
+  readonly id: string;
+  readonly productId: string;
+  readonly productTitle: string | null;
+  readonly shopId: string;
+  readonly shopName: string | null;
+  readonly authorName: string;
+  readonly rating: number;
+  readonly text: string | null;
+  readonly status: ReviewStatus;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+  readonly lastEvent: AdminReviewEventView | null;
+}
+
+/** Страница списка модерации: keyset-курсор по `updatedAt DESC, id DESC`. */
+export interface AdminReviewList {
+  readonly items: readonly AdminReviewListItem[];
+  readonly nextCursor: string | null;
+}
+
 /**
  * Отзывы покупателей (этап 9 «Демо v1»): отзыв доступен только после получения
  * заказа, один на пару автор + товар; скрытый модератором не входит в выдачу и
@@ -56,6 +96,7 @@ export class ReviewService {
     private readonly catalog: CatalogService,
     private readonly orders: OrderService,
     private readonly users: UsersService,
+    private readonly shops: ShopsService,
   ) {}
 
   async list(productId: string): Promise<ReviewList> {
@@ -130,6 +171,61 @@ export class ReviewService {
     body: ReviewModerationBody,
   ): Promise<AdminReviewView> {
     return this.moderate(adminUserId, reviewId, 'RESTORE', body);
+  }
+
+  /**
+   * Список отзывов для модерации (этап 3 «Демо v2»): скрытые по умолчанию.
+   * Названия товара и бренда берутся через публичные порты, чужих таблиц не читаем:
+   * скрытый или удалённый товар даёт `productTitle: null`.
+   */
+  async listForModeration(query: AdminReviewListQueryBody): Promise<AdminReviewList> {
+    const cursor = query.cursor ? decodeModerationCursor(query.cursor) : undefined;
+    if (query.cursor && !cursor) {
+      throw DomainError.validation('INVALID_CURSOR', 'Некорректный курсор страницы');
+    }
+
+    const page = await this.reviews.listForModeration({
+      status: query.status,
+      ...(cursor ? { cursor } : {}),
+      limit: query.limit,
+    });
+    if (page.rows.length === 0) {
+      return { items: [], nextCursor: page.nextCursor };
+    }
+
+    const productIds = [...new Set(page.rows.map((row) => row.review.productId))];
+    const shopIds = [...new Set(page.rows.map((row) => row.review.shopId))];
+    const [products, shops] = await Promise.all([
+      this.catalog.getListItemsByIds(productIds),
+      shopIds.length > 0 ? this.shops.getShopsByIds(shopIds) : Promise.resolve([]),
+    ]);
+    const titleById = new Map(products.map((product) => [product.id, product.title]));
+    const shopNameById = new Map(shops.map((shop) => [shop.id, shop.name]));
+
+    const items = page.rows.map(({ review, lastEvent }): AdminReviewListItem => ({
+      id: review.id,
+      productId: review.productId,
+      productTitle: titleById.get(review.productId) ?? null,
+      shopId: review.shopId,
+      shopName: shopNameById.get(review.shopId) ?? null,
+      authorName: review.authorName,
+      rating: review.rating,
+      text: review.text,
+      status: review.status,
+      createdAt: review.createdAt,
+      updatedAt: review.updatedAt,
+      lastEvent: lastEvent
+        ? {
+            action: lastEvent.action,
+            internalReason: lastEvent.internalReason,
+            publicMessage: lastEvent.publicMessage,
+            actorUserId: lastEvent.actorUserId,
+            createdAt: lastEvent.createdAt,
+          }
+        : null,
+    }));
+
+    return { items, nextCursor: page.nextCursor };
   }
 
   private async moderate(

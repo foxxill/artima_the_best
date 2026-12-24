@@ -51,6 +51,7 @@ function product(overrides: Partial<ProductWithVariants> = {}): ProductWithVaria
     imageUrls: [],
     imageCardUrls: [],
     imageThumbUrls: [],
+    imageMediaIds: [],
     status: 'PUBLISHED',
     isHidden: false,
     moderationHiddenAt: null,

@@ -45,6 +45,9 @@ export abstract class SearchRepository {
   /** Проекция категорий для фильтра поиска; обновляется снимком из `catalog`. */
   abstract applyCategories(categories: readonly CategorySearchSnapshot[]): Promise<void>;
 
+  /** Удалённые в `catalog` категории убираются из фильтра поиска по slug (этап 4 «Демо v2»). */
+  abstract removeCategories(slugs: readonly string[]): Promise<void>;
+
   /** Удаление товара из поиска (товар удалён в `catalog`). */
   abstract removeProjection(productId: string): Promise<void>;
 

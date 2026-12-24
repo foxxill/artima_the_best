@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '../../../generated/prisma/client.js';
 import { isUniqueViolation } from '../../../shared/database/prisma-errors.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
@@ -7,7 +8,16 @@ import {
   type AccountCredentials,
   type CreateAccountInput,
 } from '../domain/account.repository.js';
-import type { Account, AccountStatus, Role, StaffRole } from '../domain/account.entity.js';
+import type {
+  Account,
+  AccountCursor,
+  AccountStatus,
+  AdminAccount,
+  AdminAccountListQuery,
+  AdminAccountStatus,
+  Role,
+  StaffRole,
+} from '../domain/account.entity.js';
 import { STAFF_ROLES } from '../domain/account.entity.js';
 
 interface AccountRow {
@@ -16,6 +26,7 @@ interface AccountRow {
   passwordHash: string | null;
   status: string;
   lastLoginAt: Date | null;
+  createdAt: Date;
   roles: { role: string }[];
 }
 
@@ -127,6 +138,61 @@ export class PrismaAccountRepository extends AccountRepository {
     });
     return toAccount(row);
   }
+
+  async listForAdmin(
+    query: AdminAccountListQuery,
+  ): Promise<{ readonly items: AdminAccount[]; readonly nextCursor: AccountCursor | null }> {
+    const where: Prisma.AccountWhereInput = {
+      ...(query.q ? { email: { contains: query.q, mode: 'insensitive' } } : {}),
+      ...(query.status ? { status: query.status } : {}),
+      ...(query.role ? { roles: { some: { role: query.role } } } : {}),
+      ...(query.cursor
+        ? {
+            OR: [
+              { createdAt: { lt: query.cursor.createdAt } },
+              { createdAt: query.cursor.createdAt, id: { lt: query.cursor.id } },
+            ],
+          }
+        : {}),
+    };
+
+    const rows = await this.prisma.account.findMany({
+      where,
+      include: { roles: { select: { role: true } } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: query.limit + 1,
+    });
+
+    const page = rows.slice(0, query.limit);
+    const last = page.at(-1);
+    return {
+      items: page.map(toAdminAccount),
+      nextCursor:
+        rows.length > query.limit && last
+          ? { createdAt: last.createdAt, id: last.id }
+          : null,
+    };
+  }
+
+  async findForAdmin(id: string): Promise<AdminAccount | null> {
+    const row = await this.prisma.account.findUnique({
+      where: { id },
+      include: { roles: { select: { role: true } } },
+    });
+    return row ? toAdminAccount(row) : null;
+  }
+
+  async setStatus(id: string, status: AdminAccountStatus): Promise<AdminAccount | null> {
+    // `DELETED` не реактивируется: условие защищает и от гонки с удалением.
+    const result = await this.prisma.account.updateMany({
+      where: { id, status: { not: 'DELETED' } },
+      data: { status },
+    });
+    if (result.count === 0) {
+      return null;
+    }
+    return this.findForAdmin(id);
+  }
 }
 
 function toAccount(row: AccountRow): Account {
@@ -137,4 +203,8 @@ function toAccount(row: AccountRow): Account {
     roles: row.roles.map((item) => item.role as Role),
     lastLoginAt: row.lastLoginAt,
   };
+}
+
+function toAdminAccount(row: AccountRow): AdminAccount {
+  return { ...toAccount(row), createdAt: row.createdAt };
 }

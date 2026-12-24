@@ -9,6 +9,19 @@ export const upsertReviewSchema = z.object({
 export type UpsertReviewBody = z.infer<typeof upsertReviewSchema>;
 
 /**
+ * Список отзывов для модерации (этап 3 «Демо v2»): по умолчанию скрытые —
+ * именно их модератор возвращает на витрину. Курсор keyset-пагинации
+ * проверяет сервис (`422 INVALID_CURSOR`).
+ */
+export const adminReviewListQuerySchema = z.object({
+  status: z.enum(['HIDDEN', 'VISIBLE']).default('HIDDEN'),
+  cursor: z.string().trim().min(1).max(200).optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+
+export type AdminReviewListQueryBody = z.infer<typeof adminReviewListQuerySchema>;
+
+/**
  * Решение модератора по отзыву: обязательность внутренней причины проверяет домен
  * (`422 MODERATION_REASON_REQUIRED`), публичное сообщение необязательно.
  */

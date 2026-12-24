@@ -1,10 +1,13 @@
-export type OrderStatus =
-  | 'PENDING_PAYMENT'
-  | 'PAID'
-  | 'SHIPPED'
-  | 'COMPLETED'
-  | 'CANCELLED'
-  | 'REFUNDED';
+export const ORDER_STATUSES = [
+  'PENDING_PAYMENT',
+  'PAID',
+  'SHIPPED',
+  'COMPLETED',
+  'CANCELLED',
+  'REFUNDED',
+] as const;
+
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
 export type CheckoutStatus = 'PENDING' | 'COMPLETED' | 'FAILED';
 export type ActorType = 'BUYER' | 'SELLER' | 'ADMIN' | 'SYSTEM';
@@ -86,6 +89,40 @@ export interface OrderRecord {
 export interface OrderDetails extends OrderRecord {
   readonly items: readonly OrderItemRecord[];
   readonly history: readonly OrderStatusHistoryRecord[];
+}
+
+/**
+ * Заказ в админском списке (этап 6 «Демо v2»): без позиций и истории,
+ * только снимок контактов покупателя и ключевые даты жизненного цикла.
+ */
+export interface AdminOrderSummary {
+  readonly id: string;
+  readonly number: string;
+  readonly status: OrderStatus;
+  readonly totalMinor: number;
+  readonly shopId: string;
+  readonly buyerUserId: string;
+  readonly buyerContacts: BuyerContacts | null;
+  readonly createdAt: Date;
+  readonly paidAt: Date | null;
+  readonly shippedAt: Date | null;
+  readonly completedAt: Date | null;
+}
+
+/** Keyset-позиция списка заказов: порядок `createdAt DESC, id DESC`. */
+export interface AdminOrderCursor {
+  readonly createdAt: Date;
+  readonly id: string;
+}
+
+export interface AdminOrderListQuery {
+  /** Подстрока номера заказа, регистронезависимо. */
+  readonly q?: string;
+  readonly status?: OrderStatus;
+  readonly shopId?: string;
+  readonly buyerUserId?: string;
+  readonly cursor?: AdminOrderCursor;
+  readonly limit: number;
 }
 
 export interface CheckoutRecord {

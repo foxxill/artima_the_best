@@ -1,6 +1,12 @@
 export { OrdersModule } from './orders.module.js';
+export { AdminOrderService } from './application/admin-order.service.js';
 export { CheckoutService } from './application/checkout.service.js';
 export { OrderService } from './application/order.service.js';
+export type {
+  AdminOrderList,
+  AdminOrderListItem,
+} from './application/admin-order.service.js';
+export type { AdminOrdersQuery } from './application/dto/admin-orders.dto.js';
 export type {
   CheckoutOrderView,
   CheckoutResponse,
@@ -19,6 +25,9 @@ export type {
 } from './domain/ports/payment-provider.port.js';
 export type {
   ActorType,
+  AdminOrderCursor,
+  AdminOrderListQuery,
+  AdminOrderSummary,
   BuyerContacts,
   CheckoutRecord,
   CheckoutStatus,

@@ -6,8 +6,24 @@ export {
   setAuthCookie,
   setAuthCookies,
 } from './presentation/auth-cookie.js';
-export type { Account, AccountStatus, Role } from './domain/account.entity.js';
+export type {
+  Account,
+  AccountStatus,
+  AdminAccount,
+  AdminAccountStatus,
+  Role,
+} from './domain/account.entity.js';
 export type { AuthUser } from './domain/auth-user.js';
+export type {
+  AdminAccountDetailView,
+  AdminAccountList,
+  AdminAccountProfileView,
+} from './application/admin-account.service.js';
+export { AdminAccountService } from './application/admin-account.service.js';
+export type {
+  ListAdminAccountsQuery,
+  SetAccountStatusBody,
+} from './application/dto/admin-accounts.dto.js';
 export type {
   AuthResponse,
   MeResponse,

@@ -32,6 +32,29 @@ export interface UpsertReviewData {
   readonly text: string | null;
 }
 
+/** Событие модерации в хранилище: причина и публичное сообщение решения. */
+export interface ReviewModerationEventRecord {
+  readonly id: string;
+  readonly reviewId: string;
+  readonly action: ReviewAction;
+  readonly internalReason: string | null;
+  readonly publicMessage: string | null;
+  readonly actorUserId: string;
+  readonly createdAt: Date;
+}
+
+/** Отзыв в списке модерации вместе с последним решением (этап 3 «Демо v2»). */
+export interface ModerationReviewRecord {
+  readonly review: ReviewRecord;
+  readonly lastEvent: ReviewModerationEventRecord | null;
+}
+
+/** Ключ keyset-курсора списка модерации: порядок `updatedAt DESC, id DESC`. */
+export interface ModerationCursor {
+  readonly updatedAt: Date;
+  readonly id: string;
+}
+
 /**
  * Публичное имя автора: первая буква отображаемого имени заглавная и точка.
  * `anna.petrova@example.com` → `A.` (этап 9 «Демо v1»).

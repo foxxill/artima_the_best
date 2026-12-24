@@ -1,5 +1,8 @@
 import type { DbTransaction } from '../../../shared/kernel/persistence/transaction.js';
 import type {
+  AdminOrderCursor,
+  AdminOrderListQuery,
+  AdminOrderSummary,
   CreateCheckoutData,
   OrderDetails,
   OrderRecord,
@@ -25,6 +28,11 @@ export abstract class OrderRepository {
   abstract listByBuyer(buyerUserId: string): Promise<OrderDetails[]>;
 
   abstract listByShop(shopId: string): Promise<OrderDetails[]>;
+
+  /** Список всех заказов площадки для админки (этап 6 «Демо v2»), keyset `createdAt DESC, id`. */
+  abstract listForAdmin(
+    query: AdminOrderListQuery,
+  ): Promise<{ readonly items: AdminOrderSummary[]; readonly nextCursor: AdminOrderCursor | null }>;
 
   /**
    * Последний `COMPLETED`-заказ покупателя с этим товаром: `completedAt DESC

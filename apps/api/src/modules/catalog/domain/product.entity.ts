@@ -51,6 +51,11 @@ export interface Product {
 
 export interface ProductWithVariants extends Product {
   readonly variants: readonly ProductVariant[];
+  /**
+   * Загруженные файлы (`media`) в порядке галереи: внешние ссылки не входят.
+   * Нужны кабинету бренда, чтобы редактировать галерею без потери привязок.
+   */
+  readonly imageMediaIds: readonly string[];
 }
 
 /** Событие модерации товара: причина и сообщение хранятся вместе с действием. */

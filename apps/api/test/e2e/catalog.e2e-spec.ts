@@ -415,6 +415,19 @@ describe('Этап 2: каталог, листинг, публикация', () 
     expect(own.body.map((item: { slug: string }) => item.slug)).toEqual(['pled-a']);
   });
 
+  it('ответ продавца отдаёт imageMediaIds, а внешние ссылки заменяются отдельно', async () => {
+    const updated = await seller1
+      .patch(`/api/seller/products/${productIds['pled-a']}`)
+      .send({ imageUrls: ['https://example.com/photo.png'] })
+      .expect(200);
+    expect(updated.body.imageMediaIds).toEqual([]);
+    expect(updated.body.imageUrls).toEqual(['https://example.com/photo.png']);
+
+    const mine = await seller1.get('/api/seller/products').expect(200);
+    const listed = mine.body.find((item: { id: string }) => item.id === productIds['pled-a']);
+    expect(listed.imageMediaIds).toEqual([]);
+  });
+
   it('остаток управляет выдачей «в наличии», безлимит разрешён без резервов', async () => {
     const mine = await seller1.get('/api/seller/products').expect(200);
     const product = (mine.body as Array<{ id: string; slug: string; variants: Array<{ id: string }> }>).find(

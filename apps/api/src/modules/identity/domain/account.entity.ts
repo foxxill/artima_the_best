@@ -19,6 +19,11 @@ export const ACCOUNT_STATUSES = ['ACTIVE', 'BLOCKED', 'DELETED'] as const;
 
 export type AccountStatus = (typeof ACCOUNT_STATUSES)[number];
 
+/** Целевые статусы админской блокировки: `DELETED` не реактивируется (этап 5 «Демо v2»). */
+export const ADMIN_ACCOUNT_STATUSES = ['ACTIVE', 'BLOCKED'] as const;
+
+export type AdminAccountStatus = (typeof ADMIN_ACCOUNT_STATUSES)[number];
+
 /** Публичная проекция аккаунта: хеш пароля живёт отдельно в `AccountCredentials`. */
 export interface Account {
   readonly id: string;
@@ -26,4 +31,24 @@ export interface Account {
   readonly status: AccountStatus;
   readonly roles: readonly Role[];
   readonly lastLoginAt: Date | null;
+}
+
+/** Аккаунт в админке: дополнительно дата регистрации для списка и карточки. */
+export interface AdminAccount extends Account {
+  readonly createdAt: Date;
+}
+
+/** Keyset-позиция списка аккаунтов: порядок `createdAt DESC, id DESC`. */
+export interface AccountCursor {
+  readonly createdAt: Date;
+  readonly id: string;
+}
+
+export interface AdminAccountListQuery {
+  /** Подстрока email, регистронезависимо. */
+  readonly q?: string;
+  readonly status?: AccountStatus;
+  readonly role?: Role;
+  readonly cursor?: AccountCursor;
+  readonly limit: number;
 }

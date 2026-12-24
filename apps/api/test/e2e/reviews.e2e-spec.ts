@@ -33,6 +33,8 @@ let shopId = '';
 let productId = '';
 let variantId = '';
 let annaReviewId = '';
+let otherReviewId = '';
+let moderatorUserId = '';
 const accountIds: string[] = [];
 const orderIds: string[] = [];
 const checkoutIds: string[] = [];
@@ -90,6 +92,7 @@ describe('Этап 9: отзывы', () => {
     );
 
     // Роли читаются из БД: cookie перевыпускать не нужно.
+    moderatorUserId = moderatorSession.userId;
     await prisma.accountRole.createMany({
       data: [{ accountId: moderatorSession.userId, role: 'MODERATOR' }],
     });
@@ -236,6 +239,7 @@ describe('Этап 9: отзывы', () => {
       .send({ rating: 5, text: 'Тоже понравилось' })
       .expect(200);
     expect(second.body).toMatchObject({ authorName: 'B.', rating: 5, status: 'VISIBLE' });
+    otherReviewId = second.body.id as string;
 
     const beforeHide = await request(server)
       .get(`/api/products/${productId}/reviews`)
@@ -303,6 +307,99 @@ describe('Этап 9: отзывы', () => {
       .send({ internalReason: 'спам' })
       .expect(404);
     expect(missing.body.code).toBe('REVIEW_NOT_FOUND');
+  });
+
+  it('список модерации: права, скрытые по умолчанию, курсор и возврат из списка', async () => {
+    await request(server).get('/api/admin/reviews').expect(401);
+    await buyer.get('/api/admin/reviews').expect(403);
+
+    const badStatus = await moderator.get('/api/admin/reviews?status=DELETED').expect(422);
+    expect(badStatus.body.code).toBe('VALIDATION_ERROR');
+
+    const badCursor = await moderator.get('/api/admin/reviews?cursor=not-a-cursor').expect(422);
+    expect(badCursor.body.code).toBe('INVALID_CURSOR');
+
+    await moderator
+      .post(`/api/admin/reviews/${annaReviewId}/hide`)
+      .send({ internalReason: 'повторное скрытие' })
+      .expect(201);
+    await moderator
+      .post(`/api/admin/reviews/${otherReviewId}/hide`)
+      .send({ internalReason: 'спам в отзыве' })
+      .expect(201);
+
+    // По умолчанию список отдаёт скрытые; `limit=1` проверяет keyset-курсор.
+    const firstPage = await moderator.get('/api/admin/reviews?limit=1').expect(200);
+    expect(firstPage.body.items).toHaveLength(1);
+    expect(typeof firstPage.body.nextCursor).toBe('string');
+    const secondPage = await moderator
+      .get(
+        `/api/admin/reviews?limit=1&cursor=${encodeURIComponent(firstPage.body.nextCursor as string)}`,
+      )
+      .expect(200);
+    expect(secondPage.body.items).toHaveLength(1);
+    expect(secondPage.body.nextCursor).toBeNull();
+
+    const hiddenItems = [
+      ...(firstPage.body.items as Array<Record<string, unknown>>),
+      ...(secondPage.body.items as Array<Record<string, unknown>>),
+    ];
+    expect(hiddenItems.map((item) => item.id).sort()).toEqual(
+      [annaReviewId, otherReviewId].sort(),
+    );
+    const anna = hiddenItems.find((item) => item.id === annaReviewId);
+    expect(anna).toMatchObject({
+      productId,
+      productTitle: 'Ваза для отзывов',
+      shopId,
+      shopName: 'Мастерская отзывов',
+      authorName: 'A.',
+      rating: 3,
+      text: 'Правка скрытого отзыва',
+      status: 'HIDDEN',
+    });
+    expect(anna).not.toHaveProperty('authorUserId');
+    expect(anna).not.toHaveProperty('orderId');
+    expect(anna?.lastEvent).toMatchObject({
+      action: 'HIDE',
+      internalReason: 'повторное скрытие',
+      publicMessage: null,
+      actorUserId: moderatorUserId,
+    });
+
+    const visibleBefore = await moderator.get('/api/admin/reviews?status=VISIBLE').expect(200);
+    const visibleBeforeIds = (visibleBefore.body.items as Array<{ id: string }>).map(
+      (item) => item.id,
+    );
+    expect(visibleBeforeIds).not.toContain(annaReviewId);
+    expect(visibleBeforeIds).not.toContain(otherReviewId);
+
+    await moderator
+      .post(`/api/admin/reviews/${otherReviewId}/restore`)
+      .send({ internalReason: 'ошибка модератора' })
+      .expect(201);
+
+    const hiddenAfter = await moderator.get('/api/admin/reviews').expect(200);
+    const hiddenAfterIds = (hiddenAfter.body.items as Array<{ id: string }>).map(
+      (item) => item.id,
+    );
+    expect(hiddenAfterIds).toContain(annaReviewId);
+    expect(hiddenAfterIds).not.toContain(otherReviewId);
+
+    const visibleAfter = await moderator.get('/api/admin/reviews?status=VISIBLE').expect(200);
+    const other = (visibleAfter.body.items as Array<Record<string, unknown>>).find(
+      (item) => item.id === otherReviewId,
+    );
+    expect(other).toMatchObject({
+      status: 'VISIBLE',
+      lastEvent: { action: 'RESTORE', internalReason: 'ошибка модератора' },
+    });
+
+    // Возвращаем второй отзыв в витрину, чтобы следующие проверки шли по чистому состоянию.
+    await moderator
+      .post(`/api/admin/reviews/${annaReviewId}/restore`)
+      .send({ internalReason: 'проверка завершена' })
+      .expect(201);
   });
 
   it('валидация оценки и текста, скрытый товар не показывает отзывы', async () => {

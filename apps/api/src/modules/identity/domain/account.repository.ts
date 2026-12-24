@@ -1,4 +1,12 @@
-import type { Account, Role, StaffRole } from './account.entity.js';
+import type {
+  Account,
+  AccountCursor,
+  AdminAccount,
+  AdminAccountListQuery,
+  AdminAccountStatus,
+  Role,
+  StaffRole,
+} from './account.entity.js';
 
 export interface CreateAccountInput {
   readonly email: string;
@@ -39,4 +47,17 @@ export abstract class AccountRepository {
     roles: readonly StaffRole[],
     actorUserId: string,
   ): Promise<Account>;
+
+  /** Список аккаунтов для админки (этап 5 «Демо v2»): фильтры и keyset `createdAt DESC, id`. */
+  abstract listForAdmin(
+    query: AdminAccountListQuery,
+  ): Promise<{ readonly items: AdminAccount[]; readonly nextCursor: AccountCursor | null }>;
+
+  abstract findForAdmin(id: string): Promise<AdminAccount | null>;
+
+  /**
+   * Меняет статус на `ACTIVE` или `BLOCKED`. `DELETED` не трогается: `null`, если
+   * аккаунта нет или он удалён.
+   */
+  abstract setStatus(id: string, status: AdminAccountStatus): Promise<AdminAccount | null>;
 }

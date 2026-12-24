@@ -36,6 +36,11 @@ export class SearchProjection {
     return this.search.applyCategories(categories);
   }
 
+  /** Убирает из фильтра поиска категории, удалённые в `catalog` (этап 4 «Демо v2»). */
+  removeCategories(slugs: readonly string[]): Promise<void> {
+    return this.search.removeCategories(slugs);
+  }
+
   remove(productId: string): Promise<void> {
     return this.search.removeProjection(productId);
   }

@@ -1,5 +1,14 @@
 export { CatalogModule } from './catalog.module.js';
 export { CatalogService } from './application/catalog.service.js';
+export { AdminCategoryService } from './application/admin-category.service.js';
+export type {
+  AdminCategoryNode,
+  AdminCategoryView,
+} from './application/admin-category.service.js';
+export type {
+  CreateCategoryBody,
+  UpdateCategoryBody,
+} from './application/dto/admin-category.dto.js';
 export { ProductModerationService } from './application/product-moderation.service.js';
 export type { ProductCard } from './application/catalog.service.js';
 export type {

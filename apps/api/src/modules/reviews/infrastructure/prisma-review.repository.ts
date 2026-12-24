@@ -1,11 +1,18 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
+import { encodeModerationCursor } from '../domain/moderation-cursor.js';
 import type {
+  ReviewModerationEventRecord,
   ReviewRecord,
   ReviewStatus,
   UpsertReviewData,
 } from '../domain/review.entity.js';
-import { ReviewRepository, type ReviewModerationData } from '../domain/review.repository.js';
+import {
+  ReviewRepository,
+  type ModerationReviewPage,
+  type ModerationReviewQuery,
+  type ReviewModerationData,
+} from '../domain/review.repository.js';
 
 interface ReviewRow {
   id: string;
@@ -21,6 +28,16 @@ interface ReviewRow {
   updatedAt: Date;
 }
 
+interface ModerationEventRow {
+  id: string;
+  reviewId: string;
+  action: string;
+  internalReason: string | null;
+  publicMessage: string | null;
+  actorUserId: string;
+  createdAt: Date;
+}
+
 @Injectable()
 export class PrismaReviewRepository extends ReviewRepository {
   constructor(private readonly prisma: PrismaService) {
@@ -33,6 +50,44 @@ export class PrismaReviewRepository extends ReviewRepository {
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
     return rows.map(toReview);
+  }
+
+  async listForModeration(query: ModerationReviewQuery): Promise<ModerationReviewPage> {
+    const { cursor } = query;
+    const rows = await this.prisma.review.findMany({
+      where: {
+        status: query.status,
+        // Keyset по паре `(updatedAt, id)`: отзывы с одинаковым временем правки не теряются.
+        ...(cursor
+          ? {
+              OR: [
+                { updatedAt: { lt: cursor.updatedAt } },
+                { updatedAt: cursor.updatedAt, id: { lt: cursor.id } },
+              ],
+            }
+          : {}),
+      },
+      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+      take: query.limit + 1,
+      include: {
+        events: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1 },
+      },
+    });
+
+    const page = rows.slice(0, query.limit);
+    const last = page.at(-1);
+    const hasMore = rows.length > query.limit;
+
+    return {
+      rows: page.map((row) => ({
+        review: toReview(row),
+        lastEvent: row.events[0] ? toModerationEvent(row.events[0]) : null,
+      })),
+      nextCursor:
+        hasMore && last
+          ? encodeModerationCursor({ updatedAt: last.updatedAt, id: last.id })
+          : null,
+    };
   }
 
   async findByAuthorAndProduct(
@@ -105,6 +160,18 @@ export class PrismaReviewRepository extends ReviewRepository {
       return row ? toReview(row) : null;
     });
   }
+}
+
+function toModerationEvent(row: ModerationEventRow): ReviewModerationEventRecord {
+  return {
+    id: row.id,
+    reviewId: row.reviewId,
+    action: row.action === 'RESTORE' ? 'RESTORE' : 'HIDE',
+    internalReason: row.internalReason,
+    publicMessage: row.publicMessage,
+    actorUserId: row.actorUserId,
+    createdAt: row.createdAt,
+  };
 }
 
 function toReview(row: ReviewRow): ReviewRecord {

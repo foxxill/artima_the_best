@@ -1,4 +1,4 @@
-import { Body, Controller, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '../../../shared/kernel/web/auth/auth.guard.js';
 import { CurrentPrincipal } from '../../../shared/kernel/web/auth/current-principal.decorator.js';
 import type { AuthenticatedPrincipal } from '../../../shared/kernel/web/auth/principal.js';
@@ -6,17 +6,33 @@ import { Roles } from '../../../shared/kernel/web/auth/roles.decorator.js';
 import { RolesGuard } from '../../../shared/kernel/web/auth/roles.guard.js';
 import { ZodValidationPipe } from '../../../shared/kernel/web/zod-validation.pipe.js';
 import {
+  adminReviewListQuerySchema,
   reviewModerationSchema,
+  type AdminReviewListQueryBody,
   type ReviewModerationBody,
 } from '../application/dto/review.dto.js';
-import { ReviewService, type AdminReviewView } from '../application/review.service.js';
+import {
+  ReviewService,
+  type AdminReviewList,
+  type AdminReviewView,
+} from '../application/review.service.js';
 
-/** Модерация отзывов: скрытие и возврат доступны `ADMIN` и `MODERATOR`. */
+/**
+ * Модерация отзывов: список скрытых/видимых и возврат доступны `ADMIN` и `MODERATOR`
+ * (этап 3 «Демо v2»).
+ */
 @Controller('admin/reviews')
 @UseGuards(AuthGuard, RolesGuard)
 @Roles('ADMIN', 'MODERATOR')
 export class AdminReviewsController {
   constructor(private readonly reviews: ReviewService) {}
+
+  @Get()
+  list(
+    @Query(new ZodValidationPipe(adminReviewListQuerySchema)) query: AdminReviewListQueryBody,
+  ): Promise<AdminReviewList> {
+    return this.reviews.listForModeration(query);
+  }
 
   @Post(':id/hide')
   hide(

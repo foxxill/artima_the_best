@@ -1,6 +1,7 @@
 import { Global, Module } from '@nestjs/common';
 import { AccessTokenVerifier } from '../../shared/kernel/web/auth/principal.js';
 import { UsersModule } from '../users/index.js';
+import { AdminAccountService } from './application/admin-account.service.js';
 import { AuthService } from './application/auth.service.js';
 import { LoginUseCase } from './application/login.use-case.js';
 import { RegisterUseCase } from './application/register.use-case.js';
@@ -14,6 +15,7 @@ import { IdentityAccessTokenVerifier } from './infrastructure/identity-access-to
 import { JoseTokenIssuer } from './infrastructure/jose-token-issuer.js';
 import { PrismaAccountRepository } from './infrastructure/prisma-account.repository.js';
 import { PrismaSessionRepository } from './infrastructure/prisma-session.repository.js';
+import { AdminAccountsController } from './presentation/admin-accounts.controller.js';
 import { AdminStaffController } from './presentation/admin-staff.controller.js';
 import { AuthController } from './presentation/auth.controller.js';
 
@@ -24,9 +26,10 @@ import { AuthController } from './presentation/auth.controller.js';
 @Global()
 @Module({
   imports: [UsersModule],
-  controllers: [AuthController, AdminStaffController],
+  controllers: [AuthController, AdminStaffController, AdminAccountsController],
   providers: [
     AuthService,
+    AdminAccountService,
     SessionService,
     LoginUseCase,
     RegisterUseCase,

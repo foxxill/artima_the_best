@@ -5,6 +5,10 @@ import type { DbTransaction } from '../../../shared/kernel/persistence/transacti
 import { formatOrderNumber } from '../domain/order-number.js';
 import type {
   ActorType,
+  AdminOrderCursor,
+  AdminOrderListQuery,
+  AdminOrderSummary,
+  BuyerContacts,
   CreateCheckoutData,
   OrderDetails,
   OrderItemRecord,
@@ -201,6 +205,54 @@ export class PrismaOrderRepository extends OrderRepository {
     return rows.map(toDetails);
   }
 
+  async listForAdmin(
+    query: AdminOrderListQuery,
+  ): Promise<{ readonly items: AdminOrderSummary[]; readonly nextCursor: AdminOrderCursor | null }> {
+    const where: Prisma.OrderWhereInput = {
+      ...(query.status ? { status: query.status } : {}),
+      ...(query.shopId ? { shopId: query.shopId } : {}),
+      ...(query.buyerUserId ? { buyerUserId: query.buyerUserId } : {}),
+      ...(query.q ? { number: { contains: query.q, mode: 'insensitive' } } : {}),
+      ...(query.cursor
+        ? {
+            OR: [
+              { createdAt: { lt: query.cursor.createdAt } },
+              { createdAt: query.cursor.createdAt, id: { lt: query.cursor.id } },
+            ],
+          }
+        : {}),
+    };
+
+    const rows = await this.prisma.order.findMany({
+      where,
+      select: {
+        id: true,
+        number: true,
+        status: true,
+        totalMinor: true,
+        shopId: true,
+        buyerUserId: true,
+        buyerContacts: true,
+        createdAt: true,
+        paidAt: true,
+        shippedAt: true,
+        completedAt: true,
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: query.limit + 1,
+    });
+
+    const page = rows.slice(0, query.limit);
+    const last = page.at(-1);
+    return {
+      items: page.map(toAdminSummary),
+      nextCursor:
+        rows.length > query.limit && last
+          ? { createdAt: last.createdAt, id: last.id }
+          : null,
+    };
+  }
+
   async findCompletedPurchase(
     buyerUserId: string,
     productId: string,
@@ -366,6 +418,45 @@ function toHistory(row: HistoryRow): OrderStatusHistoryRecord {
     meta: row.meta,
     createdAt: row.createdAt,
   };
+}
+
+function toAdminSummary(row: {
+  id: string;
+  number: string;
+  status: string;
+  totalMinor: number;
+  shopId: string;
+  buyerUserId: string;
+  buyerContacts: unknown;
+  createdAt: Date;
+  paidAt: Date | null;
+  shippedAt: Date | null;
+  completedAt: Date | null;
+}): AdminOrderSummary {
+  return {
+    id: row.id,
+    number: row.number,
+    status: row.status as OrderStatus,
+    totalMinor: row.totalMinor,
+    shopId: row.shopId,
+    buyerUserId: row.buyerUserId,
+    buyerContacts: parseBuyerContacts(row.buyerContacts),
+    createdAt: row.createdAt,
+    paidAt: row.paidAt,
+    shippedAt: row.shippedAt,
+    completedAt: row.completedAt,
+  };
+}
+
+/** Снимок контактов из JSONB: битая или неполная форма не должна ломать список. */
+function parseBuyerContacts(value: unknown): BuyerContacts | null {
+  if (!value || typeof value !== 'object') {
+    return null;
+  }
+  const record = value as Record<string, unknown>;
+  return typeof record.name === 'string' && typeof record.phone === 'string'
+    ? { name: record.name, phone: record.phone }
+    : null;
 }
 
 function toDetails(

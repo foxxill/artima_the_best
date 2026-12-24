@@ -70,6 +70,7 @@ function product(overrides: Partial<ProductWithVariants> = {}): ProductWithVaria
     imageUrls: [],
     imageCardUrls: [],
     imageThumbUrls: [],
+    imageMediaIds: [],
     status: 'DRAFT',
     isHidden: false,
     moderationHiddenAt: null,

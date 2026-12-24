@@ -152,6 +152,13 @@ export class PrismaSearchRepository extends SearchRepository {
     );
   }
 
+  async removeCategories(slugs: readonly string[]): Promise<void> {
+    if (slugs.length === 0) {
+      return;
+    }
+    await this.prisma.searchCategory.deleteMany({ where: { slug: { in: [...slugs] } } });
+  }
+
   async removeProjection(productId: string): Promise<void> {
     await this.prisma.$transaction([
       this.prisma.productEmbedding.deleteMany({ where: { productId } }),

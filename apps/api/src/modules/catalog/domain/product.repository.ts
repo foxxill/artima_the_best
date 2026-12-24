@@ -123,6 +123,11 @@ export abstract class ProductRepository {
   abstract findByIds(ids: readonly string[]): Promise<ProductWithVariants[]>;
   abstract listByShop(shopId: string): Promise<ProductWithVariants[]>;
 
+  /** Число товаров (любого статуса) по категориям: админка и запрет удаления непустой. */
+  abstract countByCategoryIds(ids: readonly string[]): Promise<ReadonlyMap<string, number>>;
+  /** id товаров категорий: пересборка `search.ProductSearchDoc` после правки категории. */
+  abstract listIdsByCategoryIds(ids: readonly string[]): Promise<string[]>;
+
   /** Конфликты уникальности приходят доменными ошибками: `PRODUCT_SLUG_TAKEN`, `VARIANT_TITLE_DUPLICATE`. */
   abstract create(data: CreateProductData): Promise<ProductWithVariants>;
 

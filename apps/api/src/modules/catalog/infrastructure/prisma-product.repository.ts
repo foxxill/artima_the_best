@@ -65,6 +65,7 @@ interface ProductRow {
   createdAt: Date;
   updatedAt: Date;
   variants: VariantRow[];
+  images?: { mediaId: string | null }[];
 }
 
 interface ModerationEventRow {
@@ -254,7 +255,7 @@ export class PrismaProductRepository extends ProductRepository {
   async findByShopAndSlug(shopId: string, slug: string): Promise<ProductWithVariants | null> {
     const row = await this.prisma.product.findUnique({
       where: { shopId_slug: { shopId, slug } },
-      include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] } },
+      include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] }, images: { orderBy: { position: 'asc' }, select: { mediaId: true } } },
     });
     return row ? toProduct(row) : null;
   }
@@ -262,7 +263,7 @@ export class PrismaProductRepository extends ProductRepository {
   async findByShopAndId(shopId: string, productId: string): Promise<ProductWithVariants | null> {
     const row = await this.prisma.product.findFirst({
       where: { id: productId, shopId },
-      include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] } },
+      include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] }, images: { orderBy: { position: 'asc' }, select: { mediaId: true } } },
     });
     return row ? toProduct(row) : null;
   }
@@ -273,7 +274,7 @@ export class PrismaProductRepository extends ProductRepository {
     }
     const rows = await this.prisma.product.findMany({
       where: { id: { in: [...ids] } },
-      include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] } },
+      include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] }, images: { orderBy: { position: 'asc' }, select: { mediaId: true } } },
     });
     return rows.map(toProduct);
   }
@@ -282,7 +283,7 @@ export class PrismaProductRepository extends ProductRepository {
     const rows = await this.prisma.product.findMany({
       where: { shopId },
       orderBy: { createdAt: 'desc' },
-      include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] } },
+      include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] }, images: { orderBy: { position: 'asc' }, select: { mediaId: true } } },
     });
     return rows.map(toProduct);
   }
@@ -294,9 +295,32 @@ export class PrismaProductRepository extends ProductRepository {
     const rows = await this.prisma.product.findMany({
       where: { shopId: { in: [...shopIds] } },
       orderBy: { createdAt: 'desc' },
-      include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] } },
+      include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] }, images: { orderBy: { position: 'asc' }, select: { mediaId: true } } },
     });
     return rows.map(toProduct);
+  }
+
+  async listIdsByCategoryIds(ids: readonly string[]): Promise<string[]> {
+    if (ids.length === 0) {
+      return [];
+    }
+    const rows = await this.prisma.product.findMany({
+      where: { categoryId: { in: [...ids] } },
+      select: { id: true },
+    });
+    return rows.map((row) => row.id);
+  }
+
+  async countByCategoryIds(ids: readonly string[]): Promise<ReadonlyMap<string, number>> {
+    if (ids.length === 0) {
+      return new Map();
+    }
+    const rows = await this.prisma.product.groupBy({
+      by: ['categoryId'],
+      where: { categoryId: { in: [...ids] } },
+      _count: { _all: true },
+    });
+    return new Map(rows.map((row) => [row.categoryId, row._count._all]));
   }
 
   async create(data: CreateProductData): Promise<ProductWithVariants> {
@@ -330,7 +354,7 @@ export class PrismaProductRepository extends ProductRepository {
             })),
           },
         },
-        include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] } },
+        include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] }, images: { orderBy: { position: 'asc' }, select: { mediaId: true } } },
       });
       return toProduct(row);
     } catch (error) {
@@ -390,7 +414,7 @@ export class PrismaProductRepository extends ProductRepository {
           leadTimeDays: data.leadTimeDays,
           priceFromMinor: data.priceFromMinor,
         },
-        include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] } },
+        include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] }, images: { orderBy: { position: 'asc' }, select: { mediaId: true } } },
       });
     };
 
@@ -424,7 +448,7 @@ export class PrismaProductRepository extends ProductRepository {
         priceFromMinor,
         ...(publishedAt ? { publishedAt } : {}),
       },
-      include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] } },
+      include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] }, images: { orderBy: { position: 'asc' }, select: { mediaId: true } } },
     });
     return toProduct(row);
   }
@@ -442,7 +466,7 @@ export class PrismaProductRepository extends ProductRepository {
     const row = await db.product.update({
       where: { id: productId },
       data: { status },
-      include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] } },
+      include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] }, images: { orderBy: { position: 'asc' }, select: { mediaId: true } } },
     });
     return toProduct(row);
   }
@@ -460,7 +484,7 @@ export class PrismaProductRepository extends ProductRepository {
     const row = await db.product.update({
       where: { id: productId },
       data: { isHidden },
-      include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] } },
+      include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] }, images: { orderBy: { position: 'asc' }, select: { mediaId: true } } },
     });
     return toProduct(row);
   }
@@ -507,7 +531,7 @@ export class PrismaProductRepository extends ProductRepository {
 
       const row = await tx.product.findUnique({
         where: { id: productId },
-        include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] } },
+        include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] }, images: { orderBy: { position: 'asc' }, select: { mediaId: true } } },
       });
       return row ? toProduct(row) : null;
     };
@@ -779,6 +803,9 @@ function toProduct(row: ProductRow): ProductWithVariants {
     imageUrls: row.imageUrls ?? [],
     imageCardUrls: row.imageCardUrls ?? [],
     imageThumbUrls: row.imageThumbUrls ?? [],
+    imageMediaIds: (row.images ?? []).flatMap((image) =>
+      image.mediaId === null ? [] : [image.mediaId],
+    ),
     status: row.status as ProductStatus,
     isHidden: row.isHidden,
     moderationHiddenAt: row.moderationHiddenAt,

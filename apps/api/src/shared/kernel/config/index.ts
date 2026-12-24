@@ -18,7 +18,7 @@ const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(3000),
   API_PREFIX: z.string().min(1).default('api'),
-  /** Публичный URL API. Пока не используется в ответах; оставлен как задел. */
+  /** Публичный URL API: из него строятся ссылки локального хранилища медиа (загрузка и раздача производных). */
   APP_PUBLIC_URL: z.url().optional(),
   /** Адрес web-приложения: нужен для ссылки подтверждения fake-оплаты. */
   WEB_PUBLIC_URL: z.url().default('http://localhost:5173'),

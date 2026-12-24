@@ -1,4 +1,6 @@
 import type {
+  ModerationCursor,
+  ModerationReviewRecord,
   ReviewAction,
   ReviewRecord,
   ReviewStatus,
@@ -13,9 +15,28 @@ export interface ReviewModerationData {
   readonly publicMessage: string | null;
 }
 
+/** Параметры списка модерации: фильтр статуса, keyset-курсор и размер страницы. */
+export interface ModerationReviewQuery {
+  readonly status: ReviewStatus;
+  readonly cursor?: ModerationCursor;
+  readonly limit: number;
+}
+
+/** Страница списка модерации: строки с последним событием и курсор следующей страницы. */
+export interface ModerationReviewPage {
+  readonly rows: readonly ModerationReviewRecord[];
+  readonly nextCursor: string | null;
+}
+
 export abstract class ReviewRepository {
   /** Видимые отзывы товара: сначала новые. */
   abstract listVisibleByProduct(productId: string): Promise<ReviewRecord[]>;
+
+  /**
+   * Отзывы для админки (этап 3 «Демо v2»): фильтр по статусу, порядок `updatedAt DESC, id DESC`,
+   * к каждой строке — последнее событие модерации, если оно было.
+   */
+  abstract listForModeration(query: ModerationReviewQuery): Promise<ModerationReviewPage>;
 
   abstract findByAuthorAndProduct(
     authorUserId: string,
