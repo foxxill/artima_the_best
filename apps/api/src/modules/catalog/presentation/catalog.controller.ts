@@ -28,6 +28,9 @@ export interface ProductCardResponse {
     readonly name: string;
     readonly city: string | null;
     readonly logoUrl: string | null;
+    /** Условия возврата и производства бренда: показываются до оплаты (этап 5). */
+    readonly returnPolicy: string | null;
+    readonly productionTerms: string | null;
     readonly shippingPriceMinor: number;
     readonly pickupAvailable: boolean;
   };
@@ -89,6 +92,8 @@ export class CatalogController {
         name: shop.name,
         city: shop.city,
         logoUrl: shop.logoUrl,
+        returnPolicy: shop.returnPolicy,
+        productionTerms: shop.productionTerms,
         shippingPriceMinor: shop.shippingPriceMinor,
         pickupAvailable: shop.pickupAvailable,
       },

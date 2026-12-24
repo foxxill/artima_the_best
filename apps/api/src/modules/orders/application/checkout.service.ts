@@ -318,7 +318,7 @@ export class CheckoutService {
 
     for (const shopId of deliveryByShop.keys()) {
       if (!groups.has(shopId)) {
-        throw DomainError.validation('DELIVERY_SHOP_MISMATCH', 'Мастерская не из корзины', {
+        throw DomainError.validation('DELIVERY_SHOP_MISMATCH', 'Бренд не из корзины', {
           shopId,
         });
       }
@@ -334,10 +334,10 @@ export class CheckoutService {
     for (const [shopId, items] of groups) {
       const shop = shopsById.get(shopId);
       if (!shop || shop.status !== 'ACTIVE' || shop.isHidden) {
-        throw DomainError.precondition('SHOP_NOT_ACTIVE', 'Мастерская недоступна', { shopId });
+        throw DomainError.precondition('SHOP_NOT_ACTIVE', 'Бренд недоступен', { shopId });
       }
       if (shop.ownerUserId === buyerUserId) {
-        throw DomainError.forbidden('OWN_SHOP_CHECKOUT', 'Нельзя купить у своей мастерской');
+        throw DomainError.forbidden('OWN_SHOP_CHECKOUT', 'Нельзя купить у своего бренда');
       }
 
       const delivery = deliveryByShop.get(shopId);

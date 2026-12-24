@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
 import type { AuthService } from '../../identity/index.js';
+import type { MediaService } from '../../media/index.js';
 import type {
   BrandApplication,
   CreateShopData,
@@ -26,6 +27,15 @@ function makeShop(overrides: Partial<Shop> = {}): Shop {
     contactPhone: null,
     pickupAddress: null,
     returnPolicy: null,
+    story: null,
+    specialization: null,
+    productionInfo: null,
+    productionTerms: null,
+    websiteUrl: null,
+    coverUrl: null,
+    logoMediaId: null,
+    coverMediaId: null,
+    socialLinks: [],
     status: 'ACTIVE',
     isHidden: false,
     shippingPriceMinor: 0,
@@ -61,6 +71,12 @@ class InMemoryShopRepository extends ShopRepository {
 
   override async findAllIds(): Promise<string[]> {
     return [...this.shops.values()].map((shop) => shop.id);
+  }
+
+  override async findPublic(): Promise<Shop[]> {
+    return [...this.shops.values()]
+      .filter((shop) => shop.status === 'ACTIVE' && !shop.isHidden)
+      .sort((left, right) => left.name.localeCompare(right.name));
   }
 
   override async create(data: CreateShopData): Promise<Shop> {
@@ -120,6 +136,32 @@ function identityStub(log: string[]): AuthService {
   } as unknown as AuthService;
 }
 
+function mediaStub(): MediaService {
+  return {
+    assertAttachable: vi.fn(async () => undefined),
+    getPublicUrls: vi.fn(async (ids: readonly string[]) => {
+      const urls = new Map<string, { full: string; card: string; thumb: string }>();
+      for (const id of ids) {
+        urls.set(id, {
+          full: `https://cdn.example.com/${id}/full.webp`,
+          card: `https://cdn.example.com/${id}/card.webp`,
+          thumb: `https://cdn.example.com/${id}/thumb.webp`,
+        });
+      }
+      return urls;
+    }),
+    syncShopMedia: vi.fn(async () => undefined),
+  } as unknown as MediaService;
+}
+
+function makeService(
+  repository: ShopRepository,
+  log: string[] = [],
+  media: MediaService = mediaStub(),
+): ShopsService {
+  return new ShopsService(repository, identityStub(log), media);
+}
+
 const shopBody = {
   name: 'Мастерская Анны',
   slug: 'anna-shop',
@@ -131,7 +173,7 @@ describe('ShopsService', () => {
   it('выдаёт роль SELLER до создания мастерской и возвращает новый токен', async () => {
     const repository = new InMemoryShopRepository();
     const log = repository.log;
-    const service = new ShopsService(repository, identityStub(log));
+    const service = makeService(repository, log);
 
     const result = await service.createShop('u1', shopBody);
 
@@ -147,7 +189,7 @@ describe('ShopsService', () => {
     const repository = new InMemoryShopRepository();
     repository.shops.set('shop-1', makeShop());
     const log = repository.log;
-    const service = new ShopsService(repository, identityStub(log));
+    const service = makeService(repository, log);
 
     const result = await service.createShop('u1', shopBody);
 
@@ -162,7 +204,7 @@ describe('ShopsService', () => {
   it('занятый slug из репозитория превращается в доменную ошибку', async () => {
     const repository = new InMemoryShopRepository();
     repository.createError = DomainError.conflict('SLUG_TAKEN', 'Этот адрес мастерской уже занят');
-    const service = new ShopsService(repository, identityStub(repository.log));
+    const service = makeService(repository, repository.log);
 
     const result = await service.createShop('u1', shopBody);
 
@@ -175,7 +217,7 @@ describe('ShopsService', () => {
   it('витрина не отдаёт скрытую или неактивную мастерскую', async () => {
     const repository = new InMemoryShopRepository();
     repository.shops.set('shop-1', makeShop({ isHidden: true }));
-    const service = new ShopsService(repository, identityStub([]));
+    const service = makeService(repository);
 
     await expect(service.getShopBySlug('anna-shop')).rejects.toMatchObject({
       code: 'SHOP_NOT_FOUND',
@@ -186,7 +228,7 @@ describe('ShopsService', () => {
   it('витрина отдаёт активную мастерскую', async () => {
     const repository = new InMemoryShopRepository();
     repository.shops.set('shop-1', makeShop());
-    const service = new ShopsService(repository, identityStub([]));
+    const service = makeService(repository);
 
     await expect(service.getShopBySlug('anna-shop')).resolves.toMatchObject({
       slug: 'anna-shop',
@@ -195,11 +237,77 @@ describe('ShopsService', () => {
   });
 
   it('правка без мастерской — 404', async () => {
-    const service = new ShopsService(new InMemoryShopRepository(), identityStub([]));
+    const service = makeService(new InMemoryShopRepository());
 
     await expect(service.updateMyShop('u1', { name: 'Новое имя' })).rejects.toMatchObject({
       code: 'SHOP_NOT_FOUND',
       httpStatus: 404,
     });
+  });
+
+  it('публичный список брендов: только активные и не скрытые, по имени', async () => {
+    const repository = new InMemoryShopRepository();
+    repository.shops.set('shop-1', makeShop({ id: 'shop-1', name: 'Бета', slug: 'beta' }));
+    repository.shops.set('shop-2', makeShop({ id: 'shop-2', name: 'Альфа', slug: 'alfa' }));
+    repository.shops.set(
+      'shop-3',
+      makeShop({ id: 'shop-3', name: 'Гамма', slug: 'gamma', status: 'SUSPENDED' }),
+    );
+    repository.shops.set(
+      'shop-4',
+      makeShop({ id: 'shop-4', name: 'Дельта', slug: 'delta', isHidden: true }),
+    );
+    const service = makeService(repository);
+
+    const shops = await service.listPublicShops();
+
+    expect(shops.map((shop) => shop.name)).toEqual(['Альфа', 'Бета']);
+  });
+
+  it('логотип из media: URL берётся из файла, использование синхронизируется', async () => {
+    const repository = new InMemoryShopRepository();
+    repository.shops.set('shop-1', makeShop());
+    const media = mediaStub();
+    const service = makeService(repository, [], media);
+
+    const updated = await service.updateMyShop('u1', {
+      logoMediaId: 'm-logo',
+      story: 'История бренда',
+    });
+
+    expect(media.assertAttachable).toHaveBeenCalledWith('u1', ['m-logo']);
+    expect(updated.logoMediaId).toBe('m-logo');
+    expect(updated.logoUrl).toBe('https://cdn.example.com/m-logo/full.webp');
+    expect(updated.story).toBe('История бренда');
+    expect(media.syncShopMedia).toHaveBeenCalledWith('u1', 'shop-1', ['m-logo']);
+  });
+
+  it('чужой файл логотипа не сохраняет настройки', async () => {
+    const repository = new InMemoryShopRepository();
+    repository.shops.set('shop-1', makeShop());
+    const media = mediaStub();
+    vi.mocked(media.assertAttachable).mockRejectedValueOnce(
+      DomainError.notFound('MEDIA_NOT_FOUND', 'Файл не найден'),
+    );
+    const service = makeService(repository, [], media);
+
+    await expect(service.updateMyShop('u1', { logoMediaId: 'm-foreign' })).rejects.toMatchObject({
+      code: 'MEDIA_NOT_FOUND',
+      httpStatus: 404,
+    });
+    expect(repository.shops.get('shop-1')?.logoMediaId).toBeNull();
+    expect(media.syncShopMedia).not.toHaveBeenCalled();
+  });
+
+  it('сбой синхронизации MediaUsage не отменяет сохранение настроек', async () => {
+    const repository = new InMemoryShopRepository();
+    repository.shops.set('shop-1', makeShop());
+    const media = mediaStub();
+    vi.mocked(media.syncShopMedia).mockRejectedValueOnce(new Error('media down'));
+    const service = makeService(repository, [], media);
+
+    const updated = await service.updateMyShop('u1', { logoMediaId: 'm-logo' });
+
+    expect(updated.logoUrl).toBe('https://cdn.example.com/m-logo/full.webp');
   });
 });

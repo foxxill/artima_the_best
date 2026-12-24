@@ -16,6 +16,17 @@ model Shop {
   slug               String     @unique
   name               String
   description        String?
+  /// Пространство бренда: публичные поля витрины (этап 5 «Демо v1»).
+  story              String?
+  specialization     String?
+  productionInfo     String?
+  productionTerms    String?
+  websiteUrl         String?
+  coverUrl           String?
+  /// Файлы `media` для логотипа и обложки: по ним синхронизируется `MediaUsage`.
+  logoMediaId        String?
+  coverMediaId       String?
+  socialLinks        String[]   @default([])
   city               String?
   logoUrl            String?
   /// Контакты для блока `sellerContacts` в заказе. Необязательны: старые

@@ -22,6 +22,9 @@ export abstract class ShopRepository {
   /** Все мастерские: админский список товаров без фильтра по бренду. */
   abstract findAllIds(): Promise<string[]>;
 
+  /** Витринные бренды для `/brands`: `ACTIVE`, не скрытые, сортировка по имени. */
+  abstract findPublic(): Promise<Shop[]>;
+
   /** Конфликт уникальности приходит доменной ошибкой: `SLUG_TAKEN` или `SHOP_ALREADY_EXISTS`. */
   abstract create(data: CreateShopData): Promise<Shop>;
 

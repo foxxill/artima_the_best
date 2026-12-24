@@ -6,6 +6,14 @@ export interface PublicShop {
   readonly slug: string;
   readonly name: string;
   readonly description: string | null;
+  /** Пространство бренда (этап 5 «Демо v1»). */
+  readonly story: string | null;
+  readonly specialization: string | null;
+  readonly productionInfo: string | null;
+  readonly productionTerms: string | null;
+  readonly websiteUrl: string | null;
+  readonly coverUrl: string | null;
+  readonly socialLinks: readonly string[];
   readonly city: string | null;
   readonly logoUrl: string | null;
   readonly returnPolicy: string | null;
@@ -14,8 +22,8 @@ export interface PublicShop {
 }
 
 /**
- * Урезает `Shop` до публичных полей. Применять только в контроллере `GET /shops/:slug`:
- * `catalog` и `orders` работают с полным `Shop` через `ShopsService`.
+ * Урезает `Shop` до публичных полей. Применять только в контроллере: `catalog` и
+ * `orders` работают с полным `Shop` через `ShopsService`.
  */
 export function toPublicShop(shop: Shop): PublicShop {
   return {
@@ -23,6 +31,13 @@ export function toPublicShop(shop: Shop): PublicShop {
     slug: shop.slug,
     name: shop.name,
     description: shop.description,
+    story: shop.story,
+    specialization: shop.specialization,
+    productionInfo: shop.productionInfo,
+    productionTerms: shop.productionTerms,
+    websiteUrl: shop.websiteUrl,
+    coverUrl: shop.coverUrl,
+    socialLinks: shop.socialLinks,
     city: shop.city,
     logoUrl: shop.logoUrl,
     returnPolicy: shop.returnPolicy,

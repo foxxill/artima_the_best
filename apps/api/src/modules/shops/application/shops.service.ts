@@ -1,7 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { DomainError, isDomainError } from '../../../shared/kernel/errors/domain-error.js';
 import { err, ok, type Result } from '../../../shared/kernel/result.js';
 import { AuthService, type AuthUser } from '../../identity/index.js';
+import { MediaService, type MediaPublicUrls } from '../../media/index.js';
 import type { CreateShopBody, UpdateShopBody } from './dto/shop.dto.js';
 import type { Shop } from '../domain/shop.entity.js';
 import { ShopRepository } from '../domain/shop.repository.js';
@@ -15,16 +16,19 @@ export interface CreatedShop {
 /** Публичный API модуля `shops` (MVP §4). */
 @Injectable()
 export class ShopsService {
+  private readonly logger = new Logger(ShopsService.name);
+
   constructor(
     private readonly shops: ShopRepository,
     private readonly identity: AuthService,
+    private readonly media: MediaService,
   ) {}
 
-  /** Витрина: только активные и не скрытые мастерские, иначе `404` неотличим от несуществующей. */
+  /** Витрина: только активные и не скрытые бренды, иначе `404` неотличим от несуществующего. */
   async getShopBySlug(slug: string): Promise<Shop> {
     const shop = await this.shops.findBySlug(slug);
     if (!shop || shop.status !== 'ACTIVE' || shop.isHidden) {
-      throw DomainError.notFound('SHOP_NOT_FOUND', 'Мастерская не найдена');
+      throw DomainError.notFound('SHOP_NOT_FOUND', 'Бренд не найден');
     }
     return shop;
   }
@@ -32,7 +36,7 @@ export class ShopsService {
   async getMyShop(ownerUserId: string): Promise<Shop> {
     const shop = await this.shops.findByOwnerId(ownerUserId);
     if (!shop) {
-      throw DomainError.notFound('SHOP_NOT_FOUND', 'Мастерская не создана');
+      throw DomainError.notFound('SHOP_NOT_FOUND', 'Бренд не создан');
     }
     return shop;
   }
@@ -54,11 +58,16 @@ export class ShopsService {
     return this.shops.findAllIds();
   }
 
+  /** Публичный список брендов для `/brands`: `ACTIVE`, не скрытые, по имени. */
+  listPublicShops(): Promise<Shop[]> {
+    return this.shops.findPublic();
+  }
+
   async createShop(ownerUserId: string, body: CreateShopBody): Promise<Result<CreatedShop>> {
     const existing = await this.shops.findByOwnerId(ownerUserId);
     if (existing) {
       return err(
-        DomainError.conflict('SHOP_ALREADY_EXISTS', 'Мастерская уже создана', {
+        DomainError.conflict('SHOP_ALREADY_EXISTS', 'Бренд уже создан', {
           shopId: existing.id,
           slug: existing.slug,
         }),
@@ -66,7 +75,7 @@ export class ShopsService {
     }
 
     // Роль выдаётся до создания: сбой на втором шаге оставит безвредную роль,
-    // а не мастерскую, в которую владелец не может попасть.
+    // а не бренд, в который владелец не может попасть.
     await this.identity.grantRole(ownerUserId, 'SELLER');
 
     let shop: Shop;
@@ -76,6 +85,15 @@ export class ShopsService {
         slug: body.slug,
         name: body.name,
         description: body.description ?? null,
+        story: null,
+        specialization: null,
+        productionInfo: null,
+        productionTerms: null,
+        websiteUrl: null,
+        coverUrl: null,
+        logoMediaId: null,
+        coverMediaId: null,
+        socialLinks: [],
         city: body.city ?? null,
         logoUrl: body.logoUrl ?? null,
         contactPhone: body.contactPhone ?? null,
@@ -100,10 +118,59 @@ export class ShopsService {
 
   async updateMyShop(ownerUserId: string, body: UpdateShopBody): Promise<Shop> {
     const shop = await this.getMyShop(ownerUserId);
-    const updated = await this.shops.update(shop.id, body);
+    const { logoMediaId, coverMediaId, ...patch } = body;
+
+    // Файлы логотипа и обложки: публичные URL берём из `media`, клиентский URL не доверяем.
+    const requestedMediaIds = [logoMediaId, coverMediaId].filter(
+      (id): id is string => id !== undefined,
+    );
+    const urls =
+      requestedMediaIds.length > 0 ? await this.resolveMediaUrls(ownerUserId, requestedMediaIds) : null;
+
+    const updated = await this.shops.update(shop.id, {
+      ...patch,
+      ...(logoMediaId !== undefined
+        ? { logoMediaId, logoUrl: requireMediaUrl(urls, logoMediaId) }
+        : {}),
+      ...(coverMediaId !== undefined
+        ? { coverMediaId, coverUrl: requireMediaUrl(urls, coverMediaId) }
+        : {}),
+    });
     if (!updated) {
-      throw DomainError.notFound('SHOP_NOT_FOUND', 'Мастерская не создана');
+      throw DomainError.notFound('SHOP_NOT_FOUND', 'Бренд не создан');
+    }
+
+    // `MediaUsage` синхронизируется после commit: `shops` не входит в транзакцию `media`.
+    if (requestedMediaIds.length > 0) {
+      await this.syncShopMedia(ownerUserId, shop.id, updated);
     }
     return updated;
   }
+
+  private async resolveMediaUrls(
+    ownerUserId: string,
+    mediaIds: readonly string[],
+  ): Promise<Map<string, MediaPublicUrls>> {
+    await this.media.assertAttachable(ownerUserId, mediaIds);
+    return this.media.getPublicUrls(mediaIds);
+  }
+
+  private async syncShopMedia(ownerUserId: string, shopId: string, shop: Shop): Promise<void> {
+    const mediaIds = [shop.logoMediaId, shop.coverMediaId].filter(
+      (id): id is string => id !== null,
+    );
+    try {
+      await this.media.syncShopMedia(ownerUserId, shopId, mediaIds);
+    } catch (error) {
+      this.logger.warn(`Не удалось синхронизировать медиа бренда ${shopId}: ${String(error)}`);
+    }
+  }
+}
+
+function requireMediaUrl(urls: Map<string, MediaPublicUrls> | null, mediaId: string): string {
+  const url = urls?.get(mediaId);
+  if (!url) {
+    throw DomainError.validation('MEDIA_NOT_READY', 'Файл ещё не обработан', { mediaId });
+  }
+  return url.full;
 }

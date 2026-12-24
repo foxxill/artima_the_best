@@ -57,6 +57,10 @@ export interface CartItemView {
   /** Данные для выбора доставки на checkout: тариф и доступность самовывоза. */
   readonly shopShippingPriceMinor: number | null;
   readonly shopPickupAvailable: boolean | null;
+  /** Срок изготовления: `variant.leadTimeDays ?? product.leadTimeDays` (этап 5). */
+  readonly leadTimeDays: number | null;
+  /** Условия возврата бренда: показываются до оплаты (этап 5). */
+  readonly shopReturnPolicy: string | null;
   readonly title: string;
   readonly variantTitle: string;
   readonly priceMinorSnapshot: number;

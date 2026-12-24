@@ -74,7 +74,7 @@ export class ShopModerationService {
       );
       const updated = await this.shops.update(shop.id, { returnPolicy: body.returnPolicy }, tx);
       if (!updated) {
-        throw DomainError.notFound('SHOP_NOT_FOUND', 'Мастерская не создана');
+        throw DomainError.notFound('SHOP_NOT_FOUND', 'Бренд не создан');
       }
       await this.shops.transition(
         {
@@ -148,7 +148,7 @@ export class ShopModerationService {
   private async findShop(shopId: string): Promise<Shop> {
     const [shop] = await this.shops.findByIds([shopId]);
     if (!shop) {
-      throw DomainError.notFound('SHOP_NOT_FOUND', 'Мастерская не найдена');
+      throw DomainError.notFound('SHOP_NOT_FOUND', 'Бренд не найден');
     }
     return shop;
   }

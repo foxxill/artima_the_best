@@ -40,6 +40,15 @@ function shop(overrides: Partial<Shop> = {}): Shop {
     contactPhone: null,
     pickupAddress: null,
     returnPolicy: null,
+    story: null,
+    specialization: null,
+    productionInfo: null,
+    productionTerms: null,
+    websiteUrl: null,
+    coverUrl: null,
+    logoMediaId: null,
+    coverMediaId: null,
+    socialLinks: [],
     status: 'ACTIVE',
     isHidden: false,
     shippingPriceMinor: 0,
@@ -250,5 +259,31 @@ it('увеличивает существующую позицию и счита
     await expect(service.removeItem('u1', 'i1')).rejects.toMatchObject({
       code: 'CART_ITEM_NOT_FOUND',
     });
+  });
+
+  it('отдаёт срок изготовления товара и условия возврата бренда', async () => {
+    const { service } = build({
+      cart: cart([item()]),
+      variants: [variant({ leadTimeDays: null, productLeadTimeDays: 5 })],
+      shops: [shop({ returnPolicy: 'Возврат в течение 14 дней.' })],
+    });
+
+    const result = await service.getCart('u1');
+
+    expect(result.items[0]).toMatchObject({
+      leadTimeDays: 5,
+      shopReturnPolicy: 'Возврат в течение 14 дней.',
+    });
+  });
+
+  it('срок изготовления варианта важнее срока товара', async () => {
+    const { service } = build({
+      cart: cart([item()]),
+      variants: [variant({ leadTimeDays: 2, productLeadTimeDays: 5 })],
+    });
+
+    const result = await service.getCart('u1');
+
+    expect(result.items[0]?.leadTimeDays).toBe(2);
   });
 });

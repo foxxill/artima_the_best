@@ -10,13 +10,24 @@ export const SHOP_STATUSES = [
 
 export type ShopStatus = (typeof SHOP_STATUSES)[number];
 
-/** Мастерская: одна на пользователя, доставка — фиксированный тариф и самовывоз (MVP §6.2). */
+/** Бренд: один на пользователя, доставка — фиксированный тариф и самовывоз (MVP §6.2). */
 export interface Shop {
   readonly id: string;
   readonly ownerUserId: string;
   readonly slug: string;
   readonly name: string;
   readonly description: string | null;
+  /** Пространство бренда: публичные поля витрины (этап 5 «Демо v1»). */
+  readonly story: string | null;
+  readonly specialization: string | null;
+  readonly productionInfo: string | null;
+  readonly productionTerms: string | null;
+  readonly websiteUrl: string | null;
+  readonly coverUrl: string | null;
+  /** Файлы `media` для логотипа и обложки: по ним синхронизируется `MediaUsage`. */
+  readonly logoMediaId: string | null;
+  readonly coverMediaId: string | null;
+  readonly socialLinks: readonly string[];
   readonly city: string | null;
   readonly logoUrl: string | null;
   readonly contactPhone: string | null;
@@ -35,6 +46,15 @@ export interface CreateShopData {
   readonly slug: string;
   readonly name: string;
   readonly description: string | null;
+  readonly story: string | null;
+  readonly specialization: string | null;
+  readonly productionInfo: string | null;
+  readonly productionTerms: string | null;
+  readonly websiteUrl: string | null;
+  readonly coverUrl: string | null;
+  readonly logoMediaId: string | null;
+  readonly coverMediaId: string | null;
+  readonly socialLinks: readonly string[];
   readonly city: string | null;
   readonly logoUrl: string | null;
   readonly contactPhone: string | null;
@@ -48,6 +68,16 @@ export interface CreateShopData {
 export interface UpdateShopPatch {
   readonly name?: string;
   readonly description?: string | null;
+  readonly story?: string | null;
+  readonly specialization?: string | null;
+  readonly productionInfo?: string | null;
+  readonly productionTerms?: string | null;
+  readonly websiteUrl?: string | null;
+  readonly coverUrl?: string | null;
+  /** Новый файл логотипа/обложки: `logoUrl`/`coverUrl` сервис берёт из `media`. */
+  readonly logoMediaId?: string;
+  readonly coverMediaId?: string;
+  readonly socialLinks?: readonly string[];
   readonly city?: string | null;
   readonly logoUrl?: string | null;
   readonly contactPhone?: string | null;

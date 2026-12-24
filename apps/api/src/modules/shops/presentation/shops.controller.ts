@@ -99,6 +99,15 @@ export class ShopsController {
     return this.shops.updateMyShop(principal.userId, body);
   }
 
+  /**
+   * Публичный список брендов: только активные и не скрытые, по имени.
+   * Маршрут объявлен **до** `@Get(':slug')`, иначе `:slug` перехватит `/shops`.
+   */
+  @Get()
+  async list(): Promise<PublicShop[]> {
+    return (await this.shops.listPublicShops()).map(toPublicShop);
+  }
+
   /** Публичная витрина: отдаём только `PublicShop`, без владельца и контактов. */
   @Get(':slug')
   async bySlug(@Param('slug') slug: string): Promise<PublicShop> {

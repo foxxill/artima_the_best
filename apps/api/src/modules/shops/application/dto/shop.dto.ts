@@ -52,6 +52,17 @@ export const updateShopSchema = z
   .object({
     name: trimmed(2, 100).optional(),
     description: optionalText(2000).nullable().optional(),
+    /** Пространство бренда: публичные поля витрины (этап 5 «Демо v1»). */
+    story: optionalText(4000).nullable().optional(),
+    specialization: optionalText(200).nullable().optional(),
+    productionInfo: optionalText(4000).nullable().optional(),
+    productionTerms: optionalText(2000).nullable().optional(),
+    websiteUrl: z.httpUrl().max(500).nullable().optional(),
+    coverUrl: z.httpUrl().max(500).nullable().optional(),
+    /** Файлы `media`: URL витрины сервер берёт из них, клиентский URL не нужен. */
+    logoMediaId: z.string().trim().min(1).max(64).optional(),
+    coverMediaId: z.string().trim().min(1).max(64).optional(),
+    socialLinks: z.array(z.httpUrl().max(500)).max(10).optional(),
     city: optionalText(100).nullable().optional(),
     logoUrl: z.httpUrl().max(500).nullable().optional(),
     contactPhone: optionalText(30).nullable().optional(),

@@ -23,6 +23,15 @@ interface ShopRow {
   slug: string;
   name: string;
   description: string | null;
+  story: string | null;
+  specialization: string | null;
+  productionInfo: string | null;
+  productionTerms: string | null;
+  websiteUrl: string | null;
+  coverUrl: string | null;
+  logoMediaId: string | null;
+  coverMediaId: string | null;
+  socialLinks: string[];
   city: string | null;
   logoUrl: string | null;
   contactPhone: string | null;
@@ -99,18 +108,28 @@ export class PrismaShopRepository extends ShopRepository {
     return rows.map((row) => row.id);
   }
 
+  async findPublic(): Promise<Shop[]> {
+    const rows = await this.prisma.shop.findMany({
+      where: { status: 'ACTIVE', isHidden: false },
+      orderBy: { name: 'asc' },
+    });
+    return rows.map(toShop);
+  }
+
   async create(data: CreateShopData): Promise<Shop> {
     try {
-      const row = await this.prisma.shop.create({ data: { ...data } });
+      const row = await this.prisma.shop.create({
+        data: { ...data, socialLinks: [...data.socialLinks] },
+      });
       return toShop(row);
     } catch (error) {
       const targets = uniqueViolationTargets(error);
       if (targets) {
-        // Одна мастерская на владельца (`ownerUserId @unique`) и уникальный slug.
+        // Один бренд на владельца (`ownerUserId @unique`) и уникальный slug.
         if (isUniqueViolationOn(error, 'ownerUserId')) {
-          throw DomainError.conflict('SHOP_ALREADY_EXISTS', 'Мастерская уже создана');
+          throw DomainError.conflict('SHOP_ALREADY_EXISTS', 'Бренд уже создан');
         }
-        throw DomainError.conflict('SLUG_TAKEN', 'Этот адрес мастерской уже занят');
+        throw DomainError.conflict('SLUG_TAKEN', 'Этот адрес бренда уже занят');
       }
       throw error;
     }
@@ -129,6 +148,15 @@ export class PrismaShopRepository extends ShopRepository {
       data: {
         name: patch.name,
         description: patch.description,
+        story: patch.story,
+        specialization: patch.specialization,
+        productionInfo: patch.productionInfo,
+        productionTerms: patch.productionTerms,
+        websiteUrl: patch.websiteUrl,
+        coverUrl: patch.coverUrl,
+        logoMediaId: patch.logoMediaId,
+        coverMediaId: patch.coverMediaId,
+        socialLinks: patch.socialLinks ? [...patch.socialLinks] : undefined,
         city: patch.city,
         logoUrl: patch.logoUrl,
         contactPhone: patch.contactPhone,
@@ -245,6 +273,15 @@ function toShop(row: ShopRow): Shop {
     slug: row.slug,
     name: row.name,
     description: row.description,
+    story: row.story,
+    specialization: row.specialization,
+    productionInfo: row.productionInfo,
+    productionTerms: row.productionTerms,
+    websiteUrl: row.websiteUrl,
+    coverUrl: row.coverUrl,
+    logoMediaId: row.logoMediaId,
+    coverMediaId: row.coverMediaId,
+    socialLinks: row.socialLinks ?? [],
     city: row.city,
     logoUrl: row.logoUrl,
     contactPhone: row.contactPhone,

@@ -160,7 +160,7 @@ export class ProductModerationService {
   private async requireShopId(shopId: string): Promise<string> {
     const [shop] = await this.shops.getShopsByIds([shopId]);
     if (!shop) {
-      throw DomainError.notFound('SHOP_NOT_FOUND', 'Мастерская не найдена');
+      throw DomainError.notFound('SHOP_NOT_FOUND', 'Бренд не найден');
     }
     return shop.id;
   }

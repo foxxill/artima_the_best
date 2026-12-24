@@ -44,4 +44,19 @@ describe('updateShopSchema', () => {
   it('проверяет неотрицательную цену доставки', () => {
     expect(() => updateShopSchema.parse({ shippingPriceMinor: -1 })).toThrow();
   });
+
+  it('принимает ссылки бренда только как http(s) URL и до 10 соцсетей', () => {
+    expect(updateShopSchema.parse({ websiteUrl: 'https://brand.example.com' }).websiteUrl).toBe(
+      'https://brand.example.com',
+    );
+    expect(() => updateShopSchema.parse({ websiteUrl: 'not-a-url' })).toThrow();
+    expect(() => updateShopSchema.parse({ socialLinks: ['ftp://example.com'] })).toThrow();
+    expect(() =>
+      updateShopSchema.parse({
+        socialLinks: Array.from({ length: 11 }, (_, index) => `https://example.com/${index}`),
+      }),
+    ).toThrow();
+    expect(updateShopSchema.parse({ socialLinks: [] }).socialLinks).toEqual([]);
+    expect(updateShopSchema.parse({ logoMediaId: 'm1' }).logoMediaId).toBe('m1');
+  });
 });

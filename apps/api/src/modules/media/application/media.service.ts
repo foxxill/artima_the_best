@@ -181,6 +181,20 @@ export class MediaService {
     await this.media.deleteUsagesForOwner('PRODUCT', productId);
   }
 
+  /**
+   * Синхронизация логотипа и обложки бренда: `shops` вызывает после сохранения
+   * магазина, иначе воркер удалит файлы как осиротевшие.
+   */
+  async syncShopMedia(
+    ownerUserId: string,
+    shopId: string,
+    mediaIds: readonly string[],
+  ): Promise<void> {
+    const unique = [...new Set(mediaIds)];
+    await this.assertAttachable(ownerUserId, unique);
+    await this.media.syncUsages(ownerUserId, 'SHOP', shopId, unique);
+  }
+
   /** Удаление файла продавцом. Привязанный к товару файл удалять нельзя. */
   async delete(ownerUserId: string, mediaId: string): Promise<void> {
     this.requireBucket();
@@ -193,7 +207,7 @@ export class MediaService {
       return;
     }
     if ((await this.media.countUsages(mediaId)) > 0) {
-      throw DomainError.conflict('MEDIA_IN_USE', 'Файл используется в товаре');
+      throw DomainError.conflict('MEDIA_IN_USE', 'Файл используется');
     }
 
     await this.deleteObjects(asset);

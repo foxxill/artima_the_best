@@ -62,6 +62,8 @@ export class CartService {
         shopName: shop?.name ?? null,
         shopShippingPriceMinor: shop?.shippingPriceMinor ?? null,
         shopPickupAvailable: shop?.pickupAvailable ?? null,
+        leadTimeDays: variant ? (variant.leadTimeDays ?? variant.productLeadTimeDays) : null,
+        shopReturnPolicy: shop?.returnPolicy ?? null,
         title: item.titleSnapshot,
         variantTitle: item.variantTitleSnapshot,
         priceMinorSnapshot: item.priceMinorSnapshot,
