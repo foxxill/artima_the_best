@@ -215,7 +215,7 @@ describe('Этап 6: manual-оплата и просрочка', () => {
 
     await prisma.order.update({
       where: { id: orderId },
-      data: { createdAt: new Date(Date.now() - 31 * 60_000) },
+      data: { createdAt: new Date(Date.now() - 16 * 60_000) },
     });
 
     const orders = app.get(OrderService);

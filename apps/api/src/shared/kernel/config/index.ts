@@ -30,9 +30,16 @@ const schema = z.object({
   AUTH_DEV_JWT_SECRET: z.string().min(32).optional(),
   JWT_ACCESS_TTL: z.string().regex(ACCESS_TTL_PATTERN).optional(),
   AUTH_ACCESS_TTL: z.string().regex(ACCESS_TTL_PATTERN).optional(),
-  // Refresh появится в Gate 2; поля зарезервированы, чтобы .env не менялся дважды.
-  JWT_REFRESH_SECRET: z.string().min(32).optional(),
-  JWT_REFRESH_TTL: z.string().regex(ACCESS_TTL_PATTERN).optional(),
+  /** Refresh-токен непрозрачный (не JWT), поэтому секрет не нужен — только срок жизни. */
+  JWT_REFRESH_TTL: z.string().regex(ACCESS_TTL_PATTERN).default('30d'),
+
+  // Rate limit (Gate 2): счётчики в памяти процесса, на каждый инстанс свои.
+  RATE_LIMIT_ENABLED: z.enum(['true', 'false']).default('true'),
+  RATE_LIMIT_GLOBAL_PER_MINUTE: z.coerce.number().int().positive().max(100_000).default(600),
+  RATE_LIMIT_LOGIN_PER_MINUTE: z.coerce.number().int().positive().max(10_000).default(20),
+  RATE_LIMIT_REGISTER_PER_HOUR: z.coerce.number().int().positive().max(10_000).default(20),
+  RATE_LIMIT_MEDIA_PER_MINUTE: z.coerce.number().int().positive().max(10_000).default(30),
+  RATE_LIMIT_SEARCH_PER_MINUTE: z.coerce.number().int().positive().max(10_000).default(120),
 
   COOKIE_DOMAIN: z.string().min(1).optional(),
   COOKIE_SECURE: z.enum(['true', 'false']).optional(),
@@ -44,7 +51,8 @@ const schema = z.object({
   /** `dev` — отладочная страница `/dev/pay/:id`; `sbp` — демо-экран СБП `/pay/sbp/:id`. */
   PAYMENT_FAKE_UI: z.enum(['dev', 'sbp']).default('dev'),
   PAYMENT_EXPIRY_WORKER_ENABLED: z.enum(['true', 'false']).default('true'),
-  PAYMENT_TTL_MINUTES: z.coerce.number().int().positive().max(24 * 60).default(30),
+  /** Окно оплаты и срок резерва остатка после checkout — 15 минут. */
+  PAYMENT_TTL_MINUTES: z.coerce.number().int().positive().max(24 * 60).default(15),
   COMMISSION_RATE_BPS: z.coerce.number().int().min(0).max(10000).default(1000),
   /** Зарезервировано под структурированные логи; сейчас Nest Logger уровнем не управляет. */
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
@@ -58,6 +66,12 @@ const schema = z.object({
 
   // Медиа: файлы грузятся напрямую в S3/MinIO по presigned URL. Группа опциональна,
   // чтобы приложение стартовало без хранилища (тесты, окружения без картинок).
+  // `auto` — S3, если он настроен, иначе локальный диск (демо работает без MinIO).
+  MEDIA_STORAGE: z.enum(['auto', 's3', 'local']).default('auto'),
+  /** Корень локального хранилища (режим `local`): файлы лежат рядом с API. */
+  MEDIA_LOCAL_DIR: z.string().min(1).default('.media'),
+  /** Секрет подписи ссылок локальной загрузки; без него берётся `JWT_ACCESS_SECRET`. */
+  MEDIA_LOCAL_SECRET: z.string().min(32).optional(),
   S3_ENDPOINT: z.url().optional(),
   S3_REGION: z.string().min(1).default('us-east-1'),
   S3_BUCKET: z.string().min(1).optional(),
@@ -92,6 +106,7 @@ export interface AppConfig
   extends Omit<
     ParsedConfig,
     | 'COOKIE_SECURE'
+    | 'MEDIA_STORAGE'
     | 'S3_FORCE_PATH_STYLE'
     | 'EMBEDDING_WORKER_ENABLED'
     | 'PAYMENT_EXPIRY_WORKER_ENABLED'
@@ -102,9 +117,11 @@ export interface AppConfig
     | 'JWT_ACCESS_TTL'
     | 'AUTH_DEV_JWT_SECRET'
     | 'AUTH_ACCESS_TTL'
+    | 'RATE_LIMIT_ENABLED'
   > {
   readonly JWT_ACCESS_SECRET: string;
   readonly JWT_ACCESS_TTL: string;
+  readonly RATE_LIMIT_ENABLED: boolean;
   readonly COOKIE_SECURE: boolean;
   readonly S3_FORCE_PATH_STYLE: boolean;
   readonly EMBEDDING_WORKER_ENABLED: boolean;
@@ -112,6 +129,8 @@ export interface AppConfig
   readonly MEDIA_CLEANUP_WORKER_ENABLED: boolean;
   readonly SEARCH_MAINTENANCE_WORKER_ENABLED: boolean;
   readonly ORDER_MAINTENANCE_WORKER_ENABLED: boolean;
+  /** Какое хранилище выбрано: `s3`, `local` или `null` (медиа выключено, эндпоинты дают `503`). */
+  readonly mediaStorage: 's3' | 'local' | null;
   /** Хранилище готово принимать файлы: без него медиа-эндпоинты отвечают `503 MEDIA_UNAVAILABLE`. */
   readonly isMediaConfigured: boolean;
   /** AI настроен: без него воркер не стартует, а задачи остаются `PENDING`. */
@@ -135,17 +154,20 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (!accessSecret) {
     throw new Error('INVALID_CONFIG: JWT_ACCESS_SECRET');
   }
-  const accessTtl = config.JWT_ACCESS_TTL ?? config.AUTH_ACCESS_TTL ?? '7d';
+  const accessTtl = config.JWT_ACCESS_TTL ?? config.AUTH_ACCESS_TTL ?? '15m';
 
   // Заглушки не стартуют в проде: падение на старте дешевле, чем забытый режим.
   if (isProduction && config.PAYMENT_PROVIDER === 'fake') {
     throw new Error('FAKE_PAYMENTS_FORBIDDEN_IN_PRODUCTION');
   }
 
+  const mediaStorage = resolveMediaStorage(config);
+
   return {
     ...config,
     JWT_ACCESS_SECRET: accessSecret,
     JWT_ACCESS_TTL: accessTtl,
+    RATE_LIMIT_ENABLED: config.RATE_LIMIT_ENABLED === 'true',
     COOKIE_SECURE: config.COOKIE_SECURE === undefined ? isProduction : config.COOKIE_SECURE === 'true',
     S3_FORCE_PATH_STYLE: config.S3_FORCE_PATH_STYLE === 'true',
     EMBEDDING_WORKER_ENABLED: config.EMBEDDING_WORKER_ENABLED === 'true',
@@ -153,17 +175,35 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     MEDIA_CLEANUP_WORKER_ENABLED: config.MEDIA_CLEANUP_WORKER_ENABLED === 'true',
     SEARCH_MAINTENANCE_WORKER_ENABLED: config.SEARCH_MAINTENANCE_WORKER_ENABLED === 'true',
     ORDER_MAINTENANCE_WORKER_ENABLED: config.ORDER_MAINTENANCE_WORKER_ENABLED === 'true',
-    isMediaConfigured:
-      config.S3_BUCKET !== undefined &&
-      config.S3_ACCESS_KEY_ID !== undefined &&
-      config.S3_SECRET_ACCESS_KEY !== undefined &&
-      config.MEDIA_PUBLIC_BASE_URL !== undefined,
+    mediaStorage,
+    isMediaConfigured: mediaStorage !== null,
     isEmbeddingConfigured:
       config.AI_BASE_URL !== undefined &&
       config.AI_API_KEY !== undefined &&
       config.EMBEDDING_MODEL !== undefined,
     isProduction,
   };
+}
+
+/**
+ * Выбор хранилища медиа: `s3` требует полного набора S3-переменных и публичного адреса
+ * производных, `local` — только `APP_PUBLIC_URL` (по нему строятся ссылки загрузки и раздачи).
+ */
+function resolveMediaStorage(config: ParsedConfig): 's3' | 'local' | null {
+  const s3Ready =
+    config.S3_BUCKET !== undefined &&
+    config.S3_ACCESS_KEY_ID !== undefined &&
+    config.S3_SECRET_ACCESS_KEY !== undefined &&
+    config.MEDIA_PUBLIC_BASE_URL !== undefined;
+  const localReady = config.APP_PUBLIC_URL !== undefined;
+
+  if (config.MEDIA_STORAGE === 's3') {
+    return s3Ready ? 's3' : null;
+  }
+  if (config.MEDIA_STORAGE === 'local') {
+    return localReady ? 'local' : null;
+  }
+  return s3Ready ? 's3' : localReady ? 'local' : null;
 }
 
 @Global()
