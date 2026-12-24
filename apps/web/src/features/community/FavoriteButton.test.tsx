@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -55,7 +55,7 @@ function renderButton() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  return render(
+  const view = render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={['/catalog']}>
         <Routes>
@@ -65,6 +65,7 @@ function renderButton() {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return { client, ...view };
 }
 
 async function clickEnabled(name: string) {
@@ -108,6 +109,31 @@ describe('FavoriteButton', () => {
       ),
     );
     expect(button).toBeInTheDocument();
+  });
+
+  it('после выхода не показывает избранное прежнего пользователя', async () => {
+    listFavoritesMock.mockResolvedValue([item]);
+    const { client } = renderButton();
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Убрать из избранного' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      ),
+    );
+
+    // Кэш прежнего пользователя остаётся под его ключом, но гость его уже не видит.
+    act(() => {
+      client.setQueryData(['session'], null);
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'В избранное' })).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      ),
+    );
+    expect(listFavoritesMock).toHaveBeenCalledTimes(1);
   });
 
   it('убирает уже отмеченный товар из избранного', async () => {

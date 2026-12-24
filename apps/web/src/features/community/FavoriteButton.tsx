@@ -24,7 +24,7 @@ export function FavoriteButton({
   const toggle = useToggleFavorite();
   const navigate = useNavigate();
   const location = useLocation();
-  const favorite = favoriteIds.has(productId);
+  const favorite = session.data != null && favoriteIds.has(productId);
 
   async function handleClick() {
     if (!session.data) {

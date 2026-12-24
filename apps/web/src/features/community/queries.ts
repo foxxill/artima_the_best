@@ -10,8 +10,21 @@ import {
 } from '../../api/community';
 import { useSession } from '../../app/session';
 
-export const favoritesKey = ['favorites'] as const;
-export const followsKey = ['follows'] as const;
+/**
+ * Корневые ключи нужны для инвалидации всех пользовательских списков, а сами
+ * ключи включают `userId`: после выхода или смены аккаунта кэш прежнего
+ * покупателя не должен показываться следующему.
+ */
+export const favoritesRoot = ['favorites'] as const;
+export const followsRoot = ['follows'] as const;
+
+export function favoritesKey(userId: string) {
+  return [...favoritesRoot, userId] as const;
+}
+
+export function followsKey(userId: string) {
+  return [...followsRoot, userId] as const;
+}
 
 /**
  * Личные списки грузятся только для вошедшего: гостю сердечки и подписки не нужны,
@@ -19,10 +32,11 @@ export const followsKey = ['follows'] as const;
  */
 export function useFavorites() {
   const session = useSession();
+  const userId = session.data?.userId;
   return useQuery({
-    queryKey: favoritesKey,
+    queryKey: favoritesKey(userId ?? 'guest'),
     queryFn: listFavorites,
-    enabled: session.data != null,
+    enabled: userId !== undefined,
     staleTime: 60_000,
   });
 }
@@ -41,16 +55,17 @@ export function useToggleFavorite() {
   return useMutation({
     mutationFn: (input: { readonly productId: string; readonly favorite: boolean }) =>
       input.favorite ? addFavorite(input.productId) : removeFavorite(input.productId),
-    onSettled: () => client.invalidateQueries({ queryKey: favoritesKey }),
+    onSettled: () => client.invalidateQueries({ queryKey: favoritesRoot }),
   });
 }
 
 export function useFollows() {
   const session = useSession();
+  const userId = session.data?.userId;
   return useQuery({
-    queryKey: followsKey,
+    queryKey: followsKey(userId ?? 'guest'),
     queryFn: getFollows,
-    enabled: session.data != null,
+    enabled: userId !== undefined,
     staleTime: 60_000,
   });
 }
@@ -60,6 +75,6 @@ export function useToggleFollow() {
   return useMutation({
     mutationFn: (input: { readonly shopId: string; readonly following: boolean }) =>
       input.following ? followShop(input.shopId) : unfollowShop(input.shopId),
-    onSettled: () => client.invalidateQueries({ queryKey: followsKey }),
+    onSettled: () => client.invalidateQueries({ queryKey: followsRoot }),
   });
 }

@@ -17,7 +17,8 @@ export function FollowButton({ shopId, className = '' }: FollowButtonProps) {
   const toggle = useToggleFollow();
   const navigate = useNavigate();
   const location = useLocation();
-  const following = (follows.data?.shops ?? []).some((shop) => shop.id === shopId);
+  const following =
+    session.data != null && (follows.data?.shops ?? []).some((shop) => shop.id === shopId);
 
   async function handleClick() {
     if (!session.data) {

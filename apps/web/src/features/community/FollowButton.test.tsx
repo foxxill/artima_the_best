@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -59,7 +59,7 @@ function renderButton() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  return render(
+  const view = render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={['/shops/shum-i-bukvy']}>
         <Routes>
@@ -69,6 +69,7 @@ function renderButton() {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return { client, ...view };
 }
 
 async function clickEnabled(name: string) {
@@ -112,6 +113,30 @@ describe('FollowButton', () => {
         'true',
       ),
     );
+  });
+
+  it('после выхода не показывает подписку прежнего пользователя', async () => {
+    getFollowsMock.mockResolvedValue({ shops: [shop], newProducts: [] });
+    const { client } = renderButton();
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Вы подписаны' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      ),
+    );
+
+    act(() => {
+      client.setQueryData(['session'], null);
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Подписаться' })).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      ),
+    );
+    expect(getFollowsMock).toHaveBeenCalledTimes(1);
   });
 
   it('отписывает от бренда по повторному нажатию', async () => {
