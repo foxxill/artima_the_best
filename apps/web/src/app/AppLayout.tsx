@@ -115,7 +115,7 @@ export function AppLayout() {
                   </Link>
                 ) : null}
                 <Link
-                  to={session ? '/profile' : '/login'}
+                  to={session ? '/account/profile' : '/login'}
                   aria-label={session ? `Профиль: ${session.email}` : 'Войти'}
                   title={session ? session.email : 'Войти'}
                   className="text-ink no-underline hover:text-muted"
@@ -215,10 +215,10 @@ export function AppLayout() {
             <Link to="/cart" className={footerLinkClass}>
               Корзина
             </Link>
-            <Link to="/orders" className={footerLinkClass}>
+            <Link to="/account/orders" className={footerLinkClass}>
               Заказы
             </Link>
-            <Link to="/profile" className={footerLinkClass}>
+            <Link to="/account/profile" className={footerLinkClass}>
               Профиль
             </Link>
           </nav>

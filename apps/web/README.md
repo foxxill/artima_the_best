@@ -92,13 +92,14 @@ src/
 | `/login`, `/register` | вход и регистрация по email+паролю | `POST /api/auth/login`, `/api/auth/register` |
 | `/cart` | корзина: группировка по мастерским | `GET/POST/PATCH/DELETE /api/cart*` |
 | `/checkout` | контакты, доставка, итог | `POST /api/checkout` (`Idempotency-Key`) |
-| `/orders`, `/orders/:id` | заказы и заказ: история, действия; часть личного кабинета | `GET /api/orders*`, `POST .../complete`, `.../cancel` |
-| `/favorites` | избранное покупателя: сетка отмеченных товаров, сердечко на плитке снимает метку | `GET /api/me/favorites`, `PUT/DELETE /api/me/favorites/:productId` |
-| `/following` | подписки: бренды с отпиской и лента «Новинки брендов» (до 24 товаров) | `GET /api/me/follows`, `PUT/DELETE /api/me/follows/:shopId` |
+| `/orders/:id` | заказ: история, действия покупателя | `GET /api/orders/:id`, `POST .../complete`, `.../cancel` |
+| `/account`, `/account/profile`, `/account/orders`, `/account/favorites`, `/account/brands`, `/account/reviews` | личный кабинет покупателя (этап 1 «Кабинеты v1»): вкладки профиля, заказов («Текущие» и «Завершённые»), избранного, любимых брендов и своих отзывов (включая скрытые); `/account` открывает профиль | `GET/PATCH /api/profile`, `GET /api/orders`, `/api/me/favorites`, `/api/me/follows`, `/api/me/reviews` |
 | `/seller`, `/seller/orders` | кабинет бренда: навигация, сводка, товары с правкой галереи и категории, заказы с деталями, отправкой и отменой | `/api/shops/me`, `/api/seller/products*`, `/api/seller/orders*`, `DELETE /api/media/:id` |
 | `/pay/sbp/:orderId`, `/dev/pay/:orderId` | демо-оплата (`PAYMENT_FAKE_UI=sbp\|dev`) | `POST /api/orders/:id/pay` |
-| `/profile` | центр аккаунта: имя, телефон, аватар, роли, быстрые переходы и последние заказы | `GET/PATCH /api/profile`, `GET /api/orders` |
 | `/admin`, `/admin/brands`, `/admin/brands/:id`, `/admin/products`, `/admin/reviews`, `/admin/buyers`, `/admin/orders`, `/admin/categories`, `/admin/collections`, `/admin/staff` | админка команды: заявки брендов, модерация товаров, отзывы (скрытые и возврат), покупатели (поиск, карточка, блокировка), заказы (поиск по номеру, карточка, read-only), категории (дерево, перенос, порядок), подборки ARTIMA SELECTS, роли сотрудников; вкладки и действия зависят от роли (`ADMIN`, `MODERATOR`, `EDITOR`) | `/api/admin/*` |
+
+Старые пути `/profile`, `/orders`, `/favorites`, `/following` перенаправляют на `/account/profile`,
+`/account/orders`, `/account/favorites`, `/account/brands` — закладки и внешние ссылки работают.
 
 ## Что важно помнить
 
@@ -117,8 +118,8 @@ src/
 - сердечки избранного (этап 8) — сосед ссылки в `ProductTile` (`FavoriteButton`), поэтому
   плитка получила `relative`, а кнопка — `absolute right-2 top-2`; состояние берётся из
   общего кэша `['favorites']` (гость запросов не делает, клик уводит на `/login` с
-  возвратом); подписка на бренд — `FollowButton` в шапке витрины и в `/following`, лента
-  подписок — до 24 новинок;
+  возвратом); подписка на бренд — `FollowButton` в шапке витрины и в `/account/brands`, лента
+  любимых брендов — до 24 новинок;
 - отзывы (этап 9) — `ReviewsBlock` на странице товара: средняя оценка и только видимые
   отзывы, форма доступна покупателю с полученным заказом (`eligibility`), свой скрытый отзыв
   виден автору с пометкой; `ADMIN`/`MODERATOR` скрывают отзыв с обязательной внутренней
@@ -156,11 +157,11 @@ src/
 - статусные цвета заказов, предупреждений и успеха — только токены `--color-status-*` из
   `styles.css`; сырые `amber-*`/`emerald-*`/`red-*` в разметке не используем;
 - заголовки страниц: `label-micro` + `font-display text-3xl font-extrabold tracking-[-0.03em]`
-  (эталон — `ProfilePage`, `OrderListPage`), действия — `ui/Button`, контент — внутри
+  (эталон — `AccountProfilePage`, `AccountOrdersPage`), действия — `ui/Button`, контент — внутри
   `ui/Container`; в `AppLayout` есть skip-link к `<main id="main">`;
 - поля форм: `label htmlFor`, `autoComplete`, `type="tel"`/`"url"`, inline-ошибка рядом с полем
   (`aria-invalid` + `aria-describedby`), фокус на первой ошибке (эталон — `CheckoutPage`,
-  `ProfilePage`); у `<img>` — `width`/`height` и `loading="lazy"` для CLS;
+  `AccountProfilePage`); у `<img>` — `width`/`height` и `loading="lazy"` для CLS;
 - типы ответов синхронизируются с бэкендом **вручную** (`src/api/*-types.ts`), OpenAPI в MVP нет;
 - ошибки приходят конвертом `{ code, message, details?, requestId }` → `ApiError`
   (`src/api/client.ts`); полный контракт — `docs/API.md`;
@@ -173,10 +174,12 @@ src/
 ## Чего в UI пока нет
 
 - реальной оплаты: `/pay/sbp` и `/dev/pay` — заглушки, деньги не списываются;
-- журнала и страницы «О проекте» — соответствующих API нет.
+- журнала и страницы «О проекте» — соответствующих API нет;
+- адресов доставки, персональных подборок и уведомлений в кабинете — этапы 2–4 плана
+  [`docs/product/cabinets-v1-plan.md`](../../docs/product/cabinets-v1-plan.md);
+- раздела «Возвраты» в заказах: `REFUNDED` пока не достигается, деньги и возвраты — вне цикла.
 
-Оставшиеся пункты плана цикла (харденинг закрытого стенда и приёмка) —
-[`docs/product/demo-v2-plan.md`](../../docs/product/demo-v2-plan.md).
+Текущий цикл и его этапы — [`docs/product/cabinets-v1-plan.md`](../../docs/product/cabinets-v1-plan.md).
 
 ## Этапы переделки дизайна
 
@@ -185,16 +188,18 @@ src/
 Этап 1.1 (сделан): фото-плейсхолдеры в `public/design/` (hero, обложки категорий, баннеры,
 пул товаров) и подключение их в hero/баннеры/плитки; демо-сид переведён с `picsum.photos`
 на локальные файлы.
-Центр аккаунта (`/profile`, `/orders`), кабинет автора (`/seller`, `/seller/orders`) и
+Центр аккаунта (`/account/*`), кабинет бренда (`/seller`, `/seller/orders`) и
 пространства брендов (`/brands`, `/shops/:slug`) переведены на новую визуальную систему.
-Дальнейшая полировка интерфейса идёт по плану «Демо v2» (`docs/product/demo-v2-plan.md`).
+Дальнейшая разработка идёт по плану «Кабинеты v1» (`docs/product/cabinets-v1-plan.md`).
 
 ## Тесты
 
 `vitest` + `jsdom` (Testing Library): деньги и конверт ошибок, query string листинга,
 главная (`HomePage`), быстрый add-to-cart (`QuickAddButton`), страницы каталога, товара,
-корзины, checkout, редактирование товара, профиль и роли, действия жизненного цикла товара,
-избранное и подписки (`FavoriteButton`, `FollowButton`, `/favorites`, `/following`),
+корзины, checkout, редактирование товара, личный кабинет (`AccountLayout`, `AccountProfilePage`,
+`AccountOrdersPage`, `AccountReviewsPage`) и роли, действия жизненного цикла товара,
+избранное и подписки (`FavoriteButton`, `FollowButton`, `AccountFavoritesPage`,
+`AccountBrandsPage`),
 отзывы (`ReviewsBlock`, `ReviewsPage`), категории (`CategoriesPage`), покупатели (`BuyersPage`), заказы (`AdminOrdersPage`), диалог подтверждения (`ConfirmDialog`), рекомендации, `shortCategoryName`, `isNewProduct`. Запросы подменяются через `vi.mock`
 модулей `src/api` (MSW не используется).
 

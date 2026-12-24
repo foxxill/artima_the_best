@@ -1,11 +1,10 @@
 import { Link } from 'react-router';
 import { EmptyState, ErrorBox, PageLoading } from '../../ui/PageState';
 import { ProductGrid } from '../catalog/ProductGrid';
-import { AccountNav } from '../profile/AccountNav';
-import { useFavorites } from './queries';
+import { useFavorites } from '../community/queries';
 
 /** Избранные товары покупателя (этап 8 «Демо v1»): только видимые позиции. */
-export function FavoritesPage() {
+export function AccountFavoritesPage() {
   const favorites = useFavorites();
 
   if (favorites.isPending) {
@@ -18,8 +17,6 @@ export function FavoritesPage() {
   const items = favorites.data ?? [];
   return (
     <div className="space-y-6">
-      <AccountNav />
-
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="label-micro">Покупки</p>

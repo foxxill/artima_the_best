@@ -6,7 +6,7 @@ import type { Order } from '../../api/orders-types';
 import { listOrders } from '../../api/orders';
 import { getProfile, updateProfile } from '../../api/profile';
 import type { Profile } from '../../api/types';
-import { ProfilePage } from './ProfilePage';
+import { AccountProfilePage } from './AccountProfilePage';
 
 vi.mock('../../app/session', () => ({
   useSession: () => ({
@@ -96,7 +96,7 @@ function renderPage() {
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <ProfilePage />
+        <AccountProfilePage />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -108,7 +108,7 @@ beforeEach(() => {
   listOrdersMock.mockResolvedValue([order]);
 });
 
-describe('ProfilePage', () => {
+describe('AccountProfilePage', () => {
   it('показывает роли человеческим языком и последний заказ', async () => {
     renderPage();
 

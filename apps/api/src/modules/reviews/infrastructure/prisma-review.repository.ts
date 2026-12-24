@@ -52,6 +52,15 @@ export class PrismaReviewRepository extends ReviewRepository {
     return rows.map(toReview);
   }
 
+  async listByAuthor(authorUserId: string, limit: number): Promise<ReviewRecord[]> {
+    const rows = await this.prisma.review.findMany({
+      where: { authorUserId },
+      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+      take: limit,
+    });
+    return rows.map(toReview);
+  }
+
   async listForModeration(query: ModerationReviewQuery): Promise<ModerationReviewPage> {
     const { cursor } = query;
     const rows = await this.prisma.review.findMany({

@@ -556,6 +556,25 @@ export interface AdminReviewListQuery {
   readonly limit?: number;
 }
 
+/**
+ * Отзыв в личном кабинете покупателя (этап 1 «Кабинеты v1»): у скрытого товара
+ * `productTitle` и `productSlug` равны `null`, ссылка на карточку не строится.
+ */
+export interface OwnReviewListItem {
+  readonly id: string;
+  readonly productId: string;
+  readonly productTitle: string | null;
+  readonly productSlug: string | null;
+  readonly shopId: string;
+  readonly shopName: string | null;
+  readonly shopSlug: string | null;
+  readonly rating: number;
+  readonly text: string | null;
+  readonly status: ReviewStatus;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
 /** Аккаунт в админском списке (этап 5 «Демо v2»). */
 export interface AdminAccount {
   readonly id: string;

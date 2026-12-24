@@ -85,6 +85,28 @@ export interface AdminReviewList {
 }
 
 /**
+ * Отзыв в личном кабинете покупателя (этап 1 «Кабинеты v1»): без `authorUserId` и `orderId`,
+ * названия товара и бренда — из публичных портов, у скрытого товара `null`.
+ */
+export interface OwnReviewListItem {
+  readonly id: string;
+  readonly productId: string;
+  readonly productTitle: string | null;
+  readonly productSlug: string | null;
+  readonly shopId: string;
+  readonly shopName: string | null;
+  readonly shopSlug: string | null;
+  readonly rating: number;
+  readonly text: string | null;
+  readonly status: ReviewStatus;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+}
+
+/** Сколько своих отзывов отдаёт кабинет: список без пагинации. */
+const OWN_REVIEWS_LIMIT = 100;
+
+/**
  * Отзывы покупателей (этап 9 «Демо v1»): отзыв доступен только после получения
  * заказа, один на пару автор + товар; скрытый модератором не входит в выдачу и
  * среднюю оценку, а правка автором не снимает скрытие.
@@ -226,6 +248,46 @@ export class ReviewService {
     }));
 
     return { items, nextCursor: page.nextCursor };
+  }
+
+  /**
+   * Свои отзывы для личного кабинета (этап 1 «Кабинеты v1»): любой статус, включая
+   * `HIDDEN`. Названия товара и бренда — из публичных портов `catalog`/`shops`;
+   * скрытый товар остаётся в списке, но с `productTitle: null` и `productSlug: null`.
+   */
+  async listMine(userId: string): Promise<OwnReviewListItem[]> {
+    const rows = await this.reviews.listByAuthor(userId, OWN_REVIEWS_LIMIT);
+    if (rows.length === 0) {
+      return [];
+    }
+
+    const productIds = [...new Set(rows.map((row) => row.productId))];
+    const shopIds = [...new Set(rows.map((row) => row.shopId))];
+    const [products, shops] = await Promise.all([
+      this.catalog.getListItemsByIds(productIds),
+      shopIds.length > 0 ? this.shops.getShopsByIds(shopIds) : Promise.resolve([]),
+    ]);
+    const productById = new Map(products.map((product) => [product.id, product]));
+    const shopNameById = new Map(shops.map((shop) => [shop.id, shop.name]));
+    const shopSlugById = new Map(shops.map((shop) => [shop.id, shop.slug]));
+
+    return rows.map((row): OwnReviewListItem => {
+      const product = productById.get(row.productId);
+      return {
+        id: row.id,
+        productId: row.productId,
+        productTitle: product?.title ?? null,
+        productSlug: product?.slug ?? null,
+        shopId: row.shopId,
+        shopName: shopNameById.get(row.shopId) ?? null,
+        shopSlug: shopSlugById.get(row.shopId) ?? null,
+        rating: row.rating,
+        text: row.text,
+        status: row.status,
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+      };
+    });
   }
 
   private async moderate(

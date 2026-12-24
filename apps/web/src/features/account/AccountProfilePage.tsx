@@ -11,8 +11,7 @@ import { EmptyState, ErrorBox, PageLoading } from '../../ui/PageState';
 import { useToast } from '../../ui/Toaster';
 import { OrderStatusBadge } from '../orders/OrderStatusBadge';
 import { useOrders } from '../orders/queries';
-import { AccountNav } from './AccountNav';
-import { roleLabels } from './roles';
+import { roleLabels } from '../profile/roles';
 
 interface ProfileForm {
   displayName: string;
@@ -47,7 +46,7 @@ const FIELD_IDS: Record<ProfileField, string> = {
   avatarUrl: 'profile-avatar-url',
 };
 
-export function ProfilePage() {
+export function AccountProfilePage() {
   const session = useSession();
   const client = useQueryClient();
   const toast = useToast();
@@ -128,8 +127,6 @@ export function ProfilePage() {
 
   return (
     <div className="space-y-6">
-      <AccountNav />
-
       <section className="rounded-card border border-line bg-paper p-6">
         <div className="flex flex-wrap items-start gap-5">
           <div className="grid h-20 w-20 shrink-0 place-items-center overflow-hidden rounded-full bg-ink text-2xl font-extrabold text-paper">
@@ -159,7 +156,7 @@ export function ProfilePage() {
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <Link to="/orders" className={buttonClass('primary', 'sm')}>
+            <Link to="/account/orders" className={buttonClass('primary', 'sm')}>
               Мои заказы
             </Link>
             <Link to="/seller" className={buttonClass('outline', 'sm')}>
@@ -309,7 +306,7 @@ export function ProfilePage() {
               Заказы собраны по брендам: у каждого свой статус, доставка и
               отправка.
             </p>
-            <Link to="/orders" className="inline-block text-sm font-medium">
+            <Link to="/account/orders" className="inline-block text-sm font-medium">
               Перейти к заказам →
             </Link>
           </section>
@@ -321,7 +318,7 @@ export function ProfilePage() {
           <h2 className="font-display text-xl font-extrabold uppercase tracking-[-0.02em]">
             Последние заказы
           </h2>
-          <Link to="/orders" className="text-sm">
+          <Link to="/account/orders" className="text-sm">
             Все заказы →
           </Link>
         </div>

@@ -183,7 +183,7 @@ export function CheckoutPage() {
         void navigate(`${target.pathname}${target.search}`);
         return;
       }
-      void navigate(first ? `/orders/${first.id}` : '/orders');
+      void navigate(first ? `/orders/${first.id}` : '/account/orders');
     } catch (submitError) {
       setError(submitError);
     }

@@ -7,11 +7,12 @@ import { ReviewService } from './application/review.service.js';
 import { ReviewRepository } from './domain/review.repository.js';
 import { PrismaReviewRepository } from './infrastructure/prisma-review.repository.js';
 import { AdminReviewsController } from './presentation/admin-reviews.controller.js';
+import { MeReviewsController } from './presentation/me-reviews.controller.js';
 import { ReviewsController } from './presentation/reviews.controller.js';
 
 @Module({
   imports: [CatalogModule, OrdersModule, ShopsModule, UsersModule],
-  controllers: [ReviewsController, AdminReviewsController],
+  controllers: [ReviewsController, AdminReviewsController, MeReviewsController],
   providers: [
     ReviewService,
     PrismaReviewRepository,

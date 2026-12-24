@@ -1,8 +1,15 @@
-import { Route, Routes } from 'react-router';
+import { Navigate, Route, Routes } from 'react-router';
 import { AppLayout } from './AppLayout';
 import { RequireAuth } from './RequireAuth';
 import { RequireRole } from './RequireRole';
 import { ToastProvider } from '../ui/Toaster';
+import { AccountBrandsPage } from '../features/account/AccountBrandsPage';
+import { AccountFavoritesPage } from '../features/account/AccountFavoritesPage';
+import { AccountIndexPage } from '../features/account/AccountIndexPage';
+import { AccountLayout } from '../features/account/AccountLayout';
+import { AccountOrdersPage } from '../features/account/AccountOrdersPage';
+import { AccountProfilePage } from '../features/account/AccountProfilePage';
+import { AccountReviewsPage } from '../features/account/AccountReviewsPage';
 import { AdminIndex, AdminLayout } from '../features/admin/AdminLayout';
 import { AdminProductsPage } from '../features/admin/AdminProductsPage';
 import { BrandQueuePage } from '../features/admin/BrandQueuePage';
@@ -17,18 +24,14 @@ import { LoginPage } from '../features/auth/LoginPage';
 import { RegisterPage } from '../features/auth/RegisterPage';
 import { CartPage } from '../features/cart/CartPage';
 import { CatalogPage } from '../features/catalog/CatalogPage';
-import { FavoritesPage } from '../features/community/FavoritesPage';
-import { FollowingPage } from '../features/community/FollowingPage';
 import { HomePage } from '../features/home/HomePage';
 import { NotFoundPage } from '../features/not-found/NotFoundPage';
 import { CheckoutPage } from '../features/orders/CheckoutPage';
 import { DevPayPage } from '../features/orders/DevPayPage';
-import { OrderListPage } from '../features/orders/OrderListPage';
 import { OrderPage } from '../features/orders/OrderPage';
 import { SbpPayPage } from '../features/orders/SbpPayPage';
 import { SellerOrdersPage } from '../features/orders/SellerOrdersPage';
 import { ProductPage } from '../features/product/ProductPage';
-import { ProfilePage } from '../features/profile/ProfilePage';
 import { SellerPage } from '../features/seller/SellerPage';
 import { CollectionPage } from '../features/selects/CollectionPage';
 import { SelectsPage } from '../features/selects/SelectsPage';
@@ -74,13 +77,21 @@ function AppRoutes() {
           }
         />
         <Route
-          path="orders"
+          path="account"
           element={
             <RequireAuth>
-              <OrderListPage />
+              <AccountLayout />
             </RequireAuth>
           }
-        />
+        >
+          <Route index element={<AccountIndexPage />} />
+          <Route path="profile" element={<AccountProfilePage />} />
+          <Route path="orders" element={<AccountOrdersPage />} />
+          <Route path="favorites" element={<AccountFavoritesPage />} />
+          <Route path="brands" element={<AccountBrandsPage />} />
+          <Route path="reviews" element={<AccountReviewsPage />} />
+        </Route>
+        <Route path="orders" element={<Navigate to="/account/orders" replace />} />
         <Route
           path="orders/:id"
           element={
@@ -113,30 +124,9 @@ function AppRoutes() {
             </RequireAuth>
           }
         />
-        <Route
-          path="favorites"
-          element={
-            <RequireAuth>
-              <FavoritesPage />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="following"
-          element={
-            <RequireAuth>
-              <FollowingPage />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="profile"
-          element={
-            <RequireAuth>
-              <ProfilePage />
-            </RequireAuth>
-          }
-        />
+        <Route path="favorites" element={<Navigate to="/account/favorites" replace />} />
+        <Route path="following" element={<Navigate to="/account/brands" replace />} />
+        <Route path="profile" element={<Navigate to="/account/profile" replace />} />
         <Route
           path="seller"
           element={

@@ -33,6 +33,12 @@ export abstract class ReviewRepository {
   abstract listVisibleByProduct(productId: string): Promise<ReviewRecord[]>;
 
   /**
+   * Отзывы покупателя (этап 1 «Кабинеты v1»): все статусы, включая `HIDDEN`,
+   * порядок `updatedAt DESC, id DESC`, не больше `limit` записей.
+   */
+  abstract listByAuthor(authorUserId: string, limit: number): Promise<ReviewRecord[]>;
+
+  /**
    * Отзывы для админки (этап 3 «Демо v2»): фильтр по статусу, порядок `updatedAt DESC, id DESC`,
    * к каждой строке — последнее событие модерации, если оно было.
    */

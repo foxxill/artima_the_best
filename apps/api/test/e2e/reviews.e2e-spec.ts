@@ -309,6 +309,35 @@ describe('Этап 9: отзывы', () => {
     expect(missing.body.code).toBe('REVIEW_NOT_FOUND');
   });
 
+  it('мои отзывы: гость 401, покупатель видит только свои записи', async () => {
+    await request(server).get('/api/me/reviews').expect(401);
+
+    const annaList = await buyer.get('/api/me/reviews').expect(200);
+    expect(annaList.body).toHaveLength(1);
+    expect(annaList.body[0]).toMatchObject({
+      id: annaReviewId,
+      productId,
+      productTitle: 'Ваза для отзывов',
+      productSlug,
+      shopId,
+      shopName: 'Мастерская отзывов',
+      shopSlug,
+      rating: 3,
+      text: 'Правка скрытого отзыва',
+      status: 'VISIBLE',
+    });
+    expect(annaList.body[0]).not.toHaveProperty('authorUserId');
+    expect(annaList.body[0]).not.toHaveProperty('orderId');
+
+    const otherList = await other.get('/api/me/reviews').expect(200);
+    expect(otherList.body).toHaveLength(1);
+    expect(otherList.body[0]).toMatchObject({
+      id: otherReviewId,
+      rating: 5,
+      status: 'VISIBLE',
+    });
+  });
+
   it('список модерации: права, скрытые по умолчанию, курсор и возврат из списка', async () => {
     await request(server).get('/api/admin/reviews').expect(401);
     await buyer.get('/api/admin/reviews').expect(403);
@@ -327,6 +356,15 @@ describe('Этап 9: отзывы', () => {
       .post(`/api/admin/reviews/${otherReviewId}/hide`)
       .send({ internalReason: 'спам в отзыве' })
       .expect(201);
+
+    // Автор видит свой скрытый отзыв в «Моих отзывах» — со статусом HIDDEN.
+    const mineHidden = await buyer.get('/api/me/reviews').expect(200);
+    expect(mineHidden.body).toHaveLength(1);
+    expect(mineHidden.body[0]).toMatchObject({
+      id: annaReviewId,
+      productTitle: 'Ваза для отзывов',
+      status: 'HIDDEN',
+    });
 
     // По умолчанию список отдаёт скрытые; `limit=1` проверяет keyset-курсор.
     const firstPage = await moderator.get('/api/admin/reviews?limit=1').expect(200);
@@ -433,5 +471,14 @@ describe('Этап 9: отзывы', () => {
       .put(`/api/products/${productId}/reviews`)
       .send({ rating: 5, text: 'Попытка после скрытия' })
       .expect(404);
+
+    // Скрытый товар остаётся в «Моих отзывах», но без названия и адреса карточки.
+    const mine = await buyer.get('/api/me/reviews').expect(200);
+    expect(mine.body[0]).toMatchObject({
+      id: annaReviewId,
+      productTitle: null,
+      productSlug: null,
+      status: 'VISIBLE',
+    });
   });
 });

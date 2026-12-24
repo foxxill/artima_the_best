@@ -124,6 +124,7 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 |---|---|---|
 | `GET` | `/api/products/:productId/reviews` | публично; `{ items, count, average }`: только `VISIBLE`, сначала новые; `average` — один знак после запятой или `null`; скрытый/несуществующий товар — `404 PRODUCT_NOT_FOUND` |
 | `GET` | `/api/products/:productId/reviews/eligibility` | публично (optional auth); `{ canReview, review }`: гость получает `{ canReview: false, review: null }` без `401`; `review` — свой отзыв (включая `HIDDEN`) для предзаполнения формы |
+| `GET` | `/api/me/reviews` | вошедший; свои отзывы (этап 1 «Кабинеты v1»): включая `HIDDEN`, до 100 записей, порядок `updatedAt DESC, id DESC`; элемент — `{ id, productId, productTitle, productSlug, shopId, shopName, shopSlug, rating, text, status, createdAt, updatedAt }`; `authorUserId` и `orderId` не отдаются; у скрытого товара `productTitle` и `productSlug` — `null`, бренд берётся из `shops` |
 | `PUT` | `/api/products/:productId/reviews` | вошедший; `{ rating: 1..5, text?: string\|null (≤ 2000) }`; только после `COMPLETED`-заказа с этим товаром, иначе `403 PURCHASE_REQUIRED`; один отзыв на пару автор + товар, повтор обновляет запись и не снимает `HIDDEN` |
 | `POST` | `/api/admin/reviews/:id/hide` | `ADMIN`, `MODERATOR`; `{ internalReason, publicMessage? }`; причина обязательна (`422 MODERATION_REASON_REQUIRED`), неизвестный отзыв — `404 REVIEW_NOT_FOUND` |
 | `POST` | `/api/admin/reviews/:id/restore` | `ADMIN`, `MODERATOR`; те же поля, возвращает отзыв в `VISIBLE` |

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { CatalogService } from '../../catalog/index.js';
+import type { CatalogService, ProductListItem } from '../../catalog/index.js';
 import type { OrderService } from '../../orders/index.js';
-import type { ShopsService } from '../../shops/index.js';
+import type { Shop, ShopsService } from '../../shops/index.js';
 import type { UsersService } from '../../users/index.js';
 import { encodeModerationCursor } from '../domain/moderation-cursor.js';
 import { toAuthorName, type ReviewRecord } from '../domain/review.entity.js';
@@ -38,6 +38,7 @@ interface Stubs {
 function build(stubs: Stubs = {}) {
   const reviews = {
     listVisibleByProduct: vi.fn(async () => [review()]),
+    listByAuthor: vi.fn(async () => [] as ReviewRecord[]),
     listForModeration: vi.fn(async () => ({ rows: [], nextCursor: null })),
     findByAuthorAndProduct: vi.fn(async () => null),
     findById: vi.fn(async () => review()),
@@ -391,6 +392,87 @@ describe('ReviewService.listForModeration', () => {
       items: [],
       nextCursor: null,
     });
+    expect(catalog.getListItemsByIds).not.toHaveBeenCalled();
+    expect(shops.getShopsByIds).not.toHaveBeenCalled();
+  });
+});
+
+describe('ReviewService.listMine', () => {
+  it('отдаёт свои отзывы со статусом и названиями товара и бренда из портов', async () => {
+    const { service, reviews, catalog, shops } = build({
+      reviews: {
+        listByAuthor: vi.fn(async () => [
+          review({ id: 'r1', status: 'VISIBLE' }),
+          review({ id: 'r2', productId: 'p2', shopId: 'shop-2', status: 'HIDDEN' }),
+        ]),
+      },
+      catalog: {
+        getListItemsByIds: vi.fn(async (ids: readonly string[]) =>
+          ids.map(
+            (id) => ({ id, title: `Товар ${id}`, slug: `tovar-${id}` }) as ProductListItem,
+          ),
+        ),
+      },
+      shops: {
+        getShopsByIds: vi.fn(async (ids: readonly string[]) =>
+          ids.map((id) => ({ id, name: `Бренд ${id}`, slug: `brend-${id}` }) as Shop),
+        ),
+      },
+    });
+
+    const list = await service.listMine('user-1');
+
+    expect(reviews.listByAuthor).toHaveBeenCalledWith('user-1', 100);
+    expect(catalog.getListItemsByIds).toHaveBeenCalledWith(['p1', 'p2']);
+    expect(shops.getShopsByIds).toHaveBeenCalledWith(['shop-1', 'shop-2']);
+    expect(list).toEqual([
+      {
+        id: 'r1',
+        productId: 'p1',
+        productTitle: 'Товар p1',
+        productSlug: 'tovar-p1',
+        shopId: 'shop-1',
+        shopName: 'Бренд shop-1',
+        shopSlug: 'brend-shop-1',
+        rating: 5,
+        text: 'Отличная вещь',
+        status: 'VISIBLE',
+        createdAt: NOW,
+        updatedAt: NOW,
+      },
+      expect.objectContaining({
+        id: 'r2',
+        productId: 'p2',
+        productTitle: 'Товар p2',
+        status: 'HIDDEN',
+      }),
+    ]);
+    expect(list[0]).not.toHaveProperty('authorUserId');
+    expect(list[0]).not.toHaveProperty('orderId');
+  });
+
+  it('скрытый товар и неизвестный бренд дают null в названиях и адресах', async () => {
+    const { service } = build({
+      reviews: { listByAuthor: vi.fn(async () => [review({ status: 'HIDDEN' })]) },
+      catalog: { getListItemsByIds: vi.fn(async () => []) },
+      shops: { getShopsByIds: vi.fn(async () => []) },
+    });
+
+    const list = await service.listMine('user-1');
+
+    expect(list[0]).toMatchObject({
+      productTitle: null,
+      productSlug: null,
+      shopName: null,
+      shopSlug: null,
+      status: 'HIDDEN',
+    });
+  });
+
+  it('без отзывов не ходит в порты названий', async () => {
+    const { service, catalog, shops } = build();
+
+    expect(await service.listMine('user-1')).toEqual([]);
     expect(catalog.getListItemsByIds).not.toHaveBeenCalled();
     expect(shops.getShopsByIds).not.toHaveBeenCalled();
   });

@@ -1,12 +1,11 @@
 import { Link } from 'react-router';
 import { EmptyState, ErrorBox, PageLoading } from '../../ui/PageState';
 import { ProductGrid } from '../catalog/ProductGrid';
-import { AccountNav } from '../profile/AccountNav';
-import { FollowButton } from './FollowButton';
-import { useFollows } from './queries';
+import { FollowButton } from '../community/FollowButton';
+import { useFollows } from '../community/queries';
 
-/** Подписки покупателя (этап 8 «Демо v1»): бренды и их новинки одной лентой. */
-export function FollowingPage() {
+/** Любимые бренды покупателя (этап 8 «Демо v1»): бренды и их новинки одной лентой. */
+export function AccountBrandsPage() {
   const follows = useFollows();
 
   if (follows.isPending) {
@@ -21,12 +20,12 @@ export function FollowingPage() {
 
   return (
     <div className="space-y-6">
-      <AccountNav />
-
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="label-micro">Покупки</p>
-          <h1 className="font-display text-3xl font-extrabold tracking-[-0.03em]">Подписки</h1>
+          <h1 className="font-display text-3xl font-extrabold tracking-[-0.03em]">
+            Любимые бренды
+          </h1>
           <p className="mt-1 text-sm text-muted">
             Бренды, за которыми вы следите, и их свежие работы.
           </p>
@@ -38,7 +37,7 @@ export function FollowingPage() {
 
       {shops.length === 0 ? (
         <EmptyState>
-          Подписок пока нет. <Link to="/brands">Выбрать бренд →</Link>
+          Вы пока не подписались ни на один бренд. <Link to="/brands">Выбрать бренд →</Link>
         </EmptyState>
       ) : (
         <>

@@ -1,6 +1,6 @@
 # Архитектура artima — как устроено сейчас
 
-**Статус:** нормативный документ; обновляется вместе с кодом. **Срез:** 2026-12-24 (HEAD `ba9d5ad`).
+**Статус:** нормативный документ; обновляется вместе с кодом. **Срез:** 2026-12-25 (HEAD `396a15e`).
 **Связанные:** [`API.md`](API.md) — HTTP-контракт, [`DATA-MODEL.md`](DATA-MODEL.md) — схема БД,
 [`CONTRIBUTING.md`](../CONTRIBUTING.md) — правила, [`architecture/MVP.md`](architecture/MVP.md) —
 обоснования MVP, [`architecture/TARGET-baseline-3.0.md`](architecture/TARGET-baseline-3.0.md) — цель.
@@ -210,4 +210,10 @@ CSP и HSTS — на reverse proxy (`docs/DEPLOYMENT.md` §5).
 `docs/DEMO.md` остаётся за владельцем. План и отчёты —
 [`docs/product/demo-v2-plan.md`](product/demo-v2-plan.md).
 Refresh-сессии, CSRF и rate limit на инстанс сделаны в Gate 2 (см. `docs/ROADMAP.md`).
+
+Текущий цикл разработки — «Кабинеты v1» ([`docs/product/cabinets-v1-plan.md`](product/cabinets-v1-plan.md),
+этапы 0–8): кабинет покупателя (`/account`, адреса доставки, персональные подборки, лента
+уведомлений) и инструменты бренда (аналитика, массовые операции, планирование публикаций,
+ответы на отзывы). На этом срезе функции цикла ещё не реализованы; архитектурные решения —
+ADR-0004 и ADR-0005.
 

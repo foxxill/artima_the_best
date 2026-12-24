@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getMe } from '../../api/auth';
 import { getFollows } from '../../api/community';
 import type { MeResponse, ProductListItem, PublicShop } from '../../api/types';
-import { FollowingPage } from './FollowingPage';
+import { AccountBrandsPage } from './AccountBrandsPage';
 
 vi.mock('../../api/auth', () => ({
   getMe: vi.fn(),
@@ -85,8 +85,8 @@ function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/following']}>
-        <FollowingPage />
+      <MemoryRouter initialEntries={['/account/brands']}>
+        <AccountBrandsPage />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -98,12 +98,12 @@ beforeEach(() => {
   getFollowsMock.mockResolvedValue({ shops: [], newProducts: [] });
 });
 
-describe('FollowingPage', () => {
-  it('показывает бренды подписки и их новинки', async () => {
+describe('AccountBrandsPage', () => {
+  it('показывает любимые бренды и их новинки', async () => {
     getFollowsMock.mockResolvedValue({ shops: [shop], newProducts: [item] });
     renderPage();
 
-    expect(await screen.findByRole('heading', { name: 'Подписки' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Любимые бренды' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Шум и буквы' })).toHaveAttribute(
       'href',
       '/shops/shum-i-bukvy',
@@ -114,13 +114,12 @@ describe('FollowingPage', () => {
     );
     expect(screen.getByRole('heading', { name: 'Новинки брендов' })).toBeInTheDocument();
     expect(screen.getByText('Худи «Тише»')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Избранное' })).toHaveAttribute('href', '/favorites');
   });
 
   it('без подписок предлагает выбрать бренд', async () => {
     renderPage();
 
-    expect(await screen.findByText(/Подписок пока нет/)).toBeInTheDocument();
+    expect(await screen.findByText(/не подписались ни на один бренд/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Выбрать бренд →' })).toHaveAttribute('href', '/brands');
   });
 

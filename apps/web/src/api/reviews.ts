@@ -4,6 +4,7 @@ import type {
   AdminReviewList,
   AdminReviewListQuery,
   OwnReview,
+  OwnReviewListItem,
   ReviewEligibility,
   ReviewList,
   ReviewModerationInput,
@@ -13,6 +14,11 @@ import type {
 /** Видимые отзывы товара со средней оценкой (этап 9 «Демо v1»). */
 export function listReviews(productId: string): Promise<ReviewList> {
   return apiRequest<ReviewList>(`/products/${encodeURIComponent(productId)}/reviews`);
+}
+
+/** Свои отзывы покупателя для личного кабинета (этап 1 «Кабинеты v1»). */
+export function listMyReviews(): Promise<OwnReviewListItem[]> {
+  return apiRequest<OwnReviewListItem[]>('/me/reviews');
 }
 
 /** Право на отзыв и свой отзыв; гостю API отвечает `{ canReview: false, review: null }`. */

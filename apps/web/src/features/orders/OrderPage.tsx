@@ -49,7 +49,7 @@ export function OrderPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <Link to="/orders" className="text-sm text-muted">
+          <Link to="/account/orders" className="text-sm text-muted">
             ← Мои заказы
           </Link>
           <p className="label-micro mt-2">Заказ</p>

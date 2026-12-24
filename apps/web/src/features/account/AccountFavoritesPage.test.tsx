@@ -6,7 +6,7 @@ import { getMe } from '../../api/auth';
 import { ApiError } from '../../api/client';
 import { listFavorites } from '../../api/community';
 import type { MeResponse, ProductListItem } from '../../api/types';
-import { FavoritesPage } from './FavoritesPage';
+import { AccountFavoritesPage } from './AccountFavoritesPage';
 
 vi.mock('../../api/auth', () => ({
   getMe: vi.fn(),
@@ -67,8 +67,8 @@ function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/favorites']}>
-        <FavoritesPage />
+      <MemoryRouter initialEntries={['/account/favorites']}>
+        <AccountFavoritesPage />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -80,8 +80,8 @@ beforeEach(() => {
   listFavoritesMock.mockResolvedValue([]);
 });
 
-describe('FavoritesPage', () => {
-  it('показывает избранные товары и ссылки личного кабинета', async () => {
+describe('AccountFavoritesPage', () => {
+  it('показывает избранные товары', async () => {
     listFavoritesMock.mockResolvedValue([item]);
     renderPage();
 
@@ -91,7 +91,6 @@ describe('FavoritesPage', () => {
       'href',
       '/shops/shum-i-bukvy/products/hudi-tishe',
     );
-    expect(screen.getByRole('link', { name: 'Подписки' })).toHaveAttribute('href', '/following');
     expect(screen.getByRole('button', { name: 'Убрать из избранного' })).toHaveAttribute(
       'aria-pressed',
       'true',

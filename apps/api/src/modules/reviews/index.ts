@@ -5,6 +5,7 @@ export type {
   AdminReviewList,
   AdminReviewListItem,
   AdminReviewView,
+  OwnReviewListItem,
   OwnReviewView,
   ReviewEligibility,
   ReviewList,
