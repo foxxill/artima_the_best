@@ -9,6 +9,7 @@ import {
   type ListingSort,
 } from '../domain/listing-cursor.js';
 import type { ProductAttributeRow } from '../domain/product-attributes.js';
+import type { AttributeFilter } from '../domain/attribute-filter.js';
 import type {
   ProductListPage,
   ProductListQuery,
@@ -29,6 +30,17 @@ import {
   type UpdateProductData,
 } from '../domain/product.repository.js';
 import type { DbTransaction } from '../../../shared/kernel/persistence/transaction.js';
+
+/**
+ * Товар виден на витрине, только если видима вся ветка его категории:
+ * флаг скрытого предка скрывает всё поддерево (этап 1.3).
+ */
+const VISIBLE_CATEGORY_FILTER = Prisma.sql`AND NOT EXISTS (
+              SELECT 1
+              FROM "catalog"."Category" hidden_category
+              WHERE hidden_category."isActive" = false
+                AND c."path" LIKE hidden_category."path" || '%'
+            )`;
 
 interface VariantRow {
   id: string;
@@ -122,6 +134,13 @@ export class PrismaProductRepository extends ProductRepository {
             )`
         : Prisma.empty;
 
+    // Характеристики (этап 1.3): каждый код — свой `EXISTS` (`AND` между кодами),
+    // значения внутри кода объединены `OR`. Джойна к `ProductAttribute` в выборке нет.
+    const attributesFilter =
+      query.attributes.length > 0
+        ? Prisma.join(query.attributes.map(attributeFilterCondition), '\n        ')
+        : Prisma.empty;
+
     const { cursorCondition, orderBy } = listingOrder(query.sort, query.cursor);
     const limit = query.limit;
 
@@ -148,6 +167,7 @@ export class PrismaProductRepository extends ProductRepository {
         AND p."isHidden" = false
         AND p."moderationHiddenAt" IS NULL
         AND p."publishedAt" IS NOT NULL
+        ${VISIBLE_CATEGORY_FILTER}
         AND p."shopId" IN (${Prisma.join(query.shopIds)})
         AND (${categoryPath}::text IS NULL OR c."path" LIKE ${categoryPath}::text || '%')
         AND (${minPriceMinor}::int IS NULL OR p."priceFromMinor" >= ${minPriceMinor}::int)
@@ -160,6 +180,7 @@ export class PrismaProductRepository extends ProductRepository {
                 AND (v."stockQty" IS NULL OR v."stockQty" - v."reservedQty" > 0)
             ))
         ${tagsFilter}
+        ${attributesFilter}
         ${cursorCondition}
       ${orderBy}
       LIMIT ${limit + 1}
@@ -211,6 +232,7 @@ export class PrismaProductRepository extends ProductRepository {
         AND p."isHidden" = false
         AND p."moderationHiddenAt" IS NULL
         AND p."publishedAt" IS NOT NULL
+        ${VISIBLE_CATEGORY_FILTER}
         AND p."shopId" IN (${Prisma.join(shopIds)})
         AND p."id" IN (${Prisma.join(ids)})
     `);
@@ -247,6 +269,7 @@ export class PrismaProductRepository extends ProductRepository {
         AND p."isHidden" = false
         AND p."moderationHiddenAt" IS NULL
         AND p."publishedAt" IS NOT NULL
+        ${VISIBLE_CATEGORY_FILTER}
         AND p."shopId" IN (${Prisma.join(shopIds)})
       ORDER BY p."publishedAt" DESC, p."id" DESC
       LIMIT ${limit}
@@ -784,6 +807,43 @@ export class PrismaProductRepository extends ProductRepository {
     });
     return row !== null;
   }
+}
+
+/** Один код характеристики → `EXISTS` по строкам `ProductAttribute` (значения — `OR`). */
+function attributeFilterCondition(filter: AttributeFilter): Prisma.Sql {
+  const valueCondition = (() => {
+    switch (filter.kind) {
+      case 'OPTION':
+        return Prisma.sql`pa."optionId" IN (${Prisma.join([...filter.optionIds])})`;
+      case 'BOOL':
+        return Prisma.sql`pa."valueBool" = ${filter.value}`;
+      case 'NUMBER': {
+        const ranges = filter.ranges.map((range) => {
+          const parts: Prisma.Sql[] = [];
+          if (range.min !== null) {
+            parts.push(Prisma.sql`pa."valueNumber" >= ${range.min}`);
+          }
+          if (range.max !== null) {
+            parts.push(Prisma.sql`pa."valueNumber" <= ${range.max}`);
+          }
+          return parts.length === 0
+            ? Prisma.sql`TRUE`
+            : Prisma.sql`(${Prisma.join(parts, ' AND ')})`;
+        });
+        return Prisma.sql`(${Prisma.join(ranges, ' OR ')})`;
+      }
+      default:
+        return Prisma.sql`FALSE`;
+    }
+  })();
+
+  return Prisma.sql`AND EXISTS (
+              SELECT 1
+              FROM "catalog"."ProductAttribute" pa
+              WHERE pa."productId" = p."id"
+                AND pa."definitionId" = ${filter.definitionId}
+                AND ${valueCondition}
+            )`;
 }
 
 function toProductAttributeValues(row: ProductAttributeRow) {

@@ -62,7 +62,7 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 | Метод | Путь | Примечание |
 |---|---|---|
 | `GET` | `/api/categories` | дерево активных категорий; скрытые разделы (`isActive = false`) и их поддерево не отдаются |
-| `GET` | `/api/products` | `category`, `shop`, `tags` (CSV, ≤5, OR), `sort=new\|price_asc\|price_desc`, `minPriceMinor`, `maxPriceMinor`, `inStock`, `cursor`, `limit ≤ 48` |
+| `GET` | `/api/products` | `category`, `shop`, `tags` (CSV, ≤5, OR), `attr[<код>]` (этап 1.3), `sort=new\|price_asc\|price_desc`, `minPriceMinor`, `maxPriceMinor`, `inStock`, `cursor`, `limit ≤ 48` |
 | `GET` | `/api/shops/:shopSlug/products/:slug` | карточка; публичная, `OptionalAuthGuard` пишет `VIEW` |
 | `GET` | `/api/products/:productId/similar` | «похожие» по сохранённому вектору, `limit ≤ 24` (6) |
 | `GET` | `/api/search` | `q`, `category`, `minPriceMinor`, `maxPriceMinor`, `inStock`, `limit ≤ 48`; пустой `q` → `400` |
@@ -78,6 +78,30 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 - `sort=new` — по `publishedAt`, `price_asc`/`price_desc` — по `priceFromMinor`;
 - курсор версии `v2` хранит свою сортировку (`v2|sort|key|id`). Старый курсор `publishedAt|id`
   понимается как `sort=new`; курсор от другой сортировки даёт `422 INVALID_CURSOR`.
+
+### Фильтры по характеристикам (этап 1.3)
+
+`GET /api/products?attr[<код>]=<значение>` — фильтр по словарю категории: `AND` между кодами,
+`OR` внутри кода; повторяющиеся параметры (`attr[x]=a&attr[x]=b`) и запятые (`attr[x]=a,b`)
+равнозначны. Применяются только активные определения с `isFilterable`.
+
+- `SELECT`/`MULTISELECT` — slug'и опций: `attr[material]=hlopok,len`;
+- `NUMBER` — точное значение или диапазон: `attr[god]=2021`, `attr[god]=2020..2022`,
+  `attr[god]=..2020`, `attr[god]=2020..`;
+- `BOOL` — `true|false` одним значением: `attr[ruchnaya]=true`;
+- `TEXT`/`DIMENSIONS` пока не фильтруются, как и неизвестный/нефильтруемый код — `422`:
+
+```json
+{ "code": "VALIDATION_ERROR", "message": "Фильтр по характеристикам содержит ошибки",
+  "details": { "attributes": [{ "code": "cvet", "reason": "UNKNOWN" }] }, "requestId": "…" }
+```
+
+`reason`: `UNKNOWN`, `NOT_FILTERABLE`, `UNSUPPORTED_TYPE`, `VALUE_INVALID`, `EMPTY`,
+`TOO_MANY_VALUES` (>20 значений), `TOO_MANY_FILTERS` (>10 кодов, `code: "*"`).
+Фильтры не меняют keyset-курсор и сортировки; значения проверяются по живому словарю
+(`GET /api/taxonomy`), поэтому новое определение из админки работает без деплоя.
+Скрытая ветка категорий (`isActive` предка) не попадает ни в листинг, ни в карточку товара,
+ни в поиск и рекомендации.
 
 Поиск — top-N по косинусу без пагинации, ответ `{ items, degraded }`. При недоступном AI
 выдача строится по FTS и помечается `degraded: true`. `score` в FTS — `ts_rank_cd`,
@@ -592,6 +616,9 @@ ATTRIBUTE_DEFINITION_NOT_FOUND` / `ATTRIBUTE_OPTION_NOT_FOUND`.
   `409 ATTRIBUTE_CODE_TAKEN` — код уже занят в категории; `409 ATTRIBUTE_IN_USE` — удаление
   используемых определения или опции (`details.usageCount`); `404 ATTRIBUTE_OPTION_NOT_FOUND` —
   неизвестное значение справочника;
+- `422 VALIDATION_ERROR` на `GET /api/products` с `attr[...]`: `details.attributes` — список
+  `{ code, reason }` (`UNKNOWN`, `NOT_FILTERABLE`, `UNSUPPORTED_TYPE`, `VALUE_INVALID`, `EMPTY`,
+  `TOO_MANY_VALUES`, `TOO_MANY_FILTERS`);
 - `CHECKOUT_PAYMENT_FAILED` сохранён в `IdempotencyRecord`: повтор с тем же ключом вернёт
   ошибку, а не создаст второй checkout;
 - `403 PURCHASE_REQUIRED` — отзыв без полученного (`COMPLETED`) заказа с этим товаром;

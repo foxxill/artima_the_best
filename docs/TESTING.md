@@ -65,6 +65,11 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ??
   счётчики опубликованных товаров) и `product-attributes.e2e-spec.ts` (валидация `attributes` у
   продавца, `422 ATTRIBUTE_REQUIRED` на публикации и в `bulk`, смена категории, копия товара);
   фикстуры спеки создают сами, `seed:taxonomy` в тестах не запускается;
+- фильтры листинга (этап 1.3): e2e `listing-attributes.e2e-spec.ts` — `SELECT`/`MULTISELECT`
+  (`OR` внутри кода), `NUMBER`-диапазоны, `BOOL`, `AND` между кодами, keyset-курсор с фильтром,
+  `422 details.attributes`, скрытый предок скрывает листинг/фильтр категории/карточку;
+  `search.integration-spec.ts` проверяет, что скрытая категория исчезает из поиска и даёт
+  `404 CATEGORY_NOT_FOUND` в фильтре категорий;
 - реальные внешние запросы в тестах запрещены.
 
 ## Что обязательно проверять перед демо
@@ -82,6 +87,8 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ??
    «товаров 0, значений 0», и SQL-проверка «нет товаров без обязательных характеристик» даёт 0.
    После этого `GET /api/taxonomy` отдаёт 24 определения и 89 опций, а `productCount` опций
    ненулевой у заполненных бэкфиллом значений (например, «Керамика» в `dom/material`).
+   `GET /api/products?attr[material]=<slug>` фильтрует листинг, а `npm run search:rebuild`
+   пишет `SearchCategory.isActive/position` (42 категории, 58 товаров).
 6. `npm run smoke:stage1` и `npm run smoke:stage2` на запущенном API (тоже с
    `SMOKE_BASE_URL`, если порт не `3000`).
 7. Ручной прогон по [`docs/DEMO.md`](DEMO.md) §4: заявка бренда → уточнения → одобрение →

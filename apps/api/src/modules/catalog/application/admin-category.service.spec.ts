@@ -127,8 +127,8 @@ describe('AdminCategoryService.create', () => {
     });
     expect(created).toMatchObject({ slug: 'pledy-2', path: '/dom/pledy-2/', productCount: 0 });
     expect(projection.applyCategories).toHaveBeenCalledWith([
-      { slug: 'dom', path: '/dom/', name: 'Дом' },
-      { slug: 'pledy', path: '/dom/pledy/', name: 'Пледы' },
+      { slug: 'dom', path: '/dom/', name: 'Дом', isActive: true, position: 0 },
+      { slug: 'pledy', path: '/dom/pledy/', name: 'Пледы', isActive: true, position: 0 },
     ]);
   });
 
@@ -240,12 +240,26 @@ describe('AdminCategoryService.update', () => {
     expect(categories.updateTree).not.toHaveBeenCalled();
   });
 
-  it('смена только порядка не трогает проекцию поиска', async () => {
+  it('смена порядка обновляет снимок категорий, но не документы товаров', async () => {
     const { service, projection, catalog } = build();
 
     await service.update('c1', { position: 3 });
 
-    expect(projection.applyCategories).not.toHaveBeenCalled();
+    expect(projection.applyCategories).toHaveBeenCalled();
+    expect(catalog.refreshSearch).not.toHaveBeenCalled();
+  });
+
+  it('скрытие категории обновляет снимок search без пересчёта документов товаров', async () => {
+    const { service, categories, projection, catalog } = build();
+
+    await service.update('c1', { isActive: false });
+
+    expect(categories.updateTree).toHaveBeenCalledWith(
+      'c1',
+      expect.objectContaining({ isActive: false }),
+      [],
+    );
+    expect(projection.applyCategories).toHaveBeenCalled();
     expect(catalog.refreshSearch).not.toHaveBeenCalled();
   });
 

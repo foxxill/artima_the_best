@@ -315,12 +315,18 @@ describe('Этап 4 «Демо v2»: категории в админке', () 
     const hiddenTree = (await request(server).get('/api/categories').expect(200))
       .body as readonly AdminNode[];
     expect(findNode(hiddenTree, id)).toBeUndefined();
+    expect(
+      await prisma.searchCategory.findUnique({ where: { slug: created.body.slug as string } }),
+    ).toMatchObject({ isActive: false });
 
     const patched = await admin
       .patch(`/api/admin/categories/${id}`)
       .send({ isActive: true })
       .expect(200);
     expect(patched.body).toMatchObject({ isActive: true, heroText: 'Заголовок раздела' });
+    expect(
+      await prisma.searchCategory.findUnique({ where: { slug: created.body.slug as string } }),
+    ).toMatchObject({ isActive: true });
 
     const visibleTree = (await request(server).get('/api/categories').expect(200))
       .body as readonly AdminNode[];

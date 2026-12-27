@@ -14,7 +14,7 @@
 | `cart` | `Cart`, `CartItem` | корзина и снимки для рендера |
 | `orders` | `Checkout`, `Order`, `OrderItem`, `OrderStatusHistory` | checkout, заказы по мастерским, история |
 | `payments` | `PaymentDeal`, `Payment` | сделка и платёж (fake-провайдер) |
-| `search` | `ProductSearchDoc`, `ProductEmbedding`, `EmbeddingJob`, `SearchCategory`, `UserInteraction`, `UserProductSignal` | поиск, векторы, категории и сигналы рекомендаций |
+| `search` | `ProductSearchDoc`, `ProductEmbedding`, `EmbeddingJob`, `SearchCategory`, `UserInteraction`, `UserProductSignal` | поиск, векторы, категории (активность и порядок) и сигналы рекомендаций |
 | `platform` | `PlatformSetting`, `IdempotencyRecord`, `FeatureFlag`, `SystemBanner`, `MaintenanceWindow` | настройки без релиза, идемпотентность, флаги, баннер, окна обслуживания |
 | `editorial` | `Collection`, `CollectionItem` | редакционные подборки ARTIMA SELECTS и их состав |
 | `community` | `Favorite`, `BrandFollow`, `UserCollection`, `UserCollectionItem` | избранные товары, подписки на бренды и персональные подборки покупателя |
@@ -108,6 +108,9 @@
 `parentId` с `ON DELETE RESTRICT`. Удаляется только пустая категория (`409 CATEGORY_NOT_EMPTY`).
 После правок `catalog` обновляет `search.SearchCategory` и `ProductSearchDoc` товаров поддерева.
 Категория со словарём характеристик не удаляется (`409 CATEGORY_NOT_EMPTY`, этап 1.1).
+`SearchCategory` хранит `isActive` и `position` (этап 1.3): скрытая ветка исключается из
+поиска, «похожих», рекомендаций и фильтра категорий; листинг и карточка товара проверяют
+активность всей ветки через `catalog.Category.path`.
 
 Словарь характеристик (этап 1.1, ADR-0006): `AttributeDefinition` (тип `SELECT|MULTISELECT|NUMBER|TEXT|BOOL|DIMENSIONS`,
 `isRequired`, `isFilterable`, `unit`, `includeDescendants`, `position`) и `AttributeOption`

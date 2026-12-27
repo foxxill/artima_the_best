@@ -145,8 +145,19 @@ export class PrismaSearchRepository extends SearchRepository {
       categories.map((category) =>
         this.prisma.searchCategory.upsert({
           where: { slug: category.slug },
-          create: { slug: category.slug, path: category.path, name: category.name },
-          update: { path: category.path, name: category.name },
+          create: {
+            slug: category.slug,
+            path: category.path,
+            name: category.name,
+            isActive: category.isActive,
+            position: category.position,
+          },
+          update: {
+            path: category.path,
+            name: category.name,
+            isActive: category.isActive,
+            position: category.position,
+          },
         }),
       ),
     );
@@ -299,6 +310,7 @@ export class PrismaSearchRepository extends SearchRepository {
           ON e."productId" = d."productId" AND e."model" = ${input.model}
        WHERE d."isPublished"
          AND NOT d."isHidden"
+         ${HIDDEN_CATEGORY_FILTER}
          AND d."shopId" IN (${Prisma.join(input.shopIds)})
          AND (${!input.inStock}::boolean OR d."inStock")
          AND (${categoryPath}::text IS NULL OR d."categoryPath" LIKE ${categoryPath}::text || '%')
@@ -339,6 +351,7 @@ export class PrismaSearchRepository extends SearchRepository {
         CROSS JOIN plainto_tsquery('russian', ${input.query}) AS q
        WHERE d."isPublished"
          AND NOT d."isHidden"
+         ${HIDDEN_CATEGORY_FILTER}
          AND d."shopId" IN (${Prisma.join(input.shopIds)})
          AND (${!input.inStock}::boolean OR d."inStock")
          AND (${categoryPath}::text IS NULL OR d."categoryPath" LIKE ${categoryPath}::text || '%')
@@ -392,6 +405,7 @@ export class PrismaSearchRepository extends SearchRepository {
        WHERE d."productId" <> ${input.productId}
          AND d."isPublished"
          AND NOT d."isHidden"
+         ${HIDDEN_CATEGORY_FILTER}
          AND d."shopId" IN (${Prisma.join(input.shopIds)})
          AND (${!input.inStock}::boolean OR d."inStock")
          AND (${categoryPath}::text IS NULL OR d."categoryPath" LIKE ${categoryPath}::text || '%')
@@ -580,6 +594,7 @@ export class PrismaSearchRepository extends SearchRepository {
         FROM "search"."ProductSearchDoc" d
        WHERE d."isPublished"
          AND NOT d."isHidden"
+         ${HIDDEN_CATEGORY_FILTER}
          AND d."inStock"
          AND d."shopId" IN (${Prisma.join(input.shopIds)})
          AND d."productId" NOT IN (SELECT "productId" FROM excluded)
@@ -609,9 +624,10 @@ export class PrismaSearchRepository extends SearchRepository {
   async findCategoryPath(slug: string): Promise<string | null> {
     const row = await this.prisma.searchCategory.findUnique({
       where: { slug },
-      select: { path: true },
+      select: { path: true, isActive: true },
     });
-    return row?.path ?? null;
+    // Скрытая категория для витрины не существует: фильтр по ней — `404 CATEGORY_NOT_FOUND`.
+    return row?.isActive ? row.path : null;
   }
 
   async productExists(productId: string): Promise<boolean> {
@@ -642,6 +658,17 @@ export class PrismaSearchRepository extends SearchRepository {
     }
   }
 }
+
+/**
+ * Скрытая ветка `SearchCategory.isActive = false` исключает документы из выдачи:
+ * путь категории документа совпадает с путём скрытой категории или вложен в него.
+ * Условие общее для векторного поиска, FTS, «похожих» и популярного.
+ */
+const HIDDEN_CATEGORY_FILTER = Prisma.sql`AND NOT EXISTS (
+  SELECT 1 FROM "search"."SearchCategory" sc
+   WHERE sc."isActive" = false
+     AND d."categoryPath" LIKE sc."path" || '%'
+)`;
 
 function toSearchRow(row: RawSearchRow): SearchRow {
   return {

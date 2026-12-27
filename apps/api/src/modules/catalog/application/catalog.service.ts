@@ -8,6 +8,10 @@ import { ShopsService } from '../../shops/index.js';
 import type { Category, CategoryNode } from '../domain/category.entity.js';
 import { buildCategoryTree, visibleCategories } from '../domain/category.entity.js';
 import { CategoryRepository } from '../domain/category.repository.js';
+import {
+  buildAttributeFilters,
+  type AttributeFilter,
+} from '../domain/attribute-filter.js';
 import { decodeListingCursor } from '../domain/listing-cursor.js';
 import type {
   ProductListItem,
@@ -17,6 +21,7 @@ import type {
   SellableVariant,
 } from '../domain/product.entity.js';
 import { ProductRepository } from '../domain/product.repository.js';
+import { TaxonomyRepository } from '../domain/taxonomy.repository.js';
 import { MAX_VARIANTS_PER_ORDER_ITEM } from '../domain/slug.js';
 import type { ReserveItem } from '../domain/stock.entity.js';
 import { StockRepository } from '../domain/stock.repository.js';
@@ -44,6 +49,7 @@ export class CatalogService {
   constructor(
     private readonly products: ProductRepository,
     private readonly categories: CategoryRepository,
+    private readonly taxonomy: TaxonomyRepository,
     private readonly stock: StockRepository,
     private readonly shops: ShopsService,
     private readonly projection: SearchProjection,
@@ -58,6 +64,8 @@ export class CatalogService {
           slug: category.slug,
           path: category.path,
           name: category.name,
+          isActive: category.isActive,
+          position: category.position,
         })),
       );
     } catch {
@@ -96,6 +104,8 @@ export class CatalogService {
       return { items: [], nextCursor: null };
     }
 
+    const attributes = await this.resolveAttributeFilters(query.attributes);
+
     const page = await this.products.listPublished({
       ...(categoryPath ? { categoryPath } : {}),
       ...(query.tags && query.tags.length > 0 ? { tags: query.tags } : {}),
@@ -104,12 +114,24 @@ export class CatalogService {
       ...(query.minPriceMinor !== undefined ? { minPriceMinor: query.minPriceMinor } : {}),
       ...(query.maxPriceMinor !== undefined ? { maxPriceMinor: query.maxPriceMinor } : {}),
       inStock: query.inStock === 'true',
+      attributes,
       ...(cursor ? { cursor } : {}),
       limit: query.limit,
     });
 
     const items = await this.toListItems(page.rows);
     return { items, nextCursor: page.nextCursor };
+  }
+
+  /** `attr[...]` проверяются по живому словарю: новое определение работает без деплоя. */
+  private async resolveAttributeFilters(
+    input: Readonly<Record<string, readonly string[]>>,
+  ): Promise<AttributeFilter[]> {
+    if (Object.keys(input).length === 0) {
+      return [];
+    }
+    const definitions = await this.taxonomy.listDefinitions();
+    return buildAttributeFilters(input, definitions);
   }
 
   /**
@@ -233,6 +255,11 @@ export class CatalogService {
 
     const category = await this.categories.findById(product.categoryId);
     if (!category) {
+      throw DomainError.notFound('PRODUCT_NOT_FOUND', 'Товар не найден');
+    }
+    // Скрытая ветка (этап 1.3): скрытый предок скрывает и карточку товара в поддереве.
+    const visible = visibleCategories(await this.categories.findAll());
+    if (!visible.some((item) => item.id === category.id)) {
       throw DomainError.notFound('PRODUCT_NOT_FOUND', 'Товар не найден');
     }
 

@@ -11,6 +11,7 @@ import type {
 } from '../domain/product.entity.js';
 import type { ProductRepository } from '../domain/product.repository.js';
 import type { StockRepository } from '../domain/stock.repository.js';
+import type { TaxonomyRepository } from '../domain/taxonomy.repository.js';
 import { CatalogService } from './catalog.service.js';
 
 const NOW = new Date('2026-01-01T00:00:00.000Z');
@@ -114,6 +115,7 @@ function callArgs<Args extends unknown[]>(fn: unknown, index: number): Args | un
 interface Stubs {
   products?: Partial<ProductRepository>;
   categories?: Partial<CategoryRepository>;
+  taxonomy?: Partial<TaxonomyRepository>;
   shops?: Partial<ShopsService>;
   stock?: Partial<StockRepository>;
 }
@@ -141,6 +143,10 @@ function build(stubs: Stubs = {}) {
   };
 
   const projection = { applyCategories: vi.fn(async () => undefined) };
+  const taxonomy = {
+    listDefinitions: vi.fn(async () => []),
+    ...stubs.taxonomy,
+  };
   const stock = {
     listManualRestocks: vi.fn(async () => []),
     ...stubs.stock,
@@ -148,12 +154,13 @@ function build(stubs: Stubs = {}) {
   const service = new CatalogService(
     products as unknown as ProductRepository,
     categories as unknown as CategoryRepository,
+    taxonomy as unknown as TaxonomyRepository,
     stock as unknown as StockRepository,
     shops as unknown as ShopsService,
     projection as unknown as SearchProjection,
   );
 
-  return { service, products, categories, shops, projection, stock };
+  return { service, products, categories, taxonomy, shops, projection, stock };
 }
 
 describe('CatalogService.listCategories', () => {
@@ -164,7 +171,7 @@ describe('CatalogService.listCategories', () => {
 
     expect(tree).toHaveLength(1);
     expect(projection.applyCategories).toHaveBeenCalledWith([
-      { slug: 'pledy', path: '/dom-i-interer/tekstil/pledy/', name: 'Пледы' },
+      { slug: 'pledy', path: '/dom-i-interer/tekstil/pledy/', name: 'Пледы', isActive: true, position: 0 },
     ]);
   });
 });
@@ -177,7 +184,7 @@ describe('CatalogService.listProducts', () => {
       shops: { listActiveShopIds: vi.fn(async () => ['shop-1', 'shop-2']) },
     });
 
-    const page = await service.listProducts({ sort: 'new', inStock: 'false', limit: 24 });
+    const page = await service.listProducts({ sort: 'new', inStock: 'false', limit: 24, attributes: {} });
 
     expect(page.items).toHaveLength(2);
     expect(page.items[0]).toMatchObject({
@@ -199,7 +206,7 @@ describe('CatalogService.listProducts', () => {
       shops: { getShopBySlug: vi.fn(async () => shop('shop-7')) },
     });
 
-    await service.listProducts({ shop: 'shop-7-slug', sort: 'new', inStock: 'false', limit: 24 });
+    await service.listProducts({ shop: 'shop-7-slug', sort: 'new', inStock: 'false', limit: 24, attributes: {} });
 
     expect(shops.getShopBySlug).toHaveBeenCalledWith('shop-7-slug');
     expect(shops.listActiveShopIds).not.toHaveBeenCalled();
@@ -213,7 +220,7 @@ describe('CatalogService.listProducts', () => {
       shops: { getShopsByIds: vi.fn(async () => [shop('shop-1', { isHidden: true })]) },
     });
 
-    const page = await service.listProducts({ sort: 'new', inStock: 'false', limit: 24 });
+    const page = await service.listProducts({ sort: 'new', inStock: 'false', limit: 24, attributes: {} });
 
     expect(page.items).toEqual([]);
   });
@@ -221,7 +228,7 @@ describe('CatalogService.listProducts', () => {
   it('без витринных мастерских отдаёт пустую страницу и не ходит в SQL', async () => {
     const { service, products } = build({ shops: { listActiveShopIds: vi.fn(async () => []) } });
 
-    const page = await service.listProducts({ sort: 'new', inStock: 'false', limit: 24 });
+    const page = await service.listProducts({ sort: 'new', inStock: 'false', limit: 24, attributes: {} });
 
     expect(page).toEqual({ items: [], nextCursor: null });
     expect(products.listPublished).not.toHaveBeenCalled();
@@ -230,7 +237,7 @@ describe('CatalogService.listProducts', () => {
   it('неизвестная категория — 404, битый курсор — 422', async () => {
     const unknownCategory = build({ categories: { findBySlug: vi.fn(async () => null) } });
     await expect(
-      unknownCategory.service.listProducts({ category: 'nope', sort: 'new', inStock: 'false', limit: 24 }),
+      unknownCategory.service.listProducts({ category: 'nope', sort: 'new', inStock: 'false', limit: 24, attributes: {} }),
     ).rejects.toMatchObject({ code: 'CATEGORY_NOT_FOUND', httpStatus: 404 });
 
     const brokenCursor = build();
@@ -240,6 +247,7 @@ describe('CatalogService.listProducts', () => {
         sort: 'new',
         inStock: 'false',
         limit: 24,
+        attributes: {},
       }),
     ).rejects.toMatchObject({ code: 'INVALID_CURSOR', httpStatus: 422 });
   });
@@ -252,6 +260,7 @@ describe('CatalogService.listProducts', () => {
       sort: 'price_asc',
       inStock: 'false',
       limit: 24,
+      attributes: {},
     });
 
     const query = callArgs<[ProductListQuery]>(products.listPublished, 0)?.[0];
@@ -268,7 +277,7 @@ describe('CatalogService.listProducts', () => {
     });
 
     await expect(
-      service.listProducts({ cursor, sort: 'new', inStock: 'false', limit: 24 }),
+      service.listProducts({ cursor, sort: 'new', inStock: 'false', limit: 24, attributes: {} }),
     ).rejects.toMatchObject({ code: 'INVALID_CURSOR', httpStatus: 422 });
   });
 });

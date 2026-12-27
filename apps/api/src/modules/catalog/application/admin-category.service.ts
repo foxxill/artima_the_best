@@ -124,6 +124,13 @@ export class AdminCategoryService {
     if (name !== existing.name || nextParentId !== existing.parentId) {
       await this.syncCategories();
       await this.refreshProducts([id, ...subtreeUpdates.map((node) => node.id)]);
+    } else if (
+      (body.isActive !== undefined && body.isActive !== existing.isActive) ||
+      (body.position !== undefined && body.position !== existing.position)
+    ) {
+      // Скрытие и порядок входят в снимок `search`: документы товаров не пересчитываем,
+      // их исключает `SearchCategory.isActive` при чтении (этап 1.3).
+      await this.syncCategories();
     }
     return { ...updated, productCount: await this.countProducts(id) };
   }
@@ -202,6 +209,8 @@ export class AdminCategoryService {
           slug: category.slug,
           path: category.path,
           name: category.name,
+          isActive: category.isActive,
+          position: category.position,
         })),
       );
     } catch {

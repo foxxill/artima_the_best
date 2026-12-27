@@ -60,6 +60,10 @@ model SearchCategory {
   slug      String   @id
   path      String
   name      String   @default("")
+  /// Скрытая ветка (`catalog.Category.isActive = false`) не участвует в поиске (этап 1.3).
+  isActive  Boolean  @default(true)
+  /// Порядок соседей для чипов фильтра; витрина берёт его из дерева категорий.
+  position  Int      @default(0)
   updatedAt DateTime @updatedAt
 
   @@schema("search")

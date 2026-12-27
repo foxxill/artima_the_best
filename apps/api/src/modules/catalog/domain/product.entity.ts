@@ -1,4 +1,5 @@
 import type { ListingCursor, ListingSort } from './listing-cursor.js';
+import type { AttributeFilter } from './attribute-filter.js';
 
 export type ProductStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
 
@@ -132,6 +133,8 @@ export interface ProductListQuery {
   readonly minPriceMinor?: number;
   readonly maxPriceMinor?: number;
   readonly inStock: boolean;
+  /** Фильтры характеристик (этап 1.3): `AND` между кодами, `OR` внутри кода; пусто — без фильтра. */
+  readonly attributes: readonly AttributeFilter[];
   readonly cursor?: ListingCursor;
   readonly limit: number;
 }

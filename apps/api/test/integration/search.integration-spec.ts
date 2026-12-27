@@ -523,6 +523,25 @@ describe('Этап 4: поиск и похожие', () => {
     const empty = await request(server).get('/api/search?q=').expect(400);
     expect(empty.body.code).toBe('VALIDATION_ERROR');
   });
+
+  it('скрытая категория исключается из поиска и фильтра категорий', async () => {
+    provider.nextVector = vectorA;
+    await prisma.searchCategory.update({ where: { slug: parentSlug }, data: { isActive: false } });
+    try {
+      const response = await search(`q=${encodeURIComponent('плед')}&limit=48`).expect(200);
+      expect(response.body.items).toEqual([]);
+
+      const hidden = await search(
+        `q=${encodeURIComponent('плед')}&category=${parentSlug}`,
+      ).expect(404);
+      expect(hidden.body.code).toBe('CATEGORY_NOT_FOUND');
+    } finally {
+      await prisma.searchCategory.update({
+        where: { slug: parentSlug },
+        data: { isActive: true },
+      });
+    }
+  });
 });
 
 

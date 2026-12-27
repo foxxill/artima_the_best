@@ -64,15 +64,19 @@ await client.connect();
 
 try {
   const categories = await client.query(
-    `SELECT "slug", "path", "name" FROM "catalog"."Category"`,
+    `SELECT "slug", "path", "name", "isActive", "position" FROM "catalog"."Category"`,
   );
   for (const category of categories.rows) {
     await client.query(
-      `INSERT INTO "search"."SearchCategory" ("slug", "path", "name", "updatedAt")
-       VALUES ($1, $2, $3, now())
+      `INSERT INTO "search"."SearchCategory" ("slug", "path", "name", "isActive", "position", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, now())
        ON CONFLICT ("slug") DO UPDATE
-          SET "path" = EXCLUDED."path", "name" = EXCLUDED."name", "updatedAt" = now()`,
-      [category.slug, category.path, category.name],
+          SET "path" = EXCLUDED."path",
+              "name" = EXCLUDED."name",
+              "isActive" = EXCLUDED."isActive",
+              "position" = EXCLUDED."position",
+              "updatedAt" = now()`,
+      [category.slug, category.path, category.name, category.isActive, category.position],
     );
   }
   console.log(`Категории: ${categories.rowCount}`);

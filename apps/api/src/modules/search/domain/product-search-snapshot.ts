@@ -43,4 +43,8 @@ export interface CategorySearchSnapshot {
   readonly slug: string;
   readonly path: string;
   readonly name: string;
+  /** Скрытая ветка не должна находиться в поиске и не даёт фильтр по категории (этап 1.3). */
+  readonly isActive: boolean;
+  /** Порядок соседей: витрина использует его в чипах фильтра. */
+  readonly position: number;
 }
