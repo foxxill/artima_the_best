@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { listCategories } from '../../api/catalog';
 import { ApiError } from '../../api/client';
 import { deleteMedia } from '../../api/media';
-import { updateProduct } from '../../api/seller';
+import { cancelProductSchedule, scheduleProductPublish, updateProduct } from '../../api/seller';
 import type { Category, SellerProduct } from '../../api/types';
 import { ProductEditForm } from './ProductEditForm';
 
@@ -19,11 +19,15 @@ vi.mock('../../api/media', async (importOriginal) => {
 
 vi.mock('../../api/seller', () => ({
   updateProduct: vi.fn(),
+  scheduleProductPublish: vi.fn(),
+  cancelProductSchedule: vi.fn(),
 }));
 
 const listCategoriesMock = vi.mocked(listCategories);
 const deleteMediaMock = vi.mocked(deleteMedia);
 const updateProductMock = vi.mocked(updateProduct);
+const scheduleMock = vi.mocked(scheduleProductPublish);
+const cancelScheduleMock = vi.mocked(cancelProductSchedule);
 
 const category: Category = {
   id: 'c1',
@@ -65,6 +69,7 @@ const product: SellerProduct = {
   publishedAt: '2026-01-01T00:00:00.000Z',
   priceFromMinor: 450_000,
   leadTimeDays: null,
+  scheduledPublishAt: null,
   salesCount: 0,
   createdAt: '2026-01-01T00:00:00.000Z',
   updatedAt: '2026-01-01T00:00:00.000Z',
@@ -100,6 +105,8 @@ beforeEach(() => {
   listCategoriesMock.mockResolvedValue([category, secondCategory]);
   deleteMediaMock.mockResolvedValue(undefined);
   updateProductMock.mockResolvedValue(product);
+  scheduleMock.mockResolvedValue(product);
+  cancelScheduleMock.mockResolvedValue(undefined);
 });
 
 describe('ProductEditForm', () => {
@@ -191,5 +198,38 @@ describe('ProductEditForm', () => {
     );
     await waitFor(() => expect(deleteMediaMock).toHaveBeenCalledTimes(2));
     expect(deleteMediaMock).toHaveBeenLastCalledWith('m1');
+  });
+
+  it('планирует публикацию черновика и передаёт ISO-дату', async () => {
+    renderForm({ ...product, status: 'DRAFT', publishedAt: null });
+
+    const input = screen.getByLabelText('Дата публикации');
+    fireEvent.change(input, { target: { value: '2026-12-31T10:30' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Запланировать' }));
+
+    await waitFor(() => expect(scheduleMock).toHaveBeenCalledTimes(1));
+    const [productId, iso] = scheduleMock.mock.calls[0] ?? [];
+    expect(productId).toBe('p1');
+    expect(new Date(iso ?? '').toISOString()).toBe(new Date('2026-12-31T10:30').toISOString());
+  });
+
+  it('показывает запланированную дату и снимает расписание', async () => {
+    renderForm({
+      ...product,
+      status: 'DRAFT',
+      publishedAt: null,
+      scheduledPublishAt: '2027-01-05T09:00:00.000Z',
+    });
+
+    expect(screen.getByText(/Запланировано:/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Снять расписание' }));
+
+    await waitFor(() => expect(cancelScheduleMock).toHaveBeenCalledWith('p1'));
+  });
+
+  it('у опубликованного товара блока отложенной публикации нет', () => {
+    renderForm();
+
+    expect(screen.queryByText('Отложенная публикация')).not.toBeInTheDocument();
   });
 });

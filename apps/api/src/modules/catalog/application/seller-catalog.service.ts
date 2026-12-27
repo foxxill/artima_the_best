@@ -31,6 +31,10 @@ import type {
   AdjustStockBody,
 } from './dto/adjust-stock.dto.js';
 import type { BulkProductsBody } from './dto/bulk-products.dto.js';
+import {
+  MAX_SCHEDULE_DAYS,
+  type ScheduleProductBody,
+} from './dto/schedule-product.dto.js';
 import type {
   CreateProductBody,
   CreateVariantBody,
@@ -45,6 +49,8 @@ const MAX_SLUG_RETRIES = 3;
 const MAX_PRODUCT_TITLE = 160;
 /** Суффикс названия копии (этап 6 «Кабинеты v1»). */
 const COPY_TITLE_SUFFIX = ' (копия)';
+/** Длительность суток для окна планирования публикации (этап 7). */
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Итог массовой операции: обновлённые товары и отказы с кодом доменной ошибки. */
 export interface BulkProductResult {
@@ -335,6 +341,108 @@ export class SellerCatalogService {
         alt: source.alt,
       };
     });
+  }
+
+  /** Расписание публикации (этап 7): только черновик активного бренда, не дальше 90 дней. */
+  async scheduleProduct(
+    ownerUserId: string,
+    productId: string,
+    body: ScheduleProductBody,
+  ): Promise<ProductWithVariants> {
+    const shop = await this.shops.getMyShop(ownerUserId);
+    if (shop.status !== 'ACTIVE') {
+      throw DomainError.precondition('SHOP_NOT_ACTIVE', 'Бренд ещё не прошёл проверку');
+    }
+
+    const product = await this.products.findByShopAndId(shop.id, productId);
+    if (!product) {
+      throw DomainError.notFound('PRODUCT_NOT_FOUND', 'Товар не найден');
+    }
+    if (product.status !== 'DRAFT') {
+      throw DomainError.precondition(
+        'INVALID_STATUS_TRANSITION',
+        'Планировать публикацию можно только для черновика',
+      );
+    }
+
+    const publishAt = new Date(body.publishAt);
+    const now = Date.now();
+    if (publishAt.getTime() <= now || publishAt.getTime() > now + MAX_SCHEDULE_DAYS * DAY_MS) {
+      throw DomainError.validation(
+        'VALIDATION_ERROR',
+        `Дата публикации: будущее время в пределах ${MAX_SCHEDULE_DAYS} дней`,
+      );
+    }
+
+    const updated = await this.products.setScheduledPublishAt(shop.id, productId, publishAt);
+    if (!updated) {
+      throw DomainError.notFound('PRODUCT_NOT_FOUND', 'Товар не найден');
+    }
+    return updated;
+  }
+
+  /** Снятие расписания: чужой/неизвестный товар — `404`, отсутствие даты — не ошибка. */
+  async cancelSchedule(ownerUserId: string, productId: string): Promise<void> {
+    const shop = await this.shops.getMyShop(ownerUserId);
+    const product = await this.products.findByShopAndId(shop.id, productId);
+    if (!product) {
+      throw DomainError.notFound('PRODUCT_NOT_FOUND', 'Товар не найден');
+    }
+    if (product.scheduledPublishAt === null) {
+      return;
+    }
+    await this.products.setScheduledPublishAt(shop.id, productId, null);
+  }
+
+  /**
+   * Тик воркера отложенной публикации (этап 7): публикует черновики с наступившим сроком.
+   * Неактивный бренд останавливает публикацию — дата сохраняется и повторится на следующем
+   * тике; ошибка по одному товару не мешает остальным.
+   */
+  async publishScheduled(now: Date = new Date(), limit = 50): Promise<string[]> {
+    const due = await this.products.listScheduledDue(now, limit);
+    if (due.length === 0) {
+      return [];
+    }
+
+    const shops = await this.shops.getShopsByIds([
+      ...new Set(due.map((product) => product.shopId)),
+    ]);
+    const activeShops = new Set(
+      shops.filter((shop) => shop.status === 'ACTIVE' && !shop.isHidden).map((shop) => shop.id),
+    );
+
+    const published: string[] = [];
+    for (const product of due) {
+      if (!activeShops.has(product.shopId)) {
+        this.logger.warn(
+          `Отложенная публикация: бренд ${product.shopId} не активен, товар ${product.id} ждёт`,
+        );
+        continue;
+      }
+
+      const priceFromMinor = calculatePriceFrom(product.variants);
+      if (priceFromMinor === null) {
+        this.logger.warn(`Отложенная публикация: у товара ${product.id} нет активных вариантов`);
+        continue;
+      }
+
+      try {
+        const result = await this.uow.run(async (tx) =>
+          this.products.publish(product.shopId, product.id, priceFromMinor, now, tx),
+        );
+        if (!result) {
+          this.logger.warn(`Отложенная публикация: товар ${product.id} не найден`);
+          continue;
+        }
+        await this.applySearch(product.shopId, product.id, true);
+        published.push(product.id);
+      } catch (error) {
+        this.logger.warn(`Отложенная публикация ${product.id} не удалась: ${String(error)}`);
+      }
+    }
+
+    return published;
   }
 
   async updateProduct(

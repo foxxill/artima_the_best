@@ -64,6 +64,8 @@ model Product {
   publishedAt    DateTime?
   priceFromMinor Int
   leadTimeDays   Int?
+  /// Отложенная публикация (этап 7 «Кабинеты v1»): воркер публикует черновик в срок.
+  scheduledPublishAt DateTime?
   salesCount     Int           @default(0)
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
@@ -76,6 +78,8 @@ model Product {
   @@unique([shopId, slug])
   @@index([categoryId, status, publishedAt])
   @@index([shopId, status])
+  /// Воркер отложенной публикации выбирает черновики по сроку (этап 7 «Кабинеты v1»).
+  @@index([status, scheduledPublishAt])
   @@schema("catalog")
 }
 

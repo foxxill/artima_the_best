@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '../../../shared/kernel/web/auth/auth.guard.js';
 import { CurrentPrincipal } from '../../../shared/kernel/web/auth/current-principal.decorator.js';
 import type { AuthenticatedPrincipal } from '../../../shared/kernel/web/auth/principal.js';
@@ -14,6 +14,10 @@ import {
   bulkProductsSchema,
   type BulkProductsBody,
 } from '../application/dto/bulk-products.dto.js';
+import {
+  scheduleProductSchema,
+  type ScheduleProductBody,
+} from '../application/dto/schedule-product.dto.js';
 import {
   createProductSchema,
   productVisibilitySchema,
@@ -52,6 +56,26 @@ export class SellerCatalogController {
     @Param('id') id: string,
   ): Promise<ProductWithVariants> {
     return this.seller.duplicateProduct(principal.userId, id);
+  }
+
+  /** Расписание публикации (этап 7): только черновик, будущее в пределах 90 дней. */
+  @Post(':id/schedule')
+  schedule(
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(scheduleProductSchema)) body: ScheduleProductBody,
+  ): Promise<ProductWithVariants> {
+    return this.seller.scheduleProduct(principal.userId, id, body);
+  }
+
+  /** Снятие расписания: `204`, отсутствие даты — не ошибка. */
+  @Delete(':id/schedule')
+  @HttpCode(204)
+  async cancelSchedule(
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Param('id') id: string,
+  ): Promise<void> {
+    await this.seller.cancelSchedule(principal.userId, id);
   }
 
   @Post()

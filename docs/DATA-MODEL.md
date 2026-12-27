@@ -32,6 +32,9 @@
 - межмодульные ссылки — `String` id без `@relation`; runtime-SQL не читает чужие схемы,
   владелец данных отдаёт снимок публичным портом (`SearchProjection.apply`, `syncProductMedia`);
 - `Product.priceFromMinor` — минимум по активным вариантам, пересчитывается при правке;
+- `Product.scheduledPublishAt` — только для `DRAFT` и только у `ACTIVE`-бренда: дату снимают
+  ручная публикация и любая смена статуса; индекс `(status, scheduledPublishAt)` — очередь
+  `ProductPublishWorker`, публичное API поле не отдаёт;
 - `reservedQty` не больше `stockQty`; безлимит (`stockQty = null`) не имеет резерва;
 - одна обложка на товар (частичный уникальный индекс), ровно один из
   `ProductImage.mediaId`/`externalUrl`;

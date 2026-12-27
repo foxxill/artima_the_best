@@ -10,11 +10,13 @@ import {
   adjustStock,
   archiveProduct,
   bulkUpdateProducts,
+  cancelProductSchedule,
   createProduct,
   duplicateProduct,
   listSellerProducts,
   publishProduct,
   restoreProduct,
+  scheduleProductPublish,
   setProductVisibility,
   unpublishProduct,
   updateProduct,
@@ -198,6 +200,24 @@ export function useDuplicateProduct() {
   const invalidate = useSellerCatalogInvalidation();
   return useMutation({
     mutationFn: (productId: string) => duplicateProduct(productId),
+    onSuccess: invalidate,
+  });
+}
+
+/** Отложенная публикация (этап 7): дата в ISO, после успеха список перечитывается. */
+export function useScheduleProduct() {
+  const invalidate = useSellerCatalogInvalidation();
+  return useMutation({
+    mutationFn: (input: { readonly productId: string; readonly publishAt: string }) =>
+      scheduleProductPublish(input.productId, input.publishAt),
+    onSuccess: invalidate,
+  });
+}
+
+export function useCancelProductSchedule() {
+  const invalidate = useSellerCatalogInvalidation();
+  return useMutation({
+    mutationFn: (productId: string) => cancelProductSchedule(productId),
     onSuccess: invalidate,
   });
 }

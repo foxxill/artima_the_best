@@ -6,6 +6,7 @@ import { CatalogService } from './application/catalog.service.js';
 import { AdminCategoryService } from './application/admin-category.service.js';
 import { ProductModerationService } from './application/product-moderation.service.js';
 import { SellerCatalogService } from './application/seller-catalog.service.js';
+import { ProductPublishWorker } from './application/product-publish.worker.js';
 import { CategoryRepository } from './domain/category.repository.js';
 import { ProductRepository } from './domain/product.repository.js';
 import { StockRepository } from './domain/stock.repository.js';
@@ -32,6 +33,7 @@ import { SellerCatalogController } from './presentation/seller-catalog.controlle
     AdminCategoryService,
     ProductModerationService,
     SellerCatalogService,
+    ProductPublishWorker,
     PrismaCategoryRepository,
     PrismaProductRepository,
     PrismaStockRepository,

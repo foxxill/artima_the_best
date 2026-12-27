@@ -149,6 +149,11 @@ export function SellerProducts({ shopSlug }: { shopSlug: string }) {
                   {product.moderationHiddenAt ? (
                     <Badge tone="signal">скрыт модератором</Badge>
                   ) : null}
+                  {product.status === 'DRAFT' && product.scheduledPublishAt ? (
+                    <Badge tone="outline">
+                      Запланирован: {new Date(product.scheduledPublishAt).toLocaleString('ru-RU')}
+                    </Badge>
+                  ) : null}
                 </div>
                 <p className="text-sm text-muted">
                   от {formatMinor(product.priceFromMinor)} · slug: {product.slug}

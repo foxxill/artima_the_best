@@ -172,6 +172,19 @@ export abstract class ProductRepository {
     tx?: DbTransaction,
   ): Promise<ProductWithVariants | null>;
 
+  /**
+   * Отложенная публикация (этап 7 «Кабинеты v1»): ставит или снимает дату.
+   * `null` — товара нет или он чужой; статус товара метод не меняет.
+   */
+  abstract setScheduledPublishAt(
+    shopId: string,
+    productId: string,
+    publishAt: Date | null,
+  ): Promise<ProductWithVariants | null>;
+
+  /** Черновики со сроком публикации не позже `now`: очередь воркера. */
+  abstract listScheduledDue(now: Date, limit: number): Promise<ProductWithVariants[]>;
+
   /** Скрытие из витрины без смены статуса. */
   abstract setHidden(
     shopId: string,

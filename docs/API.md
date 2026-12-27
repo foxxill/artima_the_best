@@ -233,6 +233,8 @@ portfolioUrls, productionDescription, returnPolicy, rightsConfirmed: true }`; И
 | `PATCH` | `/api/seller/products/:id/variants/:variantId/stock` | остаток или `null` (безлимит) |
 | `POST` | `/api/seller/products/bulk` | `200`; массовые действия (этап 6 «Кабинеты v1»): `{ productIds (1–50), patch? \| action? }`; ответ `{ updated, failed }` |
 | `POST` | `/api/seller/products/:id/duplicate` | `201`; копия товара черновиком (этап 6 «Кабинеты v1») |
+| `POST` | `/api/seller/products/:id/schedule` | `201`; отложенная публикация черновика (этап 7 «Кабинеты v1»): `{ publishAt }`, ответ — товар с `scheduledPublishAt` |
+| `DELETE` | `/api/seller/products/:id/schedule` | `204`; снятие расписания (идемпотентно) |
 
 `POST /api/seller/products/bulk`: ровно одно из двух — `patch` (`isHidden?`,
 `leadTimeDays?` 0–60 или `null`, `categoryId?`) **или** `action`
@@ -242,6 +244,21 @@ portfolioUrls, productionDescription, returnPolicy, rightsConfirmed: true }`; И
 (`SHOP_NOT_ACTIVE`, `INVALID_STATUS_TRANSITION`, `PRODUCT_NOT_FOUND`, `NO_ACTIVE_VARIANTS`)
 не обрывает пачку, а попадает в `failed: [{ productId, code }]`; успешные id — в `updated`.
 Чужой товар неотличим от несуществующего (`PRODUCT_NOT_FOUND` в `failed`).
+
+`scheduledPublishAt` есть только в ответах кабинета: публичная карточка и листинг поле не
+отдают, поэтому дата не влияет на витрину.
+
+`POST /api/seller/products/:id/schedule`: только черновик (`PUBLISHED`/`ARCHIVED` →
+`412 INVALID_STATUS_TRANSITION`), только активный бренд (`412 SHOP_NOT_ACTIVE`), дата —
+ISO-8601 в будущем и не дальше 90 дней (`422 VALIDATION_ERROR`). Повторный вызов
+перезаписывает дату. Публикация вручную, смена статуса и архивация снимают расписание;
+модераторское скрытие товар не публикует.
+
+Отложенную публикацию исполняет `ProductPublishWorker` (тик 60 с, флаг
+`PRODUCT_PUBLISH_WORKER_ENABLED`): берёт до 50 черновиков с `scheduledPublishAt <= now`,
+проверяет, что бренд `ACTIVE` и не скрыт, считает `priceFromMinor` по активным вариантам и
+публикует с `publishedAt = now`. Если бренд приостановлен или активных вариантов нет, дата
+сохраняется — попытка повторится на следующем тике.
 
 `POST /api/seller/products/:id/duplicate`: копия получает `title` с суффиксом « (копия)»
 (обрезается до 160 символов), тот же `categoryId`, описание, материалы, теги, срок,

@@ -153,6 +153,7 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 | `OrderExpiryWorker` | `orders` | отменяет `PENDING_PAYMENT` старше `PAYMENT_TTL_MINUTES` (15 минут), освобождает резервы | `PAYMENT_EXPIRY_WORKER_ENABLED` |
 | `OrderMaintenanceWorker` | `orders` | чистит старые `Checkout` без заказов | `ORDER_MAINTENANCE_WORKER_ENABLED` |
 | `MediaCleanupWorker` | `media` | удаляет незавершённые и осиротевшие файлы | `MEDIA_CLEANUP_WORKER_ENABLED` |
+| `ProductPublishWorker` | `catalog` | публикует черновики с наступившим `Product.scheduledPublishAt` (пачка 50, интервал 60 с); неактивный бренд оставляет дату до следующего тика | `PRODUCT_PUBLISH_WORKER_ENABLED` |
 
 Ретеншены: `USER_INTERACTION_RETENTION_DAYS`, `EMBEDDING_JOB_RETENTION_DAYS`,
 `CHECKOUT_RETENTION_DAYS`, `MEDIA_PENDING_RETENTION_MINUTES`, `MEDIA_READY_ORPHAN_RETENTION_HOURS`.

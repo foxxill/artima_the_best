@@ -35,6 +35,24 @@ export function duplicateProduct(productId: string): Promise<SellerProduct> {
   );
 }
 
+/** Отложенная публикация черновика (этап 7): ISO-дата с временной зоной. */
+export function scheduleProductPublish(
+  productId: string,
+  publishAt: string,
+): Promise<SellerProduct> {
+  return apiRequest<SellerProduct>(
+    `/seller/products/${encodeURIComponent(productId)}/schedule`,
+    { method: 'POST', body: JSON.stringify({ publishAt }) },
+  );
+}
+
+/** Снятие расписания: `204`, отсутствие даты — не ошибка. */
+export function cancelProductSchedule(productId: string): Promise<void> {
+  return apiRequest<void>(`/seller/products/${encodeURIComponent(productId)}/schedule`, {
+    method: 'DELETE',
+  });
+}
+
 export function publishProduct(productId: string): Promise<SellerProduct> {
   return apiRequest<SellerProduct>(`/seller/products/${encodeURIComponent(productId)}/publish`, {
     method: 'POST',

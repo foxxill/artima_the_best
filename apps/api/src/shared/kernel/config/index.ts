@@ -82,6 +82,8 @@ const schema = z.object({
   MEDIA_MAX_BYTES: z.coerce.number().int().positive().max(50_000_000).default(10 * 1024 * 1024),
   MEDIA_UPLOAD_TTL_SECONDS: z.coerce.number().int().positive().max(3600).default(600),
   MEDIA_CLEANUP_WORKER_ENABLED: z.enum(['true', 'false']).default('true'),
+  /** Отложенная публикация товаров (этап 7 «Кабинеты v1»). */
+  PRODUCT_PUBLISH_WORKER_ENABLED: z.enum(['true', 'false']).default('true'),
   MEDIA_CLEANUP_INTERVAL_MINUTES: z.coerce.number().int().positive().max(24 * 60).default(60),
   MEDIA_PENDING_RETENTION_MINUTES: z.coerce.number().int().positive().max(7 * 24 * 60).default(60),
   MEDIA_READY_ORPHAN_RETENTION_HOURS: z.coerce.number().int().positive().max(30 * 24).default(168),
@@ -113,6 +115,7 @@ export interface AppConfig
     | 'MEDIA_CLEANUP_WORKER_ENABLED'
     | 'SEARCH_MAINTENANCE_WORKER_ENABLED'
     | 'ORDER_MAINTENANCE_WORKER_ENABLED'
+    | 'PRODUCT_PUBLISH_WORKER_ENABLED'
     | 'JWT_ACCESS_SECRET'
     | 'JWT_ACCESS_TTL'
     | 'AUTH_DEV_JWT_SECRET'
@@ -129,6 +132,7 @@ export interface AppConfig
   readonly MEDIA_CLEANUP_WORKER_ENABLED: boolean;
   readonly SEARCH_MAINTENANCE_WORKER_ENABLED: boolean;
   readonly ORDER_MAINTENANCE_WORKER_ENABLED: boolean;
+  readonly PRODUCT_PUBLISH_WORKER_ENABLED: boolean;
   /** Какое хранилище выбрано: `s3`, `local` или `null` (медиа выключено, эндпоинты дают `503`). */
   readonly mediaStorage: 's3' | 'local' | null;
   /** Хранилище готово принимать файлы: без него медиа-эндпоинты отвечают `503 MEDIA_UNAVAILABLE`. */
@@ -175,6 +179,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     MEDIA_CLEANUP_WORKER_ENABLED: config.MEDIA_CLEANUP_WORKER_ENABLED === 'true',
     SEARCH_MAINTENANCE_WORKER_ENABLED: config.SEARCH_MAINTENANCE_WORKER_ENABLED === 'true',
     ORDER_MAINTENANCE_WORKER_ENABLED: config.ORDER_MAINTENANCE_WORKER_ENABLED === 'true',
+    PRODUCT_PUBLISH_WORKER_ENABLED: config.PRODUCT_PUBLISH_WORKER_ENABLED === 'true',
     mediaStorage,
     isMediaConfigured: mediaStorage !== null,
     isEmbeddingConfigured:

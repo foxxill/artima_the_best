@@ -44,6 +44,8 @@ export interface Product {
   readonly publishedAt: Date | null;
   readonly priceFromMinor: number;
   readonly leadTimeDays: number | null;
+  /** Отложенная публикация черновика (этап 7 «Кабинеты v1»); в публичных ответах не отдаётся. */
+  readonly scheduledPublishAt: Date | null;
   readonly salesCount: number;
   readonly createdAt: Date;
   readonly updatedAt: Date;

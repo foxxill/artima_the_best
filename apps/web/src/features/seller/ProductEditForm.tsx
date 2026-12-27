@@ -4,12 +4,17 @@ import { z } from 'zod';
 import { MAX_PRODUCT_IMAGES, deleteMedia, type UploadedImage } from '../../api/media';
 import type { SellerProduct } from '../../api/types';
 import { minorToRublesInput, parseRubles } from '../../lib/money';
+import { Button } from '../../ui/Button';
 import { ErrorBox } from '../../ui/PageState';
 import { useToast } from '../../ui/Toaster';
 import { flattenCategories } from '../catalog/categories';
 import { useCategories } from '../catalog/queries';
 import { ImageUploader } from './ImageUploader';
-import { useUpdateProduct } from './queries';
+import {
+  useCancelProductSchedule,
+  useScheduleProduct,
+  useUpdateProduct,
+} from './queries';
 
 interface EditVariantValues {
   readonly id: string;
@@ -203,10 +208,11 @@ export function ProductEditForm({
   });
 
   return (
-    <form
-      onSubmit={onSubmit}
-      className="mt-4 space-y-4 rounded-card border border-line bg-paper p-4"
-    >
+    <>
+      <form
+        onSubmit={onSubmit}
+        className="mt-4 space-y-4 rounded-card border border-line bg-paper p-4"
+      >
       <h4 className="text-sm font-semibold uppercase tracking-wide text-muted">
         Редактирование
       </h4>
@@ -354,8 +360,108 @@ export function ProductEditForm({
           Отмена
         </button>
       </div>
-    </form>
+      </form>
+
+      {product.status === 'DRAFT' ? <ScheduleSection product={product} /> : null}
+    </>
   );
+}
+
+/** Поле «Опубликовать в»: отдельное действие, не связанное с сохранением полей товара. */
+function ScheduleSection({ product }: { readonly product: SellerProduct }) {
+  const schedule = useScheduleProduct();
+  const cancel = useCancelProductSchedule();
+  const toast = useToast();
+  const [value, setValue] = useState(() => toDateTimeLocal(product.scheduledPublishAt));
+  const [error, setError] = useState<unknown>(null);
+  const scheduled = product.scheduledPublishAt !== null;
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    if (value.trim().length === 0) {
+      setError(new Error('Укажите дату и время публикации'));
+      return;
+    }
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) {
+      setError(new Error('Некорректная дата публикации'));
+      return;
+    }
+    try {
+      await schedule.mutateAsync({ productId: product.id, publishAt: date.toISOString() });
+      toast.success('Публикация запланирована');
+    } catch (submitError) {
+      setError(submitError);
+    }
+  }
+
+  async function cancelSchedule() {
+    setError(null);
+    try {
+      await cancel.mutateAsync(product.id);
+      toast.success('Расписание снято');
+    } catch (cancelError) {
+      setError(cancelError);
+    }
+  }
+
+  return (
+    <section className="mt-3 space-y-2 rounded-card border border-line bg-paper p-4">
+      <h4 className="text-sm font-semibold uppercase tracking-wide text-muted">
+        Отложенная публикация
+      </h4>
+      <p className="text-xs text-muted">
+        Черновик опубликуется автоматически: дата в будущем, не дальше 90 дней.
+      </p>
+      {scheduled ? (
+        <p className="text-sm">
+          Запланировано:{' '}
+          {new Date(product.scheduledPublishAt ?? '').toLocaleString('ru-RU')}
+        </p>
+      ) : null}
+      <form onSubmit={(event) => void submit(event)} className="flex flex-wrap items-end gap-2">
+        <label className="block text-sm">
+          Опубликовать в
+          <input
+            type="datetime-local"
+            value={value}
+            onChange={(event) => setValue(event.target.value)}
+            aria-label="Дата публикации"
+            className="mt-1 rounded-card border border-line px-3 py-2"
+          />
+        </label>
+        <Button type="submit" size="sm" disabled={schedule.isPending}>
+          {schedule.isPending ? 'Планируем…' : 'Запланировать'}
+        </Button>
+        {scheduled ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={cancel.isPending}
+            onClick={() => void cancelSchedule()}
+          >
+            Снять расписание
+          </Button>
+        ) : null}
+      </form>
+      {error ? <ErrorBox error={error} /> : null}
+    </section>
+  );
+}
+
+/** `datetime-local` ждёт локальное время без зоны: переводим из ISO кабинета. */
+function toDateTimeLocal(iso: string | null): string {
+  if (!iso) {
+    return '';
+  }
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 const INVALID_LEAD_TIME = 'invalid' as const;

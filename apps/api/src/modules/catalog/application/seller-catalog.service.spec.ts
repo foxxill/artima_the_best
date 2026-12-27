@@ -78,6 +78,7 @@ function product(overrides: Partial<ProductWithVariants> = {}): ProductWithVaria
     publishedAt: null,
     priceFromMinor: 450_000,
     leadTimeDays: null,
+    scheduledPublishAt: null,
     salesCount: 0,
     createdAt: NOW,
     updatedAt: NOW,
@@ -111,6 +112,8 @@ function build(stubs: Stubs = {}) {
     syncVariants: vi.fn(async () => [variant()]),
     setPriceFrom: vi.fn(async () => undefined),
     findImages: vi.fn(async () => [] as ProductImageSource[]),
+    setScheduledPublishAt: vi.fn(async () => product({ scheduledPublishAt: new Date() })),
+    listScheduledDue: vi.fn(async () => [] as ProductWithVariants[]),
     ...stubs.products,
   };
   const categories = {
@@ -126,7 +129,12 @@ function build(stubs: Stubs = {}) {
     ...stubs.categories,
   };
   const stock = { adjustStock: vi.fn(async () => variant({ stockQty: 5 })), ...stubs.stock };
-  const shops = { getMyShop: vi.fn(async () => stubs.shop ?? shop) };
+  const shops = {
+    getMyShop: vi.fn(async () => stubs.shop ?? shop),
+    getShopsByIds: vi.fn(async (ids: readonly string[]) =>
+      ids.map(() => stubs.shop ?? shop),
+    ),
+  };
   const media = {
     assertAttachable: vi.fn(async () => undefined),
     syncProductMedia: vi.fn(async () => undefined),
@@ -729,6 +737,126 @@ describe('SellerCatalogService.duplicateProduct', () => {
       code: 'MEDIA_NOT_READY',
       httpStatus: 422,
     });
+  });
+});
+
+
+describe('SellerCatalogService.scheduleProduct', () => {
+  const inFuture = (days: number) => new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+
+  it('ставит дату черновику и отдаёт товар с расписанием', async () => {
+    const { service, products } = build();
+
+    await service.scheduleProduct('u1', 'p1', { publishAt: inFuture(3) });
+
+    expect(products.setScheduledPublishAt).toHaveBeenCalledTimes(1);
+    const args = callArgs<[string, string, Date | null]>(products.setScheduledPublishAt, 0);
+    expect(args?.[0]).toBe('shop-1');
+    expect(args?.[1]).toBe('p1');
+    expect(args?.[2]).toBeInstanceOf(Date);
+  });
+
+  it('прошлое и дальше 90 дней — 422', async () => {
+    const { service } = build();
+
+    await expect(
+      service.scheduleProduct('u1', 'p1', {
+        publishAt: new Date(Date.now() - 60_000).toISOString(),
+      }),
+    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR', httpStatus: 422 });
+
+    await expect(
+      service.scheduleProduct('u1', 'p1', { publishAt: inFuture(91) }),
+    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR', httpStatus: 422 });
+  });
+
+  it('не черновик — 412, неактивный бренд — 412', async () => {
+    const published = build({
+      products: { findByShopAndId: vi.fn(async () => product({ status: 'PUBLISHED' })) },
+    });
+    await expect(
+      published.service.scheduleProduct('u1', 'p1', { publishAt: inFuture(3) }),
+    ).rejects.toMatchObject({ code: 'INVALID_STATUS_TRANSITION', httpStatus: 412 });
+
+    const suspended = build({ shop: { ...shop, status: 'SUSPENDED' } });
+    await expect(
+      suspended.service.scheduleProduct('u1', 'p1', { publishAt: inFuture(3) }),
+    ).rejects.toMatchObject({ code: 'SHOP_NOT_ACTIVE', httpStatus: 412 });
+  });
+});
+
+describe('SellerCatalogService.cancelSchedule', () => {
+  it('снимает дату и идемпотентен без расписания', async () => {
+    const planned = build({
+      products: {
+        findByShopAndId: vi.fn(async () => product({ scheduledPublishAt: new Date() })),
+      },
+    });
+    await planned.service.cancelSchedule('u1', 'p1');
+    expect(planned.products.setScheduledPublishAt).toHaveBeenCalledWith('shop-1', 'p1', null);
+
+    const empty = build();
+    await empty.service.cancelSchedule('u1', 'p1');
+    expect(empty.products.setScheduledPublishAt).not.toHaveBeenCalled();
+  });
+
+  it('чужой товар — 404', async () => {
+    const { service } = build({ products: { findByShopAndId: vi.fn(async () => null) } });
+
+    await expect(service.cancelSchedule('u1', 'alien')).rejects.toMatchObject({
+      code: 'PRODUCT_NOT_FOUND',
+      httpStatus: 404,
+    });
+  });
+});
+
+describe('SellerCatalogService.publishScheduled', () => {
+  const due = () =>
+    product({
+      status: 'DRAFT',
+      scheduledPublishAt: new Date('2026-01-01T00:00:00.000Z'),
+    });
+
+  it('публикует наступившие черновики активного бренда', async () => {
+    const { service, products, projection } = build({
+      products: { listScheduledDue: vi.fn(async () => [due()]) },
+    });
+
+    const published = await service.publishScheduled(new Date(), 10);
+
+    expect(published).toEqual(['p1']);
+    expect(products.publish).toHaveBeenCalledTimes(1);
+    expect(projection.apply).toHaveBeenCalledTimes(1);
+  });
+
+  it('неактивный бренд и товар без активных вариантов пропускаются', async () => {
+    const suspended = build({
+      shop: { ...shop, status: 'SUSPENDED' },
+      products: { listScheduledDue: vi.fn(async () => [due()]) },
+    });
+    expect(await suspended.service.publishScheduled(new Date(), 10)).toEqual([]);
+    expect(suspended.products.publish).not.toHaveBeenCalled();
+
+    const inactive = build({
+      products: {
+        listScheduledDue: vi.fn(async () => [
+          product({
+            status: 'DRAFT',
+            variants: [variant({ isActive: false })],
+          }),
+        ]),
+      },
+    });
+    expect(await inactive.service.publishScheduled(new Date(), 10)).toEqual([]);
+    expect(inactive.products.publish).not.toHaveBeenCalled();
+  });
+
+  it('пустая очередь не публикует', async () => {
+    const { service, products } = build();
+
+    expect(await service.publishScheduled(new Date(), 10)).toEqual([]);
+    expect(products.listScheduledDue).toHaveBeenCalledTimes(1);
+    expect(products.publish).not.toHaveBeenCalled();
   });
 });
 

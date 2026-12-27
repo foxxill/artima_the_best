@@ -352,6 +352,8 @@ export interface SellerProduct {
   readonly publishedAt: string | null;
   readonly priceFromMinor: number;
   readonly leadTimeDays: number | null;
+  /** Отложенная публикация черновика (этап 7): дата или `null`. */
+  readonly scheduledPublishAt: string | null;
   readonly salesCount: number;
   readonly createdAt: string;
   readonly updatedAt: string;

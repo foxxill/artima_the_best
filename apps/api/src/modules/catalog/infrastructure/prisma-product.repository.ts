@@ -62,6 +62,7 @@ interface ProductRow {
   publishedAt: Date | null;
   priceFromMinor: number;
   leadTimeDays: number | null;
+  scheduledPublishAt: Date | null;
   salesCount: number;
   createdAt: Date;
   updatedAt: Date;
@@ -463,6 +464,8 @@ export class PrismaProductRepository extends ProductRepository {
       data: {
         status: 'PUBLISHED',
         priceFromMinor,
+        // Ручная и отложенная публикация снимают расписание (этап 7 «Кабинеты v1»).
+        scheduledPublishAt: null,
         ...(publishedAt ? { publishedAt } : {}),
       },
       include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] }, images: { orderBy: { position: 'asc' }, select: { mediaId: true } } },
@@ -482,10 +485,41 @@ export class PrismaProductRepository extends ProductRepository {
     const db = transaction ? asTransaction(transaction) : this.prisma;
     const row = await db.product.update({
       where: { id: productId },
-      data: { status },
+      // Любая смена статуса снимает расписание: черновик с датой больше не «запланирован».
+      data: { status, scheduledPublishAt: null },
       include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] }, images: { orderBy: { position: 'asc' }, select: { mediaId: true } } },
     });
     return toProduct(row);
+  }
+
+  async setScheduledPublishAt(
+    shopId: string,
+    productId: string,
+    publishAt: Date | null,
+  ): Promise<ProductWithVariants | null> {
+    if (!(await this.ownsProduct(shopId, productId))) {
+      return null;
+    }
+    const row = await this.prisma.product.update({
+      where: { id: productId },
+      data: { scheduledPublishAt: publishAt },
+      include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] }, images: { orderBy: { position: 'asc' }, select: { mediaId: true } } },
+    });
+    return toProduct(row);
+  }
+
+  /** Очередь воркера отложенной публикации: черновики со сроком не позже `now`. */
+  async listScheduledDue(now: Date, limit: number): Promise<ProductWithVariants[]> {
+    if (limit <= 0) {
+      return [];
+    }
+    const rows = await this.prisma.product.findMany({
+      where: { status: 'DRAFT', scheduledPublishAt: { not: null, lte: now } },
+      orderBy: [{ scheduledPublishAt: 'asc' }, { id: 'asc' }],
+      take: limit,
+      include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] }, images: { orderBy: { position: 'asc' }, select: { mediaId: true } } },
+    });
+    return rows.map(toProduct);
   }
 
   async setHidden(
@@ -830,6 +864,7 @@ function toProduct(row: ProductRow): ProductWithVariants {
     publishedAt: row.publishedAt,
     priceFromMinor: row.priceFromMinor,
     leadTimeDays: row.leadTimeDays,
+    scheduledPublishAt: row.scheduledPublishAt,
     salesCount: row.salesCount,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,

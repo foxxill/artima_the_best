@@ -94,6 +94,7 @@ function productWithVariants(overrides: Partial<ProductWithVariants> = {}): Prod
     publishedAt: NOW,
     priceFromMinor: 100_000,
     leadTimeDays: null,
+    scheduledPublishAt: null,
     salesCount: 0,
     createdAt: NOW,
     updatedAt: NOW,
