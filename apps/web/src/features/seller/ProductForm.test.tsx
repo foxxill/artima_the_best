@@ -57,6 +57,12 @@ const createdProduct: SellerProduct = {
   publishedAt: null,
   priceFromMinor: 450_000,
   leadTimeDays: null,
+  availabilityMode: 'IN_STOCK',
+  productionDaysMin: null,
+  productionDaysMax: null,
+  preorderShipDate: null,
+  editionSize: null,
+  editionNumber: null,
   scheduledPublishAt: null,
   salesCount: 0,
   createdAt: '2026-01-01T00:00:00.000Z',
@@ -166,5 +172,65 @@ describe('ProductForm', () => {
     expect(createProductMock.mock.calls[0]?.[0]).toMatchObject({
       attributes: { material: ['hlopok'] },
     });
+  });
+
+  it('отправляет режим наличия и срок изготовления', async () => {
+    renderForm();
+    await screen.findByRole('option', { name: 'Пледы' });
+
+    fireEvent.change(screen.getByLabelText(/Категория/), { target: { value: 'c1' } });
+    fireEvent.change(screen.getByLabelText('Способ наличия'), {
+      target: { value: 'MADE_TO_ORDER' },
+    });
+    fireEvent.change(screen.getByLabelText('Срок изготовления, от'), {
+      target: { value: '5' },
+    });
+    fireEvent.change(screen.getByLabelText('Срок изготовления, до'), {
+      target: { value: '7' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('Плед крупной вязки'), {
+      target: { value: 'Плед крупной вязки' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('Материал, размеры, особенности ухода'), {
+      target: { value: 'Тёплый плед крупной вязки из шерсти мериноса' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('Основной вариант'), {
+      target: { value: 'Основной вариант' },
+    });
+    fireEvent.change(screen.getByLabelText(/Цена, ₽/), { target: { value: '4500' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Создать черновик' }));
+
+    await waitFor(() => expect(createProductMock).toHaveBeenCalledTimes(1));
+    expect(createProductMock.mock.calls[0]?.[0]).toMatchObject({
+      availabilityMode: 'MADE_TO_ORDER',
+      productionDaysMin: 5,
+      productionDaysMax: 7,
+    });
+  });
+
+  it('не отправляет изготовление на заказ без срока', async () => {
+    renderForm();
+    await screen.findByRole('option', { name: 'Пледы' });
+
+    fireEvent.change(screen.getByLabelText(/Категория/), { target: { value: 'c1' } });
+    fireEvent.change(screen.getByLabelText('Способ наличия'), {
+      target: { value: 'MADE_TO_ORDER' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('Плед крупной вязки'), {
+      target: { value: 'Плед крупной вязки' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('Материал, размеры, особенности ухода'), {
+      target: { value: 'Тёплый плед крупной вязки из шерсти мериноса' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('Основной вариант'), {
+      target: { value: 'Основной вариант' },
+    });
+    fireEvent.change(screen.getByLabelText(/Цена, ₽/), { target: { value: '4500' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Создать черновик' }));
+
+    expect(
+      await screen.findByText('Изготовление на заказ: укажите минимум и максимум дней'),
+    ).toBeInTheDocument();
+    expect(createProductMock).not.toHaveBeenCalled();
   });
 });

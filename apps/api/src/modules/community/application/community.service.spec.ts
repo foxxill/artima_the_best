@@ -50,6 +50,9 @@ function listItem(id: string, shopId = 'shop-1'): ProductListItem {
     imageThumbUrls: [],
     publishedAt: NOW,
     leadTimeDays: null,
+    availabilityMode: 'IN_STOCK',
+    productionDaysMin: null,
+    productionDaysMax: null,
     tags: [],
     category: { slug: 'limit', name: 'Лимит' },
   };

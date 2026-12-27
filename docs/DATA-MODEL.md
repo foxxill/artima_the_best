@@ -35,6 +35,16 @@
 - `Product.scheduledPublishAt` — только для `DRAFT` и только у `ACTIVE`-бренда: дату снимают
   ручная публикация и любая смена статуса; индекс `(status, scheduledPublishAt)` — очередь
   `ProductPublishWorker`, публичное API поле не отдаёт;
+- `Product.availabilityMode` (этап 2.1) — режим продажи
+  `IN_STOCK|MADE_TO_ORDER|PREORDER|ONE_OF_A_KIND|LIMITED_EDITION`; поля режима:
+  `productionDaysMin/Max` (только `MADE_TO_ORDER`, 1–365 и `min ≤ max`), `preorderShipDate`
+  (только `PREORDER`; «в будущем» проверяет домен — CHECK с `now()` невозможен),
+  `editionSize/editionNumber` (только `LIMITED_EDITION`, `1 ≤ number ≤ size`). CHECK
+  `Product_availability_mode_chk`, `_days_chk`, `_edition_chk` запрещают поля чужого режима;
+  суммарный остаток `ONE_OF_A_KIND` ≤ 1 и отсутствие безлимита проверяет домен (`422 INVALID_QTY`);
+- миграция `availability_modes` бэкфиллит: товар с безлимитным вариантом и `leadTimeDays`
+  становится `MADE_TO_ORDER` с `productionDaysMin = productionDaysMax = leadTimeDays`
+  (минимум 1), остальные — `IN_STOCK`;
 - `catalog.AttributeDefinition/AttributeOption/ProductAttribute` — словарь характеристик (этап 1.1):
   `code` определения уникален **в пределах категории** (`@@unique([categoryId, code])`) и состоит
   из латиницы, цифр, `-`/`_` (CHECK `AttributeDefinition_code_format_chk`); определение живёт
@@ -176,6 +186,7 @@ keyset-курсором `(updatedAt, id)` и последним событием
 | `AccountStatus` | `ACTIVE`, `BLOCKED`, `DELETED` |
 | `ShopStatus` | `DRAFT`, `ACTIVE`, `SUSPENDED`, `CLOSED` |
 | `ProductStatus` | `DRAFT`, `PUBLISHED`, `ARCHIVED` |
+| `AvailabilityMode` | `IN_STOCK`, `MADE_TO_ORDER`, `PREORDER`, `ONE_OF_A_KIND`, `LIMITED_EDITION` |
 | `ReservationStatus` | `ACTIVE`, `COMMITTED`, `RELEASED`, `EXPIRED` |
 | `OrderStatus` | `PENDING_PAYMENT`, `PAID`, `SHIPPED`, `COMPLETED`, `CANCELLED`, `REFUNDED` |
 | `PaymentStatus` | `CREATED`, `REQUIRES_ACTION`, `SUCCEEDED`, `FAILED`, `CANCELLED` |

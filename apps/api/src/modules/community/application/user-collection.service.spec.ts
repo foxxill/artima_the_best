@@ -24,6 +24,9 @@ function listItem(id: string): ProductListItem {
     imageThumbUrls: [],
     publishedAt: NOW,
     leadTimeDays: null,
+    availabilityMode: 'IN_STOCK',
+    productionDaysMin: null,
+    productionDaysMax: null,
     tags: [],
     category: { slug: 'limit', name: 'Лимит' },
   };

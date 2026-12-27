@@ -53,6 +53,15 @@ const card: ProductCard = {
   imageUrls: ['https://cdn.example.com/pled-1.jpg', 'https://cdn.example.com/pled-2.jpg'],
   priceFromMinor: 450_000,
   leadTimeDays: 5,
+  availability: {
+    mode: 'IN_STOCK',
+    canBuyNow: true,
+    shipDate: null,
+    stockLeft: 3,
+    editionLeft: null,
+    label: 'В наличии · осталось 3',
+    badge: null,
+  },
   publishedAt: '2026-01-01T00:00:00.000Z',
   category: { slug: 'tekstil', name: 'Текстиль', path: '/dom/tekstil/' },
   attributes: [
@@ -196,5 +205,30 @@ describe('ProductPage', () => {
 
     await screen.findByRole('heading', { name: 'Плед крупной вязки' });
     expect(screen.queryByRole('heading', { name: 'Характеристики' })).not.toBeInTheDocument();
+  });
+
+  it('показывает подпись наличия из карточки', async () => {
+    renderPage();
+
+    expect(await screen.findByText('В наличии · осталось 3')).toBeInTheDocument();
+  });
+
+  it('блокирует покупку, когда сервер говорит «продано»', async () => {
+    getProductCardMock.mockResolvedValue({
+      ...card,
+      availability: {
+        mode: 'ONE_OF_A_KIND',
+        canBuyNow: false,
+        shipDate: null,
+        stockLeft: 0,
+        editionLeft: null,
+        label: 'Продано',
+        badge: '1 из 1',
+      },
+    });
+    renderPage();
+
+    expect(await screen.findByText('Продано')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'В корзину' })).toBeDisabled();
   });
 });

@@ -78,6 +78,13 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ??
   `features/seller/ProductAttributesFields.test.tsx`, `ProductForm`/`ProductEditForm`
   (payload `attributes`, сброс при смене категории), `SellerProducts` (`422 ATTRIBUTE_REQUIRED`
   названиями характеристик), `ProductPage` (`PDP-09`, пустая секция скрыта);
+- наличие и сроки (этап 2.1): unit `catalog/domain/availability.spec.ts` — инварианты пяти режимов
+  и `describeAvailability` (подпись, бейдж, дата отправки, остаток); e2e
+  `product-availability.e2e-spec.ts` — несовместимые поля режима, `MADE_TO_ORDER` в карточке,
+  `PREORDER` с прошедшей/будущей датой, тираж, единственный экземпляр в корзине, CHECK в БД и
+  повторная публикация с истёкшей датой; web — `features/seller/availability.test.ts`
+  (бейджи плитки и валидация формы), `ProductForm`/`ProductEditForm` (payload режима и ошибки),
+  `ProductPage` (подпись наличия, блокировка покупки), `ProductGrid` (бейдж режима);
 - реальные внешние запросы в тестах запрещены.
 
 ## Что обязательно проверять перед демо

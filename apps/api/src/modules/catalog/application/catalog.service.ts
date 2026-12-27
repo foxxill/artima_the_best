@@ -14,6 +14,10 @@ import {
 } from '../domain/attribute-filter.js';
 import { decodeListingCursor } from '../domain/listing-cursor.js';
 import {
+  describeAvailability,
+  type ProductAvailabilityView,
+} from '../domain/availability.js';
+import {
   describeProductAttributes,
   type DescribedAttribute,
 } from '../domain/product-attributes.js';
@@ -38,6 +42,8 @@ export interface ProductCard {
   readonly shop: Shop;
   /** Характеристики уже разрешены на сервере: витрина не повторяет правило наследования. */
   readonly attributes: readonly DescribedAttribute[];
+  /** Наличие и сроки (этап 2.1): остаток, дата отправки, подпись и бейдж. */
+  readonly availability: ProductAvailabilityView;
 }
 
 /** Товар, который бренд вручную вернул в наличие (лента уведомлений, этап 4). */
@@ -277,7 +283,13 @@ export class CatalogService {
     ]);
     const attributes = describeProductAttributes(definitions, joined.get(product.id) ?? []);
 
-    return { product, category, shop, attributes };
+    return {
+      product,
+      category,
+      shop,
+      attributes,
+      availability: describeAvailability(product),
+    };
   }
 
   getSellableVariants(variantIds: readonly string[]): Promise<SellableVariant[]> {

@@ -131,6 +131,21 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 Редактор бренда получает сырые значения (slug'и опций) из seller-API (`SellerProduct.attributes`)
 и подсказки об обязательности из `GET /api/taxonomy` — там же живые определения категории.
 
+### Наличие и сроки (этап 2.1)
+
+Карточка отдаёт `availability` — сводку, рассчитанную сервером:
+
+| Поле | Примечание |
+|---|---|
+| `mode` | `IN_STOCK \| MADE_TO_ORDER \| PREORDER \| ONE_OF_A_KIND \| LIMITED_EDITION` |
+| `canBuyNow` | можно ли положить в корзину: нет остатка — `false`; предзаказ и изготовление на заказ — `true` |
+| `shipDate` | дата отправки: `preorderShipDate` или «сейчас + `productionDaysMax`», иначе `null` |
+| `stockLeft` | остаток активных вариантов; `null` — безлимит (`MADE_TO_ORDER`/`PREORDER`) |
+| `editionLeft` | сколько экземпляров тиража осталось (`LIMITED_EDITION`), иначе `null` |
+| `label`, `badge` | готовые подпись и бейдж: «Под заказ · 5–7 дн.», «Предзаказ · отправка 15.04.2026», «1 из 1», «тираж» |
+
+В листинге элемент отдаёт `availabilityMode` и `productionDaysMin/Max` — из них плитка строит бейдж.
+
 Поиск — top-N по косинусу без пагинации, ответ `{ items, degraded }`. При недоступном AI
 выдача строится по FTS и помечается `degraded: true`. `score` в FTS — `ts_rank_cd`,
 в векторном поиске — косинус; UI его не показывает.
@@ -424,6 +439,21 @@ slug опции строкой, `MULTISELECT` — массив slug'ов, `NUMBE
   CATEGORY_CHANGED`) — пришлите новый набор;
 - `duplicate` копирует значения характеристик исходного товара.
 
+Наличие и сроки (этап 2.1 программы): `availabilityMode`, `productionDaysMin/Max`,
+`preorderShipDate` (ISO-8601), `editionSize`, `editionNumber`.
+
+- `IN_STOCK` — продажа из остатка вариантов, поля режима не заполняются;
+- `MADE_TO_ORDER` — обязательны `productionDaysMin/Max` (1–365, `min ≤ max`), остаток может быть `null`;
+- `PREORDER` — обязательна `preorderShipDate` в будущем, покупка открыта до этой даты;
+- `ONE_OF_A_KIND` — суммарный остаток активных вариантов ≤ 1 и без безлимита; покупается только 1 шт.;
+- `LIMITED_EDITION` — `editionSize ≥ 1`, `editionNumber` в диапазоне 1…`editionSize`;
+- ошибки: `422 AVAILABILITY_INCOMPLETE` (нет обязательного поля режима), `422 AVAILABILITY_INVALID`
+  (поля чужого режима, дата в прошлом, плохой диапазон), `422 EDITION_INVALID` (номер больше тиража),
+  `422 INVALID_QTY` (единственный экземпляр — больше 1 шт. в корзине или checkout);
+- публикация проверяет режим заново: прошедшая дата предзаказа → `422 AVAILABILITY_INVALID`,
+  отложенная публикация в этом случае ждёт и сохраняет дату;
+- `PATCH` без полей режима их не меняет; `duplicate` копирует режим, но номер экземпляра не клонирует.
+
 ## Админка (роли команды)
 
 Все маршруты требуют входа и staff-роли: покупатель или продавец без staff-роли получает
@@ -547,6 +577,8 @@ ATTRIBUTE_DEFINITION_NOT_FOUND` / `ATTRIBUTE_OPTION_NOT_FOUND`.
 
 Один checkout создаёт один заказ на мастерскую. Позиции и цены перечитываются из каталога:
 `409 PRICE_CHANGED`, `409 OUT_OF_STOCK`, `409 CART_ITEM_UNAVAILABLE` блокируют оформление.
+Единственный экземпляр (`ONE_OF_A_KIND`) принимается только в количестве 1: и корзина, и checkout
+отвечают `422 INVALID_QTY` (этап 2.1).
 Повтор с тем же `Idempotency-Key` и телом возвращает сохранённый ответ, другое тело —
 `409 IDEMPOTENCY_KEY_REUSED`. Пока у покупателя есть `PENDING_PAYMENT`-заказ с тем же
 вариантом, новый checkout (даже с новым ключом) возвращает `409 UNPAID_ORDER_EXISTS` с

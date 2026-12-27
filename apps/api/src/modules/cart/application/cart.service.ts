@@ -105,6 +105,14 @@ export class CartService {
     const cart = await this.carts.findByUserId(userId);
     const existing = cart?.items.find((item) => item.variantId === variantId);
     const nextQty = (existing?.qty ?? 0) + qty;
+    // Единственный экземпляр продаётся по одной штуке (этап 2.1).
+    if (variant.availabilityMode === 'ONE_OF_A_KIND' && nextQty > 1) {
+      throw DomainError.validation(
+        'INVALID_QTY',
+        'Единственный экземпляр: можно купить только 1 шт.',
+        { variantId, maxQty: 1 },
+      );
+    }
     if (nextQty > MAX_CART_ITEM_QTY) {
       throw DomainError.validation(
         'INVALID_QTY',
@@ -153,6 +161,13 @@ export class CartService {
       throw DomainError.conflict('OUT_OF_STOCK', 'Товар недоступен', {
         variantId: item.variantId,
       });
+    }
+    if (variant.availabilityMode === 'ONE_OF_A_KIND' && qty > 1) {
+      throw DomainError.validation(
+        'INVALID_QTY',
+        'Единственный экземпляр: можно купить только 1 шт.',
+        { variantId: item.variantId, maxQty: 1 },
+      );
     }
     if (variant.availableQty !== null && qty > variant.availableQty) {
       throw DomainError.conflict('OUT_OF_STOCK', 'Товара не хватает', {

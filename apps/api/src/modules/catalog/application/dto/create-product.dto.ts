@@ -63,6 +63,32 @@ const variantSchema = z.object({
  */
 const attributesSchema = z.record(z.string().max(60), z.unknown());
 
+/** Режим наличия (этап 2.1): состав полей режима проверяет домен `availability`. */
+export const availabilityModeSchema = z.enum([
+  'IN_STOCK',
+  'MADE_TO_ORDER',
+  'PREORDER',
+  'ONE_OF_A_KIND',
+  'LIMITED_EDITION',
+]);
+
+/** ISO-8601 со временной зоной: сравниваем момент времени, а не строку. */
+const isoDateTime = z
+  .string()
+  .trim()
+  .min(1)
+  .max(40)
+  .refine((value) => !Number.isNaN(Date.parse(value)), 'Нужна дата в формате ISO-8601');
+
+/** Поля режима наличия: часть допустимых сочетаний отсекает домен, а не zod. */
+const availabilityShape = {
+  productionDaysMin: z.number().int().min(1).max(365).nullable().optional(),
+  productionDaysMax: z.number().int().min(1).max(365).nullable().optional(),
+  preorderShipDate: isoDateTime.nullable().optional(),
+  editionSize: z.number().int().min(1).max(100_000).nullable().optional(),
+  editionNumber: z.number().int().min(1).max(100_000).nullable().optional(),
+};
+
 export const createProductSchema = z
   .object({
     categoryId: z.uuid(),
@@ -76,6 +102,9 @@ export const createProductSchema = z
     /** Загруженные файлы (`media`): идут в галерее перед внешними ссылками. */
     imageMediaIds: z.array(z.uuid()).max(MAX_PRODUCT_IMAGES).default([]),
     leadTimeDays: z.number().int().min(0).max(60).nullable().optional(),
+    /** Наличие и сроки (этап 2.1): без поля — «в наличии». */
+    availabilityMode: availabilityModeSchema.optional(),
+    ...availabilityShape,
     /** Черновик можно сохранить неполным: обязательность проверяется при публикации. */
     attributes: attributesSchema.optional(),
     variants: z.array(variantSchema).min(1).max(MAX_PRODUCT_VARIANTS),
@@ -138,6 +167,9 @@ export const updateProductSchema = z
     imageUrls: z.array(imageUrl).max(MAX_PRODUCT_IMAGES).optional(),
     imageMediaIds: z.array(z.uuid()).max(MAX_PRODUCT_IMAGES).optional(),
     leadTimeDays: z.number().int().min(0).max(60).nullable().optional(),
+    /** Наличие и сроки (этап 2.1): `undefined` — не меняем. */
+    availabilityMode: availabilityModeSchema.optional(),
+    ...availabilityShape,
     /** Полная замена значений характеристик: `{}` очищает, отсутствие поля — не меняет. */
     attributes: attributesSchema.optional(),
     /** Полная замена активного набора: отсутствующие варианты деактивируются. */

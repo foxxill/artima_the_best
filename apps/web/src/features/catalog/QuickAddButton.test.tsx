@@ -68,6 +68,15 @@ function card(variants: readonly ProductCardVariant[]): ProductCard {
     imageUrls: [],
     priceFromMinor: 690_000,
     leadTimeDays: null,
+    availability: {
+      mode: 'IN_STOCK',
+      canBuyNow: true,
+      shipDate: null,
+      stockLeft: 2,
+      editionLeft: null,
+      label: 'В наличии · осталось 2',
+      badge: null,
+    },
     publishedAt: null,
     category: { slug: 'futbolki-i-hudi', name: 'Футболки и худи', path: '/odezhda/futbolki-i-hudi/' },
     shop: {

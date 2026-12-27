@@ -84,6 +84,12 @@ const product: SellerProduct = {
   publishedAt: '2026-01-01T00:00:00.000Z',
   priceFromMinor: 450_000,
   leadTimeDays: null,
+  availabilityMode: 'IN_STOCK',
+  productionDaysMin: null,
+  productionDaysMax: null,
+  preorderShipDate: null,
+  editionSize: null,
+  editionNumber: null,
   scheduledPublishAt: null,
   salesCount: 0,
   createdAt: '2026-01-01T00:00:00.000Z',
@@ -166,6 +172,7 @@ describe('ProductEditForm', () => {
         imageUrls: [],
         imageMediaIds: [],
         attributes: { material: ['hlopok'] },
+        availabilityMode: 'IN_STOCK',
         variants: [
           expect.objectContaining({
             id: 'v1',
@@ -269,5 +276,18 @@ describe('ProductEditForm', () => {
     renderForm();
 
     expect(screen.queryByText('Отложенная публикация')).not.toBeInTheDocument();
+  });
+
+  it('не отправляет предзаказ без даты отправки', async () => {
+    renderForm();
+    await screen.findByRole('option', { name: 'Пледы' });
+
+    fireEvent.change(screen.getByLabelText('Способ наличия'), {
+      target: { value: 'PREORDER' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+
+    expect(await screen.findByText('Предзаказ: укажите дату отправки')).toBeInTheDocument();
+    expect(updateProductMock).not.toHaveBeenCalled();
   });
 });

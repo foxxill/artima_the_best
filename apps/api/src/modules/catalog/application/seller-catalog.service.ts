@@ -6,6 +6,7 @@ import { MediaService } from '../../media/index.js';
 import { SearchProjection } from '../../search/index.js';
 import { ShopsService } from '../../shops/index.js';
 import { toSearchSnapshot } from './product-search-snapshot.js';
+import { assertAvailability, type AvailabilityFields, type AvailabilityVariant } from '../domain/availability.js';
 import type { Category } from '../domain/category.entity.js';
 import { CategoryRepository } from '../domain/category.repository.js';
 import { calculatePriceFrom } from '../domain/price.js';
@@ -20,6 +21,7 @@ import {
 } from '../domain/product-attributes.js';
 import { TaxonomyRepository } from '../domain/taxonomy.repository.js';
 import type {
+  ProductAvailabilityMode,
   ProductStatus,
   ProductVariant,
   ProductWithVariants,
@@ -110,6 +112,16 @@ export class SellerCatalogService {
     );
 
     const variants = normalizeVariants(body.variants);
+    // Режим наличия (этап 2.1): инварианты проверяются до создания товара.
+    const availability = this.resolveAvailability(
+      body,
+      DEFAULT_AVAILABILITY,
+      variants.map((variant) => ({
+        stockQty: variant.stockQty,
+        reservedQty: 0,
+        isActive: variant.isActive ?? true,
+      })),
+    );
     const priceFromMinor = calculatePriceFrom(
       variants.map((variant) => ({ priceMinor: variant.priceMinor, isActive: true })),
     );
@@ -134,6 +146,7 @@ export class SellerCatalogService {
       tags: body.tags,
       images,
       leadTimeDays: body.leadTimeDays ?? null,
+      ...availability,
       priceFromMinor,
       variants,
       attributes,
@@ -304,6 +317,8 @@ export class SellerCatalogService {
       tags: source.tags,
       images,
       leadTimeDays: source.leadTimeDays,
+      // Копия наследует режим наличия, но нумерация экземпляров у копии своя (этап 2.1).
+      ...availabilityForCopy(source),
       priceFromMinor,
       variants,
       // Копия наследует значения характеристик: категория та же, словарь тот же.
@@ -457,6 +472,8 @@ export class SellerCatalogService {
       // Обязательные характеристики (этап 1.2): без них публикация ждёт, дата сохраняется.
       try {
         await this.assertRequiredAttributes(product.id, product.categoryId);
+        // Устаревший режим наличия (дата предзаказа прошла) тоже останавливает публикацию.
+        assertAvailability(currentAvailability(product), now, product.variants);
       } catch (error) {
         const reason = isDomainError(error) ? error.code : String(error);
         this.logger.warn(`Отложенная публикация: товар ${product.id} ждёт — ${reason}`);
@@ -505,8 +522,40 @@ export class SellerCatalogService {
       imageUrls,
       variants,
       attributes: attributesInput,
+      availabilityMode,
+      productionDaysMin,
+      productionDaysMax,
+      preorderShipDate,
+      editionSize,
+      editionNumber,
       ...fields
     } = body;
+
+    // Режим наличия (этап 2.1): присланные поля сводятся с текущими, проверка — до транзакции.
+    // В репозиторий уходят только при реальном изменении: обычная правка не трогает режим.
+    const availabilityChanged = [
+      availabilityMode,
+      productionDaysMin,
+      productionDaysMax,
+      preorderShipDate,
+      editionSize,
+      editionNumber,
+    ].some((value) => value !== undefined);
+    const availability =
+      availabilityChanged || variants !== undefined
+        ? this.resolveAvailability(
+            {
+              availabilityMode,
+              productionDaysMin,
+              productionDaysMax,
+              preorderShipDate,
+              editionSize,
+              editionNumber,
+            },
+            currentAvailability(current),
+            mergedVariantsStock(current, variants),
+          )
+        : null;
 
     // Характеристики: присланные значения заменяют набор целиком и проверяются по словарю
     // целевой категории. Без них смена категории допустима, только если существующие
@@ -559,6 +608,7 @@ export class SellerCatalogService {
         productId,
         {
           ...fields,
+          ...(availability !== null && availabilityChanged ? availability : {}),
           ...(images ? { images } : {}),
           ...(priceFromMinor !== undefined ? { priceFromMinor } : {}),
           ...(attributeRows !== undefined ? { attributes: attributeRows } : {}),
@@ -617,6 +667,8 @@ export class SellerCatalogService {
 
     // Без обязательных характеристик категории товар не публикуется (этап 1.2).
     await this.assertRequiredAttributes(product.id, product.categoryId);
+    // Режим наличия мог устареть в черновике (например, дата предзаказа прошла) — этап 2.1.
+    assertAvailability(currentAvailability(product), new Date(), product.variants);
 
     const published = await this.uow.run(async (tx) => {
       const result = await this.products.publish(
@@ -682,6 +734,35 @@ export class SellerCatalogService {
 
     await this.applySearch(shop.id, productId, false);
     return this.withOne(updated);
+  }
+
+  /**
+   * Сводит поля режима наличия из тела запроса с текущими/дефолтными и проверяет инварианты.
+   * `undefined` — «не меняем», `null` — «очистить».
+   */
+  private resolveAvailability(
+    body: AvailabilityBody,
+    fallback: AvailabilityFields,
+    variants: readonly AvailabilityVariant[],
+  ): AvailabilityFields {
+    const fields: AvailabilityFields = {
+      availabilityMode: body.availabilityMode ?? fallback.availabilityMode,
+      productionDaysMin:
+        body.productionDaysMin === undefined ? fallback.productionDaysMin : body.productionDaysMin,
+      productionDaysMax:
+        body.productionDaysMax === undefined ? fallback.productionDaysMax : body.productionDaysMax,
+      preorderShipDate:
+        body.preorderShipDate === undefined
+          ? fallback.preorderShipDate
+          : body.preorderShipDate === null
+            ? null
+            : new Date(body.preorderShipDate),
+      editionSize: body.editionSize === undefined ? fallback.editionSize : body.editionSize,
+      editionNumber:
+        body.editionNumber === undefined ? fallback.editionNumber : body.editionNumber,
+    };
+    assertAvailability(fields, new Date(), variants);
+    return fields;
   }
 
   /** Применимые определения категории товара: собственные и унаследованные (этап 1.2). */
@@ -1031,5 +1112,71 @@ function copyTitle(title: string): string {
   const maxBase = MAX_PRODUCT_TITLE - COPY_TITLE_SUFFIX.length;
   const base = title.length > maxBase ? title.slice(0, maxBase).trimEnd() : title;
   return `${base}${COPY_TITLE_SUFFIX}`;
+}
+
+
+/** Поля режима наличия в теле запроса: `undefined` — не менять, `null` — очистить. */
+interface AvailabilityBody {
+  readonly availabilityMode?: ProductAvailabilityMode;
+  readonly productionDaysMin?: number | null;
+  readonly productionDaysMax?: number | null;
+  readonly preorderShipDate?: string | null;
+  readonly editionSize?: number | null;
+  readonly editionNumber?: number | null;
+}
+
+/** Товар без настроек продаётся «в наличии» (этап 2.1). */
+const DEFAULT_AVAILABILITY: AvailabilityFields = {
+  availabilityMode: 'IN_STOCK',
+  productionDaysMin: null,
+  productionDaysMax: null,
+  preorderShipDate: null,
+  editionSize: null,
+  editionNumber: null,
+};
+
+function currentAvailability(product: ProductWithVariants): AvailabilityFields {
+  return {
+    availabilityMode: product.availabilityMode,
+    productionDaysMin: product.productionDaysMin,
+    productionDaysMax: product.productionDaysMax,
+    preorderShipDate: product.preorderShipDate,
+    editionSize: product.editionSize,
+    editionNumber: product.editionNumber,
+  };
+}
+
+/** Копия наследует режим, но номер экземпляра у неё свой (нумерация не клонируется). */
+function availabilityForCopy(product: ProductWithVariants): AvailabilityFields {
+  return { ...currentAvailability(product), editionNumber: null };
+}
+
+/**
+ * Остатки активных вариантов после правки: для проверки `ONE_OF_A_KIND`.
+ * Существующий вариант без `stockQty` в запросе сохраняет текущий остаток,
+ * новый — считается безлимитным (так же его создаст репозиторий).
+ */
+function mergedVariantsStock(
+  current: ProductWithVariants,
+  incoming:
+    | readonly { readonly id?: string; readonly stockQty?: number | null }[]
+    | undefined,
+): AvailabilityVariant[] {
+  if (incoming === undefined) {
+    return current.variants.map((variant) => ({
+      stockQty: variant.stockQty,
+      reservedQty: variant.reservedQty,
+      isActive: variant.isActive,
+    }));
+  }
+  return incoming.map((variant) => {
+    const existing =
+      variant.id === undefined ? undefined : current.variants.find((row) => row.id === variant.id);
+    return {
+      stockQty: variant.stockQty !== undefined ? variant.stockQty : (existing?.stockQty ?? null),
+      reservedQty: existing?.reservedQty ?? 0,
+      isActive: true,
+    };
+  });
 }
 

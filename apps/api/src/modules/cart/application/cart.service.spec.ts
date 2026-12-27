@@ -23,6 +23,7 @@ function variant(overrides: Partial<SellableVariant> = {}): SellableVariant {
     isActive: true,
     isProductAvailable: true,
     leadTimeDays: null,
+    availabilityMode: 'IN_STOCK',
     productLeadTimeDays: null,
     ...overrides,
   };

@@ -18,7 +18,13 @@ import {
 } from '../taxonomy/draft';
 import { useTaxonomy } from '../taxonomy/queries';
 import { ImageUploader } from './ImageUploader';
+import { ProductAvailabilityFields } from './ProductAvailabilityFields';
 import { ProductAttributesFields } from './ProductAttributesFields';
+import {
+  toAvailabilityForm,
+  validateAvailabilityForm,
+  type AvailabilityFormValues,
+} from './availability';
 import {
   useCancelProductSchedule,
   useScheduleProduct,
@@ -123,6 +129,9 @@ export function ProductEditForm({
   const [attributeEdits, setAttributeEdits] = useState<
     Record<string, Record<string, AttributeDraftValue>>
   >({});
+  const [availability, setAvailability] = useState<AvailabilityFormValues>(() =>
+    toAvailabilityForm(product),
+  );
   const attributeDrafts = useMemo(
     () => attributeEdits[categoryId] ?? toAttributeDrafts(definitions, product.attributes),
     [attributeEdits, categoryId, definitions, product.attributes],
@@ -153,6 +162,13 @@ export function ProductEditForm({
     const leadTimeDays = parseLeadTime(values.leadTimeDays);
     if (leadTimeDays === INVALID_LEAD_TIME) {
       setError(new Error('Срок изготовления: целое число от 0 до 60'));
+      return;
+    }
+
+    // Наличие и сроки (этап 2.1): та же проверка, что на сервере.
+    const availabilityResult = validateAvailabilityForm(availability);
+    if (availabilityResult.error !== null || availabilityResult.payload === null) {
+      setError(new Error(availabilityResult.error ?? 'Проверьте наличие и сроки'));
       return;
     }
 
@@ -218,6 +234,7 @@ export function ProductEditForm({
           imageUrls,
           imageMediaIds: images.map((image) => image.mediaId),
           leadTimeDays,
+          ...availabilityResult.payload,
           attributes: attributesPayload,
           variants: variantsPayload,
         },
@@ -305,6 +322,12 @@ export function ProductEditForm({
           />
         </label>
       </div>
+
+      <ProductAvailabilityFields
+        values={availability}
+        disabled={update.isPending}
+        onChange={(patch) => setAvailability((current) => ({ ...current, ...patch }))}
+      />
 
       {taxonomy.error ? <ErrorBox error={taxonomy.error} /> : null}
       {definitions.length > 0 ? (

@@ -273,6 +273,28 @@ export type AttributeValueType =
   | 'BOOL'
   | 'DIMENSIONS';
 
+/** Способ наличия товара (этап 2.1): совпадает с `catalog.AvailabilityMode`. */
+export type AvailabilityMode =
+  | 'IN_STOCK'
+  | 'MADE_TO_ORDER'
+  | 'PREORDER'
+  | 'ONE_OF_A_KIND'
+  | 'LIMITED_EDITION';
+
+/** Наличие и сроки, рассчитанные сервером (PDP-05, этап 2.1). */
+export interface ProductAvailability {
+  readonly mode: AvailabilityMode;
+  readonly canBuyNow: boolean;
+  /** Дата отправки: предзаказ или максимум срока изготовления (ISO). */
+  readonly shipDate: string | null;
+  /** Остаток в штуках; `null` — безлимит (изготовление на заказ). */
+  readonly stockLeft: number | null;
+  /** Осталось экземпляров тиража; `null` — режим не пронумерован. */
+  readonly editionLeft: number | null;
+  readonly label: string;
+  readonly badge: string | null;
+}
+
 /** Габариты `DIMENSIONS`: единица измерения живёт в определении (`unit`). */
 export interface AttributeDimensions {
   readonly length: number;
@@ -315,6 +337,13 @@ export interface ProductListItem {
   readonly leadTimeDays: number | null;
   readonly tags: readonly string[];
   readonly category: ProductCategoryRef;
+  /**
+   * Режим наличия и сроки (этап 2.1): у поиска и рекомендаций полей нет,
+   * поэтому плитка показывает бейдж только когда режим пришёл.
+   */
+  readonly availabilityMode?: AvailabilityMode;
+  readonly productionDaysMin?: number | null;
+  readonly productionDaysMax?: number | null;
 }
 
 export interface ProductPage {
@@ -347,6 +376,8 @@ export interface ProductCard {
   readonly category: { readonly slug: string; readonly name: string; readonly path: string };
   /** Характеристики с подписями и единицами: порядок задаёт словарь категории. */
   readonly attributes: readonly ProductCardAttribute[];
+  /** Наличие и сроки: подпись и бейдж уже рассчитаны сервером (этап 2.1). */
+  readonly availability: ProductAvailability;
   readonly shop: {
     readonly slug: string;
     readonly name: string;
@@ -401,6 +432,13 @@ export interface SellerProduct {
   readonly publishedAt: string | null;
   readonly priceFromMinor: number;
   readonly leadTimeDays: number | null;
+  /** Режим наличия и сроки (этап 2.1): заполняет бренд. */
+  readonly availabilityMode: AvailabilityMode;
+  readonly productionDaysMin: number | null;
+  readonly productionDaysMax: number | null;
+  readonly preorderShipDate: string | null;
+  readonly editionSize: number | null;
+  readonly editionNumber: number | null;
   /** Отложенная публикация черновика (этап 7): дата или `null`. */
   readonly scheduledPublishAt: string | null;
   readonly salesCount: number;
@@ -421,6 +459,14 @@ export interface CreateProductInput {
   /** Загруженные через `media` файлы: идут в галерее перед внешними ссылками. */
   readonly imageMediaIds?: readonly string[];
   readonly leadTimeDays: number | null;
+  /** Наличие и сроки (этап 2.1): без поля — «в наличии». */
+  readonly availabilityMode?: AvailabilityMode;
+  readonly productionDaysMin?: number | null;
+  readonly productionDaysMax?: number | null;
+  /** ISO-8601: дата отправки предзаказа. */
+  readonly preorderShipDate?: string | null;
+  readonly editionSize?: number | null;
+  readonly editionNumber?: number | null;
   /** Характеристики: ключ — код определения категории, форма зависит от типа. */
   readonly attributes?: ProductAttributes;
   readonly variants: ReadonlyArray<{
@@ -456,6 +502,13 @@ export interface UpdateProductInput {
   readonly imageUrls?: readonly string[];
   readonly imageMediaIds?: readonly string[];
   readonly leadTimeDays?: number | null;
+  /** Наличие и сроки (этап 2.1): `undefined` — не меняем. */
+  readonly availabilityMode?: AvailabilityMode;
+  readonly productionDaysMin?: number | null;
+  readonly productionDaysMax?: number | null;
+  readonly preorderShipDate?: string | null;
+  readonly editionSize?: number | null;
+  readonly editionNumber?: number | null;
   /** Полная замена значений характеристик: `{}` очищает, отсутствие поля — не меняет. */
   readonly attributes?: ProductAttributes;
   readonly variants?: readonly UpdateProductVariantInput[];

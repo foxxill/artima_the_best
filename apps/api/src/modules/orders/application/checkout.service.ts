@@ -361,6 +361,14 @@ export class CheckoutService {
       let itemsTotalMinor = 0;
       for (const item of items) {
         const variant = variantsById.get(item.variantId);
+        // Единственный экземпляр продаётся по одной штуке (этап 2.1).
+        if (variant && variant.availabilityMode === 'ONE_OF_A_KIND' && item.qty > 1) {
+          throw DomainError.validation(
+            'INVALID_QTY',
+            'Единственный экземпляр: можно купить только 1 шт.',
+            { variantId: item.variantId, maxQty: 1 },
+          );
+        }
         if (
           !variant ||
           !variant.isActive ||

@@ -1,6 +1,7 @@
 import type { DbTransaction } from '../../../shared/kernel/persistence/transaction.js';
 import type { ProductAttributeRow } from './product-attributes.js';
 import type {
+  ProductAvailabilityMode,
   ProductListPage,
   ProductListQuery,
   ProductListRow,
@@ -61,6 +62,13 @@ export interface CreateProductData {
   readonly tags: readonly string[];
   readonly images: readonly ProductImageData[];
   readonly leadTimeDays: number | null;
+  /** Режим наличия (этап 2.1); по умолчанию `IN_STOCK`. */
+  readonly availabilityMode?: ProductAvailabilityMode;
+  readonly productionDaysMin?: number | null;
+  readonly productionDaysMax?: number | null;
+  readonly preorderShipDate?: Date | null;
+  readonly editionSize?: number | null;
+  readonly editionNumber?: number | null;
   readonly priceFromMinor: number;
   readonly variants: readonly CreateVariantData[];
   /** Значения характеристик (этап 1.2); пишутся в той же транзакции, что и товар. */
@@ -76,6 +84,13 @@ export interface UpdateProductData {
   /** `undefined` — галерея не меняется; массив заменяет её целиком. */
   readonly images?: readonly ProductImageData[];
   readonly leadTimeDays?: number | null;
+  /** Поля режима наличия (этап 2.1): `undefined` — не меняем. */
+  readonly availabilityMode?: ProductAvailabilityMode;
+  readonly productionDaysMin?: number | null;
+  readonly productionDaysMax?: number | null;
+  readonly preorderShipDate?: Date | null;
+  readonly editionSize?: number | null;
+  readonly editionNumber?: number | null;
   /** Пересчитывается сервисом при правке вариантов: минимум по активным. */
   readonly priceFromMinor?: number;
   /** `undefined` — значения характеристик не меняются; массив заменяет их целиком. */

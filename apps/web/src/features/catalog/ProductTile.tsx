@@ -1,9 +1,10 @@
 import { Link } from 'react-router';
-import type { ProductCategoryRef } from '../../api/types';
+import type { AvailabilityMode, ProductCategoryRef } from '../../api/types';
 import { isNewProduct } from '../../lib/date';
 import { formatMinor } from '../../lib/money';
 import { Badge } from '../../ui/Badge';
 import { FavoriteButton } from '../community/FavoriteButton';
+import { listingAvailabilityBadge } from '../seller/availability';
 import { QuickAddButton } from './QuickAddButton';
 
 /**
@@ -22,6 +23,10 @@ export interface ProductGridItem {
   readonly leadTimeDays?: number | null;
   readonly tags?: readonly string[];
   readonly category?: ProductCategoryRef;
+  /** Режим наличия (этап 2.1): у поиска и рекомендаций поля нет. */
+  readonly availabilityMode?: AvailabilityMode;
+  readonly productionDaysMin?: number | null;
+  readonly productionDaysMax?: number | null;
 }
 
 /** Плитка товара по макету: фото на подложке `card`, название, бренд, цена, «В корзину». */
@@ -29,7 +34,7 @@ export function ProductTile({ item }: { readonly item: ProductGridItem }) {
   const tags = new Set((item.tags ?? []).map((tag) => tag.toLowerCase()));
   const limited = tags.has('лимит') || tags.has('limited');
   const custom = tags.has('кастом') || tags.has('custom');
-  const madeToOrder = item.leadTimeDays !== null && item.leadTimeDays !== undefined;
+  const availability = listingAvailabilityBadge(item);
   const fresh = isNewProduct(item.publishedAt ?? null);
   const [cover, second] = item.imageUrls;
 
@@ -82,10 +87,8 @@ export function ProductTile({ item }: { readonly item: ProductGridItem }) {
           <span className="text-sm font-extrabold tabular-nums">
             {formatMinor(item.priceFromMinor)}
           </span>
-          {madeToOrder ? (
-            <span className="text-[11px] text-muted">
-              под заказ{item.leadTimeDays ? ` · ${String(item.leadTimeDays)} дн.` : ''}
-            </span>
+          {availability ? (
+            <span className="text-[11px] text-muted">{availability}</span>
           ) : null}
         </div>
       </Link>

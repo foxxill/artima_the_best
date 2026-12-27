@@ -10,6 +10,7 @@ import {
   type ListProductsQueryBody,
 } from '../application/dto/list-products.query.js';
 import type { DescribedAttribute } from '../domain/product-attributes.js';
+import type { ProductAvailabilityView } from '../domain/availability.js';
 import type { ProductPage } from '../domain/product.entity.js';
 
 export interface ProductCardResponse {
@@ -26,6 +27,8 @@ export interface ProductCardResponse {
   readonly category: { readonly slug: string; readonly name: string; readonly path: string };
   /** Характеристики товара с подписями и единицами (`PDP-09`, этап 1.4). */
   readonly attributes: readonly DescribedAttribute[];
+  /** Наличие, сроки и правила покупки (этап 2.1): подпись и бейдж уже готовы. */
+  readonly availability: ProductAvailabilityView;
   readonly shop: {
     readonly slug: string;
     readonly name: string;
@@ -70,7 +73,7 @@ export class CatalogController {
     @Param('slug') slug: string,
     @CurrentPrincipalOptional() principal: AuthenticatedPrincipal | undefined,
   ): Promise<ProductCardResponse> {
-    const { product, category, shop, attributes } = await this.catalog.getProduct(
+    const { product, category, shop, attributes, availability } = await this.catalog.getProduct(
       shopSlug,
       slug,
     );
@@ -94,6 +97,7 @@ export class CatalogController {
       publishedAt: product.publishedAt,
       category: { slug: category.slug, name: category.name, path: category.path },
       attributes,
+      availability,
       shop: {
         slug: shop.slug,
         name: shop.name,

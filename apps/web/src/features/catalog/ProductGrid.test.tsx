@@ -60,13 +60,20 @@ beforeEach(() => {
 
 describe('ProductGrid', () => {
   it('показывает бейджи, мастерскую, «под заказ», второе фото и кнопку корзины', () => {
-    const { container } = renderGrid([item({ tags: ['лимит', 'кастом'], leadTimeDays: 7 })]);
+    const { container } = renderGrid([
+      item({
+        tags: ['лимит', 'кастом'],
+        availabilityMode: 'MADE_TO_ORDER',
+        productionDaysMin: 5,
+        productionDaysMax: 7,
+      }),
+    ]);
 
     expect(screen.getByText('NEW')).toBeInTheDocument();
     expect(screen.getByText('лимит')).toBeInTheDocument();
     expect(screen.getByText('кастом')).toBeInTheDocument();
     expect(screen.getByText('Шум и буквы')).toBeInTheDocument();
-    expect(screen.getByText('под заказ · 7 дн.')).toBeInTheDocument();
+    expect(screen.getByText('под заказ 5–7 дн.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'В корзину' })).toBeInTheDocument();
     expect(container.querySelectorAll('img')).toHaveLength(2);
   });

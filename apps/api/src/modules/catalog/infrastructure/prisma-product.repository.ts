@@ -11,6 +11,7 @@ import {
 import type { ProductAttributeRow } from '../domain/product-attributes.js';
 import type { AttributeFilter } from '../domain/attribute-filter.js';
 import type {
+  ProductAvailabilityMode,
   ProductListPage,
   ProductListQuery,
   ProductListRow,
@@ -75,6 +76,12 @@ interface ProductRow {
   publishedAt: Date | null;
   priceFromMinor: number;
   leadTimeDays: number | null;
+  availabilityMode: string;
+  productionDaysMin: number | null;
+  productionDaysMax: number | null;
+  preorderShipDate: Date | null;
+  editionSize: number | null;
+  editionNumber: number | null;
   scheduledPublishAt: Date | null;
   salesCount: number;
   createdAt: Date;
@@ -103,6 +110,9 @@ interface ListingRow {
   imageThumbUrls: string[] | null;
   publishedAt: Date;
   leadTimeDays: number | null;
+  availabilityMode: string;
+  productionDaysMin: number | null;
+  productionDaysMax: number | null;
   tags: string[] | null;
   categorySlug: string;
   categoryName: string;
@@ -158,6 +168,9 @@ export class PrismaProductRepository extends ProductRepository {
              p."imageThumbUrls" AS "imageThumbUrls",
              p."publishedAt"    AS "publishedAt",
              p."leadTimeDays"   AS "leadTimeDays",
+             p."availabilityMode" AS "availabilityMode",
+             p."productionDaysMin" AS "productionDaysMin",
+             p."productionDaysMax" AS "productionDaysMax",
              p."tags"           AS "tags",
              c."slug"           AS "categorySlug",
              c."name"           AS "categoryName"
@@ -223,6 +236,9 @@ export class PrismaProductRepository extends ProductRepository {
              p."imageThumbUrls" AS "imageThumbUrls",
              p."publishedAt"    AS "publishedAt",
              p."leadTimeDays"   AS "leadTimeDays",
+             p."availabilityMode" AS "availabilityMode",
+             p."productionDaysMin" AS "productionDaysMin",
+             p."productionDaysMax" AS "productionDaysMax",
              p."tags"           AS "tags",
              c."slug"           AS "categorySlug",
              c."name"           AS "categoryName"
@@ -260,6 +276,9 @@ export class PrismaProductRepository extends ProductRepository {
              p."imageThumbUrls" AS "imageThumbUrls",
              p."publishedAt"    AS "publishedAt",
              p."leadTimeDays"   AS "leadTimeDays",
+             p."availabilityMode" AS "availabilityMode",
+             p."productionDaysMin" AS "productionDaysMin",
+             p."productionDaysMax" AS "productionDaysMax",
              p."tags"           AS "tags",
              c."slug"           AS "categorySlug",
              c."name"           AS "categoryName"
@@ -383,6 +402,12 @@ export class PrismaProductRepository extends ProductRepository {
             create: data.images.map(toProductImageValues),
           },
           leadTimeDays: data.leadTimeDays,
+          availabilityMode: data.availabilityMode ?? 'IN_STOCK',
+          productionDaysMin: data.productionDaysMin ?? null,
+          productionDaysMax: data.productionDaysMax ?? null,
+          preorderShipDate: data.preorderShipDate ?? null,
+          editionSize: data.editionSize ?? null,
+          editionNumber: data.editionNumber ?? null,
           priceFromMinor: data.priceFromMinor,
           variants: {
             create: data.variants.map((variant) => ({
@@ -468,6 +493,12 @@ export class PrismaProductRepository extends ProductRepository {
               }
             : {}),
           leadTimeDays: data.leadTimeDays,
+          availabilityMode: data.availabilityMode,
+          productionDaysMin: data.productionDaysMin,
+          productionDaysMax: data.productionDaysMax,
+          preorderShipDate: data.preorderShipDate,
+          editionSize: data.editionSize,
+          editionNumber: data.editionNumber,
           priceFromMinor: data.priceFromMinor,
         },
         include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] }, images: { orderBy: { position: 'asc' }, select: { mediaId: true } } },
@@ -774,6 +805,7 @@ export class PrismaProductRepository extends ProductRepository {
             slug: true,
             imageUrls: true,
             leadTimeDays: true,
+            availabilityMode: true,
           },
         },
       },
@@ -795,6 +827,7 @@ export class PrismaProductRepository extends ProductRepository {
         row.product.status === 'PUBLISHED' &&
         !row.product.isHidden &&
         row.product.moderationHiddenAt === null,
+      availabilityMode: row.product.availabilityMode as ProductAvailabilityMode,
       leadTimeDays: row.leadTimeDays,
       productLeadTimeDays: row.product.leadTimeDays,
     }));
@@ -886,6 +919,9 @@ function toListRow(row: ListingRow): ProductListRow {
     imageThumbUrls: row.imageThumbUrls ?? [],
     publishedAt: row.publishedAt,
     leadTimeDays: row.leadTimeDays,
+    availabilityMode: row.availabilityMode as ProductAvailabilityMode,
+    productionDaysMin: row.productionDaysMin,
+    productionDaysMax: row.productionDaysMax,
     tags: row.tags ?? [],
     categorySlug: row.categorySlug,
     categoryName: row.categoryName,
@@ -952,6 +988,12 @@ function toProduct(row: ProductRow): ProductWithVariants {
     publishedAt: row.publishedAt,
     priceFromMinor: row.priceFromMinor,
     leadTimeDays: row.leadTimeDays,
+    availabilityMode: row.availabilityMode as ProductAvailabilityMode,
+    productionDaysMin: row.productionDaysMin,
+    productionDaysMax: row.productionDaysMax,
+    preorderShipDate: row.preorderShipDate,
+    editionSize: row.editionSize,
+    editionNumber: row.editionNumber,
     scheduledPublishAt: row.scheduledPublishAt,
     salesCount: row.salesCount,
     createdAt: row.createdAt,

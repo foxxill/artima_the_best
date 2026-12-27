@@ -16,7 +16,13 @@ import {
 } from '../taxonomy/draft';
 import { useTaxonomy } from '../taxonomy/queries';
 import { ImageUploader } from './ImageUploader';
+import { ProductAvailabilityFields } from './ProductAvailabilityFields';
 import { ProductAttributesFields } from './ProductAttributesFields';
+import {
+  emptyAvailabilityForm,
+  validateAvailabilityForm,
+  type AvailabilityFormValues,
+} from './availability';
 import { useCreateProduct } from './queries';
 import { useToast } from '../../ui/Toaster';
 
@@ -70,6 +76,7 @@ export function ProductForm() {
   const [attributeEdits, setAttributeEdits] = useState<
     Record<string, Record<string, AttributeDraftValue>>
   >({});
+  const [availability, setAvailability] = useState<AvailabilityFormValues>(emptyAvailabilityForm);
 
   const { register, handleSubmit, control, reset, formState } = useForm<ProductFormValues>({
     defaultValues: EMPTY_FORM,
@@ -113,6 +120,13 @@ export function ProductForm() {
       return;
     }
 
+    // Наличие и сроки (этап 2.1): проверка повторяет серверные инварианты.
+    const availabilityResult = validateAvailabilityForm(availability);
+    if (availabilityResult.error !== null || availabilityResult.payload === null) {
+      setError(new Error(availabilityResult.error ?? 'Проверьте наличие и сроки'));
+      return;
+    }
+
     const imageUrls = toLines(values.imageUrls);
     if (imageUrls.length + images.length > MAX_PRODUCT_IMAGES) {
       setError(new Error(`Фотографий не больше ${MAX_PRODUCT_IMAGES}`));
@@ -150,12 +164,14 @@ export function ProductForm() {
         imageUrls,
         imageMediaIds: images.map((image) => image.mediaId),
         leadTimeDays,
+        ...availabilityResult.payload,
         ...(Object.keys(attributesPayload).length > 0 ? { attributes: attributesPayload } : {}),
         variants: payloadVariants,
       });
       reset(EMPTY_FORM);
       setImages([]);
       setAttributeEdits({});
+      setAvailability(emptyAvailabilityForm());
       toast.success('Товар создан черновиком — опубликуйте его в списке');
     } catch (submitError) {
       setError(submitError);
@@ -258,6 +274,12 @@ export function ProductForm() {
           />
         </label>
       </div>
+
+      <ProductAvailabilityFields
+        values={availability}
+        disabled={createProduct.isPending}
+        onChange={(patch) => setAvailability((current) => ({ ...current, ...patch }))}
+      />
 
       {taxonomy.error ? <ErrorBox error={taxonomy.error} /> : null}
       {taxonomy.isPending && categoryId ? (

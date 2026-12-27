@@ -35,6 +35,17 @@ enum AttributeType {
   @@schema("catalog")
 }
 
+/// Способ наличия товара (этап 2.1): от режима зависят сроки, остаток и правила покупки.
+enum AvailabilityMode {
+  IN_STOCK
+  MADE_TO_ORDER
+  PREORDER
+  ONE_OF_A_KIND
+  LIMITED_EDITION
+
+  @@schema("catalog")
+}
+
 model Category {
   id             String     @id @default(uuid(7))
   parentId       String?
@@ -85,6 +96,13 @@ model Product {
   publishedAt        DateTime?
   priceFromMinor     Int
   leadTimeDays       Int?
+  /// Наличие и сроки (этап 2.1): режим продажи и его поля; инварианты — CHECK в миграции.
+  availabilityMode   AvailabilityMode @default(IN_STOCK)
+  productionDaysMin  Int?
+  productionDaysMax  Int?
+  preorderShipDate   DateTime?
+  editionSize        Int?
+  editionNumber      Int?
   /// Отложенная публикация (этап 7 «Кабинеты v1»): воркер публикует черновик в срок.
   scheduledPublishAt DateTime?
   salesCount         Int           @default(0)

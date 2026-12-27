@@ -177,6 +177,8 @@ function ProductView({
               Категория: {product.category.name}
               {leadTimeDays !== null ? ` · изготовление ${leadTimeDays} дн.` : ''}
             </p>
+            {/* Наличие и сроки считает сервер (этап 2.1): подпись и бейдж уже готовы. */}
+            <p className="text-sm text-ink">{product.availability.label}</p>
           </div>
 
           <fieldset className="space-y-2">
@@ -213,6 +215,7 @@ function ProductView({
             <Button
               disabled={
                 !selected ||
+                !product.availability.canBuyNow ||
                 addToCart.isPending ||
                 session.isPending ||
                 (selected.availableQty !== null && selected.availableQty <= 0)

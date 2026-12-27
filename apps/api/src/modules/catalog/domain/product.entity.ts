@@ -3,6 +3,17 @@ import type { AttributeFilter } from './attribute-filter.js';
 
 export type ProductStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
 
+/**
+ * Способ наличия товара (этап 2.1, `PDP-05`): от режима зависят сроки, остаток
+ * и правила покупки. Совпадает с enum `catalog.AvailabilityMode`.
+ */
+export type ProductAvailabilityMode =
+  | 'IN_STOCK'
+  | 'MADE_TO_ORDER'
+  | 'PREORDER'
+  | 'ONE_OF_A_KIND'
+  | 'LIMITED_EDITION';
+
 /** Действия модератора по товару (этап 4 «Демо v1»). */
 export type ProductModerationAction = 'HIDE' | 'RESTORE';
 
@@ -45,6 +56,13 @@ export interface Product {
   readonly publishedAt: Date | null;
   readonly priceFromMinor: number;
   readonly leadTimeDays: number | null;
+  /** Режим продажи и его поля (этап 2.1); инварианты — CHECK в миграции и домен. */
+  readonly availabilityMode: ProductAvailabilityMode;
+  readonly productionDaysMin: number | null;
+  readonly productionDaysMax: number | null;
+  readonly preorderShipDate: Date | null;
+  readonly editionSize: number | null;
+  readonly editionNumber: number | null;
   /** Отложенная публикация черновика (этап 7 «Кабинеты v1»); в публичных ответах не отдаётся. */
   readonly scheduledPublishAt: Date | null;
   readonly salesCount: number;
@@ -88,6 +106,11 @@ export interface ProductListItem {
   readonly publishedAt: Date;
   /** Срок изготовления: карточка показывает бейдж «под заказ». */
   readonly leadTimeDays: number | null;
+  /** Режим продажи (этап 2.1): бейдж «под заказ», «предзаказ», «1 из 1». */
+  readonly availabilityMode: ProductAvailabilityMode;
+  /** Диапазон изготовления для `MADE_TO_ORDER`; `null` у остальных режимов. */
+  readonly productionDaysMin: number | null;
+  readonly productionDaysMax: number | null;
   /** Теги товара: по ним строятся коллекции («лимит», «кастом», «ручная работа»). */
   readonly tags: readonly string[];
   readonly category: { readonly slug: string; readonly name: string };
@@ -108,6 +131,9 @@ export interface ProductListRow {
   readonly imageThumbUrls: readonly string[];
   readonly publishedAt: Date;
   readonly leadTimeDays: number | null;
+  readonly availabilityMode: ProductAvailabilityMode;
+  readonly productionDaysMin: number | null;
+  readonly productionDaysMax: number | null;
   readonly tags: readonly string[];
   readonly categorySlug: string;
   readonly categoryName: string;
@@ -154,6 +180,8 @@ export interface SellableVariant {
   readonly availableQty: number | null;
   readonly isActive: boolean;
   readonly isProductAvailable: boolean;
+  /** Режим продажи (этап 2.1): `ONE_OF_A_KIND` ограничивает количество. */
+  readonly availabilityMode: ProductAvailabilityMode;
   readonly leadTimeDays: number | null;
   readonly productLeadTimeDays: number | null;
 }
