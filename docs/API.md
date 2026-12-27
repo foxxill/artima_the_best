@@ -218,6 +218,29 @@ portfolioUrls, productionDescription, returnPolicy, rightsConfirmed: true }`; И
 можно из `DRAFT`, `CHANGES_REQUESTED` и `REJECTED`; после подачи бренд получает `PENDING_REVIEW`.
 Решение модератора — в разделе «Админка».
 
+## Системные поверхности (этап 0.3 программы)
+
+| Метод | Путь | Роль | Примечание |
+|---|---|---|---|
+| `GET` | `/api/system/status` | — | `{ flags, banner, maintenance, serverTime }`; публичный, нужен витрине до входа |
+| `GET` | `/api/admin/system/flags` | `ADMIN` | список флагов (`key`, `enabled`, `scope`, `version`, `comment`, `updatedAt`) |
+| `PATCH` | `/api/admin/system/flags/:key` | `ADMIN` | `{ enabled?, comment? }`; `version` инкрементируется, неизвестный ключ — `404 FLAG_NOT_FOUND`, пустой патч — `422 VALIDATION_ERROR` |
+| `GET` | `/api/admin/system/banner` | `ADMIN` | действующий баннер или `null` |
+| `PUT` | `/api/admin/system/banner` | `ADMIN` | `{ text (1–300), level: info\|warning\|critical, startsAt, endsAt \| null }`; `endsAt` позже `startsAt` |
+| `DELETE` | `/api/admin/system/banner` | `ADMIN` | `204`; идемпотентно |
+| `POST` | `/api/admin/system/maintenance` | `ADMIN` | `{ startsAt, endsAt, message }`; окно обязано заканчиваться в будущем, ответ — `{ id, startsAt, endsAt, message }` |
+
+Новые флаги создаются миграцией/сидом, а не админкой: админ меняет только значения. Сид
+этапа 0.3 — `web.home.promo` и `web.home.recommendations` (включены, чтобы поведение витрины
+не менялось).
+
+**Режим обслуживания.** Пока активно окно (`startsAt <= now < endsAt`), изменяющие запросы
+(`POST/PUT/PATCH/DELETE`) получают `503 MAINTENANCE_ACTIVE` с `details.message`,
+`details.endsAt` и заголовком `Retry-After`. Исключения: staff (`ADMIN`, `MODERATOR`,
+`EDITOR`), служебные маршруты `/health`, `/auth`, `/system` и все `GET/HEAD/OPTIONS`.
+Проверка идёт в глобальном интерсепторе после гардов, поэтому `401/403` приоритетнее `503`;
+результат кэшируется на 5 секунд, админские изменения сбрасывают кэш.
+
 ## Товары продавца (роль `SELLER`)
 
 | Метод | Путь | Примечание |

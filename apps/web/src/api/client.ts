@@ -26,6 +26,10 @@ const CSRF_HEADER = 'x-csrf-token';
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 /** Эти маршруты не пытаемся обновить сессией: иначе получим петлю на самом входе. */
 const NO_REFRESH_PATHS = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout'];
+/** Событие «сервис на обслуживании»: `AppLayout` уводит на `/maintenance` (этап 0.3). */
+export const MAINTENANCE_EVENT = 'artima:maintenance';
+/** Код ответа API, когда изменяющие запросы заблокированы обслуживанием. */
+export const MAINTENANCE_CODE = 'MAINTENANCE_ACTIVE';
 
 let refreshInFlight: Promise<boolean> | null = null;
 
@@ -79,6 +83,12 @@ export async function apiRequest<T>(
       return apiRequest<T>(path, init, true);
     }
 
+    // Обслуживание — событие приложения, а не ошибка конкретной формы: витрина
+    // показывает страницу `/maintenance`, форма не мигает красным.
+    if (errorBody.code === MAINTENANCE_CODE) {
+      notifyMaintenance(errorBody.message ?? 'Сервис на обслуживании');
+    }
+
     throw new ApiError(
       response.status,
       errorBody.code ?? 'UNKNOWN_ERROR',
@@ -88,6 +98,17 @@ export async function apiRequest<T>(
   }
 
   return body as T;
+}
+
+/**
+ * Сообщение об обслуживании по всему приложению. `CustomEvent` вместо состояния:
+ * клиент API не должен зависеть от React-дерева.
+ */
+function notifyMaintenance(message: string): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  window.dispatchEvent(new CustomEvent(MAINTENANCE_EVENT, { detail: { message } }));
 }
 
 /**

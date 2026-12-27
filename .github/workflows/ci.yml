@@ -35,6 +35,7 @@ jobs:
       PAYMENT_EXPIRY_WORKER_ENABLED: "false"
       EMBEDDING_WORKER_ENABLED: "false"
       PRODUCT_PUBLISH_WORKER_ENABLED: "false"
+      PLATFORM_WORKER_ENABLED: "false"
       CORS_ORIGINS: http://localhost:5173
     steps:
       - uses: actions/checkout@v4

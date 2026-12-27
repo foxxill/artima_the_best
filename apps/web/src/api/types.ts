@@ -773,3 +773,30 @@ export interface AdminOrderListQuery {
   readonly cursor?: string;
   readonly limit?: number;
 }
+
+export type BannerLevel = 'info' | 'warning' | 'critical';
+
+/** Системный баннер витрины (этап 0.3 программы): показывается, пока период активен. */
+export interface SystemBannerView {
+  readonly text: string;
+  readonly level: BannerLevel;
+  readonly startsAt: string;
+  readonly endsAt: string | null;
+}
+
+/** Окно обслуживания: изменяющие запросы в этот период получают `503`. */
+export interface SystemMaintenanceView {
+  readonly id: string;
+  readonly startsAt: string;
+  readonly endsAt: string;
+  readonly message: string;
+}
+
+/** `GET /api/system/status`: флаги, баннер, обслуживание, время сервера. */
+export interface SystemStatus {
+  readonly flags: Readonly<Record<string, boolean>>;
+  readonly banner: SystemBannerView | null;
+  readonly maintenance: SystemMaintenanceView | null;
+  readonly serverTime: string;
+}
+

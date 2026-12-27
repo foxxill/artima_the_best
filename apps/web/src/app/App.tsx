@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router';
 import { AppLayout } from './AppLayout';
 import { RequireAuth } from './RequireAuth';
 import { RequireRole } from './RequireRole';
+import { SystemFlagsProvider } from './SystemFlagsProvider';
 import { ToastProvider } from '../ui/Toaster';
 import { AccountAddressesPage } from '../features/account/AddressesPage';
 import { AccountBrandsPage } from '../features/account/AccountBrandsPage';
@@ -39,6 +40,7 @@ import { SellerReviewsPage } from '../features/seller/SellerReviewsPage';
 import { ProductPage } from '../features/product/ProductPage';
 import { SellerPage } from '../features/seller/SellerPage';
 import { CollectionPage } from '../features/selects/CollectionPage';
+import { MaintenancePage } from '../features/system/MaintenancePage';
 import { SelectsPage } from '../features/selects/SelectsPage';
 import { BrandsPage } from '../features/shop/BrandsPage';
 import { ShopPage } from '../features/shop/ShopPage';
@@ -47,7 +49,9 @@ import { STAFF_ROLES } from '../features/profile/roles';
 export function App() {
   return (
     <ToastProvider>
-      <AppRoutes />
+      <SystemFlagsProvider>
+        <AppRoutes />
+      </SystemFlagsProvider>
     </ToastProvider>
   );
 }
@@ -57,6 +61,7 @@ function AppRoutes() {
     <Routes>
       <Route element={<AppLayout />}>
         <Route index element={<HomePage />} />
+        <Route path="maintenance" element={<MaintenancePage />} />
         <Route path="catalog" element={<CatalogPage />} />
         <Route path="brands" element={<BrandsPage />} />
         <Route path="selects" element={<SelectsPage />} />

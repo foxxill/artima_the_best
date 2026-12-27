@@ -40,4 +40,5 @@ process.env.MEDIA_CLEANUP_WORKER_ENABLED = 'false';
 process.env.SEARCH_MAINTENANCE_WORKER_ENABLED = 'false';
 process.env.ORDER_MAINTENANCE_WORKER_ENABLED = 'false';
 process.env.PRODUCT_PUBLISH_WORKER_ENABLED = 'false';
+process.env.PLATFORM_WORKER_ENABLED = 'false';
 

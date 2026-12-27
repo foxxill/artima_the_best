@@ -154,9 +154,30 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 | `OrderMaintenanceWorker` | `orders` | чистит старые `Checkout` без заказов | `ORDER_MAINTENANCE_WORKER_ENABLED` |
 | `MediaCleanupWorker` | `media` | удаляет незавершённые и осиротевшие файлы | `MEDIA_CLEANUP_WORKER_ENABLED` |
 | `ProductPublishWorker` | `catalog` | публикует черновики с наступившим `Product.scheduledPublishAt` (пачка 50, интервал 60 с); неактивный бренд оставляет дату до следующего тика | `PRODUCT_PUBLISH_WORKER_ENABLED` |
+| `PlatformMaintenanceWorker` | `platform` | логирует переходы режима обслуживания и удаляет окна, закончившиеся более 30 дней назад (состояние задаётся временем окна, а не записью) | `PLATFORM_WORKER_ENABLED` |
 
 Ретеншены: `USER_INTERACTION_RETENTION_DAYS`, `EMBEDDING_JOB_RETENTION_DAYS`,
 `CHECKOUT_RETENTION_DAYS`, `MEDIA_PENDING_RETENTION_MINUTES`, `MEDIA_READY_ORPHAN_RETENTION_HOURS`.
+
+## 6.1 Флаги и системные поверхности
+
+1. **Флаги — данные, а не конфиг процесса.** `platform.FeatureFlag` (`key`, `enabled`, `scope`,
+   `version`, `comment`) меняется админкой; витрина читает их через `GET /api/system/status` и
+   скрывает неготовые блоки (`useFlag` в `app/SystemFlagsProvider`). Новый флаг добавляется
+   миграцией/сидом: ключ — часть контракта, а не пользовательский ввод.
+2. **Баннер — одна запись** (`platform.SystemBanner`, `id = 'default'`); период задаёт показ,
+   текст и уровень приходят в том же статусе и рендерятся `ui/SystemBanner` в шапке.
+3. **Обслуживание — окна, а не флаг процесса.** `platform.MaintenanceWindow` (начало, конец,
+   сообщение) действует по времени, поэтому включение и выключение не требуют деплоя и записи
+   в БД. Проверку делает глобальный `MaintenanceInterceptor` (`modules/platform`) через
+   `APP_INTERCEPTOR`: он идёт после гардов и потому знает роли. Изменяющие запросы не-staff
+   получают `503 MAINTENANCE_ACTIVE` + `Retry-After`; чтение и маршруты `/health`, `/auth`,
+   `/system` проходят всегда. Проверка кэшируется на 5 секунд.
+4. **Воркер `PlatformMaintenanceWorker`** логирует переходы режима и чистит окна старше 30 дней;
+   состояние он не «включает» — это делает время.
+5. **Web реагирует на `503` как на событие.** `api/client.ts` при коде `MAINTENANCE_ACTIVE`
+   отправляет `artima:maintenance`, `AppLayout` уводит на `/maintenance` (`SYS-06`), а
+   конкретная форма не показывает красную ошибку.
 
 ## 7. Конфигурация
 

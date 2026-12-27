@@ -1,3 +1,48 @@
+/// Флаг функциональности (этап 0.3 программы продуктовой карты): админ включает и выключает
+/// блок витрины или API без релиза. `version` растёт при каждом изменении — по нему web и
+/// кэш понимают, что флаг обновился.
+model FeatureFlag {
+  key       String   @id
+  enabled   Boolean  @default(false)
+  /// `web`, `api` или `both`: где флаг имеет смысл (строка, не enum — расширяемо).
+  scope     String   @default("both")
+  version   Int      @default(1)
+  comment   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@schema("platform")
+}
+
+/// Системный баннер в шапке витрины (этап 0.3): одна активная запись, `id = 'default'`.
+/// Период задаёт, когда баннер показывать; `endsAt = null` — до отключения вручную.
+model SystemBanner {
+  id        String    @id @default("default")
+  text      String
+  /// `info`, `warning` или `critical` — уровень важности (строка, не enum).
+  level     String    @default("info")
+  startsAt  DateTime
+  endsAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@schema("platform")
+}
+
+/// Окно обслуживания (этап 0.3): в этот период изменяющие запросы получают
+/// `503 MAINTENANCE_ACTIVE` (кроме staff и служебных маршрутов).
+model MaintenanceWindow {
+  id        String   @id @default(uuid(7))
+  startsAt  DateTime
+  endsAt    DateTime
+  message   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([startsAt, endsAt])
+  @@schema("platform")
+}
+
 /// Настройки платформы, которые меняются без релиза (MVP §7.5). `value` — JSON:
 /// число, строка или объект; типизацию проверяет сервис, а не схема БД.
 model PlatformSetting {

@@ -15,7 +15,7 @@
 | `orders` | `Checkout`, `Order`, `OrderItem`, `OrderStatusHistory` | checkout, заказы по мастерским, история |
 | `payments` | `PaymentDeal`, `Payment` | сделка и платёж (fake-провайдер) |
 | `search` | `ProductSearchDoc`, `ProductEmbedding`, `EmbeddingJob`, `SearchCategory`, `UserInteraction`, `UserProductSignal` | поиск, векторы, категории и сигналы рекомендаций |
-| `platform` | `PlatformSetting`, `IdempotencyRecord` | настройки без релиза, идемпотентность |
+| `platform` | `PlatformSetting`, `IdempotencyRecord`, `FeatureFlag`, `SystemBanner`, `MaintenanceWindow` | настройки без релиза, идемпотентность, флаги, баннер, окна обслуживания |
 | `editorial` | `Collection`, `CollectionItem` | редакционные подборки ARTIMA SELECTS и их состав |
 | `community` | `Favorite`, `BrandFollow`, `UserCollection`, `UserCollectionItem` | избранные товары, подписки на бренды и персональные подборки покупателя |
 | `reviews` | `Review`, `ReviewModerationEvent`, `ReviewReply` | отзывы покупателей, история решений модератора и ответы брендов |

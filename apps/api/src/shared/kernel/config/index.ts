@@ -92,6 +92,8 @@ const schema = z.object({
   MAINTENANCE_INTERVAL_MINUTES: z.coerce.number().int().positive().max(24 * 60).default(60),
   SEARCH_MAINTENANCE_WORKER_ENABLED: z.enum(['true', 'false']).default('true'),
   ORDER_MAINTENANCE_WORKER_ENABLED: z.enum(['true', 'false']).default('true'),
+  /** Платформенный воркер (обслуживание и housekeeping окон), этап 0.3 программы. */
+  PLATFORM_WORKER_ENABLED: z.enum(['true', 'false']).default('true'),
   USER_INTERACTION_RETENTION_DAYS: z.coerce.number().int().positive().max(3650).default(180),
   EMBEDDING_JOB_RETENTION_DAYS: z.coerce.number().int().positive().max(3650).default(30),
   CHECKOUT_RETENTION_DAYS: z.coerce.number().int().positive().max(3650).default(30),
@@ -116,6 +118,7 @@ export interface AppConfig
     | 'SEARCH_MAINTENANCE_WORKER_ENABLED'
     | 'ORDER_MAINTENANCE_WORKER_ENABLED'
     | 'PRODUCT_PUBLISH_WORKER_ENABLED'
+    | 'PLATFORM_WORKER_ENABLED'
     | 'JWT_ACCESS_SECRET'
     | 'JWT_ACCESS_TTL'
     | 'AUTH_DEV_JWT_SECRET'
@@ -133,6 +136,7 @@ export interface AppConfig
   readonly SEARCH_MAINTENANCE_WORKER_ENABLED: boolean;
   readonly ORDER_MAINTENANCE_WORKER_ENABLED: boolean;
   readonly PRODUCT_PUBLISH_WORKER_ENABLED: boolean;
+  readonly PLATFORM_WORKER_ENABLED: boolean;
   /** Какое хранилище выбрано: `s3`, `local` или `null` (медиа выключено, эндпоинты дают `503`). */
   readonly mediaStorage: 's3' | 'local' | null;
   /** Хранилище готово принимать файлы: без него медиа-эндпоинты отвечают `503 MEDIA_UNAVAILABLE`. */
@@ -180,6 +184,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     SEARCH_MAINTENANCE_WORKER_ENABLED: config.SEARCH_MAINTENANCE_WORKER_ENABLED === 'true',
     ORDER_MAINTENANCE_WORKER_ENABLED: config.ORDER_MAINTENANCE_WORKER_ENABLED === 'true',
     PRODUCT_PUBLISH_WORKER_ENABLED: config.PRODUCT_PUBLISH_WORKER_ENABLED === 'true',
+    PLATFORM_WORKER_ENABLED: config.PLATFORM_WORKER_ENABLED === 'true',
     mediaStorage,
     isMediaConfigured: mediaStorage !== null,
     isEmbeddingConfigured:

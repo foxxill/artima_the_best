@@ -1,5 +1,7 @@
 import type { FormEvent } from 'react';
+import { useEffect } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import { MAINTENANCE_EVENT } from '../api/client';
 import { useCart } from '../features/cart/queries';
 import { shortCategoryName } from '../features/catalog/categories';
 import { useCategories } from '../features/catalog/queries';
@@ -7,6 +9,7 @@ import { useUnseenNotifications } from '../features/notifications/queries';
 import { Container } from '../ui/Container';
 import { BellIcon, CartIcon, SearchIcon, UserIcon } from '../ui/icons';
 import { Logo } from '../ui/Logo';
+import { SystemBanner } from '../ui/SystemBanner';
 import { useLogout, useSession } from './session';
 import { isStaff } from '../features/profile/roles';
 
@@ -46,6 +49,17 @@ export function AppLayout() {
     void navigate(value.length > 0 ? `/catalog?q=${encodeURIComponent(value)}` : '/catalog');
   }
 
+  // API заблокировал изменяющий запрос обслуживанием — уводим на объясняющую страницу.
+  useEffect(() => {
+    const onMaintenance = () => {
+      if (location.pathname !== '/maintenance') {
+        void navigate('/maintenance');
+      }
+    };
+    window.addEventListener(MAINTENANCE_EVENT, onMaintenance);
+    return () => window.removeEventListener(MAINTENANCE_EVENT, onMaintenance);
+  }, [location.pathname, navigate]);
+
   return (
     <div className="flex min-h-screen flex-col">
       <a
@@ -54,6 +68,7 @@ export function AppLayout() {
       >
         Перейти к содержимому
       </a>
+      <SystemBanner />
       <header className="sticky top-0 z-40 border-b border-line bg-paper/95 backdrop-blur">
         <Container className="flex flex-wrap items-center gap-x-6 gap-y-3 py-4">
           <Logo />
