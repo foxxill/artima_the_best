@@ -56,6 +56,10 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ??
   `MAIL_OUTBOX_DIR=.mail-test` (каталог чистится в `globalSetup`); e2e
   `notifications-outbox.e2e-spec.ts` вызывает `NotificationOutboxWorker.runOnce()` вручную и
   проверяет `.eml`-файл — сеть и SMTP не нужны;
+- словарь характеристик: e2e `taxonomy-attributes.e2e-spec.ts` проверяет на реальной БД CHECK
+  формы значения, частичный уникальный индекс, `unit` для чисел, формат `code` и `RESTRICT` при
+  удалении; фикстуры (категории, определения, товар) спека создаёт сама, `seed:taxonomy` в тестах
+  не запускается;
 - реальные внешние запросы в тестах запрещены.
 
 ## Что обязательно проверять перед демо
@@ -69,6 +73,8 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ??
 5. `npm run seed:demo` дважды (идемпотентность) и `npm run embeddings:status` — для демо
    ожидаются 6 брендов, 58 товаров, `docs: 58`, `vectors: 58`, `DONE 58`. Если API слушает
    не `3000`, задайте `SMOKE_BASE_URL` (например, `http://localhost:3100`).
+   Затем `npm run seed:taxonomy` дважды: ожидается «определений 24, опций 89», второй прогон —
+   «товаров 0, значений 0», и SQL-проверка «нет товаров без обязательных характеристик» даёт 0.
 6. `npm run smoke:stage1` и `npm run smoke:stage2` на запущенном API (тоже с
    `SMOKE_BASE_URL`, если порт не `3000`).
 7. Ручной прогон по [`docs/DEMO.md`](DEMO.md) §4: заявка бренда → уточнения → одобрение →

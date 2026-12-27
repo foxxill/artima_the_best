@@ -51,18 +51,18 @@ model Shop {
 
 /// Заявка бренда на допуск: заполняется через `POST /shops/me/application`.
 model BrandApplication {
-  shopId                String    @id
+  shopId                String   @id
   legalName             String
   inn                   String
   contactPerson         String
   contactEmail          String
-  portfolioUrls         String[]  @default([])
+  portfolioUrls         String[] @default([])
   productionDescription String
   rightsConfirmedAt     DateTime
   /// Публичный текст последнего решения: его бренд видит в кабинете.
   reviewMessage         String?
   submittedAt           DateTime
-  updatedAt             DateTime  @updatedAt
+  updatedAt             DateTime @updatedAt
 
   shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
 

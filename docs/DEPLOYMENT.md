@@ -105,12 +105,15 @@ npm run api:start           # API :${PORT} (по умолчанию 3000; зде
 # отдельный процесс/терминал:
 npm run web:build           # статика в apps/web/dist
 npm run seed:demo           # требует запущенного API; SMOKE_BASE_URL, если PORT не 3000
+npm run seed:taxonomy       # словарь характеристик и бэкфилл демо-товаров; идемпотентно
 ```
 
 Для разработки вместо `api:start` + отдельного web — `npm run dev` (concurrently).
 Проверьте, что `VITE_API_PROXY_TARGET` (web) и `SMOKE_BASE_URL` (seed/smoke-скрипты)
 указывают на тот же порт, что `PORT` в `apps/api/.env`. После `seed:demo` полезно
 выполнить `npm run embeddings:status` (для демо — `docs: 58`, `vectors: 58`, `DONE 58`).
+`seed:taxonomy` идёт после `seed:demo` (заполняет характеристики существующих товаров) и
+безопасен при повторном запуске: определения и опции upsert-ятся, значения не перезаписываются.
 
 ## 5. Reverse proxy
 

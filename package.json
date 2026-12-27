@@ -31,6 +31,7 @@
     "prisma:validate": "npm run prisma:validate -w art-shop-backend",
     "seed:categories": "npm run seed:categories -w art-shop-backend",
     "seed:demo": "npm run seed:demo -w art-shop-backend",
+    "seed:taxonomy": "npm run seed:taxonomy -w art-shop-backend",
     "media:init": "npm run media:init -w art-shop-backend",
     "embeddings:backfill": "npm run embeddings:backfill -w art-shop-backend",
     "search:rebuild": "npm run search:rebuild -w art-shop-backend",

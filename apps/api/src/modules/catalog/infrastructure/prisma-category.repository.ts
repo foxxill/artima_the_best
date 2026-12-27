@@ -128,6 +128,10 @@ export class PrismaCategoryRepository extends CategoryRepository {
     }
   }
 
+  async countAttributeDefinitions(categoryId: string): Promise<number> {
+    return this.prisma.attributeDefinition.count({ where: { categoryId } });
+  }
+
   async delete(id: string): Promise<boolean> {
     try {
       const result = await this.prisma.category.deleteMany({ where: { id } });

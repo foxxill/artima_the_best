@@ -44,6 +44,12 @@ export abstract class CategoryRepository {
     subtree: readonly CategorySubtreeUpdate[],
   ): Promise<Category | null>;
 
+  /**
+   * Число определений характеристик, привязанных к категории (этап 1.1). Удаление
+   * категории со словарём запрещено до переноса/удаления определений.
+   */
+  abstract countAttributeDefinitions(categoryId: string): Promise<number>;
+
   /** Удаляет категорию; непустую (дети/товары) не даёт удалить FK `ON DELETE RESTRICT`. */
   abstract delete(id: string): Promise<boolean>;
 }

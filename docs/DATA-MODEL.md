@@ -10,7 +10,7 @@
 | `users` | `Profile`, `Address` | имя, телефон, аватар; адресная книга покупателя |
 | `media` | `MediaAsset`, `MediaDerivative` | исходник и webp-производные `full/card/thumb` |
 | `shops` | `Shop` | мастерская, доставка/самовывоз, контакты |
-| `catalog` | `Category`, `Product`, `ProductVariant`, `ProductImage`, `StockReservation`, `StockMovement` | каталог, остатки, резервы, галерея |
+| `catalog` | `Category`, `AttributeDefinition`, `AttributeOption`, `Product`, `ProductVariant`, `ProductAttribute`, `ProductImage`, `StockReservation`, `StockMovement` | каталог, словарь характеристик, остатки, резервы, галерея |
 | `cart` | `Cart`, `CartItem` | корзина и снимки для рендера |
 | `orders` | `Checkout`, `Order`, `OrderItem`, `OrderStatusHistory` | checkout, заказы по мастерским, история |
 | `payments` | `PaymentDeal`, `Payment` | сделка и платёж (fake-провайдер) |
@@ -35,6 +35,18 @@
 - `Product.scheduledPublishAt` — только для `DRAFT` и только у `ACTIVE`-бренда: дату снимают
   ручная публикация и любая смена статуса; индекс `(status, scheduledPublishAt)` — очередь
   `ProductPublishWorker`, публичное API поле не отдаёт;
+- `catalog.AttributeDefinition/AttributeOption/ProductAttribute` — словарь характеристик (этап 1.1):
+  `code` определения уникален **в пределах категории** (`@@unique([categoryId, code])`) и состоит
+  из латиницы, цифр, `-`/`_` (CHECK `AttributeDefinition_code_format_chk`); определение живёт
+  на категории и распространяется на поддерево (`includeDescendants`), а без него — только
+  на лист; `unit` обязателен ровно для `NUMBER` и `DIMENSIONS` (CHECK `_unit_chk`);
+- `catalog.ProductAttribute` — ровно одна форма значения: `optionId` **или** `valueText`, **или**
+  `valueNumber`, **или** `valueBool`, **или** все три оси габаритов (`valueLength/Width/Height`;
+  CHECK `ProductAttribute_value_shape_chk`, `_dimensions_chk`); `MULTISELECT` — несколько строк
+  с разными `optionId` (`@@unique([productId, definitionId, optionId])`), скаляр — одна строка
+  без опции (частичный уникальный индекс `ProductAttribute_product_definition_scalar_uq`);
+  `definitionId`/`optionId` — `ON DELETE RESTRICT`, `productId` — `CASCADE`; `Float` допустим
+  только для измерений (деньги по-прежнему `Int` в копейках);
 - `reservedQty` не больше `stockQty`; безлимит (`stockQty = null`) не имеет резерва;
 - одна обложка на товар (частичный уникальный индекс), ровно один из
   `ProductImage.mediaId`/`externalUrl`;
@@ -95,6 +107,17 @@
 перенос в себя или потомка запрещён (`409 CATEGORY_CYCLE`), цикл не создаётся и FK
 `parentId` с `ON DELETE RESTRICT`. Удаляется только пустая категория (`409 CATEGORY_NOT_EMPTY`).
 После правок `catalog` обновляет `search.SearchCategory` и `ProductSearchDoc` товаров поддерева.
+Категория со словарём характеристик не удаляется (`409 CATEGORY_NOT_EMPTY`, этап 1.1).
+
+Словарь характеристик (этап 1.1, ADR-0006): `AttributeDefinition` (тип `SELECT|MULTISELECT|NUMBER|TEXT|BOOL|DIMENSIONS`,
+`isRequired`, `isFilterable`, `unit`, `includeDescendants`, `position`) и `AttributeOption`
+(значение, `slug`, синонимы для поиска) — данные, которые меняются админкой без деплоя. Начальный
+состав — `npm run seed:taxonomy`: 24 определения и 89 опций по шести корням, бэкфилл существующих
+товаров (обязательные значения, `material` — по совпадению `Product.materials`), идемпотентно;
+порядок — `seed:categories` → `seed:demo` → `seed:taxonomy`. У дерева по-прежнему шесть корней
+карты, но решение `D-06` формально открыто: механизм работает на текущем дереве, перенос —
+отдельный обратимый шаг. `Category` получила `isActive`, `seoTitle`, `seoDescription`, `heroText`
+(используются API и витриной в этапах 1.2/4.1).
 
 Метки каталога — **теги** `Product.tags`: `лимит`, `кастом`, `ручная работа` (чипы «Метки» на
 `/catalog`). Отдельных полей `isLimited`/`isCustomizable` в MVP нет; это осознанное упрощение,

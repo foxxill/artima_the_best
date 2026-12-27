@@ -137,6 +137,15 @@ export class AdminCategoryService {
         categoryId: id,
       });
     }
+    // Словарь характеристик (этап 1.1) живёт вместе с категорией: FK `ON DELETE RESTRICT`
+    // дал бы 500, поэтому проверяем заранее и отдаём понятный конфликт.
+    if ((await this.categories.countAttributeDefinitions(id)) > 0) {
+      throw DomainError.conflict(
+        'CATEGORY_NOT_EMPTY',
+        'В категории есть характеристики — сначала перенесите или удалите их',
+        { categoryId: id },
+      );
+    }
 
     const deleted = await this.categories.delete(id);
     if (!deleted) {

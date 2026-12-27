@@ -60,6 +60,7 @@ function build(stubs: Stubs = {}) {
       depth: data.depth,
       position: data.position,
     })),
+    countAttributeDefinitions: vi.fn(async () => 0),
     delete: vi.fn(async () => true),
     ...stubs.categories,
   };
@@ -249,6 +250,19 @@ describe('AdminCategoryService.delete', () => {
 
   it('категорию с товарами удалить нельзя — 409 CATEGORY_NOT_EMPTY', async () => {
     const { service, categories } = build();
+
+    await expect(service.delete('c1')).rejects.toMatchObject({
+      code: 'CATEGORY_NOT_EMPTY',
+      httpStatus: 409,
+    });
+    expect(categories.delete).not.toHaveBeenCalled();
+  });
+
+  it('категорию со словарём характеристик удалить нельзя — 409 CATEGORY_NOT_EMPTY', async () => {
+    const { service, categories } = build({
+      products: { countByCategoryIds: vi.fn(async () => new Map<string, number>()) },
+      categories: { countAttributeDefinitions: vi.fn(async () => 2) },
+    });
 
     await expect(service.delete('c1')).rejects.toMatchObject({
       code: 'CATEGORY_NOT_EMPTY',

@@ -122,7 +122,7 @@ P1/P2/F из карты в циклах 0–15 не реализуются и о
 | 0.2 | Открытые решения и карта переменных окружения | закрыт: ADR-0009 (`D-01…D-20`, «не решено») и раздел 3.1 в `DEPLOYMENT.md` |
 | 0.3 | Флаги, системный баннер, статус сервиса, maintenance | закрыт: миграции, api unit/e2e, web-тесты зелёные |
 | 0.4 | E-mail, outbox, шаблоны, настройки уведомлений | закрыт: схема `notifications`, kernel-порт `NotificationQueue`, `FileMailSender` (ST-01), `NotificationOutboxWorker`, `GET/PATCH /api/me/notifications/preferences`; api unit/e2e зелёные |
-| 1.1 | Таксономия: схема и миграция 5→6 | запланирован |
+| 1.1 | Таксономия: схема словаря характеристик (дерево уже 6 корней) | закрыт: миграция `taxonomy_attributes` с CHECK/частичным индексом, `seed:taxonomy` (24 определения, 89 опций, бэкфилл), e2e инвариантов; `D-06` открыт |
 | 1.2 | API таксономии и валидация атрибутов | запланирован |
 | 1.3 | Проекция поиска и фильтры из атрибутов | запланирован |
 | 1.4 | Web: админка таксономии, редактор товара, характеристики PDP | запланирован |
@@ -452,7 +452,7 @@ A (Кабинеты v1, этапы 2–8)
 - **Карта:** §2.2, §8.1, §9 (URL категорий).
 - **Данные** (`catalog.prisma`): `AttributeDefinition` (код, название, тип `SELECT|MULTISELECT|NUMBER|TEXT|BOOL|DIMENSIONS`, `isRequired`, `isFilterable`, `unit`, область действия: категория или поддерево, порядок), `AttributeOption` (значение, синонимы, порядок), `ProductAttribute` (productId, definitionId, `valueText`, `valueNumber`, `optionId`, уникальность на пару); `Category` + `isActive`, `seoTitle`, `seoDescription`, `heroText`.
 - **Инварианты:** CHECK на согласованность типа значения и заполненного поля; `uniq(productId, definitionId)`; индекс `(definitionId, optionId)` для фасетов.
-- **Миграция:** `--create-only`; сид определений под 6 категорий карты; перенос дерева — по решению `D-06`, до него — текущие 5 узлов + черновик маппинга в `DOC/product/catalog-taxonomy.md`.
+- **Миграция:** `--create-only` плюс CHECK-ограничения и частичный уникальный индекс вручную; сид определений — скрипт `seed:taxonomy` (id категорий создаёт `seed:categories`, миграция выполнилась бы раньше сида); дерево уже шесть корней карты, перенос по `D-06` — отдельный обратимый шаг (черновик — [`catalog-taxonomy.md`](catalog-taxonomy.md)).
 - **Приёмка:** `migrate:deploy`, `prisma:validate`, `seed:categories`, `search:rebuild` — зелёные; демо-товары получают категорию и обязательные атрибуты.
 - **Доки:** `DOC/DATA-MODEL.md` (модели и инварианты).
 

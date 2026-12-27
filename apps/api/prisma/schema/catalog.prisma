@@ -23,57 +23,80 @@ enum StockMovementReason {
   @@schema("catalog")
 }
 
+/// Тип значения характеристики (ADR-0006). `DIMENSIONS` — три оси в единицах `unit`.
+enum AttributeType {
+  SELECT
+  MULTISELECT
+  NUMBER
+  TEXT
+  BOOL
+  DIMENSIONS
+
+  @@schema("catalog")
+}
+
 model Category {
-  id        String     @id @default(uuid(7))
-  parentId  String?
-  slug      String     @unique
-  name      String
-  path      String
-  depth     Int        @default(0)
-  position  Int        @default(0)
-  createdAt DateTime   @default(now())
-  updatedAt DateTime   @updatedAt
-  parent    Category?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Restrict)
-  children  Category[] @relation("CategoryTree")
-  products  Product[]
+  id             String     @id @default(uuid(7))
+  parentId       String?
+  slug           String     @unique
+  name           String
+  path           String
+  depth          Int        @default(0)
+  position       Int        @default(0)
+  /// Видимость раздела на витрине (этап 1.1): скрытая категория не попадает в меню.
+  isActive       Boolean    @default(true)
+  /// Тексты страницы категории (`PUB-03`, `ADM-29`): заполняются админкой в этапе 1.2.
+  seoTitle       String?
+  seoDescription String?
+  heroText       String?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+  parent         Category?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children       Category[] @relation("CategoryTree")
+  products       Product[]
+
+  /// Словарь характеристик: на листе — только его, на предке — поддерево (`includeDescendants`).
+  attributeDefinitions AttributeDefinition[]
 
   @@index([parentId, position])
   @@schema("catalog")
 }
 
 model Product {
-  id             String        @id @default(uuid(7))
-  shopId         String
-  categoryId     String
-  slug           String
-  title          String
-  description    String
-  materials      String[]
-  tags           String[]
+  id                 String        @id @default(uuid(7))
+  shopId             String
+  categoryId         String
+  slug               String
+  title              String
+  description        String
+  materials          String[]
+  tags               String[]
   /// Полные URL: карточка товара и снимки корзины/заказа.
-  imageUrls      String[]
+  imageUrls          String[]
   /// Облегчённые проекции для витрины: `card` — сетка, `thumb` — миниатюры.
-  imageCardUrls  String[]      @default([])
-  imageThumbUrls String[]      @default([])
-  status         ProductStatus @default(DRAFT)
-  isHidden       Boolean       @default(false)
+  imageCardUrls      String[]      @default([])
+  imageThumbUrls     String[]      @default([])
+  status             ProductStatus @default(DRAFT)
+  isHidden           Boolean       @default(false)
   /// Скрыт модератором: снимается только явным `restore` (этап 4 «Демо v1»).
   moderationHiddenAt DateTime?
   /// Публичное сообщение модератора: видит только владелец в кабинете бренда.
-  moderationNote String?
-  publishedAt    DateTime?
-  priceFromMinor Int
-  leadTimeDays   Int?
+  moderationNote     String?
+  publishedAt        DateTime?
+  priceFromMinor     Int
+  leadTimeDays       Int?
   /// Отложенная публикация (этап 7 «Кабинеты v1»): воркер публикует черновик в срок.
   scheduledPublishAt DateTime?
-  salesCount     Int           @default(0)
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
-  category       Category      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  salesCount         Int           @default(0)
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+  category           Category      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
 
   variants         ProductVariant[]
   images           ProductImage[]
   moderationEvents ProductModerationEvent[]
+  /// Значения словаря категории (этап 1.1): несколько строк для `MULTISELECT`.
+  attributes       ProductAttribute[]
 
   @@unique([shopId, slug])
   @@index([categoryId, status, publishedAt])
@@ -174,5 +197,78 @@ model StockMovement {
   @@index([variantId, createdAt])
   /// Поиск восстановлений остатка за окно (лента уведомлений, этап 4 «Кабинеты v1»).
   @@index([createdAt])
+  @@schema("catalog")
+}
+
+/// Определение характеристики категории (этап 1.1, ADR-0006): словарь — данные, а не enum.
+/// `code` стабилен в API и фильтрах; `includeDescendants` распространяет определение на поддерево.
+model AttributeDefinition {
+  id                 String             @id @default(uuid(7))
+  categoryId         String
+  includeDescendants Boolean            @default(true)
+  code               String
+  name               String
+  help               String?
+  type               AttributeType
+  /// Единица измерения для `NUMBER` и `DIMENSIONS`: `кг`, `см`, `дн.`
+  unit               String?
+  isRequired         Boolean            @default(false)
+  isFilterable       Boolean            @default(false)
+  position           Int                @default(0)
+  isActive           Boolean            @default(true)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  category           Category           @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  options            AttributeOption[]
+  values             ProductAttribute[]
+
+  @@unique([categoryId, code])
+  @@index([categoryId, position])
+  @@schema("catalog")
+}
+
+/// Значение справочника `SELECT`/`MULTISELECT`: `slug` — стабильный ключ фильтра и URL.
+model AttributeOption {
+  id            String              @id @default(uuid(7))
+  definitionId  String
+  value         String
+  slug          String
+  synonyms      String[]            @default([])
+  position      Int                 @default(0)
+  isActive      Boolean             @default(true)
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  definition    AttributeDefinition @relation(fields: [definitionId], references: [id], onDelete: Cascade)
+  productValues ProductAttribute[]
+
+  @@unique([definitionId, slug])
+  @@index([definitionId, position])
+  @@schema("catalog")
+}
+
+/// Значение характеристики товара: ровно одна форма — CHECK `ProductAttribute_value_shape_chk`.
+/// `MULTISELECT` — несколько строк с разными `optionId`; скаляр — одна строка без `optionId`
+/// (частичный уникальный индекс в миграции).
+model ProductAttribute {
+  id           String              @id @default(uuid(7))
+  productId    String
+  definitionId String
+  optionId     String?
+  valueText    String?
+  valueNumber  Float?
+  valueBool    Boolean?
+  /// Габариты `DIMENSIONS`: три оси в единицах `definition.unit`.
+  valueLength  Float?
+  valueWidth   Float?
+  valueHeight  Float?
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+  product      Product             @relation(fields: [productId], references: [id], onDelete: Cascade)
+  definition   AttributeDefinition @relation(fields: [definitionId], references: [id], onDelete: Restrict)
+  option       AttributeOption?    @relation(fields: [optionId], references: [id], onDelete: Restrict)
+
+  @@unique([productId, definitionId, optionId])
+  @@index([definitionId, optionId])
+  @@index([productId])
   @@schema("catalog")
 }
