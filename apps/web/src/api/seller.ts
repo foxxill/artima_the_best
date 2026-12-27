@@ -1,5 +1,7 @@
 import { apiRequest } from './client';
 import type {
+  BulkProductsInput,
+  BulkProductResult,
   CreateProductInput,
   SellerProduct,
   SellerVariant,
@@ -15,6 +17,22 @@ export function createProduct(body: CreateProductInput): Promise<SellerProduct> 
     method: 'POST',
     body: JSON.stringify(body),
   });
+}
+
+/** Массовые действия (этап 6): пачка до 50 товаров, частичные ошибки — в `failed`. */
+export function bulkUpdateProducts(input: BulkProductsInput): Promise<BulkProductResult> {
+  return apiRequest<BulkProductResult>('/seller/products/bulk', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+/** Копия товара: новый черновик без остатка и истории (этап 6). */
+export function duplicateProduct(productId: string): Promise<SellerProduct> {
+  return apiRequest<SellerProduct>(
+    `/seller/products/${encodeURIComponent(productId)}/duplicate`,
+    { method: 'POST' },
+  );
 }
 
 export function publishProduct(productId: string): Promise<SellerProduct> {

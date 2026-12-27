@@ -231,6 +231,24 @@ portfolioUrls, productionDescription, returnPolicy, rightsConfirmed: true }`; И
 | `POST` | `/api/seller/products/:id/restore` | `ARCHIVED → DRAFT` |
 | `PATCH` | `/api/seller/products/:id/visibility` | `{ isHidden: boolean }`; товар остаётся в статусе |
 | `PATCH` | `/api/seller/products/:id/variants/:variantId/stock` | остаток или `null` (безлимит) |
+| `POST` | `/api/seller/products/bulk` | `200`; массовые действия (этап 6 «Кабинеты v1»): `{ productIds (1–50), patch? \| action? }`; ответ `{ updated, failed }` |
+| `POST` | `/api/seller/products/:id/duplicate` | `201`; копия товара черновиком (этап 6 «Кабинеты v1») |
+
+`POST /api/seller/products/bulk`: ровно одно из двух — `patch` (`isHidden?`,
+`leadTimeDays?` 0–60 или `null`, `categoryId?`) **или** `action`
+(`publish` \| `unpublish` \| `archive`); иначе `422 VALIDATION_ERROR`. Дубли `productIds`
+схлопываются, `categoryId` проверяется один раз до цикла (`422 CATEGORY_NOT_FOUND`).
+Обработка идёт по одному товару существующими методами: доменная ошибка по товару
+(`SHOP_NOT_ACTIVE`, `INVALID_STATUS_TRANSITION`, `PRODUCT_NOT_FOUND`, `NO_ACTIVE_VARIANTS`)
+не обрывает пачку, а попадает в `failed: [{ productId, code }]`; успешные id — в `updated`.
+Чужой товар неотличим от несуществующего (`PRODUCT_NOT_FOUND` в `failed`).
+
+`POST /api/seller/products/:id/duplicate`: копия получает `title` с суффиксом « (копия)»
+(обрезается до 160 символов), тот же `categoryId`, описание, материалы, теги, срок,
+галерею (файлы `media` переиспользуются, порядок сохраняется), варианты (названия, атрибуты,
+цены, `isActive`, `isDefault`, срок) и новый `slug` из названия. Остаток: `null` (безлимит)
+копируется как `null`, конечный — как `0`. Копия всегда `DRAFT` без `publishedAt`,
+`salesCount = 0`, без скрытия и модерации. Чужой или несуществующий товар — `404 PRODUCT_NOT_FOUND`.
 
 `slug` при создании **необязателен**: без него адрес строится из `title` — транслит в латиницу
 (`«Плед крупной вязки»` → `pled-krupnoy-vyazki`), только `a-z0-9-`, 3–120 символов; если из

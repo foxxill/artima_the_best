@@ -30,6 +30,7 @@ import { StockRepository } from '../domain/stock.repository.js';
 import type {
   AdjustStockBody,
 } from './dto/adjust-stock.dto.js';
+import type { BulkProductsBody } from './dto/bulk-products.dto.js';
 import type {
   CreateProductBody,
   CreateVariantBody,
@@ -40,6 +41,16 @@ import type {
 const MAX_SLUG_PICK_ATTEMPTS = 20;
 /** Сколько раз повторить create, если адрес успел занять параллельный запрос. */
 const MAX_SLUG_RETRIES = 3;
+/** Предел названия из `createProductSchema`: копия обязана в него вписаться. */
+const MAX_PRODUCT_TITLE = 160;
+/** Суффикс названия копии (этап 6 «Кабинеты v1»). */
+const COPY_TITLE_SUFFIX = ' (копия)';
+
+/** Итог массовой операции: обновлённые товары и отказы с кодом доменной ошибки. */
+export interface BulkProductResult {
+  readonly updated: readonly string[];
+  readonly failed: readonly { readonly productId: string; readonly code: string }[];
+}
 
 /** Продавец управляет только своими товарами: чужая мастерская = `404`, как и в этапе 1. */
 @Injectable()
@@ -150,6 +161,180 @@ export class SellerCatalogService {
       }
     }
     return withSlugTail(base, randomUUID().replace(/-/g, '').slice(0, 6));
+  }
+
+  /**
+   * Массовые действия (этап 6 «Кабинеты v1»): пачка до 50 товаров теми же методами,
+   * что и одиночные правки. Доменная ошибка по товару не обрывает пачку — она
+   * попадает в `failed` с кодом; неожиданные ошибки (БД, сеть) пробрасываются.
+   */
+  async bulkUpdate(ownerUserId: string, body: BulkProductsBody): Promise<BulkProductResult> {
+    // Категория одна на всю пачку: проверяем до цикла, чтобы не ловить одно и то же 50 раз.
+    const categoryId = body.patch?.categoryId;
+    if (categoryId !== undefined) {
+      const category = await this.categories.findById(categoryId);
+      if (!category) {
+        throw DomainError.validation('CATEGORY_NOT_FOUND', 'Категория не найдена');
+      }
+    }
+
+    const productIds = [...new Set(body.productIds)];
+    const updated: string[] = [];
+    const failed: { productId: string; code: string }[] = [];
+
+    for (const productId of productIds) {
+      try {
+        await this.applyBulkAction(ownerUserId, productId, body);
+        updated.push(productId);
+      } catch (error) {
+        if (!isDomainError(error)) {
+          throw error;
+        }
+        failed.push({ productId, code: error.code });
+      }
+    }
+
+    return { updated, failed };
+  }
+
+  private async applyBulkAction(
+    ownerUserId: string,
+    productId: string,
+    body: BulkProductsBody,
+  ): Promise<void> {
+    if (body.action === 'publish') {
+      await this.publishProduct(ownerUserId, productId);
+      return;
+    }
+    if (body.action === 'unpublish') {
+      await this.unpublishProduct(ownerUserId, productId);
+      return;
+    }
+    if (body.action === 'archive') {
+      await this.archiveProduct(ownerUserId, productId);
+      return;
+    }
+
+    const patch = body.patch ?? {};
+    if (patch.isHidden !== undefined) {
+      await this.setProductVisibility(ownerUserId, productId, patch.isHidden);
+    }
+    const fields: UpdateProductBody = {
+      ...(patch.leadTimeDays !== undefined ? { leadTimeDays: patch.leadTimeDays } : {}),
+      ...(patch.categoryId !== undefined ? { categoryId: patch.categoryId } : {}),
+    };
+    if (Object.keys(fields).length > 0) {
+      await this.updateProduct(ownerUserId, productId, fields);
+    }
+  }
+
+  /**
+   * Копия товара (этап 6 «Кабинеты v1»): новый черновик с тем же составом, но без
+   * остатка и истории. Файлы `media` переиспользуются: `MediaUsage` допускает один
+   * файл у нескольких товаров, поэтому физические фото не дублируются.
+   */
+  async duplicateProduct(ownerUserId: string, productId: string): Promise<ProductWithVariants> {
+    const shop = await this.shops.getMyShop(ownerUserId);
+    const source = await this.products.findByShopAndId(shop.id, productId);
+    if (!source) {
+      throw DomainError.notFound('PRODUCT_NOT_FOUND', 'Товар не найден');
+    }
+
+    const priceFromMinor = calculatePriceFrom(
+      source.variants.map((variant) => ({
+        priceMinor: variant.priceMinor,
+        isActive: variant.isActive,
+      })),
+    );
+    if (priceFromMinor === null) {
+      throw DomainError.validation('NO_ACTIVE_VARIANTS', 'Нужен хотя бы один активный вариант');
+    }
+
+    const images = await this.copyImages(source.id);
+    const mediaIds = images.flatMap((image) => (image.mediaId === null ? [] : [image.mediaId]));
+    const variants: CreateVariantData[] = source.variants.map((variant) => ({
+      title: variant.title,
+      attributes: variant.attributes,
+      priceMinor: variant.priceMinor,
+      // Конечный остаток копии — 0: тот же физический товар не должен считаться дважды.
+      stockQty: variant.stockQty === null ? null : 0,
+      isDefault: variant.isDefault,
+      leadTimeDays: variant.leadTimeDays,
+      isActive: variant.isActive,
+    }));
+
+    const draft: Omit<CreateProductData, 'slug'> = {
+      id: randomUUID(),
+      shopId: shop.id,
+      categoryId: source.categoryId,
+      title: copyTitle(source.title),
+      description: source.description,
+      materials: source.materials,
+      tags: source.tags,
+      images,
+      leadTimeDays: source.leadTimeDays,
+      priceFromMinor,
+      variants,
+    };
+
+    const created = await this.createWithSlug(draft, undefined);
+    await this.applySearch(shop.id, created.id, false);
+
+    try {
+      await this.media.syncProductMedia(ownerUserId, created.id, mediaIds);
+    } catch (error) {
+      this.logger.warn(
+        `Не удалось синхронизировать MediaUsage копии ${created.id}: ${String(error)}`,
+      );
+    }
+
+    return created;
+  }
+
+  /**
+   * Галерея копии в исходном порядке: файлы получают URL через публичный API `media`,
+   * внешние ссылки переносятся как есть.
+   */
+  private async copyImages(productId: string): Promise<ProductImageData[]> {
+    const sources = await this.products.findImages(productId);
+    const mediaIds = sources.flatMap((image) => (image.mediaId === null ? [] : [image.mediaId]));
+    const publicUrls = mediaIds.length > 0 ? await this.media.getPublicUrls(mediaIds) : null;
+
+    return sources.map((source, index) => {
+      if (source.mediaId === null) {
+        const url = source.externalUrl ?? '';
+        if (url.length === 0) {
+          throw DomainError.validation('MEDIA_NOT_READY', 'У изображения нет источника');
+        }
+        return {
+          mediaId: null,
+          externalUrl: url,
+          url,
+          cardUrl: url,
+          thumbUrl: url,
+          position: index,
+          isCover: source.isCover,
+          alt: source.alt,
+        };
+      }
+
+      const urls = publicUrls?.get(source.mediaId);
+      if (!urls) {
+        throw DomainError.validation('MEDIA_NOT_READY', 'Файл ещё не обработан', {
+          mediaId: source.mediaId,
+        });
+      }
+      return {
+        mediaId: source.mediaId,
+        externalUrl: null,
+        url: urls.full,
+        cardUrl: urls.card,
+        thumbUrl: urls.thumb,
+        position: index,
+        isCover: source.isCover,
+        alt: source.alt,
+      };
+    });
   }
 
   async updateProduct(
@@ -586,3 +771,11 @@ function normalizeVariants(variants: readonly CreateVariantBody[]): CreateVarian
     leadTimeDays: variant.leadTimeDays ?? null,
   }));
 }
+
+/** Название копии: « (копия)» с обрезкой базы, чтобы уложиться в лимит схемы (160). */
+function copyTitle(title: string): string {
+  const maxBase = MAX_PRODUCT_TITLE - COPY_TITLE_SUFFIX.length;
+  const base = title.length > maxBase ? title.slice(0, maxBase).trimEnd() : title;
+  return `${base}${COPY_TITLE_SUFFIX}`;
+}
+

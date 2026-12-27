@@ -1,15 +1,20 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import type { SellerVariant } from '../../api/types';
+import type { BulkProductPatch, BulkProductsInput, SellerVariant } from '../../api/types';
 import { formatMinor } from '../../lib/money';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { EmptyState, ErrorBox, PageLoading } from '../../ui/PageState';
+import { useToast } from '../../ui/Toaster';
+import { flattenCategories, type CategoryOption } from '../catalog/categories';
+import { useCategories } from '../catalog/queries';
 import { ProductEditForm } from './ProductEditForm';
 import { PRODUCT_STATUS_LABEL } from './labels';
 import {
   useAdjustStock,
   useArchiveProduct,
+  useBulkUpdateProducts,
+  useDuplicateProduct,
   usePublishProduct,
   useRestoreProduct,
   useSellerProducts,
@@ -24,14 +29,26 @@ export function SellerProducts({ shopSlug }: { shopSlug: string }) {
   const archive = useArchiveProduct();
   const restore = useRestoreProduct();
   const visibility = useSetProductVisibility();
+  const bulk = useBulkUpdateProducts();
+  const duplicate = useDuplicateProduct();
+  const toast = useToast();
+  const categories = useCategories();
+  const categoryOptions = useMemo(() => flattenCategories(categories.data ?? []), [categories.data]);
   const [actionError, setActionError] = useState<unknown>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<readonly string[]>([]);
+  const [bulkError, setBulkError] = useState<unknown>(null);
+  const [bulkFailures, setBulkFailures] = useState<
+    readonly { readonly productId: string; readonly code: string }[]
+  >([]);
   const busy =
     publish.isPending ||
     unpublish.isPending ||
     archive.isPending ||
     restore.isPending ||
-    visibility.isPending;
+    visibility.isPending ||
+    bulk.isPending ||
+    duplicate.isPending;
 
   if (products.isPending) {
     return <PageLoading />;
@@ -52,9 +69,64 @@ export function SellerProducts({ shopSlug }: { shopSlug: string }) {
     }
   }
 
+  function toggleSelected(productId: string) {
+    setSelectedIds((current) =>
+      current.includes(productId)
+        ? current.filter((id) => id !== productId)
+        : [...current, productId],
+    );
+  }
+
+  /** Массовая операция: тост по итогу и список отказов с кодом. */
+  async function runBulk(input: Omit<BulkProductsInput, 'productIds'>) {
+    setBulkError(null);
+    setBulkFailures([]);
+    try {
+      const result = await bulk.mutateAsync({ productIds: selectedIds, ...input });
+      if (result.failed.length === 0) {
+        toast.success(`Обновлено: ${result.updated.length}`);
+        setSelectedIds([]);
+      } else {
+        toast.info(`Обновлено: ${result.updated.length}, ошибок: ${result.failed.length}`);
+        setBulkFailures(result.failed);
+        const failedIds = new Set(result.failed.map((item) => item.productId));
+        setSelectedIds((current) => current.filter((id) => failedIds.has(id)));
+      }
+    } catch (error) {
+      setBulkError(error);
+    }
+  }
+
+  async function copyProduct(productId: string) {
+    try {
+      const copy = await duplicate.mutateAsync(productId);
+      toast.success(`Копия «${copy.title}» создана черновиком`);
+      setActionError(null);
+    } catch (error) {
+      setActionError(error);
+    }
+  }
+
   return (
     <div className="space-y-4">
       {actionError ? <ErrorBox error={actionError} /> : null}
+
+      {selectedIds.length > 0 ? (
+        <BulkPanel
+          count={selectedIds.length}
+          pending={bulk.isPending}
+          categories={categoryOptions}
+          error={bulkError}
+          failures={bulkFailures}
+          onClear={() => {
+            setSelectedIds([]);
+            setBulkFailures([]);
+            setBulkError(null);
+          }}
+          onPatch={(patch) => void runBulk({ patch })}
+          onAction={(action) => void runBulk({ action })}
+        />
+      ) : null}
 
       <ul className="space-y-4">
         {products.data.map((product) => (
@@ -62,6 +134,13 @@ export function SellerProducts({ shopSlug }: { shopSlug: string }) {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4"
+                    aria-label={`Выбрать ${product.title}`}
+                    checked={selectedIds.includes(product.id)}
+                    onChange={() => toggleSelected(product.id)}
+                  />
                   <h3 className="font-medium">{product.title}</h3>
                   <Badge tone={product.status === 'PUBLISHED' ? 'ink' : 'outline'}>
                     {PRODUCT_STATUS_LABEL[product.status]}
@@ -159,6 +238,14 @@ export function SellerProducts({ shopSlug }: { shopSlug: string }) {
                   </Button>
                 )}
 
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => void copyProduct(product.id)}
+                >
+                  Копировать
+                </Button>
                 <Button
                   variant="outline"
                   size="sm"
@@ -263,3 +350,151 @@ function StockRow({ productId, variant, onError }: StockRowProps) {
     </li>
   );
 }
+
+interface BulkPanelProps {
+  readonly count: number;
+  readonly pending: boolean;
+  readonly categories: readonly CategoryOption[];
+  readonly error: unknown;
+  readonly failures: readonly { readonly productId: string; readonly code: string }[];
+  readonly onClear: () => void;
+  readonly onPatch: (patch: BulkProductPatch) => void;
+  readonly onAction: (action: 'publish' | 'unpublish' | 'archive') => void;
+}
+
+/** Панель массовых действий (этап 6): показывается, когда выбраны товары. */
+function BulkPanel({
+  count,
+  pending,
+  categories,
+  error,
+  failures,
+  onClear,
+  onPatch,
+  onAction,
+}: BulkPanelProps) {
+  const [leadTime, setLeadTime] = useState('');
+  const [categoryId, setCategoryId] = useState('');
+  const [localError, setLocalError] = useState<string | null>(null);
+
+  function applyLeadTime() {
+    const value = leadTime.trim();
+    if (value.length === 0) {
+      setLocalError(null);
+      onPatch({ leadTimeDays: null });
+      return;
+    }
+    const parsed = Number.parseInt(value, 10);
+    if (!Number.isInteger(parsed) || parsed < 0 || parsed > 60 || String(parsed) !== value) {
+      setLocalError('Срок: целое число 0–60 или пусто (срок не указан)');
+      return;
+    }
+    setLocalError(null);
+    onPatch({ leadTimeDays: parsed });
+  }
+
+  return (
+    <section
+      aria-label="Массовые действия"
+      className="space-y-3 rounded-card border border-line bg-card p-4"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-bold">Выбрано товаров: {count}</p>
+        <Button size="sm" variant="outline" disabled={pending} onClick={onClear}>
+          Снять выделение
+        </Button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" disabled={pending} onClick={() => onAction('publish')}>
+          Опубликовать
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={pending}
+          onClick={() => onAction('unpublish')}
+        >
+          Снять с публикации
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={pending}
+          onClick={() => onPatch({ isHidden: true })}
+        >
+          Скрыть с витрины
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={pending}
+          onClick={() => onPatch({ isHidden: false })}
+        >
+          Показать на витрине
+        </Button>
+        <Button size="sm" variant="outline" disabled={pending} onClick={() => onAction('archive')}>
+          В архив
+        </Button>
+      </div>
+
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="block text-sm" htmlFor="bulk-lead-time">
+          Срок изготовления, дней
+          <input
+            id="bulk-lead-time"
+            value={leadTime}
+            onChange={(event) => setLeadTime(event.target.value)}
+            inputMode="numeric"
+            placeholder="0–60 или пусто"
+            className="mt-1 w-36 rounded-card border border-line px-2 py-1.5 text-sm"
+          />
+        </label>
+        <Button size="sm" variant="outline" disabled={pending} onClick={applyLeadTime}>
+          Применить срок
+        </Button>
+
+        <label className="block text-sm" htmlFor="bulk-category">
+          Категория
+          <select
+            id="bulk-category"
+            value={categoryId}
+            onChange={(event) => setCategoryId(event.target.value)}
+            className="mt-1 w-56 rounded-card border border-line bg-white px-2 py-1.5 text-sm"
+          >
+            <option value="">Выберите категорию</option>
+            {categories.map((option) => (
+              <option key={option.id} value={option.id}>
+                {`${'— '.repeat(option.depth)}${option.name}`}
+              </option>
+            ))}
+          </select>
+        </label>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={pending || categoryId.length === 0}
+          onClick={() => onPatch({ categoryId })}
+        >
+          Сменить категорию
+        </Button>
+      </div>
+
+      {localError ? <p className="text-xs font-medium text-signal">{localError}</p> : null}
+      {error ? <ErrorBox error={error} /> : null}
+      {failures.length > 0 ? (
+        <div className="space-y-1 text-xs text-signal">
+          <p className="font-medium">Не удалось обновить:</p>
+          <ul className="space-y-0.5">
+            {failures.map((failure) => (
+              <li key={failure.productId}>
+                {failure.productId}: {failure.code}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+

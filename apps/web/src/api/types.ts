@@ -580,6 +580,25 @@ export interface ReplyToReviewInput {
   readonly text: string;
 }
 
+/** Патч массовой операции с товарами (этап 6 «Кабинеты v1»). */
+export interface BulkProductPatch {
+  readonly isHidden?: boolean;
+  readonly leadTimeDays?: number | null;
+  readonly categoryId?: string;
+}
+
+export interface BulkProductsInput {
+  readonly productIds: readonly string[];
+  readonly patch?: BulkProductPatch;
+  readonly action?: 'publish' | 'unpublish' | 'archive';
+}
+
+/** Итог массовой операции: обновлённые id и отказы с кодом ошибки. */
+export interface BulkProductResult {
+  readonly updated: readonly string[];
+  readonly failed: readonly { readonly productId: string; readonly code: string }[];
+}
+
 /** Тип события ленты уведомлений (этап 4 «Кабинеты v1»). */
 export type NotificationType = 'newProduct' | 'orderStatus' | 'backInStock' | 'newOrder';
 

@@ -1,15 +1,19 @@
-import { Body, Controller, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '../../../shared/kernel/web/auth/auth.guard.js';
 import { CurrentPrincipal } from '../../../shared/kernel/web/auth/current-principal.decorator.js';
 import type { AuthenticatedPrincipal } from '../../../shared/kernel/web/auth/principal.js';
 import { Roles } from '../../../shared/kernel/web/auth/roles.decorator.js';
 import { RolesGuard } from '../../../shared/kernel/web/auth/roles.guard.js';
 import { ZodValidationPipe } from '../../../shared/kernel/web/zod-validation.pipe.js';
-import { SellerCatalogService } from '../application/seller-catalog.service.js';
+import { SellerCatalogService, type BulkProductResult } from '../application/seller-catalog.service.js';
 import {
   adjustStockSchema,
   type AdjustStockBody,
 } from '../application/dto/adjust-stock.dto.js';
+import {
+  bulkProductsSchema,
+  type BulkProductsBody,
+} from '../application/dto/bulk-products.dto.js';
 import {
   createProductSchema,
   productVisibilitySchema,
@@ -29,6 +33,25 @@ export class SellerCatalogController {
   @Get()
   list(@CurrentPrincipal() principal: AuthenticatedPrincipal): Promise<ProductWithVariants[]> {
     return this.seller.listProducts(principal.userId);
+  }
+
+  /** Массовые действия (этап 6): пачка до 50 товаров, частичные ошибки — в `failed`. */
+  @Post('bulk')
+  @HttpCode(200)
+  bulk(
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Body(new ZodValidationPipe(bulkProductsSchema)) body: BulkProductsBody,
+  ): Promise<BulkProductResult> {
+    return this.seller.bulkUpdate(principal.userId, body);
+  }
+
+  /** Копия товара (этап 6): новый черновик без остатка и истории. */
+  @Post(':id/duplicate')
+  duplicate(
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Param('id') id: string,
+  ): Promise<ProductWithVariants> {
+    return this.seller.duplicateProduct(principal.userId, id);
   }
 
   @Post()

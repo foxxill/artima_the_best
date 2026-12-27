@@ -11,6 +11,8 @@ export type {
 } from './application/dto/admin-category.dto.js';
 export { ProductModerationService } from './application/product-moderation.service.js';
 export type { ProductCard, RestockedProduct } from './application/catalog.service.js';
+export type { BulkProductResult } from './application/seller-catalog.service.js';
+export type { BulkProductsBody } from './application/dto/bulk-products.dto.js';
 export type {
   ModerationProductItem,
   ModerationProductShop,

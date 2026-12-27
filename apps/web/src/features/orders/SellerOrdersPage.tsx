@@ -140,6 +140,7 @@ function SellerOrderCard({ order }: { order: Order }) {
         {order.items.map((item) => (
           <li key={item.id}>
             {item.titleSnapshot} · {item.variantTitleSnapshot} × {item.qty}
+            {item.leadTimeDays > 0 ? ` · срок изготовления ${String(item.leadTimeDays)} дн.` : ''}
           </li>
         ))}
       </ul>

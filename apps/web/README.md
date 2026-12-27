@@ -94,7 +94,7 @@ src/
 | `/checkout` | контакты, доставка (выбор из адресной книги, основной адрес подставляется автоматически), итог | `POST /api/checkout` (`Idempotency-Key`), `GET /api/me/addresses` |
 | `/orders/:id` | заказ: история, действия покупателя | `GET /api/orders/:id`, `POST .../complete`, `.../cancel` |
 | `/account`, `/account/profile`, `/account/notifications`, `/account/addresses`, `/account/collections`, `/account/collections/:id`, `/account/orders`, `/account/favorites`, `/account/brands`, `/account/reviews` | личный кабинет покупателя (этапы 1–4 «Кабинеты v1»): вкладки профиля, ленты уведомлений (события за 30 дней, отметка просмотра, переключатели типов, счётчик в колокольчике шапки), адресной книги (создание, правка, «сделать основным», удаление с подтверждением), персональных подборок (создание, переименование, удаление товара и коллекции), заказов («Текущие» и «Завершённые»), избранного, любимых брендов и своих отзывов (включая скрытые); `/account` открывает профиль | `GET/PATCH /api/profile`, `GET /api/me/notifications`, `POST /api/me/notifications/seen`, `PATCH /api/me/notifications/preferences`, `GET/POST/PATCH/DELETE /api/me/addresses*`, `GET/POST/PATCH/DELETE /api/me/collections*`, `GET /api/orders`, `/api/me/favorites`, `/api/me/follows`, `/api/me/reviews` |
-| `/seller`, `/seller/orders`, `/seller/reviews` | кабинет бренда: навигация, сводка, товары с правкой галереи и категории, заказы с деталями, отправкой и отменой, отзывы с ответом (этап 8 «Кабинеты v1»), счётчик новых событий бренда в шапке (этап 4) | `/api/shops/me`, `/api/seller/products*`, `/api/seller/orders*`, `/api/seller/reviews*`, `GET /api/me/notifications`, `DELETE /api/media/:id` |
+| `/seller`, `/seller/orders`, `/seller/reviews` | кабинет бренда: навигация, сводка, товары с правкой галереи и категории, массовые действия и копирование товара (этап 6), заказы с деталями и сроками изготовления позиций, отправкой и отменой, отзывы с ответом (этап 8 «Кабинеты v1»), счётчик новых событий бренда в шапке (этап 4) | `/api/shops/me`, `/api/seller/products*`, `POST /api/seller/products/bulk`, `POST /api/seller/products/:id/duplicate`, `/api/seller/orders*`, `/api/seller/reviews*`, `GET /api/me/notifications`, `DELETE /api/media/:id` |
 | `/pay/sbp/:orderId`, `/dev/pay/:orderId` | демо-оплата (`PAYMENT_FAKE_UI=sbp\|dev`) | `POST /api/orders/:id/pay` |
 | `/admin`, `/admin/brands`, `/admin/brands/:id`, `/admin/products`, `/admin/reviews`, `/admin/buyers`, `/admin/orders`, `/admin/categories`, `/admin/collections`, `/admin/staff` | админка команды: заявки брендов, модерация товаров, отзывы (скрытые и возврат), покупатели (поиск, карточка, блокировка), заказы (поиск по номеру, карточка, read-only), категории (дерево, перенос, порядок), подборки ARTIMA SELECTS, роли сотрудников; вкладки и действия зависят от роли (`ADMIN`, `MODERATOR`, `EDITOR`) | `/api/admin/*` |
 
@@ -133,6 +133,10 @@ src/
   (`NotificationsPage`) с лентой за 30 дней, автопометкой `POST .../seen` при открытии и
   переключателями типов; `newOrder` показывается только роли `SELLER`; в кабинете бренда
   `SellerPage` — ссылка «Новых событий: N»;
+- массовые действия и копирование (этап 6 «Кабинеты v1»): в `SellerProducts` чекбоксы у товаров
+  и панель (`BulkPanel`) с публикацией, скрытием, архивом, сроком изготовления и категорией;
+  частичные ошибки приходят списком кодов из `failed`; «Копировать» создаёт черновик без
+  остатка, после успеха список обновляется;
 - отзывы (этап 9) — `ReviewsBlock` на странице товара: средняя оценка и только видимые
   отзывы, форма доступна покупателю с полученным заказом (`eligibility`), свой скрытый отзыв
   виден автору с пометкой; `ADMIN`/`MODERATOR` скрывают отзыв с обязательной внутренней

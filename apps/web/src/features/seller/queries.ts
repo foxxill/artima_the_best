@@ -9,7 +9,9 @@ import {
 import {
   adjustStock,
   archiveProduct,
+  bulkUpdateProducts,
   createProduct,
+  duplicateProduct,
   listSellerProducts,
   publishProduct,
   restoreProduct,
@@ -18,7 +20,7 @@ import {
   updateProduct,
   type AdjustStockBody,
 } from '../../api/seller';
-import type { SellerProduct, UpdateProductInput } from '../../api/types';
+import type { BulkProductsInput, SellerProduct, UpdateProductInput } from '../../api/types';
 
 export const myShopKey = ['my-shop'] as const;
 export const myApplicationKey = ['my-application'] as const;
@@ -179,5 +181,23 @@ export function useAdjustStock() {
         client.invalidateQueries({ queryKey: ['product'] }),
       ]);
     },
+  });
+}
+
+/** Массовые действия (этап 6): после пачки обновляем те же ключи, что и одиночные правки. */
+export function useBulkUpdateProducts() {
+  const invalidate = useSellerCatalogInvalidation();
+  return useMutation({
+    mutationFn: (input: BulkProductsInput) => bulkUpdateProducts(input),
+    onSuccess: invalidate,
+  });
+}
+
+/** Копия товара (этап 6): новый черновик появляется в списке кабинета. */
+export function useDuplicateProduct() {
+  const invalidate = useSellerCatalogInvalidation();
+  return useMutation({
+    mutationFn: (productId: string) => duplicateProduct(productId),
+    onSuccess: invalidate,
   });
 }

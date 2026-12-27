@@ -6,7 +6,7 @@ import type { SearchProjection } from '../../search/index.js';
 import type { Shop, ShopsService } from '../../shops/index.js';
 import type { CategoryRepository } from '../domain/category.repository.js';
 import type { ProductVariant, ProductWithVariants } from '../domain/product.entity.js';
-import type { ProductRepository } from '../domain/product.repository.js';
+import type { ProductRepository, ProductImageSource } from '../domain/product.repository.js';
 import type { StockRepository } from '../domain/stock.repository.js';
 import { SellerCatalogService } from './seller-catalog.service.js';
 
@@ -110,6 +110,7 @@ function build(stubs: Stubs = {}) {
     ),
     syncVariants: vi.fn(async () => [variant()]),
     setPriceFrom: vi.fn(async () => undefined),
+    findImages: vi.fn(async () => [] as ProductImageSource[]),
     ...stubs.products,
   };
   const categories = {
@@ -561,3 +562,173 @@ describe('SellerCatalogService', () => {
     ).rejects.toMatchObject({ code: 'NO_ACTIVE_VARIANTS', httpStatus: 422 });
   });
 });
+
+describe('SellerCatalogService.bulkUpdate', () => {
+  it('массово скрывает товары и ставит срок изготовления', async () => {
+    const { service, products } = build();
+
+    const result = await service.bulkUpdate('u1', {
+      productIds: ['p1', 'p2', 'p1'],
+      patch: { isHidden: true, leadTimeDays: 5 },
+    });
+
+    expect(result.updated).toEqual(['p1', 'p2']);
+    expect(result.failed).toEqual([]);
+    expect(products.setHidden).toHaveBeenCalledTimes(2);
+    expect(products.update).toHaveBeenCalledTimes(2);
+    expect(callArgs<[string, string, { leadTimeDays?: number }]>(products.update, 0)?.[2]).toEqual({
+      leadTimeDays: 5,
+    });
+  });
+
+  it('ошибка по товару не обрывает пачку и попадает в `failed`', async () => {
+    const { service } = build({
+      products: {
+        findByShopAndId: vi.fn(async (_shopId: string, id: string) =>
+          id === 'p1' ? product() : null,
+        ),
+      },
+    });
+
+    const result = await service.bulkUpdate('u1', {
+      productIds: ['p1', 'alien'],
+      action: 'archive',
+    });
+
+    expect(result.updated).toEqual(['p1']);
+    expect(result.failed).toEqual([{ productId: 'alien', code: 'PRODUCT_NOT_FOUND' }]);
+  });
+
+  it('публикация при неактивном бренде — `SHOP_NOT_ACTIVE` в `failed`', async () => {
+    const { service } = build({ shop: { ...shop, status: 'SUSPENDED' } });
+
+    const result = await service.bulkUpdate('u1', { productIds: ['p1'], action: 'publish' });
+
+    expect(result.updated).toEqual([]);
+    expect(result.failed).toEqual([{ productId: 'p1', code: 'SHOP_NOT_ACTIVE' }]);
+  });
+
+  it('несуществующая категория — 422 до цикла, товары не трогаются', async () => {
+    const { service, products } = build({ categories: { findById: vi.fn(async () => null) } });
+
+    await expect(
+      service.bulkUpdate('u1', {
+        productIds: ['p1'],
+        patch: { categoryId: '00000000-0000-7000-8000-000000000000' },
+      }),
+    ).rejects.toMatchObject({ code: 'CATEGORY_NOT_FOUND', httpStatus: 422 });
+    expect(products.update).not.toHaveBeenCalled();
+    expect(products.setHidden).not.toHaveBeenCalled();
+  });
+});
+
+describe('SellerCatalogService.duplicateProduct', () => {
+  const mediaUrls = new Map([
+    ['m1', { full: 'https://cdn/full.webp', card: 'https://cdn/card.webp', thumb: 'https://cdn/thumb.webp' }],
+  ]);
+
+  function duplicateStubs() {
+    return {
+      products: {
+        findByShopAndId: vi.fn(async () => product()),
+        findImages: vi.fn(async () => [
+          { mediaId: 'm1', externalUrl: null, position: 0, isCover: true, alt: null },
+          {
+            mediaId: null,
+            externalUrl: 'https://example.com/second.webp',
+            position: 1,
+            isCover: false,
+            alt: 'второй кадр',
+          },
+        ]),
+      },
+      media: { getPublicUrls: vi.fn(async () => mediaUrls) },
+    };
+  }
+
+  it('создаёт черновик без остатка, с новым названием и галереей в исходном порядке', async () => {
+    const stubs = duplicateStubs();
+    const { service, products, media } = build(stubs);
+
+    await service.duplicateProduct('u1', 'p1');
+
+    const draft = callArgs<[Parameters<ProductRepository['create']>[0]]>(products.create, 0)?.[0];
+    expect(draft?.title).toBe('Плед из мериноса (копия)');
+    expect(draft?.variants).toEqual([
+      expect.objectContaining({ stockQty: 0, isActive: true, isDefault: true }),
+    ]);
+    expect(draft?.images).toEqual([
+      expect.objectContaining({ mediaId: 'm1', url: 'https://cdn/full.webp', position: 0, isCover: true }),
+      expect.objectContaining({ mediaId: null, url: 'https://example.com/second.webp', position: 1 }),
+    ]);
+    expect(media.syncProductMedia).toHaveBeenCalledWith('u1', 'p1', ['m1']);
+  });
+
+  it('безлимит копируется как безлимит, конечный остаток — как 0', async () => {
+    const stubs = duplicateStubs();
+    const { service, products } = build({
+      ...stubs,
+      products: {
+        ...stubs.products,
+        findByShopAndId: vi.fn(async () =>
+          product({
+            variants: [
+              variant({ id: 'v1', title: 'Безлимит', stockQty: null }),
+              variant({ id: 'v2', title: 'Конечный', stockQty: 4, isDefault: false }),
+            ],
+          }),
+        ),
+      },
+    });
+
+    await service.duplicateProduct('u1', 'p1');
+
+    const draft = callArgs<[Parameters<ProductRepository['create']>[0]]>(products.create, 0)?.[0];
+    expect(draft?.variants.map((item) => item.stockQty)).toEqual([null, 0]);
+  });
+
+  it('чужой товар — 404 PRODUCT_NOT_FOUND', async () => {
+    const stubs = duplicateStubs();
+    const { service } = build({
+      ...stubs,
+      products: { ...stubs.products, findByShopAndId: vi.fn(async () => null) },
+    });
+
+    await expect(service.duplicateProduct('u1', 'alien')).rejects.toMatchObject({
+      code: 'PRODUCT_NOT_FOUND',
+      httpStatus: 404,
+    });
+  });
+
+  it('без активных вариантов — 422 NO_ACTIVE_VARIANTS', async () => {
+    const stubs = duplicateStubs();
+    const { service } = build({
+      ...stubs,
+      products: {
+        ...stubs.products,
+        findByShopAndId: vi.fn(async () =>
+          product({ variants: [variant({ isActive: false })] }),
+        ),
+      },
+    });
+
+    await expect(service.duplicateProduct('u1', 'p1')).rejects.toMatchObject({
+      code: 'NO_ACTIVE_VARIANTS',
+      httpStatus: 422,
+    });
+  });
+
+  it('незавершённый файл медиа — 422 MEDIA_NOT_READY', async () => {
+    const stubs = duplicateStubs();
+    const { service } = build({
+      ...stubs,
+      media: { getPublicUrls: vi.fn(async () => new Map()) },
+    });
+
+    await expect(service.duplicateProduct('u1', 'p1')).rejects.toMatchObject({
+      code: 'MEDIA_NOT_READY',
+      httpStatus: 422,
+    });
+  });
+});
+

@@ -3,6 +3,8 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  bulkUpdateProducts,
+  duplicateProduct,
   listSellerProducts,
   restoreProduct,
   setProductVisibility,
@@ -10,6 +12,10 @@ import {
 } from '../../api/seller';
 import type { SellerProduct } from '../../api/types';
 import { SellerProducts } from './SellerProducts';
+
+vi.mock('../catalog/queries', () => ({
+  useCategories: () => ({ data: [] }),
+}));
 
 vi.mock('../../api/seller', () => ({
   listSellerProducts: vi.fn(),
@@ -21,12 +27,16 @@ vi.mock('../../api/seller', () => ({
   updateProduct: vi.fn(),
   createProduct: vi.fn(),
   adjustStock: vi.fn(),
+  bulkUpdateProducts: vi.fn(),
+  duplicateProduct: vi.fn(),
 }));
 
 const listMock = vi.mocked(listSellerProducts);
 const unpublishMock = vi.mocked(unpublishProduct);
 const restoreMock = vi.mocked(restoreProduct);
 const visibilityMock = vi.mocked(setProductVisibility);
+const bulkMock = vi.mocked(bulkUpdateProducts);
+const duplicateMock = vi.mocked(duplicateProduct);
 
 const product: SellerProduct = {
   id: 'p1',
@@ -83,6 +93,8 @@ beforeEach(() => {
   unpublishMock.mockResolvedValue({ ...product, status: 'DRAFT' });
   restoreMock.mockResolvedValue({ ...product, status: 'DRAFT' });
   visibilityMock.mockResolvedValue({ ...product, isHidden: true });
+  bulkMock.mockResolvedValue({ updated: ['p1'], failed: [] });
+  duplicateMock.mockResolvedValue({ ...product, id: 'p2', title: 'Плед (копия)', status: 'DRAFT' });
 });
 
 describe('SellerProducts', () => {
@@ -138,4 +150,42 @@ describe('SellerProducts', () => {
     expect(screen.getByText('Модератор: Фото не соответствуют товару')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'На витрине' })).not.toBeInTheDocument();
   });
+
+  it('выбор товара показывает панель, «Скрыть с витрины» уходит в пачку', async () => {
+    renderProducts();
+
+    fireEvent.click(await screen.findByLabelText('Выбрать Плед'));
+    expect(screen.getByText('Выбрано товаров: 1')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Скрыть с витрины' }));
+
+    await waitFor(() =>
+      expect(bulkMock).toHaveBeenCalledWith({ productIds: ['p1'], patch: { isHidden: true } }),
+    );
+  });
+
+  it('частичные ошибки пачки показываются списком', async () => {
+    bulkMock.mockResolvedValue({
+      updated: [],
+      failed: [{ productId: 'p1', code: 'SHOP_NOT_ACTIVE' }],
+    });
+    renderProducts();
+
+    fireEvent.click(await screen.findByLabelText('Выбрать Плед'));
+    fireEvent.click(screen.getByRole('button', { name: 'Опубликовать' }));
+
+    expect(await screen.findByText('Не удалось обновить:')).toBeInTheDocument();
+    expect(screen.getByText('p1: SHOP_NOT_ACTIVE')).toBeInTheDocument();
+    // Отказной товар остаётся выбранным для повторной попытки.
+    expect(screen.getByLabelText('Выбрать Плед')).toBeChecked();
+  });
+
+  it('«Копировать» создаёт черновик через отдельный маршрут', async () => {
+    renderProducts();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Копировать' }));
+
+    await waitFor(() => expect(duplicateMock).toHaveBeenCalledWith('p1'));
+  });
 });
+

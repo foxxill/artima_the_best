@@ -22,6 +22,7 @@ import {
   ProductRepository,
   type CreateProductData,
   type ProductImageData,
+  type ProductImageSource,
   type SetModerationHiddenData,
   type SyncVariantData,
   type UpdateProductData,
@@ -268,6 +269,21 @@ export class PrismaProductRepository extends ProductRepository {
     return row ? toProduct(row) : null;
   }
 
+  async findImages(productId: string): Promise<ProductImageSource[]> {
+    const rows = await this.prisma.productImage.findMany({
+      where: { productId },
+      orderBy: [{ position: 'asc' }, { id: 'asc' }],
+      select: { mediaId: true, externalUrl: true, position: true, isCover: true, alt: true },
+    });
+    return rows.map((row) => ({
+      mediaId: row.mediaId,
+      externalUrl: row.externalUrl,
+      position: row.position,
+      isCover: row.isCover,
+      alt: row.alt,
+    }));
+  }
+
   async findByIds(ids: readonly string[]): Promise<ProductWithVariants[]> {
     if (ids.length === 0) {
       return [];
@@ -351,6 +367,7 @@ export class PrismaProductRepository extends ProductRepository {
               stockQty: variant.stockQty,
               isDefault: variant.isDefault,
               leadTimeDays: variant.leadTimeDays,
+              isActive: variant.isActive ?? true,
             })),
           },
         },

@@ -17,6 +17,17 @@ export interface CreateVariantData {
   readonly stockQty: number | null;
   readonly isDefault: boolean;
   readonly leadTimeDays: number | null;
+  /** При копировании товара сохраняем активность варианта; по умолчанию — активный. */
+  readonly isActive?: boolean;
+}
+
+/** Источник галереи для копирования товара: файл `media` или внешняя ссылка. */
+export interface ProductImageSource {
+  readonly mediaId: string | null;
+  readonly externalUrl: string | null;
+  readonly position: number;
+  readonly isCover: boolean;
+  readonly alt: string | null;
 }
 
 /**
@@ -119,6 +130,13 @@ export abstract class ProductRepository {
 
   abstract findByShopAndSlug(shopId: string, slug: string): Promise<ProductWithVariants | null>;
   abstract findByShopAndId(shopId: string, productId: string): Promise<ProductWithVariants | null>;
+
+  /**
+   * Источники галереи в порядке `position` (этап 6 «Кабинеты v1»): нужны копированию
+   * товара, потому что `ProductWithVariants.imageMediaIds` не сохраняет порядок
+   * mixed-галереи (файлы + внешние ссылки).
+   */
+  abstract findImages(productId: string): Promise<ProductImageSource[]>;
   /** Снимки для проекции поиска после stock-команд. */
   abstract findByIds(ids: readonly string[]): Promise<ProductWithVariants[]>;
   abstract listByShop(shopId: string): Promise<ProductWithVariants[]>;
