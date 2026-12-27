@@ -5,8 +5,11 @@ import { Link, useNavigate } from 'react-router';
 import { z } from 'zod';
 import { ApiError } from '../../api/client';
 import { getProfile } from '../../api/profile';
+import { listAddresses } from '../../api/addresses';
+import type { Address } from '../../api/types';
 import type { CartItemView } from '../../api/cart-types';
 import type { CheckoutDelivery } from '../../api/orders-types';
+import { formatAddressLine } from '../../lib/address';
 import { formatMinor } from '../../lib/money';
 import { Button } from '../../ui/Button';
 import { EmptyState, ErrorBox, PageLoading } from '../../ui/PageState';
@@ -55,6 +58,7 @@ const addressInputId = (shopId: string): string => `checkout-address-${shopId}`;
 export function CheckoutPage() {
   const cart = useCart(true);
   const profile = useQuery({ queryKey: ['profile'], queryFn: getProfile, retry: false });
+  const addresses = useQuery({ queryKey: ['addresses'], queryFn: listAddresses, retry: false });
   const checkout = useCheckout();
   const navigate = useNavigate();
   const [delivery, setDelivery] = useState<Record<string, DeliveryChoice>>({});
@@ -84,6 +88,31 @@ export function CheckoutPage() {
 
   const groups = useMemo(() => groupByShop(cart.data?.items ?? []), [cart.data]);
 
+  // Основной адрес адресной книги подставляется один раз и не затирает уже введённое.
+  const defaultAddressText = useMemo(() => {
+    const list = addresses.data ?? [];
+    const primary = list.find((item) => item.isDefault) ?? list[0];
+    return primary ? formatAddressLine(primary) : '';
+  }, [addresses.data]);
+  const addressDefaultsApplied = useRef(false);
+
+  useEffect(() => {
+    if (!defaultAddressText || addressDefaultsApplied.current) {
+      return;
+    }
+    addressDefaultsApplied.current = true;
+    setDelivery((current) => {
+      const next: Record<string, DeliveryChoice> = { ...current };
+      for (const group of groups) {
+        const choice = next[group.shopId] ?? defaultDelivery(group);
+        if (choice.method === 'shipping' && choice.address.trim() === '') {
+          next[group.shopId] = { ...choice, address: defaultAddressText };
+        }
+      }
+      return next;
+    });
+  }, [defaultAddressText, groups]);
+
   if (cart.isPending) {
     return <PageLoading />;
   }
@@ -108,7 +137,12 @@ export function CheckoutPage() {
   const unpaidOrderId = unpaidOrderIdFrom(error);
 
   function updateDelivery(shopId: string, next: DeliveryChoice) {
-    setDelivery((current) => ({ ...current, [shopId]: next }));
+    // Переключение на доставку подставляет основной адрес, если поле ещё пустое.
+    const normalized: DeliveryChoice =
+      next.method === 'shipping' && next.address.trim() === '' && defaultAddressText.length > 0
+        ? { ...next, address: defaultAddressText }
+        : next;
+    setDelivery((current) => ({ ...current, [shopId]: normalized }));
     setDeliveryErrors((current) => {
       if (!(shopId in current)) {
         return current;
@@ -357,38 +391,72 @@ export function CheckoutPage() {
                 </label>
 
                 {choice.method === 'shipping' ? (
-                  <label
-                    className="block text-sm"
-                    htmlFor={addressInputId(group.shopId)}
-                    key={`${group.shopId}-address`}
-                  >
-                    Адрес
-                    <input
-                      id={addressInputId(group.shopId)}
-                      name={`address-${group.shopId}`}
-                      autoComplete="street-address"
-                      aria-invalid={deliveryErrors[group.shopId] ? true : undefined}
-                      aria-describedby={
-                        deliveryErrors[group.shopId]
-                          ? `${addressInputId(group.shopId)}-error`
-                          : undefined
-                      }
-                      value={choice.address}
-                      onChange={(event) =>
-                        updateDelivery(group.shopId, { ...choice, address: event.target.value })
-                      }
-                      className="mt-1 w-full rounded-card border border-line px-3 py-2"
-                      placeholder="Город, улица, дом, квартира"
-                    />
-                    {deliveryErrors[group.shopId] ? (
-                      <span
-                        id={`${addressInputId(group.shopId)}-error`}
-                        className="mt-1 block text-xs font-medium text-signal"
-                      >
-                        {deliveryErrors[group.shopId]}
-                      </span>
+                  <div className="space-y-2" key={`${group.shopId}-address`}>
+                    {addresses.data && addresses.data.length > 0 ? (
+                      <div className="space-y-1">
+                        <label
+                          className="block text-sm"
+                          htmlFor={`checkout-address-pick-${group.shopId}`}
+                        >
+                          Сохранённый адрес
+                          <select
+                            id={`checkout-address-pick-${group.shopId}`}
+                            value=""
+                            onChange={(event) => {
+                              const picked = addresses.data?.find(
+                                (item) => item.id === event.target.value,
+                              );
+                              if (picked) {
+                                updateDelivery(group.shopId, {
+                                  ...choice,
+                                  address: formatAddressLine(picked),
+                                });
+                              }
+                            }}
+                            className="mt-1 w-full rounded-card border border-line bg-white px-3 py-2 text-ink"
+                          >
+                            <option value="">Выбрать из адресной книги</option>
+                            {addresses.data.map((item) => (
+                              <option key={item.id} value={item.id}>
+                                {addressOptionLabel(item)}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <Link to="/account/addresses" className="inline-block text-xs">
+                          Управлять адресами →
+                        </Link>
+                      </div>
                     ) : null}
-                  </label>
+                    <label className="block text-sm" htmlFor={addressInputId(group.shopId)}>
+                      Адрес
+                      <input
+                        id={addressInputId(group.shopId)}
+                        name={`address-${group.shopId}`}
+                        autoComplete="street-address"
+                        aria-invalid={deliveryErrors[group.shopId] ? true : undefined}
+                        aria-describedby={
+                          deliveryErrors[group.shopId]
+                            ? `${addressInputId(group.shopId)}-error`
+                            : undefined
+                        }
+                        value={choice.address}
+                        onChange={(event) =>
+                          updateDelivery(group.shopId, { ...choice, address: event.target.value })
+                        }
+                        className="mt-1 w-full rounded-card border border-line px-3 py-2"
+                        placeholder="Город, улица, дом, квартира"
+                      />
+                      {deliveryErrors[group.shopId] ? (
+                        <span
+                          id={`${addressInputId(group.shopId)}-error`}
+                          className="mt-1 block text-xs font-medium text-signal"
+                        >
+                          {deliveryErrors[group.shopId]}
+                        </span>
+                      ) : null}
+                    </label>
+                  </div>
                 ) : (
                   <div className="self-end text-sm text-muted">
                     Адрес бренда придёт в заказе после оплаты.
@@ -441,6 +509,12 @@ function ordersWord(count: number): string {
     return 'заказа';
   }
   return 'заказов';
+}
+
+/** Подпись адреса в селекте адресной книги: основной помечен явно. */
+function addressOptionLabel(address: Address): string {
+  const line = formatAddressLine(address);
+  return address.isDefault ? `Основной · ${line}` : line;
 }
 
 function groupByShop(items: readonly CartItemView[]): ShopGroup[] {

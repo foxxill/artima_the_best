@@ -4,6 +4,8 @@ import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getCart } from '../../api/cart';
 import type { CartView } from '../../api/cart-types';
+import { listAddresses } from '../../api/addresses';
+import type { Address } from '../../api/types';
 import { createCheckout } from '../../api/orders';
 import { getProfile } from '../../api/profile';
 import { CheckoutPage } from './CheckoutPage';
@@ -32,9 +34,44 @@ vi.mock('../../api/profile', () => ({
   updateProfile: vi.fn(),
 }));
 
+vi.mock('../../api/addresses', () => ({
+  listAddresses: vi.fn(),
+  createAddress: vi.fn(),
+  updateAddress: vi.fn(),
+  deleteAddress: vi.fn(),
+}));
+
 const getCartMock = vi.mocked(getCart);
 const getProfileMock = vi.mocked(getProfile);
 const createCheckoutMock = vi.mocked(createCheckout);
+const listAddressesMock = vi.mocked(listAddresses);
+
+const defaultAddress: Address = {
+  id: 'a1',
+  accountId: 'u1',
+  recipientName: 'Иван Петров',
+  phone: '+7 900 000-00-00',
+  city: 'Москва',
+  street: 'Тверская',
+  building: '1',
+  apartment: '12',
+  postalCode: '125009',
+  comment: null,
+  isDefault: true,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+};
+
+const secondAddress: Address = {
+  ...defaultAddress,
+  id: 'a2',
+  city: 'Тверь',
+  street: 'Советская',
+  building: '5',
+  apartment: null,
+  postalCode: null,
+  isDefault: false,
+};
 
 const cart: CartView = {
   currency: 'RUB',
@@ -78,6 +115,7 @@ function renderPage() {
 beforeEach(() => {
   vi.clearAllMocks();
   getCartMock.mockResolvedValue(cart);
+  listAddressesMock.mockResolvedValue([]);
   getProfileMock.mockResolvedValue({
     id: 'profile-1',
     accountId: 'u1',
@@ -154,5 +192,33 @@ describe('CheckoutPage', () => {
     expect(nameInput).toHaveAttribute('aria-invalid', 'true');
     expect(nameInput).toHaveFocus();
     expect(createCheckoutMock).not.toHaveBeenCalled();
+  });
+
+  it('подставляет основной адрес из адресной книги при выборе доставки', async () => {
+    listAddressesMock.mockResolvedValue([defaultAddress, secondAddress]);
+    renderPage();
+
+    const method = await screen.findByLabelText('Получение');
+    fireEvent.change(method, { target: { value: 'shipping' } });
+
+    const address = await screen.findByLabelText(/^Адрес$/);
+
+    await waitFor(() =>
+      expect(address).toHaveValue('Москва, Тверская, д. 1, кв. 12, 125009'),
+    );
+  });
+
+  it('выбор сохранённого адреса заполняет поле адреса', async () => {
+    listAddressesMock.mockResolvedValue([defaultAddress, secondAddress]);
+    renderPage();
+
+    fireEvent.change(await screen.findByLabelText('Получение'), {
+      target: { value: 'shipping' },
+    });
+
+    const picker = await screen.findByLabelText('Сохранённый адрес');
+    fireEvent.change(picker, { target: { value: 'a2' } });
+
+    await waitFor(() => expect(screen.getByLabelText(/^Адрес$/)).toHaveValue('Тверь, Советская, д. 5'));
   });
 });

@@ -45,7 +45,7 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 | Модуль | Схема БД | Ответственность | Публичный контракт (`index.ts`) |
 |---|---|---|---|
 | `identity` | `identity` | аккаунты, argon2id-пароли, JWT (`jose`), сессии и refresh-ротация, register/login/refresh/logout/me, выпуск cookie, админ-аккаунты (список, карточка, блокировка/разблокировка) | `AuthService`, `AdminAccountService`, `setAuthCookie`/`setAuthCookies`/`clearAuthCookies`, типы `Account`, `AdminAccount`, `AccountStatus`, `AuthUser` |
-| `users` | `users` | профиль покупателя (имя, телефон, аватар) | `UsersService`, `Profile` |
+| `users` | `users` | профиль покупателя (имя, телефон, аватар) и адресная книга | `UsersService`, `AddressService`, `Profile`, `Address` |
 | `shops` | `shops` | мастерская: создание, настройки, витринные мастерские, роли `SELLER` | `ShopsService`, `Shop` |
 | `catalog` | `catalog` | категории (дерево и CRUD из админки), товары, варианты, остатки и резервы, жизненный цикл товара | `CatalogService` (карточка, листинг, `refreshSearch`), `AdminCategoryService`, DTO, типы |
 | `media` | `media` | presigned-загрузка, `sharp` → webp, производные `full/card/thumb`, `MediaUsage`, очистка сирот | `MediaService` (в т.ч. `syncProductMedia`) |

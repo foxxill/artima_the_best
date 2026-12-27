@@ -7,7 +7,7 @@
 | Схема | Таблицы | Назначение |
 |---|---|---|
 | `identity` | `Account`, `AccountRole` | аккаунт по email, argon2id-хеш пароля, роли `BUYER`/`SELLER`/`ADMIN`/`MODERATOR`/`EDITOR` |
-| `users` | `Profile` | имя, телефон, аватар |
+| `users` | `Profile`, `Address` | имя, телефон, аватар; адресная книга покупателя |
 | `media` | `MediaAsset`, `MediaDerivative` | исходник и webp-производные `full/card/thumb` |
 | `shops` | `Shop` | мастерская, доставка/самовывоз, контакты |
 | `catalog` | `Category`, `Product`, `ProductVariant`, `ProductImage`, `StockReservation`, `StockMovement` | каталог, остатки, резервы, галерея |
@@ -35,6 +35,10 @@
 - одна обложка на товар (частичный уникальный индекс), ровно один из
   `ProductImage.mediaId`/`externalUrl`;
 - `Order` хранит снимки сумм, комиссии, контактов и способа получения;
+- `users.Address`: ровно один основной адрес на аккаунт — частичный уникальный индекс
+  `Address_default_per_account_uq ... WHERE "isDefault"`; удаление основного и снятие флага
+  передают его самому новому из оставшихся (транзакция репозитория); лимит 10 адресов
+  проверяет сервис (`409 ADDRESS_LIMIT`);
 - переходы статусов — условный `UPDATE` + `OrderStatusHistory`;
 - `ProductEmbedding.embedding` — `vector(1024)`, размерность сверяется с конфигом на старте;
 - `IdempotencyRecord` уникален по `(scope, key)`, TTL 24 часа, «выполняется» — `statusCode = 0`.

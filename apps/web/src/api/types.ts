@@ -29,6 +29,23 @@ export interface Profile {
   readonly avatarUrl: string | null;
 }
 
+/** Адрес доставки покупателя (этап 2 «Кабинеты v1»). */
+export interface Address {
+  readonly id: string;
+  readonly accountId: string;
+  readonly recipientName: string;
+  readonly phone: string;
+  readonly city: string;
+  readonly street: string;
+  readonly building: string | null;
+  readonly apartment: string | null;
+  readonly postalCode: string | null;
+  readonly comment: string | null;
+  readonly isDefault: boolean;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
 export interface AuthResponse {
   readonly user: AuthUser;
   readonly profile: Profile;

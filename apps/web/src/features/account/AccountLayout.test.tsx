@@ -39,6 +39,10 @@ describe('AccountLayout', () => {
       '/account/profile',
     );
     expect(screen.getByRole('link', { name: 'Заказы' })).toHaveAttribute('href', '/account/orders');
+    expect(screen.getByRole('link', { name: 'Адреса' })).toHaveAttribute(
+      'href',
+      '/account/addresses',
+    );
     expect(screen.getByRole('link', { name: 'Избранное' })).toHaveAttribute(
       'href',
       '/account/favorites',

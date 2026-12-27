@@ -9,3 +9,24 @@ model Profile {
 
   @@schema("users")
 }
+
+/// Адресная книга покупателя (этап 2 «Кабинеты v1»). Один основной адрес на аккаунт
+/// держит частичный уникальный индекс `Address_default_per_account_uq` (миграция).
+model Address {
+  id            String   @id @default(uuid(7))
+  accountId     String
+  recipientName String
+  phone         String
+  city          String
+  street        String
+  building      String?
+  apartment     String?
+  postalCode    String?
+  comment       String?
+  isDefault     Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([accountId])
+  @@schema("users")
+}

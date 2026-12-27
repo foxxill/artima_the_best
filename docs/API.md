@@ -118,6 +118,22 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 после возврата товара в витрину он снова виден в избранном. Подписка на бренд не мешает
 отписаться от невидимого бренда (запись просто очищается). Для гостя все маршруты — `401`.
 
+## Адреса доставки (нужен вход)
+
+| Метод | Путь | Примечание |
+|---|---|---|
+| `GET` | `/api/me/addresses` | `Address[]` текущего покупателя: `{ id, accountId, recipientName, phone, city, street, building, apartment, postalCode, comment, isDefault, createdAt, updatedAt }`; порядок `isDefault DESC, createdAt DESC` |
+| `POST` | `/api/me/addresses` | `201 Address`; тело `{ recipientName, phone, city, street, building?, apartment?, postalCode?, comment?, isDefault? }`; первый адрес становится основным, `isDefault: true` снимает флаг с остальных; больше 10 адресов — `409 ADDRESS_LIMIT` |
+| `PATCH` | `/api/me/addresses/:id` | `Address`; частичное обновление (нужно хотя бы одно поле); пустая строка очищает необязательное поле; `isDefault: true` делает адрес основным, `isDefault: false` у основного передаёт флаг самому новому из оставшихся |
+| `DELETE` | `/api/me/addresses/:id` | `204`; удаление основного передаёт флаг самому новому из оставшихся; чужой или несуществующий адрес — `404 ADDRESS_NOT_FOUND` |
+
+Валидация (zod, `422 VALIDATION_ERROR`): `recipientName` 2–100, `phone` — правило профиля
+(`^\+?[0-9 ()-]{7,20}$`), `city` 2–100, `street` 3–200, `building` ≤ 30, `apartment` ≤ 20,
+`postalCode` ≤ 12, `comment` ≤ 200. Книга принадлежит только текущему аккаунту: чужой адрес
+неотличим от несуществующего. Контракт `POST /api/checkout` не меняется — в `delivery[].address`
+уходит текст адреса, собранный витриной (`город, улица, д. …, кв. …, индекс`); основной адрес
+подставляется в поле доставки автоматически.
+
 ## Отзывы
 
 | Метод | Путь | Примечание |
@@ -356,7 +372,7 @@ portfolioUrls, productionDescription, returnPolicy, rightsConfirmed: true }`; И
 `SHOP_NOT_FOUND`, `SHOP_NOT_ACTIVE`, `SHOP_ALREADY_EXISTS`, `SLUG_TAKEN`,
 `PRODUCT_NOT_FOUND`, `PRODUCT_SLUG_TAKEN`, `VARIANT_NOT_FOUND`, `VARIANT_CONFLICT`,
 `CATEGORY_NOT_FOUND`, `CATEGORY_CYCLE`, `CATEGORY_NOT_EMPTY`,
-`PROFILE_NOT_FOUND`, `ACCOUNT_NOT_FOUND`,
+`PROFILE_NOT_FOUND`, `ACCOUNT_NOT_FOUND`, `ADDRESS_NOT_FOUND`, `ADDRESS_LIMIT`,
 `OWN_SHOP_CHECKOUT`, `OWN_SHOP_MODERATION`, `TOO_MANY_IMAGES`,
 `CART_ITEM_NOT_FOUND`, `CART_ITEM_UNAVAILABLE`, `CART_EMPTY`,
 `ORDER_NOT_FOUND`, `OUT_OF_STOCK`, `MTO_WITH_ACTIVE_RESERVATIONS`, `STOCK_BELOW_RESERVED`,
@@ -383,6 +399,8 @@ portfolioUrls, productionDescription, returnPolicy, rightsConfirmed: true }`; И
   ошибку, а не создаст второй checkout;
 - `403 PURCHASE_REQUIRED` — отзыв без полученного (`COMPLETED`) заказа с этим товаром;
   `404 REVIEW_NOT_FOUND` — модерация неизвестного отзыва;
+- `404 ADDRESS_NOT_FOUND` — чужой или несуществующий адрес (`PATCH` и `DELETE` отвечают
+  одинаково); `409 ADDRESS_LIMIT` — одиннадцатый адрес в адресной книге (`details.limit = 10`);
 - `409 EMAIL_TAKEN` — занятый email при регистрации; `401 INVALID_CREDENTIALS` — неверная
   пара email/пароль; `403 OWN_SHOP_CHECKOUT` — попытка купить у своей мастерской;
   `422 TOO_MANY_IMAGES` — больше 10 фото; `404 PAYMENT_NOT_FOUND` — платёж не найден;
