@@ -1,4 +1,5 @@
 export { OrdersModule } from './orders.module.js';
+export { OrdersPortsModule } from './orders-ports.module.js';
 export { AdminOrderService } from './application/admin-order.service.js';
 export { CheckoutService } from './application/checkout.service.js';
 export { OrderService } from './application/order.service.js';

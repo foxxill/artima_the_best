@@ -19,7 +19,7 @@ export type {
   QualityIssueField,
   QualityIssueSeverity,
 } from './domain/listing-quality.js';
-export type { ProductCard, RestockedProduct } from './application/catalog.service.js';
+export type { ArchiveCard, ProductCard, RestockedProduct } from './application/catalog.service.js';
 export { TaxonomyService } from './application/taxonomy.service.js';
 export type {
   PublicTaxonomyDefinition,
@@ -45,6 +45,7 @@ export type {
 export type {
   BulkProductResult,
   SellerProductView,
+  SellerVariantView,
 } from './application/seller-catalog.service.js';
 export type { BulkProductsBody } from './application/dto/bulk-products.dto.js';
 export type {

@@ -42,6 +42,7 @@ import { SellerOrdersPage } from '../features/orders/SellerOrdersPage';
 import { SellerChangesPage } from '../features/seller/SellerChangesPage';
 import { SellerReviewsPage } from '../features/seller/SellerReviewsPage';
 import { ProductPage } from '../features/product/ProductPage';
+import { ArchivePage } from '../features/archive/ArchivePage';
 import { SellerPage } from '../features/seller/SellerPage';
 import { CollectionPage } from '../features/selects/CollectionPage';
 import { MaintenancePage } from '../features/system/MaintenancePage';
@@ -72,6 +73,7 @@ function AppRoutes() {
         <Route path="selects/:slug" element={<CollectionPage />} />
         <Route path="shops/:shopSlug" element={<ShopPage />} />
         <Route path="shops/:shopSlug/products/:productSlug" element={<ProductPage />} />
+        <Route path="archive/:slugAndId" element={<ArchivePage />} />
         <Route path="login" element={<LoginPage />} />
         <Route path="register" element={<RegisterPage />} />
         <Route

@@ -21,6 +21,12 @@ import {
   describeProductAttributes,
   type DescribedAttribute,
 } from '../domain/product-attributes.js';
+import {
+  archivePath,
+  describeProductGone,
+  isArchiveVisible,
+  isProductSold,
+} from '../domain/product-lifecycle.js';
 import type {
   ProductListItem,
   ProductListRow,
@@ -50,6 +56,16 @@ export interface ProductCard {
 export interface RestockedProduct {
   readonly product: ProductListItem;
   readonly restockedAt: Date;
+}
+
+/** Архивная карточка (`PUB-30`, этап 2.5): проданный или снятый с продажи товар. */
+export interface ArchiveCard {
+  readonly product: ProductWithVariants;
+  readonly category: Category;
+  /** Бренд показывается, только если он активен и не скрыт (`SYS-02`). */
+  readonly shop: Shop | null;
+  readonly sold: boolean;
+  readonly archivePath: string;
 }
 
 /** Во сколько раз больше движений остатка читаем, чтобы после схлопывания по товару хватило. */
@@ -256,13 +272,21 @@ export class CatalogService {
   async getProduct(shopSlug: string, slug: string): Promise<ProductCard> {
     const shop = await this.shops.getShopBySlug(shopSlug);
     const product = await this.products.findByShopAndSlug(shop.id, slug);
+    if (!product) {
+      throw DomainError.notFound('PRODUCT_NOT_FOUND', 'Товар не найден');
+    }
+    // Недоступный товар — `410 PRODUCT_GONE` (этап 2.5, `SYS-02`): витрина показывает
+    // «больше не продаётся», похожие и бренд вместо пустой страницы 404.
     if (
-      !product ||
       product.status !== 'PUBLISHED' ||
       product.isHidden ||
       product.moderationHiddenAt !== null
     ) {
-      throw DomainError.notFound('PRODUCT_NOT_FOUND', 'Товар не найден');
+      throw DomainError.gone('PRODUCT_GONE', 'Товар больше не продаётся', {
+        productId: product.id,
+        ...describeProductGone(product),
+        shop: { slug: shop.slug, name: shop.name },
+      });
     }
 
     const category = await this.categories.findById(product.categoryId);
@@ -289,6 +313,31 @@ export class CatalogService {
       shop,
       attributes,
       availability: describeAvailability(product),
+    };
+  }
+
+  /**
+   * Архивная страница (`PUB-30`, этап 2.5): только архивный товар, который был на витрине
+   * и не скрыт модератором. Остальное — `404 PRODUCT_NOT_FOUND`.
+   */
+  async getArchiveCard(productId: string): Promise<ArchiveCard> {
+    const product = await this.products.findById(productId);
+    if (!product || !isArchiveVisible(product)) {
+      throw DomainError.notFound('PRODUCT_NOT_FOUND', 'Товар не найден');
+    }
+    const category = await this.categories.findById(product.categoryId);
+    if (!category) {
+      throw DomainError.notFound('PRODUCT_NOT_FOUND', 'Товар не найден');
+    }
+    const [shop] = await this.shops.getShopsByIds([product.shopId]);
+    const visibleShop = shop && shop.status === 'ACTIVE' && !shop.isHidden ? shop : null;
+
+    return {
+      product,
+      category,
+      shop: visibleShop,
+      sold: isProductSold(product),
+      archivePath: archivePath(product),
     };
   }
 
@@ -335,8 +384,17 @@ export class CatalogService {
     }
   }
 
+  /**
+   * Оплата заказа: списание остатка и автоархив проданного единственного экземпляра
+   * (`ONE_OF_A_KIND`, этап 2.5) — одной транзакцией. Проекцию поиска обновляет
+   * владелец транзакции (`orders`) через `refreshSearch`.
+   */
   async commit(orderId: string, tx?: DbTransaction): Promise<readonly string[]> {
-    return this.stock.commitReservation(orderId, tx);
+    const productIds = await this.stock.commitReservation(orderId, tx);
+    if (productIds.length > 0) {
+      await this.products.archiveSoldOutOneOfAKind(productIds, tx);
+    }
+    return productIds;
   }
 
   async release(orderId: string, tx?: DbTransaction): Promise<readonly string[]> {

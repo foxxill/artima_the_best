@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getMe } from '../../api/auth';
+import { ApiError } from '../../api/client';
 import { getProductCard } from '../../api/catalog';
 import { getSimilarProducts } from '../../api/search';
 import type { ProductCard } from '../../api/types';
@@ -97,6 +98,9 @@ const card: ProductCard = {
       id: 'v1',
       title: 'Серый',
       attributes: { цвет: 'серый' },
+      axisValues: {},
+      sku: null,
+      imageUrl: null,
       priceMinor: 450_000,
       stockQty: 3,
       availableQty: 3,
@@ -107,6 +111,9 @@ const card: ProductCard = {
       id: 'v2',
       title: 'Срочный',
       attributes: {},
+      axisValues: {},
+      sku: null,
+      imageUrl: null,
       priceMinor: 500_000,
       stockQty: 1,
       availableQty: 1,
@@ -230,5 +237,128 @@ describe('ProductPage', () => {
 
     expect(await screen.findByText('Продано')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'В корзину' })).toBeDisabled();
+  });
+
+  it('недоступная комбинация неактивна с причиной', async () => {
+    getProductCardMock.mockResolvedValue({
+      ...card,
+      variants: [
+        {
+          id: 'v1',
+          title: 'Белый S',
+          attributes: {},
+          axisValues: { Цвет: 'Белый', Размер: 'S' },
+          sku: 'SKU-1',
+          imageUrl: null,
+          priceMinor: 450_000,
+          stockQty: 3,
+          availableQty: 3,
+          isDefault: true,
+          leadTimeDays: null,
+        },
+        {
+          id: 'v2',
+          title: 'Белый M',
+          attributes: {},
+          axisValues: { Цвет: 'Белый', Размер: 'M' },
+          sku: 'SKU-2',
+          imageUrl: null,
+          priceMinor: 450_000,
+          stockQty: 0,
+          availableQty: 0,
+          isDefault: false,
+          leadTimeDays: null,
+        },
+      ],
+    });
+    renderPage();
+
+    expect(await screen.findByRole('button', { name: 'Белый' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: 'M — нет в наличии' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'S' })).toBeEnabled();
+  });
+
+  it('выбор варианта переключает галерею, цену и срок', async () => {
+    getProductCardMock.mockResolvedValue({
+      ...card,
+      variants: [
+        {
+          id: 'v1',
+          title: 'Белый',
+          attributes: {},
+          axisValues: { Цвет: 'Белый' },
+          sku: null,
+          imageUrl: null,
+          priceMinor: 450_000,
+          stockQty: 3,
+          availableQty: 3,
+          isDefault: true,
+          leadTimeDays: null,
+        },
+        {
+          id: 'v2',
+          title: 'Чёрный',
+          attributes: {},
+          axisValues: { Цвет: 'Чёрный' },
+          sku: null,
+          imageUrl: 'https://cdn.example.com/black.jpg',
+          priceMinor: 500_000,
+          stockQty: 1,
+          availableQty: 1,
+          isDefault: false,
+          leadTimeDays: 2,
+        },
+      ],
+    });
+    renderPage();
+
+    const mainImage = await screen.findByRole('img', { name: 'Плед крупной вязки' });
+    expect(mainImage).toHaveAttribute('src', 'https://cdn.example.com/pled-1.jpg');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Чёрный' }));
+
+    expect(mainImage).toHaveAttribute('src', 'https://cdn.example.com/black.jpg');
+    expect(screen.getByText(/изготовление 2 дн\./)).toBeInTheDocument();
+    expect(screen.getByText(/5\s*000/)).toBeInTheDocument();
+  });
+
+  it('недоступный товар (410) показывает SYS-02 со ссылкой на архив и бренд', async () => {
+    getProductCardMock.mockRejectedValue(
+      new ApiError(410, 'PRODUCT_GONE', 'Товар больше не продаётся', {
+        productId: 'p1',
+        reason: 'ARCHIVED',
+        archiveUrl: '/archive/pled-krupnoy-vyazki-p1',
+        shop: { slug: 'anna', name: 'Мастерская Анны' },
+      }),
+    );
+    renderPage();
+
+    expect(await screen.findByText('Товар больше не продаётся')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Архивная страница/ })).toHaveAttribute(
+      'href',
+      '/archive/pled-krupnoy-vyazki-p1',
+    );
+    expect(screen.getByRole('link', { name: /Мастерская Анны/ })).toHaveAttribute(
+      'href',
+      '/shops/anna',
+    );
+    await waitFor(() => expect(getSimilarProductsMock).toHaveBeenCalledWith('p1'));
+  });
+
+  it('410 без ссылки на архив показывает только каталог и похожие', async () => {
+    getProductCardMock.mockRejectedValue(
+      new ApiError(410, 'PRODUCT_GONE', 'Товар больше не продаётся', {
+        productId: 'p1',
+        reason: 'UNAVAILABLE',
+      }),
+    );
+    renderPage();
+
+    expect(await screen.findByText('Товар больше не продаётся')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Архивная страница/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /В каталог/ })).toHaveAttribute('href', '/catalog');
   });
 });

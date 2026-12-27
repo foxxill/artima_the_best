@@ -1,6 +1,7 @@
 import { apiRequest } from './client';
 import type {
   AdminCategory,
+  ArchiveCard,
   Category,
   CreateCategoryInput,
   ListingSort,
@@ -88,4 +89,9 @@ export function getProductCard(shopSlug: string, productSlug: string): Promise<P
   return apiRequest<ProductCard>(
     `/shops/${encodeURIComponent(shopSlug)}/products/${encodeURIComponent(productSlug)}`,
   );
+}
+
+/** Архивная страница (`PUB-30`, этап 2.5): проданный или снятый с продажи товар. */
+export function getArchiveCard(productId: string): Promise<ArchiveCard> {
+  return apiRequest<ArchiveCard>(`/archive/${encodeURIComponent(productId)}`);
 }

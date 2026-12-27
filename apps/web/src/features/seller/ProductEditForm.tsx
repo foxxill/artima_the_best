@@ -20,6 +20,15 @@ import { useTaxonomy } from '../taxonomy/queries';
 import { ImageUploader } from './ImageUploader';
 import { ProductAvailabilityFields } from './ProductAvailabilityFields';
 import { ProductAttributesFields } from './ProductAttributesFields';
+import { VariantAxesEditor } from './VariantAxesEditor';
+import {
+  buildVariantCombos,
+  mergeVariantRows,
+  toAxisDraftInputs,
+  toAxisDrafts,
+  validateVariantDrafts,
+  type AxisDraftInput,
+} from './variantAxes';
 import {
   toAvailabilityForm,
   validateAvailabilityForm,
@@ -32,12 +41,15 @@ import {
 } from './queries';
 
 interface EditVariantValues {
-  readonly id: string;
+  readonly id?: string;
   readonly title: string;
   readonly priceRub: string;
   readonly stockQty: string;
   readonly unlimited: boolean;
   readonly isDefault: boolean;
+  readonly sku: string;
+  readonly axisValues: Record<string, string>;
+  readonly imageMediaId: string;
 }
 
 interface EditValues {
@@ -70,6 +82,9 @@ function toDefaults(product: SellerProduct): EditValues {
         stockQty: variant.stockQty === null ? '' : String(variant.stockQty),
         unlimited: variant.stockQty === null,
         isDefault: variant.isDefault,
+        sku: variant.sku ?? '',
+        axisValues: { ...variant.axisValues },
+        imageMediaId: variant.imageMediaId ?? '',
       })),
   };
 }
@@ -110,7 +125,7 @@ export function ProductEditForm({
   const [images, setImages] = useState<UploadedImage[]>(() => toInitialImages(product));
   const [deferredDeleteIds, setDeferredDeleteIds] = useState<string[]>([]);
   const [error, setError] = useState<unknown>(null);
-  const { register, handleSubmit, control } = useForm<EditValues>({
+  const { register, handleSubmit, control, getValues } = useForm<EditValues>({
     defaultValues: toDefaults(product),
   });
   const variants = useFieldArray({ control, name: 'variants' });
@@ -132,12 +147,36 @@ export function ProductEditForm({
   const [availability, setAvailability] = useState<AvailabilityFormValues>(() =>
     toAvailabilityForm(product),
   );
+  const [axes, setAxes] = useState<AxisDraftInput[]>(() =>
+    toAxisDraftInputs(product.variants.filter((variant) => variant.isActive)),
+  );
   const attributeDrafts = useMemo(
     () => attributeEdits[categoryId] ?? toAttributeDrafts(definitions, product.attributes),
     [attributeEdits, categoryId, definitions, product.attributes],
   );
 
   const attributesPayload = toAttributesPayload(definitions, attributeDrafts);
+
+  function generateMatrix() {
+    setError(null);
+    try {
+      const combos = buildVariantCombos(toAxisDrafts(axes));
+      variants.replace(
+        mergeVariantRows(getValues('variants'), combos, (combo) => ({
+          title: combo.title,
+          priceRub: '',
+          stockQty: '',
+          unlimited: true,
+          isDefault: false,
+          sku: '',
+          axisValues: { ...combo.axisValues },
+          imageMediaId: '',
+        })),
+      );
+    } catch (matrixError) {
+      setError(matrixError);
+    }
+  }
 
   const onSubmit = handleSubmit(async (values) => {
     setError(null);
@@ -156,6 +195,18 @@ export function ProductEditForm({
     }
     if (values.variants.length === 0) {
       setError(new Error('Нужен хотя бы один активный вариант'));
+      return;
+    }
+
+    const draftsError = validateVariantDrafts(
+      values.variants.map((variant) => ({
+        title: variant.title.trim(),
+        sku: variant.sku,
+        axisValues: variant.axisValues ?? {},
+      })),
+    );
+    if (draftsError) {
+      setError(new Error(draftsError));
       return;
     }
 
@@ -184,11 +235,14 @@ export function ProductEditForm({
     }
 
     const variantsPayload: {
-      id: string;
+      id?: string;
       title: string;
       priceMinor: number;
       stockQty: number | null;
       attributes: Readonly<Record<string, string>>;
+      axisValues: Readonly<Record<string, string>>;
+      sku: string | null;
+      imageMediaId: string | null;
       isDefault: boolean;
     }[] = [];
 
@@ -210,13 +264,23 @@ export function ProductEditForm({
         }
       }
 
-      const existing = product.variants.find((row) => row.id === variant.id);
+      const existing =
+        variant.id === undefined
+          ? undefined
+          : product.variants.find((row) => row.id === variant.id);
       variantsPayload.push({
-        id: variant.id,
+        ...(variant.id === undefined ? {} : { id: variant.id }),
         title: variant.title.trim(),
         priceMinor,
         stockQty: variant.unlimited ? null : Number.parseInt(variant.stockQty, 10),
         attributes: existing?.attributes ?? {},
+        axisValues: variant.axisValues ?? {},
+        sku: variant.sku.trim().length > 0 ? variant.sku.trim() : null,
+        imageMediaId:
+          variant.imageMediaId !== '' &&
+          images.some((image) => image.mediaId === variant.imageMediaId)
+            ? variant.imageMediaId
+            : null,
         isDefault: variant.isDefault,
       });
     }
@@ -368,6 +432,13 @@ export function ProductEditForm({
         />
       </div>
 
+      <VariantAxesEditor
+        axes={axes}
+        disabled={update.isPending}
+        onChange={setAxes}
+        onGenerate={generateMatrix}
+      />
+
       <div className="space-y-2">
         {variants.fields.map((field, index) => (
           <div
@@ -407,6 +478,24 @@ export function ProductEditForm({
                 </button>
               ) : null}
             </div>
+            <input
+              aria-label={`SKU варианта ${index + 1}`}
+              placeholder="SKU"
+              className="rounded-card border border-line px-2 py-1 text-sm"
+              {...register(`variants.${index}.sku`)}
+            />
+            <select
+              aria-label={`Фото варианта ${index + 1}`}
+              className="rounded-card border border-line px-2 py-1 text-sm"
+              {...register(`variants.${index}.imageMediaId`)}
+            >
+              <option value="">— без фото —</option>
+              {images.map((image, imageIndex) => (
+                <option key={image.mediaId} value={image.mediaId}>
+                  {`Фото ${imageIndex + 1}`}
+                </option>
+              ))}
+            </select>
           </div>
         ))}
       </div>

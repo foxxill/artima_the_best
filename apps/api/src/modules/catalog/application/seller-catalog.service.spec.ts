@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
+import type { ProductOrdersPort } from '../../../shared/kernel/orders/product-orders.port.js';
 import { UnitOfWork } from '../../../shared/kernel/persistence/unit-of-work.js';
 import type { MediaService } from '../../media/index.js';
 import type { SearchProjection } from '../../search/index.js';
@@ -54,8 +55,12 @@ function variant(overrides: Partial<ProductVariant> = {}): ProductVariant {
   return {
     id: 'v1',
     productId: 'p1',
+    shopId: 'shop-1',
     title: 'Серый 130x170',
     attributes: {},
+    axisValues: {},
+    sku: null,
+    imageMediaId: null,
     priceMinor: 450_000,
     stockQty: 3,
     reservedQty: 0,
@@ -114,6 +119,7 @@ interface Stubs {
   taxonomy?: Partial<TaxonomyRepository>;
   stock?: Partial<StockRepository>;
   media?: Partial<MediaService>;
+  orders?: Partial<ProductOrdersPort>;
   shop?: Shop;
 }
 
@@ -137,6 +143,7 @@ function build(stubs: Stubs = {}) {
     findLatestDecisionReasons: vi.fn(async () => new Map()),
     setScheduledPublishAt: vi.fn(async () => product({ scheduledPublishAt: new Date() })),
     listScheduledDue: vi.fn(async () => [] as ProductWithVariants[]),
+    delete: vi.fn(async () => true),
     ...stubs.products,
   };
   const categories = {
@@ -168,12 +175,17 @@ function build(stubs: Stubs = {}) {
     assertAttachable: vi.fn(async () => undefined),
     syncProductMedia: vi.fn(async () => undefined),
     getPublicUrls: vi.fn(async () => new Map()),
+    detachProductMedia: vi.fn(async () => undefined),
     ...stubs.media,
   };
+  const orders = { hasOrders: vi.fn(async () => false), ...stubs.orders };
   const uow = {
     run: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => callback({})),
   };
-  const projection = { apply: vi.fn(async () => undefined) };
+  const projection = {
+    apply: vi.fn(async () => undefined),
+    remove: vi.fn(async () => undefined),
+  };
   const review = { runAutoCheck: vi.fn(async () => ({ reviewState: 'AUTO_REVIEW' as const, qualityScore: 100, issues: [] })) };
 
   const service = new SellerCatalogService(
@@ -186,9 +198,22 @@ function build(stubs: Stubs = {}) {
     uow as unknown as UnitOfWork,
     projection as unknown as SearchProjection,
     review as unknown as ProductReviewService,
+    orders as unknown as ProductOrdersPort,
   );
 
-  return { service, products, categories, taxonomy, stock, shops, media, uow, projection, review };
+  return {
+    service,
+    products,
+    categories,
+    taxonomy,
+    stock,
+    shops,
+    media,
+    orders,
+    uow,
+    projection,
+    review,
+  };
 }
 
 const createBody = {
@@ -201,8 +226,8 @@ const createBody = {
   imageUrls: [],
   imageMediaIds: [],
   variants: [
-    { title: 'Бежевый', priceMinor: 520_000, stockQty: 2, attributes: {} },
-    { title: 'Серый', priceMinor: 450_000, stockQty: 3, attributes: {} },
+    { title: 'Бежевый', priceMinor: 520_000, stockQty: 2, attributes: {}, axisValues: {} },
+    { title: 'Серый', priceMinor: 450_000, stockQty: 3, attributes: {}, axisValues: {} },
   ],
 };
 
@@ -539,7 +564,7 @@ describe('SellerCatalogService', () => {
     });
 
     await service.updateProduct('u1', 'p1', {
-      variants: [{ id: 'v1', title: 'Серый 130x170', priceMinor: 500_000, attributes: {} }],
+      variants: [{ id: 'v1', title: 'Серый 130x170', priceMinor: 500_000, attributes: {}, axisValues: {} }],
     });
 
     expect(products.setPriceFrom).toHaveBeenCalledWith('p1', 500_000, expect.anything());
@@ -551,7 +576,7 @@ describe('SellerCatalogService', () => {
     const { service, projection } = build();
 
     await service.updateProduct('u1', 'p1', {
-      variants: [{ id: 'v1', title: 'Серый XL', priceMinor: 450_000, attributes: {} }],
+      variants: [{ id: 'v1', title: 'Серый XL', priceMinor: 450_000, attributes: {}, axisValues: {} }],
     });
 
     expect(projection.apply).toHaveBeenCalledWith(expect.objectContaining({ productId: 'p1' }), expect.objectContaining({ requestEmbedding: true }));
@@ -561,7 +586,7 @@ describe('SellerCatalogService', () => {
     const { service, stock, projection } = build();
 
     await service.updateProduct('u1', 'p1', {
-      variants: [{ id: 'v1', title: 'Серый 130x170', priceMinor: 450_000, stockQty: 7, attributes: {} }],
+      variants: [{ id: 'v1', title: 'Серый 130x170', priceMinor: 450_000, stockQty: 7, attributes: {}, axisValues: {} }],
     });
 
     expect(stock.adjustStock).toHaveBeenCalledWith(
@@ -597,9 +622,55 @@ describe('SellerCatalogService', () => {
 
     await expect(
       service.updateProduct('u1', 'p1', {
-        variants: [{ title: 'Новый', priceMinor: 100_000, attributes: {} }],
+        variants: [{ title: 'Новый', priceMinor: 100_000, attributes: {}, axisValues: {} }],
       }),
     ).rejects.toMatchObject({ code: 'NO_ACTIVE_VARIANTS', httpStatus: 422 });
+  });
+
+  it('createProduct прокидывает оси, SKU и фото варианта в репозиторий', async () => {
+    const { service, products } = build();
+
+    await service.createProduct('u1', {
+      ...createBody,
+      variants: [
+        {
+          title: 'Белый S',
+          priceMinor: 450_000,
+          stockQty: 1,
+          attributes: {},
+          axisValues: { Цвет: 'Белый', Размер: 'S' },
+          sku: ' SKU-1 ',
+          imageMediaId: null,
+        },
+      ],
+    });
+
+    const draft = callArgs<[Parameters<ProductRepository['create']>[0]]>(products.create, 0)?.[0];
+    expect(draft?.variants[0]).toMatchObject({
+      axisValues: { Цвет: 'Белый', Размер: 'S' },
+      sku: 'SKU-1',
+      imageMediaId: null,
+    });
+  });
+
+  it('фото варианта не из галереи — 422 VARIANT_IMAGE_INVALID, syncVariants не вызван', async () => {
+    const { service, products } = build();
+
+    await expect(
+      service.updateProduct('u1', 'p1', {
+        variants: [
+          {
+            id: 'v1',
+            title: 'Серый 130x170',
+            priceMinor: 450_000,
+            attributes: {},
+            axisValues: {},
+            imageMediaId: 'm-foreign',
+          },
+        ],
+      }),
+    ).rejects.toMatchObject({ code: 'VARIANT_IMAGE_INVALID', httpStatus: 422 });
+    expect(products.syncVariants).not.toHaveBeenCalled();
   });
 });
 
@@ -1114,4 +1185,59 @@ function joinedRow(
     ...overrides,
   };
 }
+
+
+describe('SellerCatalogService · удаление черновика (этап 2.5)', () => {
+  it('черновик без заказов удаляется, проекция и файлы освобождаются', async () => {
+    const { service, products, projection, media } = build();
+
+    await service.deleteProduct('u1', 'p1');
+
+    expect(products.delete).toHaveBeenCalledWith('shop-1', 'p1', expect.anything());
+    expect(projection.remove).toHaveBeenCalledWith('p1');
+    expect(media.detachProductMedia).toHaveBeenCalledWith('p1');
+  });
+
+  it('опубликованный и архивный товар не удаляются — 412', async () => {
+    const published = build({ products: { findByShopAndId: vi.fn(async () => product({ status: 'PUBLISHED' })) } });
+    await expect(published.service.deleteProduct('u1', 'p1')).rejects.toMatchObject({
+      code: 'INVALID_STATUS_TRANSITION',
+      httpStatus: 412,
+    });
+    expect(published.products.delete).not.toHaveBeenCalled();
+
+    const archived = build({ products: { findByShopAndId: vi.fn(async () => product({ status: 'ARCHIVED' })) } });
+    await expect(archived.service.deleteProduct('u1', 'p1')).rejects.toMatchObject({
+      code: 'INVALID_STATUS_TRANSITION',
+      httpStatus: 412,
+    });
+  });
+
+  it('черновик с заказами — 409 PRODUCT_HAS_ORDERS', async () => {
+    const { service, products } = build({ orders: { hasOrders: vi.fn(async () => true) } });
+
+    await expect(service.deleteProduct('u1', 'p1')).rejects.toMatchObject({
+      code: 'PRODUCT_HAS_ORDERS',
+      httpStatus: 409,
+    });
+    expect(products.delete).not.toHaveBeenCalled();
+  });
+
+  it('чужой или несуществующий товар — 404', async () => {
+    const { service } = build({ products: { findByShopAndId: vi.fn(async () => null) } });
+
+    await expect(service.deleteProduct('u1', 'alien')).rejects.toMatchObject({
+      code: 'PRODUCT_NOT_FOUND',
+      httpStatus: 404,
+    });
+  });
+
+  it('ошибка очистки поиска не отменяет удаление', async () => {
+    const { service, media, projection } = build();
+    projection.remove.mockRejectedValueOnce(new Error('search down'));
+
+    await expect(service.deleteProduct('u1', 'p1')).resolves.toBeUndefined();
+    expect(media.detachProductMedia).toHaveBeenCalledWith('p1');
+  });
+});
 

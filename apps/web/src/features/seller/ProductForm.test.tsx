@@ -233,4 +233,48 @@ describe('ProductForm', () => {
     ).toBeInTheDocument();
     expect(createProductMock).not.toHaveBeenCalled();
   });
+
+  it('матрица осей создаёт варианты с осями и SKU', async () => {
+    renderForm();
+    await screen.findByRole('option', { name: 'Пледы' });
+
+    fireEvent.change(screen.getByLabelText(/Категория/), { target: { value: 'c1' } });
+    fireEvent.change(screen.getByPlaceholderText('Плед крупной вязки'), {
+      target: { value: 'Плед крупной вязки' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('Материал, размеры, особенности ухода'), {
+      target: { value: 'Тёплый плед крупной вязки из шерсти мериноса' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '+ Ось' }));
+    fireEvent.change(screen.getByLabelText('Название оси 1'), { target: { value: 'Цвет' } });
+    fireEvent.change(screen.getByLabelText('Значения оси 1'), {
+      target: { value: 'Белый, Чёрный' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Собрать комбинации' }));
+
+    expect(screen.getByPlaceholderText('Основной вариант')).toHaveValue('Белый');
+    expect(screen.getByPlaceholderText('Например: бежевый')).toHaveValue('Чёрный');
+
+    const prices = screen.getAllByLabelText(/Цена, ₽/);
+    fireEvent.change(prices[0] as HTMLElement, { target: { value: '4500' } });
+    fireEvent.change(prices[1] as HTMLElement, { target: { value: '4700' } });
+    fireEvent.change(screen.getByLabelText('SKU варианта 1'), { target: { value: 'SKU-1' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Создать черновик' }));
+
+    await waitFor(() => expect(createProductMock).toHaveBeenCalledTimes(1));
+    const payload = createProductMock.mock.calls[0]?.[0];
+    expect(payload?.variants[0]).toMatchObject({
+      title: 'Белый',
+      axisValues: { Цвет: 'Белый' },
+      sku: 'SKU-1',
+      imageMediaId: null,
+    });
+    expect(payload?.variants[1]).toMatchObject({
+      title: 'Чёрный',
+      axisValues: { Цвет: 'Чёрный' },
+      sku: null,
+    });
+  });
 });

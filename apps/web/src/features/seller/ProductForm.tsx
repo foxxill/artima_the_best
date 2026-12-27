@@ -18,6 +18,14 @@ import { useTaxonomy } from '../taxonomy/queries';
 import { ImageUploader } from './ImageUploader';
 import { ProductAvailabilityFields } from './ProductAvailabilityFields';
 import { ProductAttributesFields } from './ProductAttributesFields';
+import { VariantAxesEditor } from './VariantAxesEditor';
+import {
+  buildVariantCombos,
+  mergeVariantRows,
+  toAxisDrafts,
+  validateVariantDrafts,
+  type AxisDraftInput,
+} from './variantAxes';
 import {
   emptyAvailabilityForm,
   validateAvailabilityForm,
@@ -31,6 +39,9 @@ interface VariantValues {
   priceRub: string;
   stockQty: string;
   unlimited: boolean;
+  sku: string;
+  axisValues: Record<string, string>;
+  imageMediaId: string;
 }
 
 interface ProductFormValues {
@@ -62,7 +73,9 @@ const EMPTY_FORM: ProductFormValues = {
   tags: '',
   imageUrls: '',
   leadTimeDays: '',
-  variants: [{ title: '', priceRub: '', stockQty: '', unlimited: true }],
+  variants: [
+    { title: '', priceRub: '', stockQty: '', unlimited: true, sku: '', axisValues: {}, imageMediaId: '' },
+  ],
 };
 
 export function ProductForm() {
@@ -77,8 +90,9 @@ export function ProductForm() {
     Record<string, Record<string, AttributeDraftValue>>
   >({});
   const [availability, setAvailability] = useState<AvailabilityFormValues>(emptyAvailabilityForm);
+  const [axes, setAxes] = useState<AxisDraftInput[]>([]);
 
-  const { register, handleSubmit, control, reset, formState } = useForm<ProductFormValues>({
+  const { register, handleSubmit, control, reset, formState, getValues } = useForm<ProductFormValues>({
     defaultValues: EMPTY_FORM,
   });
   const variants = useFieldArray({ control, name: 'variants' });
@@ -99,6 +113,26 @@ export function ProductForm() {
   );
   const attributesPayload = toAttributesPayload(definitions, attributeDrafts);
 
+  function generateMatrix() {
+    setError(null);
+    try {
+      const combos = buildVariantCombos(toAxisDrafts(axes));
+      variants.replace(
+        mergeVariantRows(getValues('variants'), combos, (combo) => ({
+          title: combo.title,
+          priceRub: '',
+          stockQty: '',
+          unlimited: true,
+          sku: '',
+          axisValues: { ...combo.axisValues },
+          imageMediaId: '',
+        })),
+      );
+    } catch (matrixError) {
+      setError(matrixError);
+    }
+  }
+
   const onSubmit = handleSubmit(async (values) => {
     setError(null);
 
@@ -111,6 +145,18 @@ export function ProductForm() {
     const variantError = validateVariants(values.variants);
     if (variantError) {
       setError(new Error(variantError));
+      return;
+    }
+
+    const draftsError = validateVariantDrafts(
+      values.variants.map((variant) => ({
+        title: variant.title.trim(),
+        sku: variant.sku,
+        axisValues: variant.axisValues ?? {},
+      })),
+    );
+    if (draftsError) {
+      setError(new Error(draftsError));
       return;
     }
 
@@ -150,6 +196,13 @@ export function ProductForm() {
         title: variant.title.trim(),
         priceMinor: parseRubles(variant.priceRub) ?? 0,
         stockQty: variant.unlimited ? null : Number.parseInt(variant.stockQty, 10),
+        axisValues: variant.axisValues ?? {},
+        sku: variant.sku.trim().length > 0 ? variant.sku.trim() : null,
+        imageMediaId:
+          variant.imageMediaId !== '' &&
+          images.some((image) => image.mediaId === variant.imageMediaId)
+            ? variant.imageMediaId
+            : null,
         isDefault: index === 0,
       }),
     );
@@ -172,6 +225,7 @@ export function ProductForm() {
       setImages([]);
       setAttributeEdits({});
       setAvailability(emptyAvailabilityForm());
+      setAxes([]);
       toast.success('Товар создан черновиком — опубликуйте его в списке');
     } catch (submitError) {
       setError(submitError);
@@ -300,6 +354,13 @@ export function ProductForm() {
         />
       ) : null}
 
+      <VariantAxesEditor
+        axes={axes}
+        disabled={createProduct.isPending}
+        onChange={setAxes}
+        onGenerate={generateMatrix}
+      />
+
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">
@@ -308,7 +369,15 @@ export function ProductForm() {
           <button
             type="button"
             onClick={() =>
-              variants.append({ title: '', priceRub: '', stockQty: '', unlimited: true })
+              variants.append({
+                title: '',
+                priceRub: '',
+                stockQty: '',
+                unlimited: true,
+                sku: '',
+                axisValues: {},
+                imageMediaId: '',
+              })
             }
             className="rounded-card border border-line px-3 py-1 text-sm hover:bg-line/30"
           >
@@ -361,6 +430,30 @@ export function ProductForm() {
                 </button>
               ) : null}
             </div>
+            <label className="block text-sm">
+              SKU
+              <input
+                aria-label={`SKU варианта ${index + 1}`}
+                className="mt-1 w-full rounded-card border border-line px-2 py-1"
+                placeholder="необязательно"
+                {...register(`variants.${index}.sku`)}
+              />
+            </label>
+            <label className="block text-sm">
+              Фото варианта
+              <select
+                aria-label={`Фото варианта ${index + 1}`}
+                className="mt-1 w-full rounded-card border border-line px-2 py-1"
+                {...register(`variants.${index}.imageMediaId`)}
+              >
+                <option value="">— без фото —</option>
+                {images.map((image, imageIndex) => (
+                  <option key={image.mediaId} value={image.mediaId}>
+                    {`Фото ${imageIndex + 1}`}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
         ))}
       </section>

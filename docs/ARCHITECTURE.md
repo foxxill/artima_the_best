@@ -71,6 +71,10 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 модуль `notifications` реализует его и помечен `@Global()`, поэтому `identity` (и позже
 `orders`) не импортируют `notifications` — иначе получился бы цикл
 `notifications → catalog → shops → identity`.
+Обратный вопрос — «есть ли у товара заказы» (этап 2.5) — идёт через kernel-порт
+`shared/kernel/orders` (`ProductOrdersPort`): реализация `orders.ProductOrdersService`
+зарегистрирована глобальным `OrdersPortsModule` (по образцу `PaymentsModule`), поэтому
+`catalog` не импортирует `orders` — иначе цикл `orders → catalog`.
 
 ## 4. Владение данными
 

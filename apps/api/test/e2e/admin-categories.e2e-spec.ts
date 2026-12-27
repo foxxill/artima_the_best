@@ -120,7 +120,7 @@ describe('Этап 4 «Демо v2»: категории в админке', () 
         publishedAt: new Date(),
         priceFromMinor: 100_000,
         variants: {
-          create: [{ title: 'Основной', priceMinor: 100_000, stockQty: 1, isDefault: true }],
+          create: [{ title: 'Основной', priceMinor: 100_000, stockQty: 1, shopId: `e2e-cat-shop${suffix}`, isDefault: true }],
         },
       },
     });

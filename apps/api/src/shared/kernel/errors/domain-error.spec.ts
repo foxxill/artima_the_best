@@ -9,6 +9,7 @@ describe('DomainError', () => {
     expect(DomainError.forbidden('X', 'сообщение').httpStatus).toBe(403);
     expect(DomainError.unauthorized('X', 'сообщение').httpStatus).toBe(401);
     expect(DomainError.precondition('X', 'сообщение').httpStatus).toBe(412);
+    expect(DomainError.gone('X', 'сообщение').httpStatus).toBe(410);
   });
 
   it('сохраняет код, текст и детали', () => {

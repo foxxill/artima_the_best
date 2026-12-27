@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../api/client';
 import {
   bulkUpdateProducts,
+  deleteProduct,
   duplicateProduct,
   listSellerProducts,
   publishProduct,
@@ -36,6 +37,7 @@ vi.mock('../../api/seller', () => ({
   adjustStock: vi.fn(),
   bulkUpdateProducts: vi.fn(),
   duplicateProduct: vi.fn(),
+  deleteProduct: vi.fn(),
 }));
 
 const listMock = vi.mocked(listSellerProducts);
@@ -44,6 +46,7 @@ const restoreMock = vi.mocked(restoreProduct);
 const visibilityMock = vi.mocked(setProductVisibility);
 const bulkMock = vi.mocked(bulkUpdateProducts);
 const duplicateMock = vi.mocked(duplicateProduct);
+const deleteMock = vi.mocked(deleteProduct);
 const publishMock = vi.mocked(publishProduct);
 const getTaxonomyMock = vi.mocked(getTaxonomy);
 
@@ -95,8 +98,13 @@ const product: SellerProduct = {
     {
       id: 'v1',
       productId: 'p1',
+      shopId: 's1',
       title: 'Серый',
       attributes: { цвет: 'серый' },
+      axisValues: {},
+      sku: null,
+      imageMediaId: null,
+      imageUrl: null,
       priceMinor: 450_000,
       stockQty: 3,
       reservedQty: 0,
@@ -234,6 +242,41 @@ describe('SellerProducts', () => {
 
     expect(
       await screen.findByText(/Для публикации заполните характеристики: Материал/),
+    ).toBeInTheDocument();
+  });
+
+  it('«Удалить» есть только у черновика и требует подтверждения (этап 2.5)', async () => {
+    listMock.mockResolvedValue([{ ...product, status: 'DRAFT' }]);
+    deleteMock.mockResolvedValue(undefined);
+    renderProducts();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Удалить' }));
+    expect(deleteMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Удалить навсегда' }));
+
+    await waitFor(() => expect(deleteMock).toHaveBeenCalledWith('p1'));
+  });
+
+  it('у опубликованного товара кнопки «Удалить» нет', async () => {
+    renderProducts();
+
+    await screen.findByRole('button', { name: 'Снять с публикации' });
+    expect(screen.queryByRole('button', { name: 'Удалить' })).not.toBeInTheDocument();
+  });
+
+  it('409 PRODUCT_HAS_ORDERS объясняет, что товар нужно перенести в архив', async () => {
+    listMock.mockResolvedValue([{ ...product, status: 'DRAFT' }]);
+    deleteMock.mockRejectedValue(
+      new ApiError(409, 'PRODUCT_HAS_ORDERS', 'Товар есть в заказах — перенесите его в архив'),
+    );
+    renderProducts();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Удалить' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Удалить навсегда' }));
+
+    expect(
+      await screen.findByText(/Товар есть в заказах — перенесите его в архив/),
     ).toBeInTheDocument();
   });
 });

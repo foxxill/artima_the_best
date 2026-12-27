@@ -12,6 +12,7 @@ import {
   bulkUpdateProducts,
   cancelProductSchedule,
   createProduct,
+  deleteProduct,
   duplicateProduct,
   listSellerProducts,
   publishProduct,
@@ -149,6 +150,15 @@ export function useArchiveProduct() {
 
 export function useRestoreProduct() {
   return useSellerProductCommand(restoreProduct);
+}
+
+/** Удаление черновика (этап 2.5): товар с заказами вернёт `409 PRODUCT_HAS_ORDERS`. */
+export function useDeleteProduct() {
+  const invalidate = useSellerCatalogInvalidation();
+  return useMutation({
+    mutationFn: (productId: string) => deleteProduct(productId),
+    onSuccess: invalidate,
+  });
 }
 
 export function useSetProductVisibility() {

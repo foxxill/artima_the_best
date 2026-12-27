@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { getProductCard } from '../../api/catalog';
+import { ApiError } from '../../api/client';
 import type {
   AttributeDimensions,
   ProductCardAttribute,
@@ -15,8 +16,10 @@ import { useAddToCart } from '../cart/queries';
 import { ProductGrid } from '../catalog/ProductGrid';
 import { FavoriteButton } from '../community/FavoriteButton';
 import { AddToCollectionButton } from './AddToCollectionButton';
+import { ProductUnavailable } from './ProductUnavailable';
 import { ReviewsBlock } from '../reviews/ReviewsBlock';
 import { useSimilarProducts } from '../search/queries';
+import { chooseAxisValue, optionState, variantAxes } from './variantSelection';
 
 export function ProductPage() {
   const { shopSlug = '', productSlug = '' } = useParams<{
@@ -63,6 +66,10 @@ function ProductView({
     return <PageLoading />;
   }
   if (card.error) {
+    // `410 PRODUCT_GONE` (этап 2.5): товар есть, но недоступен — показываем `SYS-02`.
+    if (card.error instanceof ApiError && card.error.status === 410) {
+      return <ProductUnavailable error={card.error} />;
+    }
     return <ErrorBox error={card.error} />;
   }
 
@@ -76,7 +83,12 @@ function ProductView({
     product.variants.find((variant) => variant.isDefault) ??
     product.variants[0];
   const leadTimeDays = selected?.leadTimeDays ?? product.leadTimeDays;
-  const mainImage = product.imageUrls[activeImage] ?? product.imageUrls[0];
+  const axes = variantAxes(product.variants);
+  // Фото варианта идёт первым, остальные фото товара — следом без дубля.
+  const gallery = selected?.imageUrl
+    ? [selected.imageUrl, ...product.imageUrls.filter((url) => url !== selected.imageUrl)]
+    : product.imageUrls;
+  const mainImage = gallery[activeImage] ?? gallery[0];
 
   async function addSelected() {
     if (!selected) {
@@ -131,9 +143,9 @@ function ProductView({
               </div>
             )}
           </div>
-          {product.imageUrls.length > 0 ? (
+          {gallery.length > 0 ? (
             <ul className="flex flex-wrap gap-2 p-3">
-              {product.imageUrls.map((url, index) => (
+              {gallery.map((url, index) => (
                 <li key={`${url}-${index}`}>
                   <button
                     type="button"
@@ -181,35 +193,76 @@ function ProductView({
             <p className="text-sm text-ink">{product.availability.label}</p>
           </div>
 
-          <fieldset className="space-y-2">
-            <legend className="mb-1 text-sm font-semibold uppercase tracking-wide text-muted">
-              Вариант
-            </legend>
-            {product.variants.map((variant) => (
-              <label
-                key={variant.id}
-                className={`flex cursor-pointer items-center justify-between rounded-card border px-3 py-2 text-sm ${
-                  selected?.id === variant.id
-                    ? 'border-ink bg-paper'
-                    : 'border-line bg-paper'
-                }`}
-              >
-                <span className="flex items-center gap-2">
-                  <input
-                    type="radio"
-                    name="variant"
-                    checked={selected?.id === variant.id}
-                    onChange={() => setVariantId(variant.id)}
-                  />
-                  <span>{variant.title}</span>
-                </span>
-                <span className="flex flex-col items-end">
-                  <span className="font-medium">{formatMinor(variant.priceMinor)}</span>
-                  <span className="text-xs text-muted">{availability(variant)}</span>
-                </span>
-              </label>
-            ))}
-          </fieldset>
+          {axes.length === 0 ? (
+            <fieldset className="space-y-2">
+              <legend className="mb-1 text-sm font-semibold uppercase tracking-wide text-muted">
+                Вариант
+              </legend>
+              {product.variants.map((variant) => (
+                <label
+                  key={variant.id}
+                  className={`flex cursor-pointer items-center justify-between rounded-card border px-3 py-2 text-sm ${
+                    selected?.id === variant.id
+                      ? 'border-ink bg-paper'
+                      : 'border-line bg-paper'
+                  }`}
+                >
+                  <span className="flex items-center gap-2">
+                    <input
+                      type="radio"
+                      name="variant"
+                      checked={selected?.id === variant.id}
+                      onChange={() => {
+                        setVariantId(variant.id);
+                        setActiveImage(0);
+                      }}
+                    />
+                    <span>{variant.title}</span>
+                  </span>
+                  <span className="flex flex-col items-end">
+                    <span className="font-medium">{formatMinor(variant.priceMinor)}</span>
+                    <span className="text-xs text-muted">{availability(variant)}</span>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+          ) : (
+            <div className="space-y-3">
+              {axes.map((axis) => (
+                <fieldset key={axis.name} className="space-y-2">
+                  <legend className="mb-1 text-sm font-semibold uppercase tracking-wide text-muted">
+                    {axis.name}
+                  </legend>
+                  <div className="flex flex-wrap gap-2">
+                    {axis.values.map((value) => {
+                      const state = optionState(product.variants, axis.name, value);
+                      const active = selected?.axisValues[axis.name] === value;
+                      return (
+                        <button
+                          key={value}
+                          type="button"
+                          aria-pressed={active}
+                          disabled={state.disabled}
+                          onClick={() => {
+                            setVariantId(
+                              chooseAxisValue(product.variants, selected, axis.name, value)?.id ??
+                                null,
+                            );
+                            setActiveImage(0);
+                          }}
+                          className={`rounded-card border px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-40 ${
+                            active ? 'border-ink bg-paper' : 'border-line bg-paper'
+                          }`}
+                        >
+                          {state.disabled ? `${value} — ${state.reason}` : value}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+              ))}
+            </div>
+          )}
 
           <div className="space-y-2">
             <Button

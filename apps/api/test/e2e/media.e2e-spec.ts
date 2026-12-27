@@ -215,8 +215,8 @@ describe('Этап 2.3: загрузка файлов и галерея това
 
     const card = await request(server)
       .get(`/api/shops/${shop1.slug}/products/pled-media${suffix}`)
-      .expect(404);
-    expect(card.body.code).toBe('PRODUCT_NOT_FOUND');
+      .expect(410);
+    expect(card.body.code).toBe('PRODUCT_GONE');
 
     // Публикация не должна ломать проекцию галереи.
     await seller1.post(`/api/seller/products/${productId}/publish`).expect(201);

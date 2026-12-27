@@ -52,6 +52,12 @@ const variantSchema = z.object({
   /** `null` — изготовление на заказ (безлимит). */
   stockQty: z.number().int().min(0).max(1_000_000).nullable().default(null),
   attributes: z.record(z.string().max(40), z.string().max(80)).default({}),
+  /** Оси варианта (этап 2.4): форму и лимиты проверяет домен `variant-axes`. */
+  axisValues: z.record(z.string().max(40), z.string().max(60)).default({}),
+  /** SKU бренда: `null`/пусто — не задан. */
+  sku: z.string().max(40).nullable().optional(),
+  /** Фото варианта — файл `media` из галереи товара. */
+  imageMediaId: z.uuid().nullable().optional(),
   isDefault: z.boolean().optional(),
   leadTimeDays: z.number().int().min(0).max(60).nullable().optional(),
 });
@@ -152,6 +158,12 @@ const updateVariantSchema = z.object({
   /** Опущено — остаток не меняется; `null` — безлимит (MTO). */
   stockQty: z.number().int().min(0).max(1_000_000).nullable().optional(),
   attributes: z.record(z.string().max(40), z.string().max(80)).default({}),
+  /** Оси варианта (этап 2.4): форму и лимиты проверяет домен `variant-axes`. */
+  axisValues: z.record(z.string().max(40), z.string().max(60)).default({}),
+  /** SKU бренда: `null`/пусто — не задан. */
+  sku: z.string().max(40).nullable().optional(),
+  /** Фото варианта — файл `media` из галереи товара. */
+  imageMediaId: z.uuid().nullable().optional(),
   isDefault: z.boolean().optional(),
   leadTimeDays: z.number().int().min(0).max(60).nullable().optional(),
 });

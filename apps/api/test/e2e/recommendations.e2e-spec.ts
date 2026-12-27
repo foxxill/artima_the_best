@@ -99,6 +99,7 @@ async function createProduct(
   const variant = await prisma.productVariant.create({
     data: {
       productId: product.id,
+      shopId,
       title: 'Основной',
       priceMinor,
       stockQty,

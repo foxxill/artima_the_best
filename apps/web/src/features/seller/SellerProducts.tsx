@@ -22,6 +22,7 @@ import {
   useAdjustStock,
   useArchiveProduct,
   useBulkUpdateProducts,
+  useDeleteProduct,
   useDuplicateProduct,
   usePublishProduct,
   useRestoreProduct,
@@ -36,6 +37,7 @@ export function SellerProducts({ shopSlug }: { shopSlug: string }) {
   const unpublish = useUnpublishProduct();
   const archive = useArchiveProduct();
   const restore = useRestoreProduct();
+  const remove = useDeleteProduct();
   const visibility = useSetProductVisibility();
   const bulk = useBulkUpdateProducts();
   const duplicate = useDuplicateProduct();
@@ -45,6 +47,8 @@ export function SellerProducts({ shopSlug }: { shopSlug: string }) {
   const categoryOptions = useMemo(() => flattenCategories(categories.data ?? []), [categories.data]);
   const [actionError, setActionError] = useState<unknown>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  /** Черновик, для которого удаление подтверждается вторым нажатием (этап 2.5). */
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<readonly string[]>([]);
   const [bulkError, setBulkError] = useState<unknown>(null);
   const [bulkFailures, setBulkFailures] = useState<
@@ -55,6 +59,7 @@ export function SellerProducts({ shopSlug }: { shopSlug: string }) {
     unpublish.isPending ||
     archive.isPending ||
     restore.isPending ||
+    remove.isPending ||
     visibility.isPending ||
     bulk.isPending ||
     duplicate.isPending;
@@ -111,6 +116,18 @@ export function SellerProducts({ shopSlug }: { shopSlug: string }) {
       const copy = await duplicate.mutateAsync(productId);
       toast.success(`Копия «${copy.title}» создана черновиком`);
       setActionError(null);
+    } catch (error) {
+      setActionError(error);
+    }
+  }
+
+  /** Удаление черновика (этап 2.5): товар с заказами вернёт `409 PRODUCT_HAS_ORDERS`. */
+  async function removeProduct(productId: string) {
+    try {
+      await remove.mutateAsync(productId);
+      setConfirmDeleteId(null);
+      setActionError(null);
+      toast.success('Черновик удалён');
     } catch (error) {
       setActionError(error);
     }
@@ -262,6 +279,36 @@ export function SellerProducts({ shopSlug }: { shopSlug: string }) {
                 >
                   Копировать
                 </Button>
+                {product.status === 'DRAFT' ? (
+                  confirmDeleteId === product.id ? (
+                    <>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => void removeProduct(product.id)}
+                      >
+                        Удалить навсегда
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setConfirmDeleteId(null)}
+                      >
+                        Отмена
+                      </Button>
+                    </>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => setConfirmDeleteId(product.id)}
+                    >
+                      Удалить
+                    </Button>
+                  )
+                ) : null}
                 <Button
                   variant="outline"
                   size="sm"

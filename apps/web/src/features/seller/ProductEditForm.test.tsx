@@ -98,8 +98,13 @@ const product: SellerProduct = {
     {
       id: 'v1',
       productId: 'p1',
+      shopId: 's1',
       title: 'Серый',
       attributes: { цвет: 'серый' },
+      axisValues: {},
+      sku: null,
+      imageMediaId: null,
+      imageUrl: null,
       priceMinor: 450_000,
       stockQty: 3,
       reservedQty: 0,
@@ -289,5 +294,53 @@ describe('ProductEditForm', () => {
 
     expect(await screen.findByText('Предзаказ: укажите дату отправки')).toBeInTheDocument();
     expect(updateProductMock).not.toHaveBeenCalled();
+  });
+
+  it('показывает оси и SKU варианта и отправляет их в PATCH', async () => {
+    renderForm({
+      ...product,
+      variants: [
+        {
+          id: 'v1',
+          productId: 'p1',
+          shopId: 's1',
+          title: 'Серый',
+          attributes: { цвет: 'серый' },
+          axisValues: { Цвет: 'Серый' },
+          sku: 'SKU-1',
+          imageMediaId: null,
+          imageUrl: null,
+          priceMinor: 450_000,
+          stockQty: 3,
+          reservedQty: 0,
+          version: 1,
+          isDefault: true,
+          isActive: true,
+          leadTimeDays: null,
+        },
+      ],
+    });
+    await screen.findByRole('option', { name: 'Пледы' });
+
+    expect(screen.getByLabelText('Название оси 1')).toHaveValue('Цвет');
+    expect(screen.getByLabelText('Значения оси 1')).toHaveValue('Серый');
+    expect(screen.getByLabelText('SKU варианта 1')).toHaveValue('SKU-1');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+
+    await waitFor(() => expect(updateProductMock).toHaveBeenCalledTimes(1));
+    expect(updateProductMock).toHaveBeenCalledWith(
+      'p1',
+      expect.objectContaining({
+        variants: [
+          expect.objectContaining({
+            id: 'v1',
+            axisValues: { Цвет: 'Серый' },
+            sku: 'SKU-1',
+            imageMediaId: null,
+          }),
+        ],
+      }),
+    );
   });
 });

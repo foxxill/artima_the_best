@@ -8,6 +8,8 @@ export const HTTP_STATUS = {
   forbidden: 403,
   notFound: 404,
   conflict: 409,
+  /** Ресурс существует, но больше не доступен: `SYS-02`, `410 PRODUCT_GONE` (этап 2.5). */
+  gone: 410,
   precondition: 412,
 } as const;
 
@@ -46,6 +48,11 @@ export class DomainError extends Error {
 
   static conflict(code: string, message: string, meta?: Record<string, unknown>): DomainError {
     return new DomainError(code, message, meta, HTTP_STATUS.conflict);
+  }
+
+  /** Ресурс есть, но недоступен (`410 PRODUCT_GONE`, этап 2.5). */
+  static gone(code: string, message: string, meta?: Record<string, unknown>): DomainError {
+    return new DomainError(code, message, meta, HTTP_STATUS.gone);
   }
 
   static precondition(code: string, message: string, meta?: Record<string, unknown>): DomainError {

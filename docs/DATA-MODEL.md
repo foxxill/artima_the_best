@@ -32,6 +32,15 @@
 - межмодульные ссылки — `String` id без `@relation`; runtime-SQL не читает чужие схемы,
   владелец данных отдаёт снимок публичным портом (`SearchProjection.apply`, `syncProductMedia`);
 - `Product.priceFromMinor` — минимум по активным вариантам, пересчитывается при правке;
+- `ProductVariant.axisValues` (этап 2.4) — JSON-объект осей (`{ "Цвет": "Белый" }`, не больше
+  трёх осей, один набор осей на товар — проверяет домен `variant-axes`), CHECK
+  `ProductVariant_axis_values_chk`; активная комбинация осей уникальна — частичный уникальный
+  индекс `ProductVariant_axes_active_uq` по `(productId, (axisValues::text)) WHERE isActive AND
+  axisValues <> '{}'`;
+- `ProductVariant.sku` (этап 2.4) — артикул бренда, уникален в бренде: `@@unique([shopId, sku])`
+  (`shopId` — копия `Product.shopId`, заполняется миграцией и репозиторием); `NULL` не конфликтуют;
+- `ProductVariant.imageMediaId` (этап 2.4) — фото варианта: файл `media` из галереи товара;
+  правка галереи без этого файла обнуляет ссылку;
 - `Product.scheduledPublishAt` — только для `DRAFT` и только у `ACTIVE`-бренда: дату снимают
   ручная публикация и любая смена статуса; индекс `(status, scheduledPublishAt)` — очередь
   `ProductPublishWorker`, публичное API поле не отдаёт;
@@ -55,6 +64,14 @@
   `scope = 'PRODUCT'` и `policyVersion`; `catalog.ModerationReason` — словарь причин
   (`code` уникален, `field` — поле карточки или `NULL` у общей причины), базовый набор
   заводит миграция `moderation_queue`, админки словаря пока нет;
+- Жизненный цикл товара (этап 2.5, схема не менялась): удаляется только `DRAFT` без заказов
+  (`409 PRODUCT_HAS_ORDERS` проверяет `orders.OrderItem` через kernel-порт `ProductOrdersPort`);
+  вместе с черновиком каскадом уходят варианты, галерея, значения характеристик и события
+  модерации, а ручные `StockMovement` удаляются явно (`variant` — `onDelete: Restrict`).
+  Проданный единственный экземпляр (`ONE_OF_A_KIND` без доступного остатка) архивируется в
+  транзакции оплаты (`PUBLISHED → ARCHIVED`, `scheduledPublishAt = NULL`); архивная страница
+  `PUB-30` доступна для `ARCHIVED` + `publishedAt != null` + `moderationHiddenAt IS NULL`,
+  признак «продано» — `salesCount > 0`;
 - `catalog.BannedWord` (этап 2.2) — словарь запрещённых слов автопроверки: `word` уникален и
   хранится в нижнем регистре, сравнение — по вхождению без учёта регистра и `ё`; словарь
   наполняет миграция `listing_quality_reviews`, админки пока нет; `isActive = false` выключает

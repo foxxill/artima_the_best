@@ -207,8 +207,8 @@ describe('Этап 2: каталог, листинг, публикация', () 
 
     const card = await request(server)
       .get(`/api/shops/${shop1.slug}/products/pled-a`)
-      .expect(404);
-    expect(card.body.code).toBe('PRODUCT_NOT_FOUND');
+      .expect(410);
+    expect(card.body.code).toBe('PRODUCT_GONE');
   });
 
   it('публикация делает товар видимым в карточке и листинге', async () => {
@@ -250,8 +250,8 @@ describe('Этап 2: каталог, листинг, публикация', () 
     );
     const hiddenCard = await request(server)
       .get(`/api/shops/${shop1.slug}/products/pled-life`)
-      .expect(404);
-    expect(hiddenCard.body.code).toBe('PRODUCT_NOT_FOUND');
+      .expect(410);
+    expect(hiddenCard.body.code).toBe('PRODUCT_GONE');
 
     const archived = await seller1.post(`/api/seller/products/${id}/archive`).expect(201);
     expect(archived.body.status).toBe('ARCHIVED');
@@ -270,7 +270,7 @@ describe('Этап 2: каталог, листинг, публикация', () 
       .send({ isHidden: true })
       .expect(200);
     expect(hidden.body.isHidden).toBe(true);
-    await request(server).get(`/api/shops/${shop1.slug}/products/pled-life`).expect(404);
+    await request(server).get(`/api/shops/${shop1.slug}/products/pled-life`).expect(410);
 
     const visible = await seller1
       .patch(`/api/seller/products/${id}/visibility`)

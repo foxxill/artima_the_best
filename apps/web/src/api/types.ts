@@ -417,6 +417,12 @@ export interface ProductCardVariant {
   readonly id: string;
   readonly title: string;
   readonly attributes: Readonly<Record<string, string>>;
+  /** Оси варианта (этап 2.4): `{ "Цвет": "Белый" }`; пусто — вариант без осей. */
+  readonly axisValues: Readonly<Record<string, string>>;
+  /** Артикул бренда (этап 2.4). */
+  readonly sku: string | null;
+  /** Фото варианта (этап 2.4): первым в галерее, `null` — своего фото нет. */
+  readonly imageUrl: string | null;
   readonly priceMinor: number;
   readonly stockQty: number | null;
   readonly availableQty: number | null;
@@ -456,11 +462,50 @@ export interface ProductCard {
 
 export type ProductStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
 
+/** `details` ошибки `410 PRODUCT_GONE` (этап 2.5, `SYS-02`). */
+export interface ProductGoneDetails {
+  readonly productId: string;
+  readonly reason: 'ARCHIVED' | 'UNAVAILABLE';
+  /** Ссылка на архивную страницу: только у архивного товара с витрины. */
+  readonly archiveUrl?: string;
+  readonly shop?: { readonly slug: string; readonly name: string };
+}
+
+/** Архивная страница (`PUB-30`, этап 2.5): проданный или снятый с продажи товар. */
+export interface ArchiveCard {
+  readonly id: string;
+  readonly slug: string;
+  readonly title: string;
+  readonly description: string;
+  readonly materials: readonly string[];
+  readonly imageUrls: readonly string[];
+  readonly priceFromMinor: number;
+  readonly sold: boolean;
+  readonly archivePath: string;
+  readonly category: { readonly slug: string; readonly name: string };
+  /** Бренд: только активный и не скрытый, иначе `null`. */
+  readonly shop: {
+    readonly id: string;
+    readonly slug: string;
+    readonly name: string;
+    readonly logoUrl: string | null;
+  } | null;
+}
+
 export interface SellerVariant {
   readonly id: string;
   readonly productId: string;
+  readonly shopId: string;
   readonly title: string;
   readonly attributes: Readonly<Record<string, string>>;
+  /** Оси варианта (этап 2.4): `{ "Цвет": "Белый" }`; пусто — вариант без осей. */
+  readonly axisValues: Readonly<Record<string, string>>;
+  /** Артикул бренда (этап 2.4): уникален в пределах бренда. */
+  readonly sku: string | null;
+  /** Фото варианта (этап 2.4): файл `media` из галереи товара. */
+  readonly imageMediaId: string | null;
+  /** URL фото варианта (этап 2.4). */
+  readonly imageUrl: string | null;
   readonly priceMinor: number;
   readonly stockQty: number | null;
   readonly reservedQty: number;
@@ -544,6 +589,12 @@ export interface CreateProductInput {
     readonly priceMinor: number;
     readonly stockQty: number | null;
     readonly attributes?: Readonly<Record<string, string>>;
+    /** Оси варианта (этап 2.4): `{ "Цвет": "Белый" }`. */
+    readonly axisValues?: Readonly<Record<string, string>>;
+    /** SKU бренда (этап 2.4): `null` — не задан. */
+    readonly sku?: string | null;
+    /** Фото варианта (этап 2.4): файл `media` из галереи товара. */
+    readonly imageMediaId?: string | null;
     readonly isDefault?: boolean;
     readonly leadTimeDays?: number | null;
   }>;
@@ -555,6 +606,12 @@ export interface UpdateProductVariantInput {
   readonly priceMinor: number;
   readonly stockQty?: number | null;
   readonly attributes?: Readonly<Record<string, string>>;
+  /** Оси варианта (этап 2.4): `{ "Цвет": "Белый" }`. */
+  readonly axisValues?: Readonly<Record<string, string>>;
+  /** SKU бренда (этап 2.4): `null` — не задан. */
+  readonly sku?: string | null;
+  /** Фото варианта (этап 2.4): файл `media` из галереи товара. */
+  readonly imageMediaId?: string | null;
   readonly isDefault?: boolean;
   readonly leadTimeDays?: number | null;
 }

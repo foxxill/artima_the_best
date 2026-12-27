@@ -399,6 +399,11 @@ export class PrismaOrderRepository extends OrderRepository {
   }
 
 
+  async hasOrdersForProduct(productId: string): Promise<boolean> {
+    const count = await this.prisma.orderItem.count({ where: { productId } });
+    return count > 0;
+  }
+
   async deleteOrphanCheckoutsBefore(before: Date, limit: number): Promise<number> {
     // `Order.checkoutId` — `onDelete: Restrict`, поэтому чистим только checkout без заказов.
     return this.prisma.$executeRaw`

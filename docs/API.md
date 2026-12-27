@@ -19,7 +19,8 @@
 
 `requestId` — из `x-request-id` или сгенерирован сервером. `422` — валидация (zod),
 `400` — пустой поисковый запрос, `401/403` — вход/роль/CSRF, `404` — ресурс не найден или
-чужой, `409` — конфликт, `412` — недопустимый переход, `413` — файл больше лимита,
+чужой, `409` — конфликт, `410` — ресурс больше не доступен (`PRODUCT_GONE`, этап 2.5),
+`412` — недопустимый переход, `413` — файл больше лимита,
 `429` — превышен лимит запросов (`RATE_LIMITED`, заголовок `Retry-After`),
 `503` — медиа недоступно. Полный реестр кодов — раздел «Реестр кодов ошибок» ниже.
 
@@ -63,7 +64,8 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 |---|---|---|
 | `GET` | `/api/categories` | дерево активных категорий; скрытые разделы (`isActive = false`) и их поддерево не отдаются |
 | `GET` | `/api/products` | `category`, `shop`, `tags` (CSV, ≤5, OR), `attr[<код>]` (этап 1.3), `sort=new\|price_asc\|price_desc`, `minPriceMinor`, `maxPriceMinor`, `inStock`, `cursor`, `limit ≤ 48` |
-| `GET` | `/api/shops/:shopSlug/products/:slug` | карточка; публичная, `OptionalAuthGuard` пишет `VIEW`; `attributes[]` — разрешённые характеристики (этап 1.4) |
+| `GET` | `/api/shops/:shopSlug/products/:slug` | карточка; публичная, `OptionalAuthGuard` пишет `VIEW`; `attributes[]` — разрешённые характеристики (этап 1.4); `variants[]` — оси, SKU и фото варианта (этап 2.4); недоступный товар — `410 PRODUCT_GONE` (этап 2.5) |
+| `GET` | `/api/archive/:id` | архивная страница `PUB-30` (этап 2.5): проданный или снятый с продажи товар; публичная |
 | `GET` | `/api/products/:productId/similar` | «похожие» по сохранённому вектору, `limit ≤ 24` (6) |
 | `GET` | `/api/search` | `q`, `category`, `minPriceMinor`, `maxPriceMinor`, `inStock`, `limit ≤ 48`; пустой `q` → `400` |
 | `GET` | `/api/recommendations` | только для вошедшего; до 12 товаров; `degraded: true` — популярное |
@@ -131,6 +133,21 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 Редактор бренда получает сырые значения (slug'и опций) из seller-API (`SellerProduct.attributes`)
 и подсказки об обязательности из `GET /api/taxonomy` — там же живые определения категории.
 
+### Варианты в карточке товара (этап 2.4)
+
+`variants[]` карточки (`GET /api/shops/:shopSlug/products/:slug`) дополнительно отдаёт:
+
+| Поле | Примечание |
+|---|---|
+| `axisValues` | оси варианта: `{ "Цвет": "Белый", "Размер": "S" }`; `{}` — вариант без осей |
+| `sku` | артикул бренда или `null` |
+| `imageUrl` | фото варианта (файл `media` из галереи товара) или `null`; витрина ставит его первым в галерее |
+
+Оси — общая структура товара: либо у всех вариантов пусто, либо у всех один и тот же набор
+осей (не больше трёх), а комбинации значений не повторяются. Витрина строит из осей выбор
+значений; значение, у которого все варианты недоступны (`availableQty = 0`), неактивно с
+причиной «нет в наличии».
+
 ### Наличие и сроки (этап 2.1)
 
 Карточка отдаёт `availability` — сводку, рассчитанную сервером:
@@ -149,6 +166,41 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 Поиск — top-N по косинусу без пагинации, ответ `{ items, degraded }`. При недоступном AI
 выдача строится по FTS и помечается `degraded: true`. `score` в FTS — `ts_rank_cd`,
 в векторном поиске — косинус; UI его не показывает.
+
+### Недоступный товар и архивная страница (этап 2.5)
+
+`GET /api/shops/:shopSlug/products/:slug` отвечает `410 PRODUCT_GONE`, если товар есть, но
+недоступен: черновик, скрыт брендом (`isHidden`), скрыт модератором или в архиве. Неизвестный
+товар и скрытая ветка категорий — по-прежнему `404 PRODUCT_NOT_FOUND`.
+
+```json
+{ "code": "PRODUCT_GONE", "message": "Товар больше не продаётся",
+  "details": { "productId": "…", "reason": "ARCHIVED",
+               "archiveUrl": "/archive/pled-krupnoy-vyazki-0193…",
+               "shop": { "slug": "anna-shop", "name": "Мастерская Анны" } } }
+```
+
+| Поле `details` | Примечание |
+|---|---|
+| `productId` | id товара: витрина запрашивает по нему похожие (`GET /api/products/:id/similar`) |
+| `reason` | `ARCHIVED` — товар в архиве и был на витрине; `UNAVAILABLE` — черновик, скрыт или скрыт модератором |
+| `archiveUrl` | только при `ARCHIVED`: `/archive/{slug}-{id}` |
+| `shop` | активный и не скрытый бренд товара |
+
+`GET /api/archive/:id` — архивная страница (`PUB-30`): только `ARCHIVED` + `publishedAt != null`
++ не скрыт модератором, иначе `404 PRODUCT_NOT_FOUND`.
+
+| Поле | Примечание |
+|---|---|
+| `id`, `slug`, `title`, `description`, `materials`, `imageUrls`, `priceFromMinor` | карточка товара |
+| `sold` | `salesCount > 0`: экземпляр продан |
+| `archivePath` | `/archive/{slug}-{id}` |
+| `category` | `{ slug, name }` |
+| `shop` | `{ id, slug, name, logoUrl }` активного и не скрытого бренда, иначе `null` |
+
+Единственный экземпляр (`ONE_OF_A_KIND`) после оплаты заказа уходит в архив автоматически
+(`PUBLISHED → ARCHIVED` в транзакции оплаты) и получает архивную страницу с `sold: true`.
+Похожие товары для архивной страницы отдаёт `GET /api/products/:id/similar`.
 
 ## Таксономия (этап 1.2 программы)
 
@@ -360,6 +412,7 @@ portfolioUrls, productionDescription, returnPolicy, rightsConfirmed: true }`; И
 | `POST` | `/api/seller/products/:id/unpublish` | `PUBLISHED → DRAFT` |
 | `POST` | `/api/seller/products/:id/archive` | `DRAFT/PUBLISHED → ARCHIVED` |
 | `POST` | `/api/seller/products/:id/restore` | `ARCHIVED → DRAFT` |
+| `DELETE` | `/api/seller/products/:id` | `204`; удаление черновика (этап 2.5): только `DRAFT`, товар с заказами — `409 PRODUCT_HAS_ORDERS` |
 | `PATCH` | `/api/seller/products/:id/visibility` | `{ isHidden: boolean }`; товар остаётся в статусе |
 | `PATCH` | `/api/seller/products/:id/variants/:variantId/stock` | остаток или `null` (безлимит) |
 | `POST` | `/api/seller/products/bulk` | `200`; массовые действия (этап 6 «Кабинеты v1»): `{ productIds (1–50), patch? \| action? }`; ответ `{ updated, failed }` |
@@ -436,6 +489,19 @@ ISO-8601 в будущем и не дальше 90 дней (`422 VALIDATION_ERR
 файлы, `imageUrls` — внешние ссылки), поэтому кабинет бренда всегда присылает оба массива, чтобы
 не потерять привязки.
 
+Варианты (этап 2.4 программы): у варианта появились `axisValues`, `sku` и `imageMediaId`.
+
+- `axisValues` — оси варианта: `{ "Цвет": "Белый", "Размер": "S" }`, не больше трёх осей; набор
+  осей один на товар (у всех вариантов пусто или у всех одинаковые ключи), комбинации значений
+  не повторяются — иначе `422 VARIANT_CONFLICT`; форма осей (имя 1–40, значение 1–60) — `422 VALIDATION_ERROR`;
+- `sku` — артикул бренда, уникален в пределах бренда (`409 VARIANT_SKU_TAKEN`), пусто/`null` — не задан;
+- `imageMediaId` — фото варианта: файл `media` из галереи товара (`422 VARIANT_IMAGE_INVALID`,
+  если файла в галерее нет; одно фото у двух вариантов — `422 VARIANT_CONFLICT`); удаление файла
+  из галереи снимает привязку;
+- `PATCH` — полная замена набора вариантов (как и раньше): отсутствующие деактивируются;
+- ответы seller-товара дополнительно отдают `imageUrl` у варианта; `duplicate` копирует оси и
+  фото, но не SKU (он уникален в бренде).
+
 Характеристики (этап 1.2 программы): `attributes` — объект «код определения → значение».
 Ключи — коды активных определений категории товара (свои и унаследованные по `includeDescendants`;
 ближайшее к товару определение перекрывает предка). Форма значения зависит от типа: `SELECT` —
@@ -470,6 +536,16 @@ slug опции строкой, `MULTISELECT` — массив slug'ов, `NUMBE
 - публикация проверяет режим заново: прошедшая дата предзаказа → `422 AVAILABILITY_INVALID`,
   отложенная публикация в этом случае ждёт и сохраняет дату;
 - `PATCH` без полей режима их не меняет; `duplicate` копирует режим, но номер экземпляра не клонирует.
+
+Удаление и архив (этап 2.5 программы): `DELETE /api/seller/products/:id` удаляет только
+черновик (`204`). Опубликованный и архивный товар не удаляются — `412 INVALID_STATUS_TRANSITION`
+(«перенесите в архив»); черновик, у которого есть позиции в заказах (в том числе отменённых),
+— `409 PRODUCT_HAS_ORDERS`. Вместе с черновиком уходят варианты, галерея, значения
+характеристик, события модерации и ручные движения остатка; проекция поиска и привязка файлов
+`media` освобождаются после коммита. Проданный единственный экземпляр (`ONE_OF_A_KIND`)
+архивируется автоматически в транзакции оплаты заказа и получает публичную архивную страницу
+(`GET /api/archive/:id`); отмена оплаченного заказа автоархив не откатывает — бренд
+восстанавливает товар через `restore`.
 
 ## Админка (роли команды)
 
@@ -673,7 +749,9 @@ ATTRIBUTE_DEFINITION_NOT_FOUND` / `ATTRIBUTE_OPTION_NOT_FOUND`.
 `ACCOUNT_DELETED`,
 `EMAIL_TAKEN`, `INVALID_CREDENTIALS`,
 `SHOP_NOT_FOUND`, `SHOP_NOT_ACTIVE`, `SHOP_ALREADY_EXISTS`, `SLUG_TAKEN`,
-`PRODUCT_NOT_FOUND`, `PRODUCT_SLUG_TAKEN`, `VARIANT_NOT_FOUND`, `VARIANT_CONFLICT`,
+`PRODUCT_NOT_FOUND`, `PRODUCT_SLUG_TAKEN`, `PRODUCT_GONE`, `PRODUCT_HAS_ORDERS`,
+`VARIANT_NOT_FOUND`, `VARIANT_CONFLICT`,
+`VARIANT_SKU_TAKEN`, `VARIANT_IMAGE_INVALID`,
 `CATEGORY_NOT_FOUND`, `CATEGORY_CYCLE`, `CATEGORY_NOT_EMPTY`,
 `ATTRIBUTE_REQUIRED`, `ATTRIBUTE_VALUE_INVALID`, `ATTRIBUTE_DEFINITION_INVALID`,
 `ATTRIBUTE_DEFINITION_NOT_FOUND`, `ATTRIBUTE_OPTION_NOT_FOUND`, `ATTRIBUTE_CODE_TAKEN`,
@@ -702,6 +780,13 @@ ATTRIBUTE_DEFINITION_NOT_FOUND` / `ATTRIBUTE_OPTION_NOT_FOUND`.
 
 Пояснения к отдельным кодам:
 
+- `410 PRODUCT_GONE` — товар есть, но недоступен: черновик, скрыт брендом или модератором, в
+  архиве (`details`: `productId`, `reason`, `archiveUrl?`, `shop`); `409 PRODUCT_HAS_ORDERS` —
+  удаление черновика, у которого есть заказы (этап 2.5);
+- `VARIANT_CONFLICT` — два статуса: `409` — fallback БД при дубле названия варианта или втором
+  варианте по умолчанию; `422` — дубль комбинации осей, разный набор осей у вариантов или одно
+  фото у двух вариантов (этап 2.4). `409 VARIANT_SKU_TAKEN` — SKU уже занят в бренде;
+  `422 VARIANT_IMAGE_INVALID` — фото варианта не из галереи товара;
 - `CATEGORY_NOT_FOUND` бывает `404` в фильтре листинга, в теле создания товара и в админке
   категорий; `409 CATEGORY_CYCLE` — перенос категории в себя или своего потомка;
   `409 CATEGORY_NOT_EMPTY` — удаление категории с товарами или подкатегориями;

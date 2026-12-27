@@ -7,7 +7,7 @@ import { HealthModule } from './modules/health/index.js';
 import { IdentityModule } from './modules/identity/index.js';
 import { MediaModule } from './modules/media/index.js';
 import { NotificationsModule } from './modules/notifications/index.js';
-import { OrdersModule } from './modules/orders/index.js';
+import { OrdersModule, OrdersPortsModule } from './modules/orders/index.js';
 import { PaymentsModule } from './modules/payments/index.js';
 import { ReviewsModule } from './modules/reviews/index.js';
 import { SearchModule } from './modules/search/index.js';
@@ -30,6 +30,7 @@ import { AppConfigModule } from './shared/kernel/config/index.js';
     CartModule,
     PaymentsModule,
     OrdersModule,
+    OrdersPortsModule,
     EditorialModule,
     CommunityModule,
     ReviewsModule,

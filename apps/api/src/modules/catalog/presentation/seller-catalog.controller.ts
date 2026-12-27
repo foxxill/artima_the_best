@@ -140,6 +140,16 @@ export class SellerCatalogController {
     return this.seller.restoreProduct(principal.userId, id);
   }
 
+  /** Удаление черновика (этап 2.5): `204`; товар с заказами — `409 PRODUCT_HAS_ORDERS`. */
+  @Delete(':id')
+  @HttpCode(204)
+  async remove(
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Param('id') id: string,
+  ): Promise<void> {
+    await this.seller.deleteProduct(principal.userId, id);
+  }
+
   @Patch(':id/visibility')
   visibility(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,

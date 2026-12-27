@@ -210,8 +210,17 @@ model ProductImage {
 model ProductVariant {
   id           String   @id @default(uuid(7))
   productId    String
+  /// Бренд товара (этап 2.4): копия `Product.shopId` — нужна для уникальности `sku` в бренде.
+  shopId       String
   title        String
   attributes   Json     @default("{}")
+  /// Оси варианта (этап 2.4): `{ "Цвет": "Белый", "Размер": "130×170" }`; не больше 3 осей,
+  /// один набор осей на товар. Форму и уникальность комбинаций проверяет домен `variant-axes`.
+  axisValues   Json     @default("{}")
+  /// Артикул бренда (этап 2.4): уникален в пределах бренда, `NULL` — не задан.
+  sku          String?
+  /// Фото варианта (этап 2.4): файл `media` из галереи товара.
+  imageMediaId String?
   priceMinor   Int
   /// null = безлимит (изготовление на заказ)
   stockQty     Int?
@@ -228,6 +237,7 @@ model ProductVariant {
   movements    StockMovement[]
 
   @@unique([productId, title])
+  @@unique([shopId, sku])
   @@index([productId, isActive])
   @@schema("catalog")
 }

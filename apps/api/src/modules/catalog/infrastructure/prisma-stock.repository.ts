@@ -14,8 +14,12 @@ const RESERVED_RANGE_CONSTRAINT = 'ProductVariant_reservedQty_range_chk';
 interface VariantRow {
   id: string;
   productId: string;
+  shopId: string;
   title: string;
   attributes: unknown;
+  axisValues: unknown;
+  sku: string | null;
+  imageMediaId: string | null;
   priceMinor: number;
   stockQty: number | null;
   reservedQty: number;
@@ -379,8 +383,12 @@ function toVariant(row: VariantRow): ProductVariant {
   return {
     id: row.id,
     productId: row.productId,
+    shopId: row.shopId,
     title: row.title,
     attributes: (row.attributes ?? {}) as Record<string, string>,
+    axisValues: (row.axisValues ?? {}) as Record<string, string>,
+    sku: row.sku,
+    imageMediaId: row.imageMediaId,
     priceMinor: row.priceMinor,
     stockQty: row.stockQty,
     reservedQty: row.reservedQty,

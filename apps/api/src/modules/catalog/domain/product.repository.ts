@@ -18,6 +18,12 @@ import type {
 export interface CreateVariantData {
   readonly title: string;
   readonly attributes: Readonly<Record<string, string>>;
+  /** Оси варианта (этап 2.4): `{ "Цвет": "Белый" }`; пусто — вариант без осей. */
+  readonly axisValues: Readonly<Record<string, string>>;
+  /** Артикул бренда (этап 2.4): уникален в пределах бренда, `null` — не задан. */
+  readonly sku: string | null;
+  /** Фото варианта (этап 2.4): файл `media` из галереи товара. */
+  readonly imageMediaId: string | null;
   readonly priceMinor: number;
   readonly stockQty: number | null;
   readonly isDefault: boolean;
@@ -109,6 +115,12 @@ export interface SyncVariantData {
   readonly id?: string;
   readonly title: string;
   readonly attributes: Readonly<Record<string, string>>;
+  /** Оси варианта (этап 2.4): `{ "Цвет": "Белый" }`; пусто — вариант без осей. */
+  readonly axisValues: Readonly<Record<string, string>>;
+  /** Артикул бренда (этап 2.4): уникален в пределах бренда, `null` — не задан. */
+  readonly sku: string | null;
+  /** Фото варианта (этап 2.4): файл `media` из галереи товара. */
+  readonly imageMediaId: string | null;
   readonly priceMinor: number;
   readonly stockQty?: number | null;
   readonly isDefault?: boolean;
@@ -202,6 +214,9 @@ export abstract class ProductRepository {
   abstract findByShopAndSlug(shopId: string, slug: string): Promise<ProductWithVariants | null>;
   abstract findByShopAndId(shopId: string, productId: string): Promise<ProductWithVariants | null>;
 
+  /** Товар по id без привязки к бренду: архивная страница `PUB-30` (этап 2.5). */
+  abstract findById(productId: string): Promise<ProductWithVariants | null>;
+
   /**
    * Источники галереи в порядке `position` (этап 6 «Кабинеты v1»): нужны копированию
    * товара, потому что `ProductWithVariants.imageMediaIds` не сохраняет порядок
@@ -242,6 +257,23 @@ export abstract class ProductRepository {
     status: ProductStatus,
     tx?: DbTransaction,
   ): Promise<ProductWithVariants | null>;
+
+  /**
+   * Удаление черновика (этап 2.5): вместе с товаром уходят варианты, галерея, значения
+   * характеристик и события модерации (каскад), а также ручные движения остатка.
+   * Заказов у такого товара нет — это проверяет сервис (`409 PRODUCT_HAS_ORDERS`).
+   * `false` — товара нет или он чужой.
+   */
+  abstract delete(shopId: string, productId: string, tx?: DbTransaction): Promise<boolean>;
+
+  /**
+   * Автоархив проданного единственного экземпляра (этап 2.5): `PUBLISHED` + `ONE_OF_A_KIND`
+   * без доступного остатка → `ARCHIVED`. Возвращает id архивированных товаров.
+   */
+  abstract archiveSoldOutOneOfAKind(
+    productIds: readonly string[],
+    tx?: DbTransaction,
+  ): Promise<readonly string[]>;
 
   /**
    * Отложенная публикация (этап 7 «Кабинеты v1»): ставит или снимает дату.

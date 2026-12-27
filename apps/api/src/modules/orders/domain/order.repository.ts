@@ -100,4 +100,10 @@ export abstract class OrderRepository {
 
   /** Maintenance: удаляет старые `Checkout` без заказов. Только схема `orders`. */
   abstract deleteOrphanCheckoutsBefore(before: Date, limit: number): Promise<number>;
+
+  /**
+   * Есть ли у товара хотя бы одна позиция в заказах (этап 2.5): такой товар не удаляется,
+   * а архивируется — `409 PRODUCT_HAS_ORDERS`. Отменённые заказы тоже считаются.
+   */
+  abstract hasOrdersForProduct(productId: string): Promise<boolean>;
 }

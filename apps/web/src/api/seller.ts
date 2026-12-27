@@ -85,6 +85,13 @@ export function restoreProduct(productId: string): Promise<SellerProduct> {
   });
 }
 
+/** Удаление черновика (этап 2.5): `204`; товар с заказами — `409 PRODUCT_HAS_ORDERS`. */
+export function deleteProduct(productId: string): Promise<void> {
+  return apiRequest<void>(`/seller/products/${encodeURIComponent(productId)}`, {
+    method: 'DELETE',
+  });
+}
+
 export function setProductVisibility(
   productId: string,
   isHidden: boolean,

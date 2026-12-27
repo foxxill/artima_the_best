@@ -54,8 +54,15 @@ const VISIBLE_CATEGORY_FILTER = Prisma.sql`AND NOT EXISTS (
 interface VariantRow {
   id: string;
   productId: string;
+  shopId: string;
   title: string;
   attributes: unknown;
+  /** Оси варианта (этап 2.4). */
+  axisValues: unknown;
+  /** Артикул бренда (этап 2.4). */
+  sku: string | null;
+  /** Фото варианта — файл `media` из галереи товара (этап 2.4). */
+  imageMediaId: string | null;
   priceMinor: number;
   stockQty: number | null;
   reservedQty: number;
@@ -330,6 +337,14 @@ export class PrismaProductRepository extends ProductRepository {
     return row ? toProduct(row) : null;
   }
 
+  async findById(productId: string): Promise<ProductWithVariants | null> {
+    const row = await this.prisma.product.findUnique({
+      where: { id: productId },
+      include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] }, images: { orderBy: { position: 'asc' }, select: { mediaId: true } } },
+    });
+    return row ? toProduct(row) : null;
+  }
+
   async findImages(productId: string): Promise<ProductImageSource[]> {
     const rows = await this.prisma.productImage.findMany({
       where: { productId },
@@ -428,8 +443,12 @@ export class PrismaProductRepository extends ProductRepository {
           priceFromMinor: data.priceFromMinor,
           variants: {
             create: data.variants.map((variant) => ({
+              shopId: data.shopId,
               title: variant.title,
               attributes: { ...variant.attributes },
+              axisValues: { ...variant.axisValues },
+              sku: variant.sku,
+              imageMediaId: variant.imageMediaId,
               priceMinor: variant.priceMinor,
               stockQty: variant.stockQty,
               isDefault: variant.isDefault,
@@ -449,6 +468,12 @@ export class PrismaProductRepository extends ProductRepository {
       if (isUniqueViolation(error)) {
         if (isUniqueViolationOn(error, 'slug')) {
           throw DomainError.conflict('PRODUCT_SLUG_TAKEN', 'Этот адрес товара уже занят');
+        }
+        if (isUniqueViolationOn(error, 'ProductVariant_shopId_sku_key')) {
+          throw DomainError.conflict('VARIANT_SKU_TAKEN', 'SKU уже занят в бренде');
+        }
+        if (isUniqueViolationOn(error, 'ProductVariant_axes_active_uq')) {
+          throw DomainError.validation('VARIANT_CONFLICT', 'Комбинация осей повторяется');
         }
         throw DomainError.conflict(
           'VARIANT_CONFLICT',
@@ -482,6 +507,19 @@ export class PrismaProductRepository extends ProductRepository {
             data: data.images.map((image) => ({ productId, ...toProductImageValues(image) })),
           });
         }
+      }
+
+      // Фото варианта ссылаются на файлы галереи: удалённые файлы освобождают варианты.
+      if (data.images) {
+        const nextMediaIds = data.images.flatMap((image) =>
+          image.mediaId === null ? [] : [image.mediaId],
+        );
+        await tx.productVariant.updateMany({
+          where: nextMediaIds.length > 0
+            ? { productId, imageMediaId: { not: null, notIn: nextMediaIds } }
+            : { productId, imageMediaId: { not: null } },
+          data: { imageMediaId: null },
+        });
       }
 
       if (data.attributes) {
@@ -576,6 +614,66 @@ export class PrismaProductRepository extends ProductRepository {
       include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] }, images: { orderBy: { position: 'asc' }, select: { mediaId: true } } },
     });
     return toProduct(row);
+  }
+
+  async delete(
+    shopId: string,
+    productId: string,
+    transaction?: DbTransaction,
+  ): Promise<boolean> {
+    const execute = async (tx: Prisma.TransactionClient): Promise<boolean> => {
+      const owned = await tx.product.findFirst({
+        where: { id: productId, shopId },
+        select: { id: true },
+      });
+      if (!owned) {
+        return false;
+      }
+      // `StockMovement.variant` — `onDelete: Restrict`: ручные правки остатка черновика
+      // уходят вместе с ним (заказов у такого товара нет — проверено сервисом).
+      await tx.stockMovement.deleteMany({ where: { variant: { productId } } });
+      await tx.product.delete({ where: { id: productId } });
+      return true;
+    };
+
+    return transaction
+      ? execute(asTransaction(transaction))
+      : this.prisma.$transaction(execute);
+  }
+
+  async archiveSoldOutOneOfAKind(
+    productIds: readonly string[],
+    transaction?: DbTransaction,
+  ): Promise<readonly string[]> {
+    if (productIds.length === 0) {
+      return [];
+    }
+    const execute = async (tx: Prisma.TransactionClient): Promise<readonly string[]> => {
+      // Условие то же, что у доменного `isSoldOutOneOfAKind`: единственный экземпляр
+      // без доступного остатка. `UPDATE` в транзакции оплаты — гонок с покупателем нет.
+      const rows = await tx.$queryRaw<{ id: string }[]>`
+        UPDATE "catalog"."Product" p
+           SET "status" = 'ARCHIVED'::"catalog"."ProductStatus",
+               "scheduledPublishAt" = NULL,
+               "updatedAt" = now()
+         WHERE p."id" IN (${Prisma.join([...productIds])})
+           AND p."status" = 'PUBLISHED'::"catalog"."ProductStatus"
+           AND p."availabilityMode" = 'ONE_OF_A_KIND'::"catalog"."AvailabilityMode"
+           AND NOT EXISTS (
+             SELECT 1
+               FROM "catalog"."ProductVariant" v
+              WHERE v."productId" = p."id"
+                AND v."isActive"
+                AND (v."stockQty" IS NULL OR v."stockQty" - v."reservedQty" > 0)
+           )
+        RETURNING p."id"
+      `;
+      return rows.map((row) => row.id);
+    };
+
+    return transaction
+      ? execute(asTransaction(transaction))
+      : this.prisma.$transaction(execute);
   }
 
   async setScheduledPublishAt(
@@ -845,9 +943,16 @@ export class PrismaProductRepository extends ProductRepository {
     const db = transaction ? asTransaction(transaction) : this.prisma;
 
     try {
+      const owner = await db.product.findUnique({
+        where: { id: productId },
+        select: { shopId: true },
+      });
+      if (!owner) {
+        throw DomainError.notFound('PRODUCT_NOT_FOUND', 'Товар не найден');
+      }
       const existing = await db.productVariant.findMany({
         where: { productId },
-        orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+        orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' } ],
       });
       const byId = new Map(existing.map((row) => [row.id, row]));
       const activeIds = new Set<string>();
@@ -863,6 +968,9 @@ export class PrismaProductRepository extends ProductRepository {
             data: {
               title: item.title,
               attributes: { ...item.attributes },
+              axisValues: { ...item.axisValues },
+              sku: item.sku,
+              imageMediaId: item.imageMediaId,
               priceMinor: item.priceMinor,
               ...(item.leadTimeDays !== undefined ? { leadTimeDays: item.leadTimeDays } : {}),
               isActive: true,
@@ -887,6 +995,9 @@ export class PrismaProductRepository extends ProductRepository {
             data: {
               title: item.title,
               attributes: { ...item.attributes },
+              axisValues: { ...item.axisValues },
+              sku: item.sku,
+              imageMediaId: item.imageMediaId,
               priceMinor: item.priceMinor,
               leadTimeDays: item.leadTimeDays ?? null,
               isActive: true,
@@ -900,8 +1011,12 @@ export class PrismaProductRepository extends ProductRepository {
         const created = await db.productVariant.create({
           data: {
             productId,
+            shopId: owner.shopId,
             title: item.title,
             attributes: { ...item.attributes },
+            axisValues: { ...item.axisValues },
+            sku: item.sku,
+            imageMediaId: item.imageMediaId,
             priceMinor: item.priceMinor,
             stockQty: item.stockQty ?? null,
             leadTimeDays: item.leadTimeDays ?? null,
@@ -933,6 +1048,12 @@ export class PrismaProductRepository extends ProductRepository {
       return rows.map(toVariant);
     } catch (error) {
       if (isUniqueViolation(error)) {
+        if (isUniqueViolationOn(error, 'ProductVariant_shopId_sku_key')) {
+          throw DomainError.conflict('VARIANT_SKU_TAKEN', 'SKU уже занят в бренде');
+        }
+        if (isUniqueViolationOn(error, 'ProductVariant_axes_active_uq')) {
+          throw DomainError.validation('VARIANT_CONFLICT', 'Комбинация осей повторяется');
+        }
         throw DomainError.conflict('VARIANT_CONFLICT', 'Варианты: повтор названия');
       }
       throw error;
@@ -1197,8 +1318,12 @@ function toVariant(row: VariantRow): ProductVariant {
   return {
     id: row.id,
     productId: row.productId,
+    shopId: row.shopId,
     title: row.title,
     attributes: (row.attributes ?? {}) as Record<string, string>,
+    axisValues: (row.axisValues ?? {}) as Record<string, string>,
+    sku: row.sku,
+    imageMediaId: row.imageMediaId,
     priceMinor: row.priceMinor,
     stockQty: row.stockQty,
     reservedQty: row.reservedQty,

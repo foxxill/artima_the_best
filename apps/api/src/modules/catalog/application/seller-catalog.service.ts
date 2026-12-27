@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { DomainError, isDomainError } from '../../../shared/kernel/errors/domain-error.js';
+import { ProductOrdersPort } from '../../../shared/kernel/orders/product-orders.port.js';
 import { UnitOfWork } from '../../../shared/kernel/persistence/unit-of-work.js';
 import { MediaService } from '../../media/index.js';
 import { SearchProjection } from '../../search/index.js';
@@ -8,6 +9,14 @@ import { ShopsService } from '../../shops/index.js';
 import { toSearchSnapshot } from './product-search-snapshot.js';
 import { ProductReviewService } from './product-review.service.js';
 import { assertAvailability, type AvailabilityFields, type AvailabilityVariant } from '../domain/availability.js';
+import {
+  assertUniqueVariantSkus,
+  assertVariantAxes,
+  assertVariantImages,
+  normalizeVariantAxes,
+  normalizeVariantSku,
+  variantImageUrl,
+} from '../domain/variant-axes.js';
 import { assertPublishAllowed, type ModerationFieldReasons } from '../domain/moderation-queue.js';
 import type { Category } from '../domain/category.entity.js';
 import { CategoryRepository } from '../domain/category.repository.js';
@@ -73,8 +82,15 @@ export interface BulkProductResult {
   readonly failed: readonly { readonly productId: string; readonly code: string }[];
 }
 
+/** Вариант в ответе кабинета: плюс URL своего фото (этап 2.4). */
+export interface SellerVariantView extends ProductVariant {
+  /** URL фото варианта (первым в галерее), `null` — своего фото нет. */
+  readonly imageUrl: string | null;
+}
+
 /** Товар в кабинете бренда: карточка плюс значения характеристик в форме API (этап 1.2). */
-export interface SellerProductView extends ProductWithVariants {
+export interface SellerProductView extends Omit<ProductWithVariants, 'variants'> {
+  readonly variants: readonly SellerVariantView[];
   readonly attributes: ProductAttributes;
   /** Причины по полям последнего решения модерации (этап 2.3): экран «Требует исправлений». */
   readonly moderationFieldReasons: ModerationFieldReasons;
@@ -95,6 +111,7 @@ export class SellerCatalogService {
     private readonly uow: UnitOfWork,
     private readonly projection: SearchProjection,
     private readonly review: ProductReviewService,
+    private readonly orders: ProductOrdersPort,
   ) {}
 
   async listProducts(ownerUserId: string): Promise<SellerProductView[]> {
@@ -117,6 +134,9 @@ export class SellerCatalogService {
     );
 
     const variants = normalizeVariants(body.variants);
+    // Оси и SKU (этап 2.4): проверяются до создания товара.
+    assertVariantAxes(variants);
+    assertUniqueVariantSkus(variants);
     // Режим наличия (этап 2.1): инварианты проверяются до создания товара.
     const availability = this.resolveAvailability(
       body,
@@ -135,6 +155,11 @@ export class SellerCatalogService {
     }
 
     const images = await this.resolveImages(ownerUserId, body);
+    // Фото варианта — только файл из галереи товара (этап 2.4).
+    assertVariantImages(
+      variants,
+      images.flatMap((image) => (image.mediaId === null ? [] : [image.mediaId])),
+    );
     const productId = randomUUID();
 
     // `media` владеет `MediaUsage`: сначала фиксируем использование, потом товар.
@@ -304,6 +329,10 @@ export class SellerCatalogService {
     const variants: CreateVariantData[] = source.variants.map((variant) => ({
       title: variant.title,
       attributes: variant.attributes,
+      axisValues: variant.axisValues,
+      // SKU уникален в бренде: копия его не наследует (этап 2.4).
+      sku: null,
+      imageMediaId: variant.imageMediaId,
       priceMinor: variant.priceMinor,
       // Конечный остаток копии — 0: тот же физический товар не должен считаться дважды.
       stockQty: variant.stockQty === null ? null : 0,
@@ -585,6 +614,17 @@ export class SellerCatalogService {
       ? await this.resolveImages(ownerUserId, { imageMediaIds, imageUrls })
       : undefined;
 
+    // Варианты (этап 2.4): оси, SKU и фото проверяются до транзакции.
+    const incomingVariants = variants === undefined ? undefined : variants.map(toSyncVariant);
+    if (incomingVariants !== undefined) {
+      assertVariantAxes(incomingVariants);
+      assertUniqueVariantSkus(incomingVariants);
+      const galleryMediaIds = images
+        ? images.flatMap((image) => (image.mediaId === null ? [] : [image.mediaId]))
+        : current.imageMediaIds;
+      assertVariantImages(incomingVariants, galleryMediaIds);
+    }
+
     // Задача эмбеддинга — только за поля документа: цена, остаток и галерея в него не входят.
     const docChanged = isDocumentChanged(current, body);
     const stockChanges = collectStockChanges(current, variants);
@@ -592,8 +632,8 @@ export class SellerCatalogService {
     const result = await this.uow.run(async (tx) => {
       let priceFromMinor: number | undefined;
 
-      if (variants !== undefined) {
-        const active = await this.products.syncVariants(productId, variants.map(toSyncVariant), tx);
+      if (incomingVariants !== undefined) {
+        const active = await this.products.syncVariants(productId, incomingVariants, tx);
         for (const change of stockChanges) {
           await this.stock.adjustStock(
             change.variantId,
@@ -739,6 +779,47 @@ export class SellerCatalogService {
     );
   }
 
+  /**
+   * Удаление черновика (этап 2.5): только `DRAFT` и только без заказов. Товар с заказами
+   * архивируется — `409 PRODUCT_HAS_ORDERS`. После коммита уходят проекция поиска и
+   * привязка файлов `media`; их ошибки не отменяют удаление.
+   */
+  async deleteProduct(ownerUserId: string, productId: string): Promise<void> {
+    const shop = await this.shops.getMyShop(ownerUserId);
+    const product = await this.products.findByShopAndId(shop.id, productId);
+    if (!product) {
+      throw DomainError.notFound('PRODUCT_NOT_FOUND', 'Товар не найден');
+    }
+    if (product.status !== 'DRAFT') {
+      throw DomainError.precondition(
+        'INVALID_STATUS_TRANSITION',
+        'Удалить можно только черновик — опубликованный товар перенесите в архив',
+      );
+    }
+    if (await this.orders.hasOrders(productId)) {
+      throw DomainError.conflict(
+        'PRODUCT_HAS_ORDERS',
+        'Товар есть в заказах — перенесите его в архив',
+      );
+    }
+
+    const deleted = await this.uow.run((tx) => this.products.delete(shop.id, productId, tx));
+    if (!deleted) {
+      throw DomainError.notFound('PRODUCT_NOT_FOUND', 'Товар не найден');
+    }
+
+    try {
+      await this.projection.remove(productId);
+    } catch (error) {
+      this.logger.warn(`Не удалось убрать товар ${productId} из поиска: ${String(error)}`);
+    }
+    try {
+      await this.media.detachProductMedia(productId);
+    } catch (error) {
+      this.logger.warn(`Не удалось освободить файлы товара ${productId}: ${String(error)}`);
+    }
+  }
+
   /** Скрытие из витрины без смены статуса; идемпотентно. */
   async setProductVisibility(
     ownerUserId: string,
@@ -803,6 +884,24 @@ export class SellerCatalogService {
     return selectApplicableDefinitions(definitions, category);
   }
 
+  /** Карточка товара для кабинета: варианты получают URL своего фото (этап 2.4). */
+  private toView(
+    product: ProductWithVariants,
+    attributes: ProductAttributes,
+    reasons: ModerationFieldReasons,
+  ): SellerProductView {
+    const variants: readonly SellerVariantView[] = product.variants.map((variant) => ({
+      ...variant,
+      imageUrl: variantImageUrl(product.imageMediaIds, product.imageUrls, variant.imageMediaId),
+    }));
+    return {
+      ...product,
+      variants,
+      attributes,
+      moderationFieldReasons: reasons,
+    };
+  }
+
   /** Значения характеристик в форме API для списка товаров (один запрос на пачку). */
   private async withAttributes(
     products: readonly ProductWithVariants[],
@@ -814,16 +913,18 @@ export class SellerCatalogService {
     const reasons = await this.products.findLatestDecisionReasons(
       products.map((product) => product.id),
     );
-    return products.map((product) => ({
-      ...product,
-      attributes: presentAttributes(rows.get(product.id) ?? []),
-      moderationFieldReasons: reasons.get(product.id) ?? {},
-    }));
+    return products.map((product) =>
+      this.toView(
+        product,
+        presentAttributes(rows.get(product.id) ?? []),
+        reasons.get(product.id) ?? {},
+      ),
+    );
   }
 
   private async withOne(product: ProductWithVariants): Promise<SellerProductView> {
     const [view] = await this.withAttributes([product]);
-    return view ?? { ...product, attributes: {}, moderationFieldReasons: {} };
+    return view ?? this.toView(product, {}, {});
   }
 
   /** Публикация требует заполненных обязательных характеристик категории. */
@@ -1028,6 +1129,9 @@ function toSyncVariant(variant: NonNullable<UpdateProductBody['variants']>[numbe
     id: variant.id,
     title: variant.title,
     attributes: variant.attributes,
+    axisValues: normalizeVariantAxes(variant.axisValues),
+    sku: normalizeVariantSku(variant.sku),
+    imageMediaId: variant.imageMediaId ?? null,
     priceMinor: variant.priceMinor,
     stockQty: variant.stockQty,
     isDefault: variant.isDefault,
@@ -1105,6 +1209,9 @@ function isDocumentChanged(current: ProductWithVariants, body: UpdateProductBody
       if (!sameAttributes(existing.attributes, variant.attributes)) {
         return true;
       }
+      if (!sameAttributes(existing.axisValues, variant.axisValues)) {
+        return true;
+      }
     }
   }
 
@@ -1151,6 +1258,9 @@ function normalizeVariants(variants: readonly CreateVariantBody[]): CreateVarian
   return variants.map((variant, index) => ({
     title: variant.title,
     attributes: variant.attributes,
+    axisValues: normalizeVariantAxes(variant.axisValues),
+    sku: normalizeVariantSku(variant.sku),
+    imageMediaId: variant.imageMediaId ?? null,
     priceMinor: variant.priceMinor,
     stockQty: variant.stockQty,
     isDefault: hasExplicitDefault ? variant.isDefault === true : index === 0,

@@ -129,8 +129,8 @@ P1/P2/F из карты в циклах 0–15 не реализуются и о
 | 2.1 | Режимы наличия и сроки | закрыт: `Product.availabilityMode` + CHECK-инварианты и бэкфилл, `availability.spec.ts`, seller-поля и правила покупки (`ONE_OF_A_KIND` — 1 шт.), `availability` в карточке и бейдж режима в листинге, секция «Наличие и сроки» в редакторе, e2e `product-availability` |
 | 2.2 | Автопроверки и полнота карточки | закрыт: миграция `listing_quality_reviews` (`Product.reviewState/qualityScore/qualityIssues/submittedAt` + CHECK, словарь `BannedWord`), `ListingQualityChecker` (7 правил, оценка 0–100), `POST /api/seller/products/:id/submit`, автопроверка после существенной правки опубликованного товара, unit + e2e `product-quality` |
 | 2.3 | Очередь ручной модерации | закрыт: миграция `moderation_queue` (`PENDING`/`IN_REVIEW`, `reviewDeadlineAt`, поля события, словарь `ModerationReason`, шаблоны писем), `moderation-queue.ts`, `GET /api/admin/moderation/products` + решения `take/approve/request-changes/hide/escalate`, мягкий гейт публикации, экраны `ModerationQueuePage`/`ModerationProductPage`/«Требует исправлений» |
-| 2.4 | Варианты и фото по варианту | запланирован |
-| 2.5 | Архив, удаление, страница «Продано» | запланирован |
+| 2.4 | Варианты и фото по варианту | закрыт: миграция `variant_axes` (`ProductVariant.shopId/axisValues/sku/imageMediaId`, CHECK и частичный уникальный индекс комбинаций), домен `variant-axes.ts`, `422 VARIANT_CONFLICT`/`409 VARIANT_SKU_TAKEN`/`422 VARIANT_IMAGE_INVALID`, `imageUrl` в карточке, редактор осей и матрица комбинаций в кабинете, выбор осей и переключение галереи на PDP |
+| 2.5 | Архив, удаление, страница «Продано» | закрыт: `DELETE /api/seller/products/:id` (только черновик, `409 PRODUCT_HAS_ORDERS` через kernel-порт `ProductOrdersPort`), автоархив `ONE_OF_A_KIND` в транзакции оплаты, `410 PRODUCT_GONE` в карточке, `GET /api/archive/:id`, web-состояние `SYS-02` и `/archive/{slug}-{id}`; миграций нет |
 | 3.1 | Заявка бренда v2 и машина состояний | запланирован |
 | 3.2 | Очередь заявок, чек-лист, Brand 360 | запланирован |
 | 3.3 | Онбординг, KYC-порт, договор, go-live | запланирован |
@@ -528,6 +528,7 @@ A (Кабинеты v1, этапы 2–8)
 - **Web:** редактор вариантов (матрица осей, генерация комбинаций, SKU), PDP переключает галерею/цену/срок при выборе.
 - **Тесты:** unit на генератор комбинаций и валидацию; web-тест «недоступная комбинация неактивна с причиной».
 - **Приёмка:** недоступные комбинации не продаются и объяснены.
+- **Реализовано (2026-12-28):** миграция `variant_axes` (`ProductVariant.shopId` с бэкфиллом, `axisValues Json` с CHECK `ProductVariant_axis_values_chk`, `sku` с `@@unique([shopId, sku])`, `imageMediaId`, частичный уникальный индекс `ProductVariant_axes_active_uq`), домен `variant-axes.ts` (≤ 3 осей, один набор осей, уникальные комбинации, SKU, фото из галереи), `422 VARIANT_CONFLICT`/`409 VARIANT_SKU_TAKEN`/`422 VARIANT_IMAGE_INVALID`, `axisValues`/`sku`/`imageMediaId` в seller-API и `axisValues`/`sku`/`imageUrl` в публичной карточке, `VariantAxesEditor` + матрица комбинаций в `ProductForm`/`ProductEditForm`, выбор осей и переключение галереи/цены/срока на PDP; unit `variant-axes.spec.ts`, e2e `product-variants.e2e-spec.ts`, web-тесты `variantSelection`/`variantAxes`/PDP/форм. Отчёт — [`product-map-stage2.4.md`](../history/dev_stages/product-map-stage2.4.md).
 
 #### 4.4.5 Этап 2.5 — Архив, удаление, страница «Продано» (S)
 
@@ -536,6 +537,7 @@ A (Кабинеты v1, этапы 2–8)
 - **API:** `POST /api/seller/products/:id/archive|restore` (есть) + запрет delete для товаров с заказами.
 - **Web:** состояние `SYS-02` (410) и `/archive/{slug}-{id}`.
 - **Тесты:** e2e на запрет удаления и на 410 для скрытого товара; регресс ссылок из корзины и избранного.
+- **Реализовано (2026-12-28):** миграций нет (схема не менялась); `DomainError.gone` (410) и домен `product-lifecycle.ts` (`isArchiveVisible`, `archivePath`, `describeProductGone`, `isProductSold`, `isSoldOutOneOfAKind`); kernel-порт `ProductOrdersPort` + `OrdersPortsModule` (`@Global()`), `OrderRepository.hasOrdersForProduct`; `DELETE /api/seller/products/:id` (только `DRAFT`, `412 INVALID_STATUS_TRANSITION` для опубликованного и архивного, `409 PRODUCT_HAS_ORDERS` для черновика с заказами, после коммита — `SearchProjection.remove` и `MediaService.detachProductMedia`); автоархив проданного `ONE_OF_A_KIND` в `CatalogService.commit` (та же транзакция, что и списание остатка); `410 PRODUCT_GONE` в `GET /api/shops/:shopSlug/products/:slug` (`details`: `productId`, `reason`, `archiveUrl?`, `shop`), `GET /api/archive/:id` (`sold`, `archivePath`, бренд только активный и не скрытый); web — `ProductUnavailable` (`SYS-02`), `ArchivePage` на `/archive/:slugAndId` (`parseArchiveId`), кнопка «Удалить» с подтверждением у черновика в кабинете; unit `product-lifecycle.spec.ts`/`product-orders.service.spec.ts` (+ тесты сервисов), e2e `product-archive.e2e-spec.ts` (7 тестов), обновлены ожидания 410 в `catalog`/`media`/`product-moderation`; web-тесты `ArchivePage`, `archiveId`, PDP (410), `SellerProducts` (удаление). Отчёт — [`product-map-stage2.5.md`](../history/dev_stages/product-map-stage2.5.md).
 
 ### 4.5 Цикл 3 — бренд: заявка → go-live → команда → отпуск
 

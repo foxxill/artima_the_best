@@ -155,8 +155,8 @@ describe('Этап 4: скрытие товаров модератором', () 
 
     const missingCard = await request(server)
       .get(`/api/shops/${shopSlug}/products/${productSlug}`)
-      .expect(404);
-    expect(missingCard.body.code).toBe('PRODUCT_NOT_FOUND');
+      .expect(410);
+    expect(missingCard.body.code).toBe('PRODUCT_GONE');
 
     expect(await searchIds()).not.toContain(productId);
 
@@ -214,7 +214,7 @@ describe('Этап 4: скрытие товаров модератором', () 
     const catalog = await request(server).get(`/api/products?shop=${shopSlug}`).expect(200);
     expect(itemIds(catalog.body)).not.toContain(productId);
     expect(await searchIds()).not.toContain(productId);
-    await request(server).get(`/api/shops/${shopSlug}/products/${productSlug}`).expect(404);
+    await request(server).get(`/api/shops/${shopSlug}/products/${productSlug}`).expect(410);
   });
 
   it('права, обязательные пояснения и повторное скрытие', async () => {

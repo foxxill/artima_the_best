@@ -31,7 +31,7 @@ async function createVariant(stockQty: number | null): Promise<string> {
       priceFromMinor: 100_000,
       status: 'DRAFT',
       variants: {
-        create: [{ title: 'Основной', priceMinor: 100_000, stockQty, isDefault: true }],
+        create: [{ title: 'Основной', priceMinor: 100_000, stockQty, shopId: `it-shop-${runId}`, isDefault: true }],
       },
     },
     include: { variants: true },

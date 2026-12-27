@@ -141,7 +141,9 @@ function build(stubs: Stubs = {}) {
     listPublishedByIds: vi.fn(async () => []),
     listNewestPublishedByShopIds: vi.fn(async () => []),
     findByShopAndSlug: vi.fn(async () => productWithVariants()),
+    findById: vi.fn(async () => productWithVariants()),
     findSellableVariants: vi.fn(async () => []),
+    archiveSoldOutOneOfAKind: vi.fn(async () => [] as string[]),
     ...stubs.products,
   };
   const categories = {
@@ -165,6 +167,7 @@ function build(stubs: Stubs = {}) {
   };
   const stock = {
     listManualRestocks: vi.fn(async () => []),
+    commitReservation: vi.fn(async () => ['p1']),
     ...stubs.stock,
   };
   const service = new CatalogService(
@@ -373,15 +376,20 @@ describe('CatalogService.getProduct', () => {
     expect(card.shop.id).toBe('shop-1');
   });
 
-  it('черновик и скрытый товар — 404', async () => {
+  it('недоступный товар — 410 PRODUCT_GONE с причиной и брендом (этап 2.5)', async () => {
     const draft = build({
       products: {
         findByShopAndSlug: vi.fn(async () => productWithVariants({ status: 'DRAFT' })),
       },
     });
     await expect(draft.service.getProduct('shop-1-slug', 'pled')).rejects.toMatchObject({
-      code: 'PRODUCT_NOT_FOUND',
-      httpStatus: 404,
+      code: 'PRODUCT_GONE',
+      httpStatus: 410,
+      meta: {
+        productId: 'p1',
+        reason: 'UNAVAILABLE',
+        shop: { slug: 'shop-1-slug', name: 'shop-1-name' },
+      },
     });
 
     const hidden = build({
@@ -390,7 +398,8 @@ describe('CatalogService.getProduct', () => {
       },
     });
     await expect(hidden.service.getProduct('shop-1-slug', 'pled')).rejects.toMatchObject({
-      code: 'PRODUCT_NOT_FOUND',
+      code: 'PRODUCT_GONE',
+      httpStatus: 410,
     });
 
     const moderationHidden = build({
@@ -401,6 +410,29 @@ describe('CatalogService.getProduct', () => {
       },
     });
     await expect(moderationHidden.service.getProduct('shop-1-slug', 'pled')).rejects.toMatchObject({
+      code: 'PRODUCT_GONE',
+      httpStatus: 410,
+    });
+  });
+
+  it('архивный товар с витрины отдаёт ссылку на архивную страницу', async () => {
+    const archived = build({
+      products: {
+        findByShopAndSlug: vi.fn(async () => productWithVariants({ status: 'ARCHIVED' })),
+      },
+    });
+
+    await expect(archived.service.getProduct('shop-1-slug', 'pled')).rejects.toMatchObject({
+      code: 'PRODUCT_GONE',
+      httpStatus: 410,
+      meta: { reason: 'ARCHIVED', archiveUrl: '/archive/pled-p1' },
+    });
+  });
+
+  it('несуществующий товар — по-прежнему 404', async () => {
+    const missing = build({ products: { findByShopAndSlug: vi.fn(async () => null) } });
+
+    await expect(missing.service.getProduct('shop-1-slug', 'nope')).rejects.toMatchObject({
       code: 'PRODUCT_NOT_FOUND',
       httpStatus: 404,
     });
@@ -506,6 +538,96 @@ describe('CatalogService.getProduct', () => {
     const card = await service.getProduct('shop-1-slug', 'pled');
 
     expect(card.attributes).toEqual([]);
+  });
+});
+
+describe('CatalogService.getArchiveCard (этап 2.5)', () => {
+  it('архивный товар с витрины отдаёт карточку, бренд и признак «продано»', async () => {
+    const { service } = build({
+      products: {
+        findById: vi.fn(async () =>
+          productWithVariants({ status: 'ARCHIVED', salesCount: 1 }),
+        ),
+      },
+    });
+
+    const card = await service.getArchiveCard('p1');
+
+    expect(card.product.id).toBe('p1');
+    expect(card.category.id).toBe('cat-1');
+    expect(card.shop?.id).toBe('shop-1');
+    expect(card.sold).toBe(true);
+    expect(card.archivePath).toBe('/archive/pled-p1');
+  });
+
+  it('ручной архив без продаж — «продано» = false', async () => {
+    const { service } = build({
+      products: {
+        findById: vi.fn(async () => productWithVariants({ status: 'ARCHIVED', salesCount: 0 })),
+      },
+    });
+
+    await expect(service.getArchiveCard('p1')).resolves.toMatchObject({ sold: false });
+  });
+
+  it('черновик, опубликованный и скрытый модератором — 404', async () => {
+    for (const overrides of [
+      { status: 'DRAFT' as const },
+      { status: 'PUBLISHED' as const },
+      { status: 'ARCHIVED' as const, moderationHiddenAt: NOW },
+      { status: 'ARCHIVED' as const, publishedAt: null },
+    ]) {
+      const { service } = build({
+        products: { findById: vi.fn(async () => productWithVariants(overrides)) },
+      });
+      await expect(service.getArchiveCard('p1')).rejects.toMatchObject({
+        code: 'PRODUCT_NOT_FOUND',
+        httpStatus: 404,
+      });
+    }
+  });
+
+  it('несуществующий товар — 404', async () => {
+    const { service } = build({ products: { findById: vi.fn(async () => null) } });
+
+    await expect(service.getArchiveCard('nope')).rejects.toMatchObject({
+      code: 'PRODUCT_NOT_FOUND',
+      httpStatus: 404,
+    });
+  });
+
+  it('неактивный бренд не показывается на архивной странице', async () => {
+    const { service } = build({
+      products: {
+        findById: vi.fn(async () => productWithVariants({ status: 'ARCHIVED' })),
+      },
+      shops: {
+        getShopsByIds: vi.fn(async (ids: readonly string[]) =>
+          ids.map((id) => shop(id, { status: 'SUSPENDED' })),
+        ),
+      },
+    });
+
+    await expect(service.getArchiveCard('p1')).resolves.toMatchObject({ shop: null });
+  });
+});
+
+describe('CatalogService.commit (этап 2.5)', () => {
+  it('после списания остатка архивирует проданный единственный экземпляр', async () => {
+    const { service, products, stock } = build();
+
+    const ids = await service.commit('order-1');
+
+    expect(ids).toEqual(['p1']);
+    expect(stock.commitReservation).toHaveBeenCalledWith('order-1', undefined);
+    expect(products.archiveSoldOutOneOfAKind).toHaveBeenCalledWith(['p1'], undefined);
+  });
+
+  it('без позиций в заказе автоархив не запускается', async () => {
+    const { service, products } = build({ stock: { commitReservation: vi.fn(async () => []) } });
+
+    await expect(service.commit('order-2')).resolves.toEqual([]);
+    expect(products.archiveSoldOutOneOfAKind).not.toHaveBeenCalled();
   });
 });
 

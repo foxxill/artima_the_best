@@ -12,6 +12,7 @@ import {
 import type { DescribedAttribute } from '../domain/product-attributes.js';
 import type { ProductAvailabilityView } from '../domain/availability.js';
 import type { ProductPage } from '../domain/product.entity.js';
+import { variantImageUrl } from '../domain/variant-axes.js';
 
 export interface ProductCardResponse {
   readonly id: string;
@@ -44,12 +45,41 @@ export interface ProductCardResponse {
     readonly id: string;
     readonly title: string;
     readonly attributes: Readonly<Record<string, string>>;
+    /** Оси варианта (этап 2.4): `{ "Цвет": "Белый" }`; пусто — вариант без осей. */
+    readonly axisValues: Readonly<Record<string, string>>;
+    /** Артикул бренда (этап 2.4). */
+    readonly sku: string | null;
+    /** Фото варианта (этап 2.4): первым в галерее, `null` — своего фото нет. */
+    readonly imageUrl: string | null;
     readonly priceMinor: number;
     readonly stockQty: number | null;
     readonly availableQty: number | null;
     readonly isDefault: boolean;
     readonly leadTimeDays: number | null;
   }>;
+}
+
+/** Архивная страница (`PUB-30`, этап 2.5): проданный или снятый с продажи товар. */
+export interface ArchiveCardResponse {
+  readonly id: string;
+  readonly slug: string;
+  readonly title: string;
+  readonly description: string;
+  readonly materials: readonly string[];
+  readonly imageUrls: readonly string[];
+  readonly priceFromMinor: number;
+  /** Продан ли экземпляр: `salesCount > 0`. */
+  readonly sold: boolean;
+  /** Адрес страницы: `/archive/{slug}-{id}`. */
+  readonly archivePath: string;
+  readonly category: { readonly slug: string; readonly name: string };
+  /** Бренд: только активный и не скрытый, иначе `null` (`SYS-02`). */
+  readonly shop: {
+    readonly id: string;
+    readonly slug: string;
+    readonly name: string;
+    readonly logoUrl: string | null;
+  } | null;
 }
 
 @Controller()
@@ -64,6 +94,27 @@ export class CatalogController {
     @Query(new ZodValidationPipe(listProductsQuerySchema)) query: ListProductsQueryBody,
   ): Promise<ProductPage> {
     return this.catalog.listProducts(query);
+  }
+
+  /** Архивная страница (`PUB-30`, этап 2.5): публичная, просмотр не записывается. */
+  @Get('archive/:id')
+  async archive(@Param('id') id: string): Promise<ArchiveCardResponse> {
+    const { product, category, shop, sold, archivePath } = await this.catalog.getArchiveCard(id);
+    return {
+      id: product.id,
+      slug: product.slug,
+      title: product.title,
+      description: product.description,
+      materials: product.materials,
+      imageUrls: product.imageUrls,
+      priceFromMinor: product.priceFromMinor,
+      sold,
+      archivePath,
+      category: { slug: category.slug, name: category.name },
+      shop: shop
+        ? { id: shop.id, slug: shop.slug, name: shop.name, logoUrl: shop.logoUrl }
+        : null,
+    };
   }
 
   @Get('shops/:shopSlug/products/:slug')
@@ -114,6 +165,9 @@ export class CatalogController {
           id: variant.id,
           title: variant.title,
           attributes: variant.attributes,
+          axisValues: variant.axisValues,
+          sku: variant.sku,
+          imageUrl: variantImageUrl(product.imageMediaIds, product.imageUrls, variant.imageMediaId),
           priceMinor: variant.priceMinor,
           stockQty: variant.stockQty,
           availableQty:

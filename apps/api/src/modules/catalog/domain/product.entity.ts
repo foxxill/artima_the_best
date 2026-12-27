@@ -40,8 +40,15 @@ export type ProductModerationAction =
 export interface ProductVariant {
   readonly id: string;
   readonly productId: string;
+  readonly shopId: string;
   readonly title: string;
   readonly attributes: Readonly<Record<string, string>>;
+  /** Оси варианта (этап 2.4): `{ "Цвет": "Белый" }`; пусто — вариант без осей. */
+  readonly axisValues: Readonly<Record<string, string>>;
+  /** Артикул бренда (этап 2.4): уникален в пределах бренда. */
+  readonly sku: string | null;
+  /** Файл `media` — фото варианта из галереи товара. */
+  readonly imageMediaId: string | null;
   readonly priceMinor: number;
   /** `null` — безлимит (изготовление на заказ). */
   readonly stockQty: number | null;
