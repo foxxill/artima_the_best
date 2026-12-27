@@ -10,7 +10,7 @@ export type {
   UpdateCategoryBody,
 } from './application/dto/admin-category.dto.js';
 export { ProductModerationService } from './application/product-moderation.service.js';
-export type { ProductCard } from './application/catalog.service.js';
+export type { ProductCard, RestockedProduct } from './application/catalog.service.js';
 export type {
   ModerationProductItem,
   ModerationProductShop,

@@ -1,0 +1,15 @@
+/// Настройки уведомлений пользователя (этап 4 «Кабинеты v1»): одна строка на аккаунт.
+/// `userId` — id без FK на `identity` (MVP §4). Лента не хранится в БД: события собираются
+/// из данных владельцев по ADR-0004, здесь живут только переключатели и `lastSeenAt`.
+model NotificationSetting {
+  userId      String    @id
+  newProduct  Boolean   @default(true)
+  orderStatus Boolean   @default(true)
+  backInStock Boolean   @default(true)
+  newOrder    Boolean   @default(true)
+  lastSeenAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@schema("notifications")
+}

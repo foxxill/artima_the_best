@@ -29,6 +29,15 @@ export interface ProductCard {
   readonly shop: Shop;
 }
 
+/** Товар, который бренд вручную вернул в наличие (лента уведомлений, этап 4). */
+export interface RestockedProduct {
+  readonly product: ProductListItem;
+  readonly restockedAt: Date;
+}
+
+/** Во сколько раз больше движений остатка читаем, чтобы после схлопывания по товару хватило. */
+const RESTOCK_SCAN_FACTOR = 4;
+
 /** Публичный API модуля `catalog` (MVP §4). */
 @Injectable()
 export class CatalogService {
@@ -140,6 +149,40 @@ export class CatalogService {
 
     const rows = await this.products.listNewestPublishedByShopIds(unique, limit);
     return this.toListItems(rows);
+  }
+
+  /**
+   * Ручные пополнения остатка за окно (лента уведомлений, этап 4 «Кабинеты v1»):
+   * одно событие на товар — самое свежее, только видимые товары витринных брендов.
+   * `ORDER_CANCELLED` не учитывается: отмена чужого заказа не «вернула товар в наличие».
+   */
+  async listRestockedProducts(since: Date, limit: number): Promise<RestockedProduct[]> {
+    if (limit <= 0) {
+      return [];
+    }
+
+    // Берём с запасом: у одного товара может быть несколько пополнений за окно.
+    const rows = await this.stock.listManualRestocks(since, limit * RESTOCK_SCAN_FACTOR);
+    if (rows.length === 0) {
+      return [];
+    }
+
+    const restockedAt = new Map<string, Date>();
+    for (const row of rows) {
+      if (!restockedAt.has(row.productId)) {
+        restockedAt.set(row.productId, row.restockedAt);
+      }
+    }
+
+    // Видимость товара и бренда проверяет тот же путь, что у витрины.
+    const items = await this.getListItemsByIds([...restockedAt.keys()]);
+    return items
+      .flatMap((product): RestockedProduct[] => {
+        const at = restockedAt.get(product.id);
+        return at ? [{ product, restockedAt: at }] : [];
+      })
+      .sort((left, right) => right.restockedAt.getTime() - left.restockedAt.getTime())
+      .slice(0, limit);
   }
 
   /**

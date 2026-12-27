@@ -6,7 +6,7 @@ import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
 import type { DbTransaction } from '../../../shared/kernel/persistence/transaction.js';
 import type { ProductVariant } from '../domain/product.entity.js';
 import { RESERVATION_TTL_MS, type AdjustStockInput, type ReserveItem } from '../domain/stock.entity.js';
-import { StockRepository } from '../domain/stock.repository.js';
+import { StockRepository, type RestockedStockRow } from '../domain/stock.repository.js';
 
 const MTO_CONSTRAINT = 'ProductVariant_mto_no_reserve_chk';
 const RESERVED_RANGE_CONSTRAINT = 'ProductVariant_reservedQty_range_chk';
@@ -308,6 +308,27 @@ export class PrismaStockRepository extends StockRepository {
    * `reservedQty` и получают `EXPIRED`. Заказы отменяет `orders`; этот метод
    * закрывает только те резервы, которые остались после сбоя/рестарта.
    */
+  async listManualRestocks(since: Date, limit: number): Promise<RestockedStockRow[]> {
+    if (limit <= 0) {
+      return [];
+    }
+    const rows = await this.prisma.stockMovement.findMany({
+      where: {
+        reason: 'MANUAL_ADJUSTMENT',
+        delta: { gt: 0 },
+        createdAt: { gte: since },
+        // Видимость товара: снятые, скрытые и отложенные модерацией в ленту не попадают.
+        variant: {
+          product: { status: 'PUBLISHED', isHidden: false, moderationHiddenAt: null },
+        },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: limit,
+      select: { createdAt: true, variant: { select: { productId: true } } },
+    });
+    return rows.map((row) => ({ productId: row.variant.productId, restockedAt: row.createdAt }));
+  }
+
   async releaseExpiredReservations(
     limit: number,
     transaction?: DbTransaction,

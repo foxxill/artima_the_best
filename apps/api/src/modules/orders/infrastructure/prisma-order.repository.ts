@@ -17,7 +17,12 @@ import type {
   OrderStatusHistoryRecord,
   OrderTransitionInput,
 } from '../domain/order.entity.js';
-import { OrderRepository, type CompletedPurchase } from '../domain/order.repository.js';
+import {
+  OrderRepository,
+  type BuyerOrderEvent,
+  type CompletedPurchase,
+  type ShopOrderEvent,
+} from '../domain/order.repository.js';
 
 interface OrderRow {
   id: string;
@@ -329,6 +334,70 @@ export class PrismaOrderRepository extends OrderRepository {
     });
     return rows.map(toRecord);
   }
+
+  /**
+   * История статусов покупателя для ленты уведомлений (этап 4 «Кабинеты v1»):
+   * `actorType !== 'BUYER'` — действия бренда и системы, сначала новые.
+   */
+  async listBuyerHistorySince(
+    buyerUserId: string,
+    since: Date,
+    limit: number,
+  ): Promise<BuyerOrderEvent[]> {
+    if (limit <= 0) {
+      return [];
+    }
+    const rows = await this.prisma.orderStatusHistory.findMany({
+      where: {
+        createdAt: { gte: since },
+        actorType: { not: 'BUYER' },
+        order: { buyerUserId },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: limit,
+      select: {
+        toStatus: true,
+        createdAt: true,
+        order: { select: { id: true, number: true } },
+      },
+    });
+    return rows.map((row) => ({
+      orderId: row.order.id,
+      number: row.order.number,
+      toStatus: row.toStatus as OrderStatus,
+      createdAt: row.createdAt,
+    }));
+  }
+
+  /** Оплаченные заказы мастерской за окно: вход уведомления `newOrder`. */
+  async listShopPaymentsSince(
+    shopId: string,
+    since: Date,
+    limit: number,
+  ): Promise<ShopOrderEvent[]> {
+    if (limit <= 0) {
+      return [];
+    }
+    const rows = await this.prisma.order.findMany({
+      where: { shopId, paidAt: { gte: since } },
+      orderBy: [{ paidAt: 'desc' }, { id: 'desc' }],
+      take: limit,
+      select: { id: true, number: true, paidAt: true, totalMinor: true },
+    });
+    return rows.flatMap((row) =>
+      row.paidAt
+        ? [
+            {
+              orderId: row.id,
+              number: row.number,
+              paidAt: row.paidAt,
+              totalMinor: row.totalMinor,
+            },
+          ]
+        : [],
+    );
+  }
+
 
   async deleteOrphanCheckoutsBefore(before: Date, limit: number): Promise<number> {
     // `Order.checkoutId` — `onDelete: Restrict`, поэтому чистим только checkout без заказов.

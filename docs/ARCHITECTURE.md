@@ -53,6 +53,7 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 | `editorial` | `editorial` | редакционные подборки ARTIMA SELECTS: ручной состав, черновик и публикация | `EditorialService`, типы `CollectionSummary`/`CollectionView`/`AdminCollectionView` |
 | `community` | `community` | избранное, подписки и персональные подборки покупателя | `CommunityService`, `UserCollectionService`, `USER_COLLECTION_LIMITS`, типы `FollowsFeed`/`UserCollectionSummary`/`UserCollectionView` |
 | `reviews` | `reviews` | отзывы покупателей: только после получения заказа, скрытие модератором, список для возврата и ответ бренда | `ReviewService`, типы `ReviewView`/`ReviewReplyView`/`ReviewList`/`ReviewEligibility`/`AdminReviewList`/`SellerReviewList` |
+| `notifications` | `notifications` | лента событий на чтении (подписки, статусы заказов, пополнение остатка, оплата заказа бренда) и настройки | `NotificationService`, типы `NotificationItem`/`NotificationFeed`/`NotificationPreferences` |
 | `orders` | `orders` | checkout по мастерским, заказы, статусы, история, резервы, воркеры срока, админский список и карточка заказов (read-only) | `CheckoutService`, `OrderService`, `AdminOrderService`, порт `PaymentProvider`, типы `OrderDetails`, `AdminOrderSummary` |
 | `payments` | `payments` | **только** fake-провайдер (`@Global()` композиционный корень) | `FakePaymentProvider` |
 | `search` | `search` | read-model `ProductSearchDoc`, эмбеддинги, поиск, «похожие», рекомендации, сигналы | `SearchService`, `SearchProjection`, `RecommendationService`, `EmbeddingQueue`, `EmbeddingWorker` |
@@ -63,6 +64,7 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 `cart` → `catalog`, `search`, `shops`; `catalog` → `search`, `shops`, `media`;
 `editorial` → `catalog`; `community` → `catalog`, `shops`;
 `reviews` → `orders`, `users`, `catalog`, `shops`;
+`notifications` → `catalog`, `community`, `orders` (только публичные порты, ADR-0004);
 `orders` → `cart`, `catalog`, `platform`, `search`, `shops` (+ `PaymentProvider` из глобального
 `payments`); `search` → `platform`, `shops`; `shops` → `identity`; `identity` → `users`.
 

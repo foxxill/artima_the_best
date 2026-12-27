@@ -34,6 +34,16 @@ export function UserIcon({ className = 'h-5 w-5' }: IconProps) {
   );
 }
 
+/** Колокольчик уведомлений (этап 4 «Кабинеты v1»). */
+export function BellIcon({ className = 'h-5 w-5' }: IconProps) {
+  return (
+    <svg {...iconProps(className)}>
+      <path d="M18 9a6 6 0 10-12 0c0 4-1.5 5.5-2 6.5h16c-.5-1-2-2.5-2-6.5" />
+      <path d="M10 19a2 2 0 004 0" />
+    </svg>
+  );
+}
+
 export function CartIcon({ className = 'h-5 w-5' }: IconProps) {
   return (
     <svg {...iconProps(className)}>

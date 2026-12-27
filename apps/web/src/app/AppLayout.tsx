@@ -3,8 +3,9 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useCart } from '../features/cart/queries';
 import { shortCategoryName } from '../features/catalog/categories';
 import { useCategories } from '../features/catalog/queries';
+import { useUnseenNotifications } from '../features/notifications/queries';
 import { Container } from '../ui/Container';
-import { CartIcon, SearchIcon, UserIcon } from '../ui/icons';
+import { BellIcon, CartIcon, SearchIcon, UserIcon } from '../ui/icons';
 import { Logo } from '../ui/Logo';
 import { useLogout, useSession } from './session';
 import { isStaff } from '../features/profile/roles';
@@ -27,6 +28,7 @@ export function AppLayout() {
   const { data: session, isPending } = useSession();
   const { data: cart } = useCart(Boolean(session));
   const cartCount = cart?.items.reduce((sum, item) => sum + item.qty, 0) ?? 0;
+  const unseenNotifications = useUnseenNotifications();
   const logout = useLogout();
   const navigate = useNavigate();
   const location = useLocation();
@@ -122,6 +124,25 @@ export function AppLayout() {
                 >
                   <UserIcon />
                 </Link>
+                {session ? (
+                  <Link
+                    to="/account/notifications"
+                    aria-label={
+                      unseenNotifications > 0
+                        ? `Уведомления: ${String(unseenNotifications)} непрочитанных`
+                        : 'Уведомления'
+                    }
+                    title="Уведомления"
+                    className="relative text-ink no-underline hover:text-muted"
+                  >
+                    <BellIcon />
+                    {unseenNotifications > 0 ? (
+                      <span className="absolute -right-2 -top-2 grid h-4 min-w-4 place-items-center rounded-full bg-signal px-1 text-[10px] font-bold leading-none text-white">
+                        {unseenNotifications}
+                      </span>
+                    ) : null}
+                  </Link>
+                ) : null}
                 <Link
                   to="/cart"
                   aria-label="Корзина"

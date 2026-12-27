@@ -13,6 +13,12 @@ export interface FollowsFeed {
   readonly newProducts: readonly ProductListItem[];
 }
 
+/** Подписка с датой оформления: вход ленты уведомлений (этап 4 «Кабинеты v1»). */
+export interface FollowedShop {
+  readonly shopId: string;
+  readonly followedAt: Date;
+}
+
 /**
  * Избранное и подписки (этап 8 «Демо v1»). Списки принадлежат только текущему
  * покупателю: `userId` приходит из principal, чужие данные недоступны.
@@ -72,6 +78,25 @@ export class CommunityService {
       FOLLOWS_FEED_LIMIT,
     );
     return { shops, newProducts };
+  }
+
+  /**
+   * Подписки с датой оформления (этап 4 «Кабинеты v1»): лента уведомлений сравнивает
+   * `followedAt` с `publishedAt` товара. Скрытые и приостановленные бренды отбрасываются.
+   */
+  async listFollowedShops(userId: string): Promise<FollowedShop[]> {
+    const follows = await this.community.listFollows(userId);
+    if (follows.length === 0) {
+      return [];
+    }
+
+    const shops = await this.shops.getShopsByIds([...new Set(follows.map((item) => item.shopId))]);
+    const visible = new Set(
+      shops
+        .filter((shop) => shop.status === 'ACTIVE' && !shop.isHidden)
+        .map((shop) => shop.id),
+    );
+    return follows.filter((item) => visible.has(item.shopId));
   }
 
   /** Невидимый или несуществующий бренд — `404`, повторная подписка идемпотентна. */

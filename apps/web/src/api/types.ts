@@ -580,6 +580,37 @@ export interface ReplyToReviewInput {
   readonly text: string;
 }
 
+/** Тип события ленты уведомлений (этап 4 «Кабинеты v1»). */
+export type NotificationType = 'newProduct' | 'orderStatus' | 'backInStock' | 'newOrder';
+
+export interface NotificationItem {
+  readonly id: string;
+  readonly type: NotificationType;
+  readonly title: string;
+  readonly body?: string;
+  readonly link: string;
+  readonly createdAt: string;
+}
+
+export interface NotificationPreferences {
+  readonly newProduct: boolean;
+  readonly orderStatus: boolean;
+  readonly backInStock: boolean;
+  readonly newOrder: boolean;
+}
+
+/** Ответ `GET /api/me/notifications`: события, счётчик непрочитанных и настройки. */
+export interface NotificationFeed {
+  readonly items: readonly NotificationItem[];
+  readonly unseenCount: number;
+  readonly preferences: NotificationPreferences;
+}
+
+/** Ответ `PATCH /api/me/notifications/preferences`: настройки и отметка просмотра. */
+export interface NotificationPreferencesView extends NotificationPreferences {
+  readonly lastSeenAt: string | null;
+}
+
 export interface UpsertReviewInput {
   readonly rating: number;
   readonly text?: string | null;

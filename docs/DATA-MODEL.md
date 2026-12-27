@@ -19,6 +19,7 @@
 | `editorial` | `Collection`, `CollectionItem` | редакционные подборки ARTIMA SELECTS и их состав |
 | `community` | `Favorite`, `BrandFollow`, `UserCollection`, `UserCollectionItem` | избранные товары, подписки на бренды и персональные подборки покупателя |
 | `reviews` | `Review`, `ReviewModerationEvent`, `ReviewReply` | отзывы покупателей, история решений модератора и ответы брендов |
+| `notifications` | `NotificationSetting` | переключатели уведомлений и `lastSeenAt`; сама лента не хранится |
 
 ## Ключевые инварианты
 
@@ -46,6 +47,9 @@
 - `reviews.ReviewReply`: ровно один ответ на отзыв (`@@unique([reviewId])`), удаление отзыва
   каскадом снимает ответ; текст 2–2000 после trim (CHECK `ReviewReply_text_chk`); ответ
   хранится и у `HIDDEN`-отзыва, но в публичную выдачу попадает только с `VISIBLE`;
+- `notifications.NotificationSetting`: строка на пользователя (`userId @id`, без FK), отсутствие
+  строки означает «все типы включены»; `lastSeenAt` — единственная отметка прочитанности;
+  индекс `catalog.StockMovement([createdAt])` добавлен для выборки пополнений остатка за окно;
 - переходы статусов — условный `UPDATE` + `OrderStatusHistory`;
 - `ProductEmbedding.embedding` — `vector(1024)`, размерность сверяется с конфигом на старте;
 - `IdempotencyRecord` уникален по `(scope, key)`, TTL 24 часа, «выполняется» — `statusCode = 0`.

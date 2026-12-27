@@ -183,6 +183,23 @@ shopName, authorName, rating, text, status, createdAt, updatedAt, lastEvent }`, 
 null`. Порядок — `updatedAt DESC, id DESC`, курсор keyset (`nextCursor`); невалидный курсор —
 `422 INVALID_CURSOR`, неизвестный `status` — `422 VALIDATION_ERROR`.
 
+## Уведомления (нужен вход)
+
+| Метод | Путь | Примечание |
+|---|---|---|
+| `GET` | `/api/me/notifications` | текущий пользователь; `{ items, unseenCount, preferences }`: события за 30 дней, не более 30, `createdAt DESC`; элемент — `{ id, type, title, body?, link, createdAt }`, `type` — `newProduct`/`orderStatus`/`backInStock`/`newOrder`; `unseenCount` — события с `createdAt > lastSeenAt` (отметки нет — все); сам `GET` отметку не двигает |
+| `POST` | `/api/me/notifications/seen` | `204`; ставит `lastSeenAt = now`, строка настроек создаётся при первом вызове |
+| `PATCH` | `/api/me/notifications/preferences` | `{ newProduct?, orderStatus?, backInStock?, newOrder? }` — не переданное поле не меняется; ответ `{ newProduct, orderStatus, backInStock, newOrder, lastSeenAt }` |
+
+Событий в БД нет: лента собирается на чтении из данных владельцев через их публичные порты
+(ADR-0004). `newProduct` — товары брендов из подписок с `publishedAt > followedAt`;
+`orderStatus` — смена статуса заказа продавцом или системой (`actorType !== 'BUYER'`), ссылка
+`/orders/:id`; `backInStock` — ручное пополнение остатка (`MANUAL_ADJUSTMENT`, `delta > 0`)
+товара из избранного: отмена заказа (`ORDER_CANCELLED`) событием не считается; `newOrder` —
+оплаченный заказ мастерской (только при наличии мастерской), ссылка `/seller/orders`.
+Выключенный в настройках тип не читает порты и не попадает ни в `items`, ни в `unseenCount`.
+Маршруты не возвращают иных ошибок, кроме `401`.
+
 ## Мастерская (нужен вход)
 
 | Метод | Путь | Роль | Примечание |

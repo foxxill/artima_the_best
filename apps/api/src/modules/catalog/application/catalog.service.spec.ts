@@ -110,6 +110,7 @@ interface Stubs {
   products?: Partial<ProductRepository>;
   categories?: Partial<CategoryRepository>;
   shops?: Partial<ShopsService>;
+  stock?: Partial<StockRepository>;
 }
 
 function build(stubs: Stubs = {}) {
@@ -135,15 +136,19 @@ function build(stubs: Stubs = {}) {
   };
 
   const projection = { applyCategories: vi.fn(async () => undefined) };
+  const stock = {
+    listManualRestocks: vi.fn(async () => []),
+    ...stubs.stock,
+  };
   const service = new CatalogService(
     products as unknown as ProductRepository,
     categories as unknown as CategoryRepository,
-    {} as StockRepository,
+    stock as unknown as StockRepository,
     shops as unknown as ShopsService,
     projection as unknown as SearchProjection,
   );
 
-  return { service, products, categories, shops, projection };
+  return { service, products, categories, shops, projection, stock };
 }
 
 describe('CatalogService.listCategories', () => {
@@ -371,3 +376,49 @@ describe('CatalogService.getProduct', () => {
     });
   });
 });
+
+describe('CatalogService.listRestockedProducts', () => {
+  const since = new Date('2026-01-01T00:00:00.000Z');
+
+  it('схлопывает повторы по товару и отбрасывает невидимые товары', async () => {
+    const newest = new Date('2026-01-02T10:00:00.000Z');
+    const older = new Date('2026-01-02T09:00:00.000Z');
+    const { service, stock } = build({
+      stock: {
+        listManualRestocks: vi.fn(async () => [
+          { productId: 'p1', restockedAt: newest },
+          { productId: 'p1', restockedAt: older },
+          { productId: 'hidden', restockedAt: older },
+        ]),
+      },
+      products: {
+        listPublishedByIds: vi.fn(async (ids: readonly string[], shopIds: readonly string[]) =>
+          ids
+            .filter((id) => id !== 'hidden' && shopIds.includes('shop-1'))
+            .map((id) => listRow(id, 'shop-1')),
+        ),
+      },
+    });
+
+    const items = await service.listRestockedProducts(since, 5);
+
+    expect(stock.listManualRestocks).toHaveBeenCalledWith(since, 20);
+    expect(items.map((item) => item.product.id)).toEqual(['p1']);
+    expect(items[0]?.restockedAt).toEqual(newest);
+  });
+
+  it('без движений остатка не ходит за товарами', async () => {
+    const { service, products } = build();
+
+    expect(await service.listRestockedProducts(since, 5)).toEqual([]);
+    expect(products.listPublishedByIds).not.toHaveBeenCalled();
+  });
+
+  it('нулевой лимит — пустой ответ без чтения остатков', async () => {
+    const { service, stock } = build();
+
+    expect(await service.listRestockedProducts(since, 0)).toEqual([]);
+    expect(stock.listManualRestocks).not.toHaveBeenCalled();
+  });
+});
+

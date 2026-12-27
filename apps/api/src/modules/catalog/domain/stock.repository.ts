@@ -51,4 +51,19 @@ export abstract class StockRepository {
    * Нужен как страховка от потерянных резервов, даже если заказ уже не PENDING.
    */
   abstract releaseExpiredReservations(limit: number, tx?: DbTransaction): Promise<readonly string[]>;
+
+  /**
+   * Ручные пополнения остатка за окно (лента уведомлений, этап 4 «Кабинеты v1»):
+   * только `MANUAL_ADJUSTMENT` с `delta > 0` и видимым товаром, сначала новые.
+   * Возврат остатка после отмены заказа (`ORDER_CANCELLED`) сюда не входит: это не
+   * «снова в наличии», а отмена чужой покупки (ADR-0004).
+   */
+  abstract listManualRestocks(since: Date, limit: number): Promise<RestockedStockRow[]>;
 }
+
+/** Строка восстановления остатка: товар и момент ручного пополнения. */
+export interface RestockedStockRow {
+  readonly productId: string;
+  readonly restockedAt: Date;
+}
+

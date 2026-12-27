@@ -8,7 +8,12 @@ import { IdempotencyService } from '../../platform/index.js';
 import { RecommendationService } from '../../search/index.js';
 import { ShopsService, type Shop } from '../../shops/index.js';
 import type { OrderDetails } from '../domain/order.entity.js';
-import { OrderRepository, type CompletedPurchase } from '../domain/order.repository.js';
+import {
+  OrderRepository,
+  type BuyerOrderEvent,
+  type CompletedPurchase,
+  type ShopOrderEvent,
+} from '../domain/order.repository.js';
 import { PaymentProvider } from '../domain/ports/payment-provider.port.js';
 import type { CancelBody, PayBody, ShipBody } from './dto/checkout.dto.js';
 
@@ -17,6 +22,9 @@ export interface PayResponse {
   readonly status: 'PAID' | 'CANCELLED';
   readonly paymentStatus: 'SUCCEEDED' | 'FAILED';
 }
+
+/** Сколько событий заказа отдаётся портам ленты уведомлений (этап 4 «Кабинеты v1»). */
+const NOTIFICATION_EVENT_LIMIT = 100;
 
 /** Действия над заказом: чтение, оплата вручную, отмена, отправка, получение. */
 @Injectable()
@@ -48,6 +56,34 @@ export class OrderService {
   async listMyShop(ownerUserId: string): Promise<OrderDetails[]> {
     const shop = await this.shops.getMyShop(ownerUserId);
     return this.orders.listByShop(shop.id);
+  }
+
+  /**
+   * События статусов заказов покупателя за окно (лента уведомлений, этап 4 «Кабинеты v1»):
+   * только действия бренда и системы — собственный checkout новостью не считается.
+   */
+  listBuyerOrderEvents(
+    buyerUserId: string,
+    since: Date,
+    limit: number = NOTIFICATION_EVENT_LIMIT,
+  ): Promise<BuyerOrderEvent[]> {
+    return this.orders.listBuyerHistorySince(buyerUserId, since, limit);
+  }
+
+  /**
+   * Оплаты заказов мастерской за окно. Без мастерской событий нет: кабинет бренда
+   * недоступен, а лента покупателя из-за этого падать не должна.
+   */
+  async listShopOrderEvents(
+    ownerUserId: string,
+    since: Date,
+    limit: number = NOTIFICATION_EVENT_LIMIT,
+  ): Promise<ShopOrderEvent[]> {
+    const shop = await this.tryMyShop(ownerUserId);
+    if (!shop) {
+      return [];
+    }
+    return this.orders.listShopPaymentsSince(shop.id, since, limit);
   }
 
   async getForBuyer(buyerUserId: string, orderId: string): Promise<OrderDetails> {

@@ -10,6 +10,7 @@ import { AccountCollectionsPage } from '../features/account/CollectionsPage';
 import { AccountFavoritesPage } from '../features/account/AccountFavoritesPage';
 import { AccountIndexPage } from '../features/account/AccountIndexPage';
 import { AccountLayout } from '../features/account/AccountLayout';
+import { NotificationsPage } from '../features/account/NotificationsPage';
 import { AccountOrdersPage } from '../features/account/AccountOrdersPage';
 import { AccountProfilePage } from '../features/account/AccountProfilePage';
 import { AccountReviewsPage } from '../features/account/AccountReviewsPage';
@@ -90,6 +91,7 @@ function AppRoutes() {
         >
           <Route index element={<AccountIndexPage />} />
           <Route path="profile" element={<AccountProfilePage />} />
+          <Route path="notifications" element={<NotificationsPage />} />
           <Route path="addresses" element={<AccountAddressesPage />} />
           <Route path="collections" element={<AccountCollectionsPage />} />
           <Route path="collections/:id" element={<AccountCollectionPage />} />

@@ -1,6 +1,6 @@
 # ARTIMA — план «Кабинеты v1»: кабинет покупателя и рабочий кабинет бренда
 
-**Статус:** этап 0 закрыт ([отчёт](../history/dev_stages/cabinets-v1-stage0.md)); этап 1 закрыт по коду и автоматике ([отчёт](../history/dev_stages/cabinets-v1-stage1.md)); этапы 2, 3 и 8 закрыты полностью — миграции применены, e2e зелёные ([отчёты](../history/dev_stages/cabinets-v1-stage2.md), [3](../history/dev_stages/cabinets-v1-stage3.md), [8](../history/dev_stages/cabinets-v1-stage8.md)); этапы 4–7 запланированы.
+**Статус:** этап 0 закрыт ([отчёт](../history/dev_stages/cabinets-v1-stage0.md)); этап 1 закрыт по коду и автоматике ([отчёт](../history/dev_stages/cabinets-v1-stage1.md)); этапы 2, 3, 4 и 8 закрыты полностью — миграции применены, e2e зелёные ([отчёты](../history/dev_stages/cabinets-v1-stage2.md), [3](../history/dev_stages/cabinets-v1-stage3.md), [4](../history/dev_stages/cabinets-v1-stage4.md), [8](../history/dev_stages/cabinets-v1-stage8.md)); этапы 5–7 запланированы.
 **Дата:** 2026-12-25.
 **Основа:** запрос владельца от 2026-12-25 (список возможностей покупателя и автора/бренда), аудит
 репозитория на HEAD `396a15e`, [`ARCHITECTURE.md`](../ARCHITECTURE.md), [`API.md`](../API.md),
@@ -141,7 +141,7 @@
 | 1 | Каркас `/account` и «Мои отзывы» | закрыт по коду и автоматике | [cabinets-v1-stage1.md](../history/dev_stages/cabinets-v1-stage1.md) |
 | 2 | Адреса доставки | закрыт: миграция применена, e2e зелёный | [cabinets-v1-stage2.md](../history/dev_stages/cabinets-v1-stage2.md) |
 | 3 | Персональные подборки покупателя | закрыт: миграция применена, e2e зелёный | [cabinets-v1-stage3.md](../history/dev_stages/cabinets-v1-stage3.md) |
-| 4 | Уведомления v1 (лента и настройки) | запланирован | — |
+| 4 | Уведомления v1 (лента и настройки) | закрыт: миграция применена, e2e зелёный | [cabinets-v1-stage4.md](../history/dev_stages/cabinets-v1-stage4.md) |
 | 5 | Аналитика магазина | запланирован | — |
 | 6 | Массовые операции, копирование, сроки изготовления | запланирован | — |
 | 7 | Планирование публикаций | запланирован | — |

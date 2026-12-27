@@ -67,6 +67,10 @@ function build(stubs: Stubs = {}) {
     addFavorite: vi.fn(async () => undefined),
     removeFavorite: vi.fn(async () => undefined),
     listFollowedShopIds: vi.fn(async () => ['shop-2', 'shop-1']),
+    listFollows: vi.fn(async () => [
+      { shopId: 'shop-2', followedAt: NOW },
+      { shopId: 'shop-1', followedAt: NOW },
+    ]),
     addFollow: vi.fn(async () => undefined),
     removeFollow: vi.fn(async () => undefined),
     ...stubs.community,
@@ -229,3 +233,35 @@ describe('CommunityService.removeFollow', () => {
     expect(community.removeFollow).toHaveBeenCalledWith('user-1', 'shop-1');
   });
 });
+
+describe('CommunityService.listFollowedShops', () => {
+  it('отдаёт подписки с датой и отбрасывает скрытые бренды', async () => {
+    const followedAt = new Date('2026-01-01T00:00:00.000Z');
+    const { service, community } = build({
+      community: {
+        listFollows: vi.fn(async () => [
+          { shopId: 'shop-1', followedAt },
+          { shopId: 'shop-hidden', followedAt },
+        ]),
+      },
+      shops: {
+        getShopsByIds: vi.fn(async (ids: readonly string[]) =>
+          ids.map((id) => (id === 'shop-hidden' ? shop(id, { isHidden: true }) : shop(id))),
+        ),
+      },
+    });
+
+    const follows = await service.listFollowedShops('user-1');
+
+    expect(community.listFollows).toHaveBeenCalledWith('user-1');
+    expect(follows).toEqual([{ shopId: 'shop-1', followedAt }]);
+  });
+
+  it('без подписок не ходит за брендами', async () => {
+    const { service, shops } = build({ community: { listFollows: vi.fn(async () => []) } });
+
+    expect(await service.listFollowedShops('user-1')).toEqual([]);
+    expect(shops.getShopsByIds).not.toHaveBeenCalled();
+  });
+});
+

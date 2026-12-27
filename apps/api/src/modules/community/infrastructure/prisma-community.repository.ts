@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
-import { CommunityRepository } from '../domain/community.repository.js';
+import { CommunityRepository, type FollowRecord } from '../domain/community.repository.js';
 
 @Injectable()
 export class PrismaCommunityRepository extends CommunityRepository {
@@ -36,6 +36,15 @@ export class PrismaCommunityRepository extends CommunityRepository {
       select: { shopId: true },
     });
     return rows.map((row) => row.shopId);
+  }
+
+  async listFollows(userId: string): Promise<FollowRecord[]> {
+    const rows = await this.prisma.brandFollow.findMany({
+      where: { userId },
+      orderBy: [{ createdAt: 'desc' }, { shopId: 'asc' }],
+      select: { shopId: true, createdAt: true },
+    });
+    return rows.map((row) => ({ shopId: row.shopId, followedAt: row.createdAt }));
   }
 
   async addFollow(userId: string, shopId: string): Promise<void> {

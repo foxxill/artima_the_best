@@ -6,6 +6,7 @@ import type {
   CreateCheckoutData,
   OrderDetails,
   OrderRecord,
+  OrderStatus,
   OrderTransitionInput,
 } from './order.entity.js';
 
@@ -13,6 +14,26 @@ import type {
 export interface CompletedPurchase {
   readonly orderId: string;
   readonly shopId: string;
+}
+
+/**
+ * Событие статуса заказа для покупателя (лента уведомлений, этап 4 «Кабинеты v1»).
+ * Берутся только действия продавца и системы: свой checkout и свою оплату покупатель
+ * не должен видеть как новость.
+ */
+export interface BuyerOrderEvent {
+  readonly orderId: string;
+  readonly number: string;
+  readonly toStatus: OrderStatus;
+  readonly createdAt: Date;
+}
+
+/** Оплата заказа в мастерской: вход уведомления `newOrder` (этап 4 «Кабинеты v1»). */
+export interface ShopOrderEvent {
+  readonly orderId: string;
+  readonly number: string;
+  readonly paidAt: Date;
+  readonly totalMinor: number;
 }
 
 export abstract class OrderRepository {
@@ -59,6 +80,23 @@ export abstract class OrderRepository {
   abstract transition(input: OrderTransitionInput, tx?: DbTransaction): Promise<boolean>;
 
   abstract listExpiredPending(before: Date): Promise<OrderRecord[]>;
+
+  /**
+   * История статусов заказов покупателя за окно (лента уведомлений, этап 4
+   * «Кабинеты v1»): только действия не покупателя, сначала новые.
+   */
+  abstract listBuyerHistorySince(
+    buyerUserId: string,
+    since: Date,
+    limit: number,
+  ): Promise<BuyerOrderEvent[]>;
+
+  /** Оплаченные заказы мастерской за окно: вход уведомления `newOrder`. */
+  abstract listShopPaymentsSince(
+    shopId: string,
+    since: Date,
+    limit: number,
+  ): Promise<ShopOrderEvent[]>;
 
   /** Maintenance: удаляет старые `Checkout` без заказов. Только схема `orders`. */
   abstract deleteOrphanCheckoutsBefore(before: Date, limit: number): Promise<number>;

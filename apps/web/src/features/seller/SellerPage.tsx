@@ -5,6 +5,7 @@ import { formatMinor } from '../../lib/money';
 import { Button, buttonClass } from '../../ui/Button';
 import { ErrorBox, PageLoading, SectionTitle } from '../../ui/PageState';
 import { useSellerOrders } from '../orders/queries';
+import { useUnseenNotifications } from '../notifications/queries';
 import { BrandApplicationForm } from './BrandApplicationForm';
 import { ProductForm } from './ProductForm';
 import { SellerNav } from './SellerNav';
@@ -32,6 +33,7 @@ export function SellerPage() {
   const products = useSellerProducts(hasShop);
   const orders = useSellerOrders(hasShop);
   const application = useMyApplication(hasShop);
+  const unseenNotifications = useUnseenNotifications();
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   if (shop.isPending) {
@@ -92,6 +94,11 @@ export function SellerPage() {
             <Link to="/seller/orders" className={buttonClass('primary', 'sm')}>
               Заказы бренда
             </Link>
+            {unseenNotifications > 0 ? (
+              <Link to="/account/notifications" className={buttonClass('outline', 'sm')}>
+                Новых событий: {unseenNotifications}
+              </Link>
+            ) : null}
             {storefrontVisible ? (
               <Link to={`/shops/${data.slug}`} className={buttonClass('outline', 'sm')}>
                 Открыть витрину

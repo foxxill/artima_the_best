@@ -168,5 +168,7 @@ model StockMovement {
   variant   ProductVariant      @relation(fields: [variantId], references: [id], onDelete: Restrict)
 
   @@index([variantId, createdAt])
+  /// Поиск восстановлений остатка за окно (лента уведомлений, этап 4 «Кабинеты v1»).
+  @@index([createdAt])
   @@schema("catalog")
 }

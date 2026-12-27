@@ -16,9 +16,22 @@ export abstract class CommunityRepository {
   /** id брендов в избранном у покупателя: сначала подписанные позже. */
   abstract listFollowedShopIds(userId: string): Promise<string[]>;
 
+  /**
+   * Подписки с датой оформления (лента уведомлений, этап 4 «Кабинеты v1»):
+   * по `followedAt` отсекаются товары, опубликованные до подписки.
+   */
+  abstract listFollows(userId: string): Promise<FollowRecord[]>;
+
   /** Повторная подписка идемпотентна: пара `userId + shopId` уникальна. */
   abstract addFollow(userId: string, shopId: string): Promise<void>;
 
   /** Отписка от бренда, на который покупатель не подписан, — не ошибка. */
   abstract removeFollow(userId: string, shopId: string): Promise<void>;
 }
+
+/** Подписка с датой оформления: лента уведомлений сравнивает её с `publishedAt`. */
+export interface FollowRecord {
+  readonly shopId: string;
+  readonly followedAt: Date;
+}
+
