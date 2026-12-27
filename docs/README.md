@@ -19,6 +19,7 @@
 | Ошибки окружения | [`docs/TROUBLESHOOTING.md`](TROUBLESHOOTING.md) |
 | Что делать дальше | [`docs/ROADMAP.md`](ROADMAP.md) |
 | План текущего цикла «Кабинеты v1» (этапы и статусы) | [`docs/product/cabinets-v1-plan.md`](product/cabinets-v1-plan.md) |
+| План программы реализации продуктовой карты (циклы 0–15) | [`docs/product/product-map-plan-v1.md`](product/product-map-plan-v1.md) |
 | План закрытого цикла «Демо v2» | [`docs/product/demo-v2-plan.md`](product/demo-v2-plan.md) |
 | Принятые решения (ADR) | [`docs/decisions/`](decisions/0001-search-and-recommendations.md) |
 | Продукт, каталог, исследования | [`docs/product/`](product/README.md) |
@@ -33,6 +34,7 @@
 | `DATA-MODEL.md` | нормативно | 13 схем, инварианты, статусы, что не реализовано |
 | `DEPLOYMENT.md`, `DEMO.md`, `SECURITY.md`, `TESTING.md`, `TROUBLESHOOTING.md` | нормативно | эксплуатация, демо, безопасность, тесты, разбор сбоев |
 | `ROADMAP.md` | нормативно | что сделано и приоритеты после MVP |
+| `product/product-map-plan-v1.md` | нормативно (план программы) | реализация продуктовой карты: циклы и этапы, открытые решения, реестр заглушек |
 | `product/cabinets-v1-plan.md` | нормативно (план цикла) | «Кабинеты v1»: кабинет покупателя (адреса, коллекции, уведомления) и инструменты бренда (аналитика, массовые операции, планирование публикаций, ответы на отзывы), этапы 0–8 |
 | `product/demo-v2-plan.md` | история (цикл закрыт) | «Демо v2»: чистое состояние закрытого демо-стенда, этапы 0–7 |
 | `architecture/MVP.md` | история обоснований (заморожен на 1.11) | объём MVP, решения, changelog до этапа 7 |
