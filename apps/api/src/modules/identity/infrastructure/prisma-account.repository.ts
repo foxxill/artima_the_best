@@ -3,6 +3,7 @@ import { Prisma } from '../../../generated/prisma/client.js';
 import { isUniqueViolation } from '../../../shared/database/prisma-errors.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
+import type { DbTransaction } from '../../../shared/kernel/persistence/transaction.js';
 import {
   AccountRepository,
   type AccountCredentials,
@@ -60,19 +61,25 @@ export class PrismaAccountRepository extends AccountRepository {
     return row ? { account: toAccount(row), passwordHash: row.passwordHash } : null;
   }
 
-  async createWithRole(input: CreateAccountInput): Promise<Account> {
-    try {
-      const row = await this.prisma.$transaction(async (tx) => {
-        const account = await tx.account.create({
-          data: {
-            email: input.email,
-            passwordHash: input.passwordHash,
-            lastLoginAt: input.lastLoginAt,
-          },
-        });
-        await tx.accountRole.create({ data: { accountId: account.id, role: input.role } });
-        return account;
+  async createWithRole(input: CreateAccountInput, tx?: DbTransaction): Promise<Account> {
+    const execute = async (db: Prisma.TransactionClient) => {
+      const account = await db.account.create({
+        data: {
+          email: input.email,
+          passwordHash: input.passwordHash,
+          lastLoginAt: input.lastLoginAt,
+        },
       });
+      await db.accountRole.create({ data: { accountId: account.id, role: input.role } });
+      return account;
+    };
+
+    try {
+      // Внешняя транзакция (регистрация + письмо в outbox) важнее собственной:
+      // вложенный `$transaction` внутри `tx` Prisma не поддерживает.
+      const row = tx
+        ? await execute(asTransaction(tx))
+        : await this.prisma.$transaction(execute);
 
       return {
         id: row.id,
@@ -207,4 +214,8 @@ function toAccount(row: AccountRow): Account {
 
 function toAdminAccount(row: AccountRow): AdminAccount {
   return { ...toAccount(row), createdAt: row.createdAt };
+}
+
+function asTransaction(tx: DbTransaction): Prisma.TransactionClient {
+  return tx as unknown as Prisma.TransactionClient;
 }

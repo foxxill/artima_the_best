@@ -28,6 +28,17 @@ export class MeNotificationsController {
     return this.notifications.getFeed(principal.userId);
   }
 
+  /**
+   * Настройки отдельным маршрутом (ADR-0010, этап 0.4): переключатели ленты и канальные
+   * настройки писем. `GET /me/notifications` отдаёт их же внутри ленты — контракт сохранён.
+   */
+  @Get('preferences')
+  preferences(
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+  ): Promise<NotificationPreferencesView> {
+    return this.notifications.getPreferences(principal.userId);
+  }
+
   @Post('seen')
   @HttpCode(204)
   async markSeen(@CurrentPrincipal() principal: AuthenticatedPrincipal): Promise<void> {

@@ -38,7 +38,8 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ??
 - `search-schema-isolation.spec.ts` проверяет, что runtime-код `search` не содержит SQL к
   `"catalog".`, `"cart".`, `"orders".`;
 - `art_shop_test` создаётся и мигрируется в `globalSetup`;
-- перед прогоном `TRUNCATE` очищает заказы, платежи, корзины, idempotency и search-таблицы;
+- перед прогоном `TRUNCATE` очищает заказы, платежи, корзины, idempotency, search-таблицы и
+  outbox/журнал/канальные настройки уведомлений (шаблоны приходят миграцией);
 - **никогда** не указывайте `TEST_DATABASE_URL` на dev-базу `art_shop`;
 - тесты идут `fileParallelism: false`, таймаут 30 с.
 
@@ -51,6 +52,10 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ??
 - оплата: `PAYMENT_FAKE_MODE=auto`, `PAYMENT_EXPIRY_WORKER_ENABLED=false`;
 - maintenance-воркеры: `MEDIA_CLEANUP_WORKER_ENABLED=false`,
   `SEARCH_MAINTENANCE_WORKER_ENABLED=false`, `ORDER_MAINTENANCE_WORKER_ENABLED=false`;
+- письма: `NOTIFICATION_WORKER_ENABLED=false`, `MAIL_TRANSPORT=file`,
+  `MAIL_OUTBOX_DIR=.mail-test` (каталог чистится в `globalSetup`); e2e
+  `notifications-outbox.e2e-spec.ts` вызывает `NotificationOutboxWorker.runOnce()` вручную и
+  проверяет `.eml`-файл — сеть и SMTP не нужны;
 - реальные внешние запросы в тестах запрещены.
 
 ## Что обязательно проверять перед демо

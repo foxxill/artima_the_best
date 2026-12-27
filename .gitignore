@@ -29,3 +29,8 @@ Thumbs.db
 
 # Локальное хранилище медиа (режим MEDIA_STORAGE=local)
 .media/
+
+# Письма файлового транспорта (ST-01): dev и тесты
+.mail/
+.mail-test/
+.mail-ci/

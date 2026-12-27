@@ -189,7 +189,8 @@ null`. Порядок — `updatedAt DESC, id DESC`, курсор keyset (`nextC
 |---|---|---|
 | `GET` | `/api/me/notifications` | текущий пользователь; `{ items, unseenCount, preferences }`: события за 30 дней, не более 30, `createdAt DESC`; элемент — `{ id, type, title, body?, link, createdAt }`, `type` — `newProduct`/`orderStatus`/`backInStock`/`newOrder`; `unseenCount` — события с `createdAt > lastSeenAt` (отметки нет — все); сам `GET` отметку не двигает |
 | `POST` | `/api/me/notifications/seen` | `204`; ставит `lastSeenAt = now`, строка настроек создаётся при первом вызове |
-| `PATCH` | `/api/me/notifications/preferences` | `{ newProduct?, orderStatus?, backInStock?, newOrder? }` — не переданное поле не меняется; ответ `{ newProduct, orderStatus, backInStock, newOrder, lastSeenAt }` |
+| `GET` | `/api/me/notifications/preferences` | `{ newProduct, orderStatus, backInStock, newOrder, lastSeenAt, email, transactional }`; `email` — канальные настройки известных типов писем, `transactional` — коды, которые нельзя отключить |
+| `PATCH` | `/api/me/notifications/preferences` | `{ newProduct?, orderStatus?, backInStock?, newOrder?, email? }` — не переданное поле не меняется; `email` — `{ 'auth.welcome'?: boolean, 'marketing.digest'?: boolean }`; ответ — как у `GET` |
 
 Событий в БД нет: лента собирается на чтении из данных владельцев через их публичные порты
 (ADR-0004). `newProduct` — товары брендов из подписок с `publishedAt > followedAt`;
@@ -198,7 +199,30 @@ null`. Порядок — `updatedAt DESC, id DESC`, курсор keyset (`nextC
 товара из избранного: отмена заказа (`ORDER_CANCELLED`) событием не считается; `newOrder` —
 оплаченный заказ мастерской (только при наличии мастерской), ссылка `/seller/orders`.
 Выключенный в настройках тип не читает порты и не попадает ни в `items`, ни в `unseenCount`.
-Маршруты не возвращают иных ошибок, кроме `401`.
+Маршруты ленты не возвращают иных ошибок, кроме `401`.
+
+### Письма через outbox (этап 0.4, ADR-0010)
+
+- Регистрация ставит `auth.welcome` в `notifications.NotificationOutbox` **в той же
+  транзакции**, что и аккаунт; отправляет `NotificationOutboxWorker` после коммита
+  (`NOTIFICATION_WORKER_ENABLED`, пачка `NOTIFICATION_BATCH_SIZE`).
+- Транспорт до решения `D-09` — `FileMailSender` (`MAIL_TRANSPORT=file`, `ST-01`): письмо
+  пишется в `MAIL_OUTBOX_DIR/*.eml` (по умолчанию `.mail/` в рабочей папке API) и открывается
+  почтовым клиентом. `NotificationLog` хранит `provider`, `messageId` и статус — «отправлено»
+  не означает «доставлено».
+- `idempotencyKey` (`auth.welcome:<userId>`) уникален: повторная постановка не создаёт второе
+  письмо и возвращает `queued: false`.
+- Ретраи — экспоненциальная задержка (`NOTIFICATION_RETRY_BASE_SECONDS`); после
+  `NOTIFICATION_MAX_ATTEMPTS` письмо становится `FAILED` и получает запись
+  `NotificationLog(FAILED)`. Письмо без активного шаблона или с неразрешимыми переменными
+  помечается `FAILED` сразу: ретрай такое не исправит.
+- Канальные настройки: дефолты — транзакционные включены, маркетинг выключен. Выключить
+  транзакционный тип — `409 TRANSACTIONAL_TYPE_LOCKED`; включить маркетинг без согласия
+  (`D-03`) — `409 MARKETING_CONSENT_REQUIRED`; неизвестный код — `422 VALIDATION_ERROR`.
+- Шаблоны создаются миграцией (`NotificationTemplate`, версии), админки текстов пока нет
+  (кандидат в `ADM-32`); `webUrl` в письмо подставляет воркер из `WEB_PUBLIC_URL`, поэтому
+  шаблон хранит относительный deep-link.
+
 
 ## Мастерская (нужен вход)
 
@@ -487,6 +511,8 @@ ISO-8601 в будущем и не дальше 90 дней (`422 VALIDATION_ERR
 `PURCHASE_REQUIRED`, `REVIEW_NOT_FOUND`,
 `MEDIA_NOT_FOUND`, `MEDIA_IN_USE`, `MEDIA_UNAVAILABLE`, `MEDIA_TOO_LARGE`,
 `MEDIA_INVALID_IMAGE`, `MEDIA_UPLOAD_MISSING`, `MEDIA_UPLOAD_INVALID`, `MEDIA_NOT_READY`,
+`MAINTENANCE_ACTIVE`, `FLAG_NOT_FOUND`,
+`TRANSACTIONAL_TYPE_LOCKED`, `MARKETING_CONSENT_REQUIRED`,
 `EMBEDDING_DIMENSIONS_MISMATCH`, `INTERNAL_ERROR`.
 
 Пояснения к отдельным кодам:

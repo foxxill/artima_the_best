@@ -1,7 +1,17 @@
 import { Injectable } from '@nestjs/common';
+import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
 import { CatalogService, type ProductListItem } from '../../catalog/index.js';
 import { CommunityService } from '../../community/index.js';
 import { OrderService } from '../../orders/index.js';
+import type { UpdateNotificationPreferencesBody } from './dto/notification.dto.js';
+import {
+  isMarketingEventType,
+  isTransactionalEventType,
+  resolveChannelPreferences,
+  TRANSACTIONAL_EVENT_TYPES,
+  type NotificationEventType,
+  type NotificationPreferenceRecord,
+} from '../domain/notification-event.entity.js';
 import {
   DEFAULT_NOTIFICATION_PREFERENCES,
   NEW_PRODUCT_SCAN_LIMIT,
@@ -11,7 +21,6 @@ import {
   RESTOCK_SCAN_LIMIT,
   type NotificationItem,
   type NotificationPreferences,
-  type NotificationPreferencesPatch,
   type NotificationSettingRecord,
 } from '../domain/notification.entity.js';
 import { NotificationRepository } from '../domain/notification.repository.js';
@@ -23,8 +32,15 @@ export interface NotificationFeed {
   readonly preferences: NotificationPreferences;
 }
 
-/** Настройки вместе с `lastSeenAt`: нужен кабинету для счётчика. */
-export type NotificationPreferencesView = NotificationSettingRecord;
+/**
+ * Настройки: переключатели ленты + `lastSeenAt` + канальные настройки писем (этап 0.4).
+ * `transactional` — типы, которые нельзя отключить: web не рисует для них выключатель.
+ */
+export interface NotificationPreferencesView extends NotificationSettingRecord {
+  readonly email: Readonly<Record<string, boolean>>;
+  readonly transactional: readonly string[];
+}
+
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -76,14 +92,47 @@ export class NotificationService {
   }
 
   async getPreferences(userId: string): Promise<NotificationPreferencesView> {
-    return toSettingView(await this.settings.findSetting(userId));
+    const [setting, channelRows] = await Promise.all([
+      this.settings.findSetting(userId),
+      this.settings.listChannelPreferences(userId),
+    ]);
+    return buildPreferencesView(setting, channelRows);
   }
 
+  /**
+   * Частичное обновление: переключатели ленты не меняются, если не переданы; канальные
+   * настройки — отдельный объект `email`. Транзакционный тип нельзя выключить
+   * (`409 TRANSACTIONAL_TYPE_LOCKED`), маркетинговый — нельзя включить без согласия
+   * (`409 MARKETING_CONSENT_REQUIRED`, `D-03`). Проверка идёт до первой записи: после
+   * отказа состояние остаётся прежним.
+   */
   async updatePreferences(
     userId: string,
-    patch: NotificationPreferencesPatch,
+    patch: UpdateNotificationPreferencesBody,
   ): Promise<NotificationPreferencesView> {
-    return this.settings.updatePreferences(userId, patch);
+    const { email, ...toggles } = patch;
+    assertChannelChangesAllowed(email);
+
+    const setting =
+      Object.keys(toggles).length > 0
+        ? await this.settings.updatePreferences(userId, toggles)
+        : toSettingView(await this.settings.findSetting(userId));
+
+    if (email) {
+      for (const [type, enabled] of Object.entries(email)) {
+        if (enabled === undefined) {
+          continue;
+        }
+        await this.settings.setChannelPreference(
+          userId,
+          { type: type as NotificationEventType, enabled },
+          'EMAIL',
+        );
+      }
+    }
+
+    const rows = await this.settings.listChannelPreferences(userId);
+    return buildPreferencesView(setting, rows);
   }
 
   /** Новинки брендов из подписок: товар опубликован уже после подписки. */
@@ -194,9 +243,49 @@ function toPreferences(setting: NotificationSettingRecord | null): NotificationP
   };
 }
 
-function toSettingView(setting: NotificationSettingRecord | null): NotificationPreferencesView {
+function toSettingView(setting: NotificationSettingRecord | null): NotificationSettingRecord {
   return { ...toPreferences(setting), lastSeenAt: setting?.lastSeenAt ?? null };
 }
+
+/**
+ * Вид настроек для API: лента и каналы вместе. `transactional` отдаётся списком,
+ * чтобы интерфейс мог показать «не отключается», не зная кодов в web.
+ */
+function buildPreferencesView(
+  setting: NotificationSettingRecord | null,
+  channelRows: readonly NotificationPreferenceRecord[],
+): NotificationPreferencesView {
+  return {
+    ...toSettingView(setting),
+    email: resolveChannelPreferences(channelRows),
+    transactional: TRANSACTIONAL_EVENT_TYPES,
+  };
+}
+
+/** Проверка канальных изменений до записи: отказ не должен оставлять частичный патч. */
+function assertChannelChangesAllowed(email: UpdateNotificationPreferencesBody['email']): void {
+  if (!email) {
+    return;
+  }
+  for (const [type, enabled] of Object.entries(email)) {
+    if (enabled === undefined) {
+      continue;
+    }
+    if (isTransactionalEventType(type) && !enabled) {
+      throw DomainError.conflict(
+        'TRANSACTIONAL_TYPE_LOCKED',
+        `Тип ${type} транзакционный: отключить его нельзя`,
+      );
+    }
+    if (isMarketingEventType(type) && enabled) {
+      throw DomainError.conflict(
+        'MARKETING_CONSENT_REQUIRED',
+        'Маркетинговые письма включаются только с согласием получателя (D-03)',
+      );
+    }
+  }
+}
+
 
 function productLink(product: ProductListItem): string {
   return `/shops/${product.shopSlug}/products/${product.slug}`;

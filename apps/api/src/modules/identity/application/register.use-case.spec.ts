@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
+import type { NotificationQueue } from '../../../shared/kernel/notifications/notification-queue.port.js';
+import type { DbTransaction } from '../../../shared/kernel/persistence/transaction.js';
+import type { UnitOfWork } from '../../../shared/kernel/persistence/unit-of-work.js';
 import type { Profile, UsersService } from '../../users/index.js';
 import { RegisterUseCase } from './register.use-case.js';
 import type { AccountRepository } from '../domain/account.repository.js';
@@ -8,6 +11,7 @@ import type { PasswordHasher } from '../domain/ports/password-hasher.js';
 import type { TokenIssuer } from '../domain/ports/token-issuer.js';
 
 const email = 'anna@example.com';
+const tx = {} as DbTransaction;
 const account: Account = {
   id: 'a1',
   email,
@@ -41,14 +45,20 @@ function setup() {
   } as unknown as PasswordHasher;
   const tokens = { issue: vi.fn(async () => 'token-1'), verify: vi.fn() } as unknown as TokenIssuer;
   const users = { ensureProfile: vi.fn(async () => profile) } as unknown as UsersService;
+  const uow = {
+    run: vi.fn(async (callback: (transaction: DbTransaction) => Promise<unknown>) => callback(tx)),
+  } as unknown as UnitOfWork;
+  const notifications = {
+    enqueue: vi.fn(async () => ({ queued: true })),
+  } as unknown as NotificationQueue;
 
-  const useCase = new RegisterUseCase(accounts, passwords, tokens, users);
-  return { useCase, accounts, passwords, tokens, users };
+  const useCase = new RegisterUseCase(accounts, passwords, tokens, users, uow, notifications);
+  return { useCase, accounts, passwords, tokens, users, uow, notifications };
 }
 
 describe('RegisterUseCase', () => {
-  it('создаёт покупателя, профиль и токен', async () => {
-    const { useCase, accounts, passwords, tokens, users } = setup();
+  it('создаёт покупателя, письмо, профиль и токен', async () => {
+    const { useCase, accounts, passwords, tokens, users, notifications } = setup();
     vi.mocked(accounts.findByEmail).mockResolvedValue(null);
     vi.mocked(accounts.createWithRole).mockResolvedValue(account);
 
@@ -62,12 +72,25 @@ describe('RegisterUseCase', () => {
       profile,
     });
     expect(passwords.hash).toHaveBeenCalledWith('password-123');
-    expect(accounts.createWithRole).toHaveBeenCalledWith({
-      email,
-      passwordHash: 'hashed-password',
-      role: 'BUYER',
-      lastLoginAt: expect.any(Date),
-    });
+    expect(accounts.createWithRole).toHaveBeenCalledWith(
+      {
+        email,
+        passwordHash: 'hashed-password',
+        role: 'BUYER',
+        lastLoginAt: expect.any(Date),
+      },
+      tx,
+    );
+    expect(notifications.enqueue).toHaveBeenCalledWith(
+      {
+        eventType: 'auth.welcome',
+        recipientUserId: 'a1',
+        recipientEmail: email,
+        idempotencyKey: 'auth.welcome:a1',
+        data: { displayName: 'anna', link: '/account' },
+      },
+      tx,
+    );
     expect(users.ensureProfile).toHaveBeenCalledWith('a1', 'anna');
     expect(tokens.issue).toHaveBeenCalledWith({ userId: 'a1', email, roles: ['BUYER'] });
   });
@@ -98,8 +121,20 @@ describe('RegisterUseCase', () => {
     expect(result.error.code).toBe('EMAIL_TAKEN');
   });
 
+  it('роняет регистрацию, если письмо не удалось поставить в outbox', async () => {
+    const { useCase, accounts, notifications, users } = setup();
+    vi.mocked(accounts.findByEmail).mockResolvedValue(null);
+    vi.mocked(accounts.createWithRole).mockResolvedValue(account);
+    vi.mocked(notifications.enqueue).mockRejectedValueOnce(new Error('outbox недоступен'));
+
+    await expect(useCase.execute({ email, password: 'password-123' })).rejects.toThrow(
+      'outbox недоступен',
+    );
+    expect(users.ensureProfile).not.toHaveBeenCalled();
+  });
+
   it('отклоняет некорректный email до обращения к БД', async () => {
-    const { useCase, accounts } = setup();
+    const { useCase, accounts, uow } = setup();
 
     const result = await useCase.execute({ email: 'anna@localhost', password: 'password-123' });
 
@@ -107,5 +142,7 @@ describe('RegisterUseCase', () => {
     if (result.ok) return;
     expect(result.error.code).toBe('INVALID_EMAIL');
     expect(accounts.findByEmail).not.toHaveBeenCalled();
+    expect(uow.run).not.toHaveBeenCalled();
   });
 });
+

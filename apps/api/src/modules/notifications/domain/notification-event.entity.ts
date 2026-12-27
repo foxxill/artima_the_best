@@ -1,0 +1,92 @@
+import { AUTH_WELCOME_EVENT } from '../../../shared/kernel/notifications/notification-queue.port.js';
+
+/** Каналы доставки (этап 0.4): письмо (внешний канал) и лента (внутренняя, ADR-0004). */
+export const NOTIFICATION_CHANNELS = ['EMAIL', 'IN_APP'] as const;
+
+export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
+
+/** Статусы outbox: `PENDING` — в очереди, `SENT`/`FAILED` — терминальные (ADR-0010). */
+export const OUTBOX_STATUSES = ['PENDING', 'SENT', 'FAILED'] as const;
+
+export type NotificationOutboxStatus = (typeof OUTBOX_STATUSES)[number];
+
+/**
+ * Транзакционные события (ADR-0010): следствие действия пользователя — регистрация,
+ * оплата, отмена. Отключить их в настройках нельзя (`409 TRANSACTIONAL_TYPE_LOCKED`).
+ * Код `auth.welcome` объявлен в kernel-порте: его использует `identity`.
+ */
+export const TRANSACTIONAL_EVENT_TYPES = [AUTH_WELCOME_EVENT] as const;
+
+
+export type TransactionalEventType = (typeof TRANSACTIONAL_EVENT_TYPES)[number];
+
+/**
+ * Маркетинговые события: ставятся в outbox только при согласии (`D-03`). Пока модели
+ * согласий нет, любая постановка отклоняется `MARKETING_CONSENT_REQUIRED`.
+ */
+export const MARKETING_EVENT_TYPES = ['marketing.digest'] as const;
+
+export type MarketingEventType = (typeof MARKETING_EVENT_TYPES)[number];
+
+export type NotificationEventType = TransactionalEventType | MarketingEventType;
+
+/** Полный список известных типов: `code` шаблона совпадает с типом события. */
+export const KNOWN_EVENT_TYPES = [
+  ...TRANSACTIONAL_EVENT_TYPES,
+  ...MARKETING_EVENT_TYPES,
+] as const;
+
+export function isTransactionalEventType(type: string): type is TransactionalEventType {
+  return (TRANSACTIONAL_EVENT_TYPES as readonly string[]).includes(type);
+}
+
+export function isMarketingEventType(type: string): type is MarketingEventType {
+  return (MARKETING_EVENT_TYPES as readonly string[]).includes(type);
+}
+
+export function isKnownEventType(type: string): type is NotificationEventType {
+  return isTransactionalEventType(type) || isMarketingEventType(type);
+}
+
+/** Значение по умолчанию: транзакционные письма нужны всегда, маркетинг — только по согласию. */
+export function defaultChannelPreference(type: NotificationEventType): boolean {
+  return isTransactionalEventType(type);
+}
+
+/** Строка канальных настроек: пользователь × тип события × канал. */
+export interface NotificationPreferenceRecord {
+  readonly type: string;
+  readonly channel: NotificationChannel;
+  readonly enabled: boolean;
+}
+
+/** Изменение одной настройки: тип события обязан быть известным (проверяет DTO). */
+export interface NotificationPreferenceEntry {
+  readonly type: NotificationEventType;
+  readonly enabled: boolean;
+}
+
+/**
+ * Итоговый вид канальных настроек для API: известные типы с дефолтами, поверх — строки
+ * пользователя. Транзакционные типы принудительно включены: даже строка `false` в БД
+ * (например, после ручной правки) не должна отключать письмо о регистрации.
+ */
+export function resolveChannelPreferences(
+  records: readonly NotificationPreferenceRecord[],
+): Readonly<Record<string, boolean>> {
+  const view: Record<string, boolean> = {};
+  for (const type of KNOWN_EVENT_TYPES) {
+    view[type] = defaultChannelPreference(type);
+  }
+  for (const record of records) {
+    if (record.channel !== 'EMAIL' || !isKnownEventType(record.type)) {
+      continue;
+    }
+    if (isTransactionalEventType(record.type)) {
+      view[record.type] = true;
+      continue;
+    }
+    view[record.type] = record.enabled;
+  }
+  return view;
+}

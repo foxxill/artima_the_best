@@ -1,8 +1,8 @@
 # Карта данных (Демо v2)
 
 Источник истины — `apps/api/prisma/schema/*.prisma`. Ниже — обзор для нового разработчика.
-В БД 13 схем: `identity`, `users`, `media`, `shops`, `catalog`, `cart`, `orders`,
-`payments`, `search`, `platform`, `editorial`, `community`, `reviews`.
+В БД 14 схем: `identity`, `users`, `media`, `shops`, `catalog`, `cart`, `orders`,
+`payments`, `search`, `platform`, `editorial`, `community`, `reviews`, `notifications`.
 
 | Схема | Таблицы | Назначение |
 |---|---|---|
@@ -19,7 +19,7 @@
 | `editorial` | `Collection`, `CollectionItem` | редакционные подборки ARTIMA SELECTS и их состав |
 | `community` | `Favorite`, `BrandFollow`, `UserCollection`, `UserCollectionItem` | избранные товары, подписки на бренды и персональные подборки покупателя |
 | `reviews` | `Review`, `ReviewModerationEvent`, `ReviewReply` | отзывы покупателей, история решений модератора и ответы брендов |
-| `notifications` | `NotificationSetting` | переключатели уведомлений и `lastSeenAt`; сама лента не хранится |
+| `notifications` | `NotificationSetting`, `NotificationTemplate`, `NotificationOutbox`, `NotificationPreference`, `NotificationLog` | переключатели ленты и `lastSeenAt`; шаблоны писем; очередь отправки; канальные настройки; журнал отправок |
 
 ## Ключевые инварианты
 
@@ -53,6 +53,20 @@
 - `notifications.NotificationSetting`: строка на пользователя (`userId @id`, без FK), отсутствие
   строки означает «все типы включены»; `lastSeenAt` — единственная отметка прочитанности;
   индекс `catalog.StockMovement([createdAt])` добавлен для выборки пополнений остатка за окно;
+- `notifications.NotificationOutbox`: `idempotencyKey` уникален (`auth.welcome:<userId>`) —
+  повторная постановка не создаёт второе письмо; `data` — JSON со строками для рендера;
+  индекс `(status, runAfter)` — очередь воркера, `attempts` растёт при каждом захвате,
+  `runAfter` работает как аренда (10 минут) и как экспоненциальный повтор;
+- `notifications.NotificationTemplate`: `@@unique([code, channel, version])`, активная версия —
+  самая новая из `isActive`; `variables[]` — явный список переменных, плейсхолдер вне списка
+  делает шаблон невалидным; шаблоны создаются миграцией, админки текстов пока нет;
+- `notifications.NotificationPreference`: ключ `(userId, type, channel)`, без FK на `identity`;
+  транзакционные типы не отключаются (`409 TRANSACTIONAL_TYPE_LOCKED`), маркетинговые не
+  включаются без согласия (`409 MARKETING_CONSENT_REQUIRED`, `D-03`); настройки ленты живут
+  отдельно — в `NotificationSetting` (разные наборы типов);
+- `notifications.NotificationLog`: факт отправки (`outboxId`, `provider`, `messageId`,
+  `status` `SENT`/`FAILED`, `error`) — «отправлено» не означает «доставлено», история
+  чистится политикой хранения (этап 13.2);
 - переходы статусов — условный `UPDATE` + `OrderStatusHistory`;
 - `ProductEmbedding.embedding` — `vector(1024)`, размерность сверяется с конфигом на старте;
 - `IdempotencyRecord` уникален по `(scope, key)`, TTL 24 часа, «выполняется» — `statusCode = 0`.

@@ -53,7 +53,7 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 | `editorial` | `editorial` | редакционные подборки ARTIMA SELECTS: ручной состав, черновик и публикация | `EditorialService`, типы `CollectionSummary`/`CollectionView`/`AdminCollectionView` |
 | `community` | `community` | избранное, подписки и персональные подборки покупателя | `CommunityService`, `UserCollectionService`, `USER_COLLECTION_LIMITS`, типы `FollowsFeed`/`UserCollectionSummary`/`UserCollectionView` |
 | `reviews` | `reviews` | отзывы покупателей: только после получения заказа, скрытие модератором, список для возврата и ответ бренда | `ReviewService`, типы `ReviewView`/`ReviewReplyView`/`ReviewList`/`ReviewEligibility`/`AdminReviewList`/`SellerReviewList` |
-| `notifications` | `notifications` | лента событий на чтении (подписки, статусы заказов, пополнение остатка, оплата заказа бренда) и настройки | `NotificationService`, типы `NotificationItem`/`NotificationFeed`/`NotificationPreferences` |
+| `notifications` | `notifications` | лента событий на чтении (подписки, статусы заказов, пополнение остатка, оплата заказа бренда), настройки; транзакционные письма через outbox (ADR-0010) | `NotificationService`, `NotificationOutboxWorker`, kernel-порт `NotificationQueue`, типы `NotificationItem`/`NotificationFeed`/`NotificationPreferencesView` |
 | `orders` | `orders` | checkout по мастерским, заказы, статусы, история, резервы, воркеры срока, админский список и карточка заказов (read-only) | `CheckoutService`, `OrderService`, `AdminOrderService`, порт `PaymentProvider`, типы `OrderDetails`, `AdminOrderSummary` |
 | `payments` | `payments` | **только** fake-провайдер (`@Global()` композиционный корень) | `FakePaymentProvider` |
 | `search` | `search` | read-model `ProductSearchDoc`, эмбеддинги, поиск, «похожие», рекомендации, сигналы | `SearchService`, `SearchProjection`, `RecommendationService`, `EmbeddingQueue`, `EmbeddingWorker` |
@@ -67,6 +67,10 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 `notifications` → `catalog`, `community`, `orders` (только публичные порты, ADR-0004);
 `orders` → `cart`, `catalog`, `platform`, `search`, `shops` (+ `PaymentProvider` из глобального
 `payments`); `search` → `platform`, `shops`; `shops` → `identity`; `identity` → `users`.
+Постановка писем идёт через kernel-порт `shared/kernel/notifications` (`NotificationQueue`):
+модуль `notifications` реализует его и помечен `@Global()`, поэтому `identity` (и позже
+`orders`) не импортируют `notifications` — иначе получился бы цикл
+`notifications → catalog → shops → identity`.
 
 ## 4. Владение данными
 
@@ -155,6 +159,7 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 | `MediaCleanupWorker` | `media` | удаляет незавершённые и осиротевшие файлы | `MEDIA_CLEANUP_WORKER_ENABLED` |
 | `ProductPublishWorker` | `catalog` | публикует черновики с наступившим `Product.scheduledPublishAt` (пачка 50, интервал 60 с); неактивный бренд оставляет дату до следующего тика | `PRODUCT_PUBLISH_WORKER_ENABLED` |
 | `PlatformMaintenanceWorker` | `platform` | логирует переходы режима обслуживания и удаляет окна, закончившиеся более 30 дней назад (состояние задаётся временем окна, а не записью) | `PLATFORM_WORKER_ENABLED` |
+| `NotificationOutboxWorker` | `notifications` | забирает `PENDING`-письма (`SKIP LOCKED`, пачка `NOTIFICATION_BATCH_SIZE`, интервал 60 с), рендерит шаблон и отдаёт в `MailSender`; ошибки транспорта — экспоненциальный повтор, после лимита — `FAILED` + `NotificationLog` | `NOTIFICATION_WORKER_ENABLED`, `NOTIFICATION_MAX_ATTEMPTS`, `NOTIFICATION_RETRY_BASE_SECONDS` |
 
 Ретеншены: `USER_INTERACTION_RETENTION_DAYS`, `EMBEDDING_JOB_RETENTION_DAYS`,
 `CHECKOUT_RETENTION_DAYS`, `MEDIA_PENDING_RETENTION_MINUTES`, `MEDIA_READY_ORPHAN_RETENTION_HOURS`.
@@ -179,11 +184,38 @@ ESM: относительные импорты только с `.js`; Prisma Cli
    отправляет `artima:maintenance`, `AppLayout` уводит на `/maintenance` (`SYS-06`), а
    конкретная форма не показывает красную ошибку.
 
+## 6.2 Транзакционные письма (outbox)
+
+1. **Письмо — следствие транзакции, а не её участник.** Владелец события пишет строку в
+   `notifications.NotificationOutbox` в своей транзакции через kernel-порт `NotificationQueue`
+   (`identity` передаёт `tx` регистрации, ADR-0010). Отправка — только после коммита.
+2. **Прямых отправок нет.** `MailSender` (`notifications/domain/ports`) получает только
+   `NotificationOutboxWorker`; сервисы приложения его не видят. `FileMailSender` (`ST-01`,
+   `MAIL_TRANSPORT=file`) пишет `.mail/*.eml` и открывается почтовым клиентом; SMTP/API-адаптер
+   появится после `D-09`, домен и шаблоны не изменятся.
+3. **Идемпотентность.** `NotificationOutbox.idempotencyKey` уникален (`auth.welcome:<userId>`);
+   `INSERT ... ON CONFLICT DO NOTHING` возвращает `queued: false` вместо второго письма.
+4. **Шаблоны версионируются.** `NotificationTemplate` (`code`, `channel`, `version`, `subject`,
+   `body`, `variables[]`, `isActive`); рендер — подстановка только объявленных переменных,
+   `webUrl` добавляет воркер. Отсутствие шаблона или данных — сразу `FAILED`: ретрай такого не
+   исправляет, поэтому «молчаливых потерь» нет.
+5. **Захват с арендой.** `UPDATE ... FOR UPDATE SKIP LOCKED` увеличивает `attempts` и уводит
+   `runAfter` на 10 минут: упавший процесс не теряет письмо, второй инстанс не берёт ту же
+   строку. Ошибки транспорта повторяются с экспоненциальной задержкой, лимит —
+   `NOTIFICATION_MAX_ATTEMPTS`, после него `FAILED` + `NotificationLog`.
+6. **Настройки каналов отдельно от ленты.** `NotificationPreference` (`userId`, `type`,
+   `channel`, `enabled`) отвечает только за внешние каналы; транзакционные типы не отключаются
+   (`409 TRANSACTIONAL_TYPE_LOCKED`), маркетинг без согласия не включается
+   (`409 MARKETING_CONSENT_REQUIRED`, `D-03`). Настройки ленты остаются в
+   `NotificationSetting` — типы там разные (источники событий против кодов матрицы §5.17).
+
 ## 7. Конфигурация
 
 `process.env` читается только в `apps/api/src/shared/kernel/config/index.ts` и `prisma.config.ts`.
 Схема zod проверяет значения на старте и падает с понятной ошибкой. Полный список переменных —
-`apps/api/.env.example` (смысл и дефолты — в комментариях там же).
+`apps/api/.env.example` (смысл и дефолты — в комментариях там же). Транзакционные письма
+настраиваются группами `MAIL_*` (`MAIL_TRANSPORT=file`, `MAIL_FROM`, `MAIL_OUTBOX_DIR`) и
+`NOTIFICATION_*` (воркер, пачка, лимит попыток, база задержки).
 
 ## 8. Фронтенд
 

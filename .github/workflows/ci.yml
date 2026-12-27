@@ -36,6 +36,9 @@ jobs:
       EMBEDDING_WORKER_ENABLED: "false"
       PRODUCT_PUBLISH_WORKER_ENABLED: "false"
       PLATFORM_WORKER_ENABLED: "false"
+      NOTIFICATION_WORKER_ENABLED: "false"
+      MAIL_TRANSPORT: file
+      MAIL_OUTBOX_DIR: .mail-ci
       CORS_ORIGINS: http://localhost:5173
     steps:
       - uses: actions/checkout@v4

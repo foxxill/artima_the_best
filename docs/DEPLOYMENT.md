@@ -51,7 +51,13 @@ docker compose ps
   воркер не запускается, `similar` работает по уже сохранённым векторам;
 - оплата на стенде — канон: `PAYMENT_PROVIDER=fake`, `PAYMENT_FAKE_MODE=manual`,
   `PAYMENT_FAKE_UI=sbp`; `auto` — только тесты/CI, `dev` — локальная отладка
-  (`/dev/pay/:id`); после смены режима перезапустите API. В БД провайдер всегда `fake`.
+  (`/dev/pay/:id`); после смены режима перезапустите API. В БД провайдер всегда `fake`;
+- письма (этап 0.4): `MAIL_TRANSPORT=file` — заглушка `ST-01` до решения `D-09`; письма
+  пишутся в `MAIL_OUTBOX_DIR/*.eml` (по умолчанию `.mail/` рядом с API, каталог в git не
+  попадает) и открываются почтовым клиентом. `MAIL_FROM` — заголовок `From`. Воркер
+  `NotificationOutboxWorker` включается `NOTIFICATION_WORKER_ENABLED` (на лишних инстансах
+  выключите); `NOTIFICATION_BATCH_SIZE`, `NOTIFICATION_MAX_ATTEMPTS` и
+  `NOTIFICATION_RETRY_BASE_SECONDS` задают пачку, лимит попыток и экспоненциальную задержку.
 
 ## 3.1 Карта будущих переменных (ещё не читаются кодом)
 
@@ -64,8 +70,6 @@ docker compose ps
 | Группа | Переменные (план) | Зачем | Этап | Решение |
 |---|---|---|---|---|
 | `PAYMENTS_*` | `PAYMENT_MODE` (`fake`), `PAYMENT_CAPTURE_MODE` (`immediate`/`on_accept`), `PAYMENT_LEGAL_MODEL` (`operator`/`brand`), `PAYMENT_WEBHOOK_SECRET`, `PAYMENT_RETURN_URL` | выбор провайдера, момент списания, юридическая модель | 6.4 | `D-01`, `D-08`, `D-09` |
-| `MAIL_*` | `MAIL_TRANSPORT` (`file`), `MAIL_FROM`, `MAIL_SMTP_URL` / `MAIL_API_KEY`, `MAIL_OUTBOX_DIR` | отправка писем через outbox | 0.4 | `D-09` |
-| `NOTIFICATION_*` | `NOTIFICATION_WORKER_ENABLED` (`true`), `NOTIFICATION_BATCH_SIZE`, `NOTIFICATION_MAX_ATTEMPTS`, `NOTIFICATION_RETRY_BASE_SECONDS` | воркер писем и ретраи | 0.4 | — |
 | `PAYOUTS_*` | `PAYOUT_HOLD_DAYS_NEW` (14), `PAYOUT_HOLD_DAYS_TRUSTED` (7), `PAYOUT_SCHEDULE` (`weekly`), `PAYOUT_MIN_AMOUNT_MINOR` (100000), `PAYOUT_PROVIDER` (`manual`) | hold, график, минимум, исполнение | 9.3 | `D-11`, `D-09` |
 | `KYC_*` | `KYC_PROVIDER` (`fake`), `KYC_API_KEY`, `KYC_WEBHOOK_SECRET`, `KYC_AUTO_APPROVE` (`false`) | верификация бренда | 3.3 | `D-09` |
 | `MFA_*` | `MFA_ENFORCED_ROLES` (`shop_owner,finance,staff`), `MFA_ISSUER`, `MFA_BACKUP_CODES_COUNT` (10) | 2FA по ролям | 3.5 | `D-16` |
@@ -75,6 +79,11 @@ docker compose ps
 | `PLATFORM_*` | `PLATFORM_WORKER_ENABLED` (`true`), `MAINTENANCE_AUTO_ENABLED` (`false`), `SYSTEM_BANNER_CACHE_SECONDS` (60) | флаги, баннер, обслуживание по расписанию | 0.3 | — |
 | `SEARCH_*` (расширение) | `SEARCH_FACETS_ENABLED` (`true`), `SEARCH_EDITORIAL_WEIGHT_DECAY_DAYS` (60) | фасеты атрибутов и ротация метки редакции | 1.3, 4.5 | `D-17` |
 | `PRODUCT_PUBLISH_*` | `PRODUCT_PUBLISH_WORKER_ENABLED` (**уже есть**, `true`) | отложенная публикация (реализовано в «Кабинетах v1», этап 7) | 7 | — |
+
+`MAIL_*` и `NOTIFICATION_*` перешли из этой таблицы в §3 (этап 0.4): читаются
+`MAIL_TRANSPORT=file`, `MAIL_FROM`, `MAIL_OUTBOX_DIR` и четыре `NOTIFICATION_*`. Переменные
+реального провайдера (`MAIL_SMTP_URL`, `MAIL_API_KEY` или API-ключ выбранного сервиса)
+появятся вместе с `D-09` — как новая строка этой таблицы, без изменения домена.
 
 Правила:
 

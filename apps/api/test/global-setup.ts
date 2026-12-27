@@ -1,4 +1,6 @@
 import { execSync } from 'node:child_process';
+import { rm } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import pg from 'pg';
 import './env.js';
 
@@ -15,7 +17,20 @@ export default async function setup(): Promise<void> {
   await ensureDatabase(databaseUrl);
   execSync('npx prisma migrate deploy', { stdio: 'inherit', env: process.env });
   await clearVolatileTables(databaseUrl);
+  await clearMailOutbox();
 }
+
+/**
+ * Каталог файлового транспорта: письма прошлых прогонов не должны попадать в проверки
+ * «регистрация → письмо». Шаблоны приходят миграцией и не чистятся.
+ */
+async function clearMailOutbox(): Promise<void> {
+  const dir = process.env.MAIL_OUTBOX_DIR;
+  if (dir) {
+    await rm(resolve(dir), { recursive: true, force: true });
+  }
+}
+
 
 /**
  * `search.EmbeddingJob` переживает удаление товара: воркер в тестах выключен.
@@ -39,7 +54,9 @@ async function clearVolatileTables(databaseUrl: string): Promise<void> {
         '"reviews"."ReviewReply", "reviews"."ReviewModerationEvent", "reviews"."Review", ' +
         '"search"."UserInteraction", "search"."EmbeddingJob", ' +
         '"search"."ProductEmbedding", "search"."ProductSearchDoc", ' +
-        '"search"."UserProductSignal", "search"."SearchCategory"',
+        '"search"."UserProductSignal", "search"."SearchCategory", ' +
+        '"notifications"."NotificationOutbox", "notifications"."NotificationLog", ' +
+        '"notifications"."NotificationPreference"',
     );
   } finally {
     await client.end();

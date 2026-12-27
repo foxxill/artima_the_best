@@ -42,3 +42,12 @@ process.env.ORDER_MAINTENANCE_WORKER_ENABLED = 'false';
 process.env.PRODUCT_PUBLISH_WORKER_ENABLED = 'false';
 process.env.PLATFORM_WORKER_ENABLED = 'false';
 
+/**
+ * Письма в тестах: воркер выключен (e2e вызывает `runOnce` руками), а файловый транспорт
+ * пишет в отдельный каталог `.mail-test` — он чистится в `globalSetup` и не попадает в git.
+ */
+process.env.MAIL_TRANSPORT = 'file';
+process.env.MAIL_FROM = 'no-reply@artima.test';
+process.env.MAIL_OUTBOX_DIR = '.mail-test';
+process.env.NOTIFICATION_WORKER_ENABLED = 'false';
+

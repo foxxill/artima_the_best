@@ -1,6 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import type {
+  NotificationChannel,
+  NotificationPreferenceEntry,
+  NotificationPreferenceRecord,
+} from '../domain/notification-event.entity.js';
+import type {
   NotificationPreferencesPatch,
   NotificationSettingRecord,
 } from '../domain/notification.entity.js';
@@ -46,6 +51,30 @@ export class PrismaNotificationRepository extends NotificationRepository {
     });
     return toSetting(row);
   }
+
+  async listChannelPreferences(userId: string): Promise<NotificationPreferenceRecord[]> {
+    const rows = await this.prisma.notificationPreference.findMany({
+      where: { userId },
+      orderBy: { type: 'asc' },
+    });
+    return rows.map((row) => ({
+      type: row.type,
+      channel: row.channel as NotificationChannel,
+      enabled: row.enabled,
+    }));
+  }
+
+  async setChannelPreference(
+    userId: string,
+    entry: NotificationPreferenceEntry,
+    channel: 'EMAIL',
+  ): Promise<void> {
+    await this.prisma.notificationPreference.upsert({
+      where: { userId_type_channel: { userId, type: entry.type, channel } },
+      create: { userId, type: entry.type, channel, enabled: entry.enabled },
+      update: { enabled: entry.enabled },
+    });
+  }
 }
 
 function toSetting(row: SettingRow): NotificationSettingRecord {
@@ -57,3 +86,4 @@ function toSetting(row: SettingRow): NotificationSettingRecord {
     lastSeenAt: row.lastSeenAt,
   };
 }
+

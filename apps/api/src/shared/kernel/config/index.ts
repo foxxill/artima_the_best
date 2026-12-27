@@ -94,6 +94,21 @@ const schema = z.object({
   ORDER_MAINTENANCE_WORKER_ENABLED: z.enum(['true', 'false']).default('true'),
   /** Платформенный воркер (обслуживание и housekeeping окон), этап 0.3 программы. */
   PLATFORM_WORKER_ENABLED: z.enum(['true', 'false']).default('true'),
+
+  // Транзакционные письма (этап 0.4, ADR-0010). Провайдер ещё не выбран (`D-09`),
+  // поэтому транспорт один — файловый: `.mail/*.eml` в dev и тестах (`ST-01`).
+  MAIL_TRANSPORT: z.enum(['file']).default('file'),
+  /** Адрес отправителя: обязателен в заголовке `From`, провайдер подставит свой при `D-09`. */
+  MAIL_FROM: z.string().min(3).default('no-reply@artima.local'),
+  /** Каталог файлового транспорта: относительный путь считается от рабочей папки API. */
+  MAIL_OUTBOX_DIR: z.string().min(1).default('.mail'),
+  NOTIFICATION_WORKER_ENABLED: z.enum(['true', 'false']).default('true'),
+  /** Пачка захвата outbox: письма не срочные, большая пачка не нужна. */
+  NOTIFICATION_BATCH_SIZE: z.coerce.number().int().positive().max(500).default(20),
+  NOTIFICATION_MAX_ATTEMPTS: z.coerce.number().int().positive().max(50).default(5),
+  /** База экспоненциальной задержки: 60 → 1, 2, 4, 8 минут между попытками. */
+  NOTIFICATION_RETRY_BASE_SECONDS: z.coerce.number().int().positive().max(86_400).default(60),
+
   USER_INTERACTION_RETENTION_DAYS: z.coerce.number().int().positive().max(3650).default(180),
   EMBEDDING_JOB_RETENTION_DAYS: z.coerce.number().int().positive().max(3650).default(30),
   CHECKOUT_RETENTION_DAYS: z.coerce.number().int().positive().max(3650).default(30),
@@ -119,6 +134,7 @@ export interface AppConfig
     | 'ORDER_MAINTENANCE_WORKER_ENABLED'
     | 'PRODUCT_PUBLISH_WORKER_ENABLED'
     | 'PLATFORM_WORKER_ENABLED'
+    | 'NOTIFICATION_WORKER_ENABLED'
     | 'JWT_ACCESS_SECRET'
     | 'JWT_ACCESS_TTL'
     | 'AUTH_DEV_JWT_SECRET'
@@ -137,6 +153,7 @@ export interface AppConfig
   readonly ORDER_MAINTENANCE_WORKER_ENABLED: boolean;
   readonly PRODUCT_PUBLISH_WORKER_ENABLED: boolean;
   readonly PLATFORM_WORKER_ENABLED: boolean;
+  readonly NOTIFICATION_WORKER_ENABLED: boolean;
   /** Какое хранилище выбрано: `s3`, `local` или `null` (медиа выключено, эндпоинты дают `503`). */
   readonly mediaStorage: 's3' | 'local' | null;
   /** Хранилище готово принимать файлы: без него медиа-эндпоинты отвечают `503 MEDIA_UNAVAILABLE`. */
@@ -185,6 +202,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     ORDER_MAINTENANCE_WORKER_ENABLED: config.ORDER_MAINTENANCE_WORKER_ENABLED === 'true',
     PRODUCT_PUBLISH_WORKER_ENABLED: config.PRODUCT_PUBLISH_WORKER_ENABLED === 'true',
     PLATFORM_WORKER_ENABLED: config.PLATFORM_WORKER_ENABLED === 'true',
+    NOTIFICATION_WORKER_ENABLED: config.NOTIFICATION_WORKER_ENABLED === 'true',
     mediaStorage,
     isMediaConfigured: mediaStorage !== null,
     isEmbeddingConfigured:

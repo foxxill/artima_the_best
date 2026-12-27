@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { CatalogService, ProductListItem } from '../../catalog/index.js';
 import type { CommunityService } from '../../community/index.js';
 import type { OrderService } from '../../orders/index.js';
+import type { NotificationPreferenceRecord } from '../domain/notification-event.entity.js';
 import type {
   NotificationSettingRecord,
 } from '../domain/notification.entity.js';
@@ -50,6 +51,8 @@ function build(stubs: Stubs = {}) {
       lastSeenAt: null,
       ...patch,
     })),
+    listChannelPreferences: vi.fn(async (): Promise<NotificationPreferenceRecord[]> => []),
+    setChannelPreference: vi.fn(async () => undefined),
     ...stubs.settings,
   };
   const catalog = {
@@ -256,16 +259,77 @@ describe('NotificationService: настройки и отметка просмо
       backInStock: true,
       newOrder: true,
       lastSeenAt: null,
+      email: { 'auth.welcome': true, 'marketing.digest': false },
+      transactional: ['auth.welcome'],
     });
   });
 
-  it('`updatePreferences` передаёт патч в репозиторий', async () => {
+  it('`updatePreferences` передаёт патч ленты в репозиторий', async () => {
     const { service, settings } = build();
 
     const view = await service.updatePreferences('user-1', { backInStock: false });
 
     expect(settings.updatePreferences).toHaveBeenCalledWith('user-1', { backInStock: false });
     expect(view.backInStock).toBe(false);
+    expect(view.email).toEqual({ 'auth.welcome': true, 'marketing.digest': false });
+  });
+});
+
+describe('NotificationService: канальные настройки писем', () => {
+  it('накладывает строки пользователя поверх дефолтов', async () => {
+    const { service } = build({
+      settings: {
+        listChannelPreferences: vi.fn(async () => [
+          { type: 'marketing.digest', channel: 'EMAIL' as const, enabled: true },
+        ]),
+      },
+    });
+
+    const view = await service.getPreferences('user-1');
+
+    expect(view.email).toEqual({ 'auth.welcome': true, 'marketing.digest': true });
+  });
+
+  it('не даёт выключить транзакционный тип', async () => {
+    const { service, settings } = build();
+
+    await expect(
+      service.updatePreferences('user-1', { email: { 'auth.welcome': false } }),
+    ).rejects.toMatchObject({ code: 'TRANSACTIONAL_TYPE_LOCKED', httpStatus: 409 });
+    expect(settings.setChannelPreference).not.toHaveBeenCalled();
+    expect(settings.updatePreferences).not.toHaveBeenCalled();
+  });
+
+  it('не даёт включить маркетинг без согласия', async () => {
+    const { service, settings } = build();
+
+    await expect(
+      service.updatePreferences('user-1', { email: { 'marketing.digest': true } }),
+    ).rejects.toMatchObject({ code: 'MARKETING_CONSENT_REQUIRED', httpStatus: 409 });
+    expect(settings.setChannelPreference).not.toHaveBeenCalled();
+  });
+
+  it('сохраняет отказ от маркетинга', async () => {
+    const { service, settings } = build();
+
+    await service.updatePreferences('user-1', { email: { 'marketing.digest': false } });
+
+    expect(settings.setChannelPreference).toHaveBeenCalledWith(
+      'user-1',
+      { type: 'marketing.digest', enabled: false },
+      'EMAIL',
+    );
+  });
+
+  it('не трогает переключатели ленты, если патч только про письма', async () => {
+    const { service, settings } = build();
+
+    const view = await service.updatePreferences('user-1', {
+      email: { 'marketing.digest': false },
+    });
+
+    expect(settings.updatePreferences).not.toHaveBeenCalled();
+    expect(view.newProduct).toBe(true);
   });
 });
 

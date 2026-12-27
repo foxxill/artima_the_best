@@ -1,3 +1,97 @@
+/// Канал доставки уведомления (этап 0.4 программы): внешнее письмо и внутренняя лента.
+enum NotificationChannel {
+  EMAIL
+  IN_APP
+
+  @@schema("notifications")
+}
+
+/// Состояние письма в outbox (ADR-0010): `FAILED` — после лимита попыток, молчаливых потерь нет.
+enum NotificationOutboxStatus {
+  PENDING
+  SENT
+  FAILED
+
+  @@schema("notifications")
+}
+
+/// Версия шаблона письма (этап 0.4): тексты меняются данными, `code` — часть контракта события.
+/// `variables` — явный список переменных: шаблон с необъявленной переменной не рендерится.
+model NotificationTemplate {
+  id        String              @id @default(uuid(7))
+  code      String
+  channel   NotificationChannel
+  version   Int
+  subject   String
+  body      String
+  variables String[]
+  isActive  Boolean             @default(true)
+  createdAt DateTime            @default(now())
+  updatedAt DateTime            @updatedAt
+
+  @@unique([code, channel, version])
+  @@index([code, channel, isActive])
+  @@schema("notifications")
+}
+
+/// Очередь писем (этап 0.4, ADR-0010): событие пишется в транзакции владельца данных,
+/// воркер отправляет его после коммита. `idempotencyKey` — уникальный индекс, повторная
+/// постановка не создаёт второе письмо.
+model NotificationOutbox {
+  id              String                   @id @default(uuid(7))
+  idempotencyKey  String                   @unique
+  templateCode    String
+  channel         NotificationChannel      @default(EMAIL)
+  /// `userId` без FK на `identity`: межмодульные ссылки — строки (MVP §4).
+  recipientUserId String?
+  recipientEmail  String
+  data            Json
+  status          NotificationOutboxStatus @default(PENDING)
+  attempts        Int                      @default(0)
+  /// Момент следующей попытки: экспоненциальная задержка после ошибки транспорта.
+  runAfter        DateTime                 @default(now())
+  lastError       String?
+  sentAt          DateTime?
+  createdAt       DateTime                 @default(now())
+  updatedAt       DateTime                 @updatedAt
+
+  @@index([status, runAfter])
+  @@schema("notifications")
+}
+
+/// Факт отправки (этап 0.4): «отправлено» не означает «доставлено», поэтому провайдер
+/// и ответ провайдера сохраняются отдельно от состояния outbox.
+model NotificationLog {
+  id             String              @id @default(uuid(7))
+  outboxId       String
+  channel        NotificationChannel
+  recipientEmail String
+  provider       String
+  messageId      String?
+  /// `SENT` или `FAILED` (строка, не enum: набор статусов у провайдеров расширяемый).
+  status         String
+  error          String?
+  createdAt      DateTime            @default(now())
+
+  @@index([outboxId])
+  @@index([createdAt])
+  @@schema("notifications")
+}
+
+/// Канальные настройки (этап 0.4, ADR-0010): пользователь × тип события × канал.
+/// Транзакционные типы не отключаются (`409 TRANSACTIONAL_TYPE_LOCKED`), маркетинговые
+/// не включаются без согласия (`D-03`). Настройки ленты живут в `NotificationSetting`.
+model NotificationPreference {
+  userId    String
+  type      String
+  channel   NotificationChannel @default(EMAIL)
+  enabled   Boolean             @default(true)
+  updatedAt DateTime            @updatedAt
+
+  @@id([userId, type, channel])
+  @@schema("notifications")
+}
+
 /// Настройки уведомлений пользователя (этап 4 «Кабинеты v1»): одна строка на аккаунт.
 /// `userId` — id без FK на `identity` (MVP §4). Лента не хранится в БД: события собираются
 /// из данных владельцев по ADR-0004, здесь живут только переключатели и `lastSeenAt`.

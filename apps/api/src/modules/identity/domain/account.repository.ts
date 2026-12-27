@@ -1,3 +1,4 @@
+import type { DbTransaction } from '../../../shared/kernel/persistence/transaction.js';
 import type {
   Account,
   AccountCursor,
@@ -27,8 +28,12 @@ export abstract class AccountRepository {
   /** Пароль читается только при входе: остальному коду хеш не нужен. */
   abstract findCredentialsByEmail(email: string): Promise<AccountCredentials | null>;
 
-  /** Аккаунт и первая роль — одной транзакцией: аккаунта без ролей существовать не должно. */
-  abstract createWithRole(input: CreateAccountInput): Promise<Account>;
+  /**
+   * Аккаунт и первая роль — одной транзакцией: аккаунта без ролей существовать не должно.
+   * `tx` передаёт вызывающий use-case, когда в ту же транзакцию входит ещё и событие
+   * уведомления (этап 0.4, ADR-0010).
+   */
+  abstract createWithRole(input: CreateAccountInput, tx?: DbTransaction): Promise<Account>;
 
   /** Идемпотентно: повторная выдача роли не меняет `grantedAt`. */
   abstract grantRole(accountId: string, role: Role): Promise<void>;
