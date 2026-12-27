@@ -1,4 +1,5 @@
 import { apiRequest } from './client';
+import type { ReviewResult } from './types';
 import type {
   BulkProductsInput,
   BulkProductResult,
@@ -55,6 +56,13 @@ export function cancelProductSchedule(productId: string): Promise<void> {
 
 export function publishProduct(productId: string): Promise<SellerProduct> {
   return apiRequest<SellerProduct>(`/seller/products/${encodeURIComponent(productId)}/publish`, {
+    method: 'POST',
+  });
+}
+
+/** Подача карточки на проверку (этапы 2.2–2.3): автопроверка и, при риске, очередь. */
+export function submitProduct(productId: string): Promise<ReviewResult> {
+  return apiRequest<ReviewResult>(`/seller/products/${encodeURIComponent(productId)}/submit`, {
     method: 'POST',
   });
 }

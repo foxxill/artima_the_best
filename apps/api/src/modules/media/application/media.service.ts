@@ -8,6 +8,7 @@ import type {
   CompletedMedia,
   MediaAsset,
   MediaDerivativeKind,
+  MediaImageFacts,
   MediaPublicUrls,
   UploadIntent,
 } from '../domain/media.entity.js';
@@ -157,6 +158,28 @@ export class MediaService {
         full: urlOf('full'),
         card: urlOf('card'),
         thumb: urlOf('thumb'),
+      });
+    }
+    return result;
+  }
+
+  /**
+   * Размеры и хеш готовых файлов (этап 2.2): автопроверка карточки в `catalog` не читает
+   * `media.*` напрямую (MVP §4). Файлы не в статусе `READY` в ответ не попадают.
+   */
+  async getImageFacts(mediaIds: readonly string[]): Promise<Map<string, MediaImageFacts>> {
+    const result = new Map<string, MediaImageFacts>();
+    if (mediaIds.length === 0) {
+      return result;
+    }
+    for (const asset of await this.media.findByIds(mediaIds)) {
+      if (asset.status !== 'READY' || asset.width === null || asset.height === null) {
+        continue;
+      }
+      result.set(asset.id, {
+        width: asset.width,
+        height: asset.height,
+        checksumSha256: asset.checksumSha256,
       });
     }
     return result;

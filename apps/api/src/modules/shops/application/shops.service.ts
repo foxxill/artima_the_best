@@ -69,6 +69,21 @@ export class ShopsService {
     return this.shops.findAllIds();
   }
 
+  /**
+   * Email владельцев брендов по их userId (этап 2.3): письма о решениях модерации
+   * уходят через outbox, а `catalog` не читает `identity."Account"` напрямую.
+   */
+  async getOwnerEmails(ownerUserIds: readonly string[]): Promise<Map<string, string>> {
+    const result = new Map<string, string>();
+    for (const userId of new Set(ownerUserIds)) {
+      const account = await this.identity.getAccount(userId);
+      if (account) {
+        result.set(userId, account.email);
+      }
+    }
+    return result;
+  }
+
   /** Публичный список брендов для `/brands`: `ACTIVE`, не скрытые, по имени. */
   listPublicShops(): Promise<Shop[]> {
     return this.shops.findPublic();

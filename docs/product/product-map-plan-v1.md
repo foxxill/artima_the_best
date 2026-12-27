@@ -127,8 +127,8 @@ P1/P2/F из карты в циклах 0–15 не реализуются и о
 | 1.3 | Проекция поиска и фильтры из атрибутов | закрыт: `attr[<код>]` в `GET /api/products` (живой словарь, `AND`/`OR`, диапазоны), `SearchCategory.isActive/position`, скрытые ветки исключены из листинга/поиска/рекомендаций; `ProductSearchDoc.attributes`/фасеты отложены до 2.13/4.1 (ADR-0006) |
 | 1.4 | Web: админка таксономии, редактор товара, характеристики PDP | закрыт: `/admin/taxonomy` (дерево, CRUD определений и опций), витринные поля категорий (`isActive`, SEO, `heroText`), шаг характеристик в `ProductForm`/`ProductEditForm` (web-зеркало наследования, `422 ATTRIBUTE_REQUIRED` названиями), блок «Характеристики» на карточке (`attributes[]` разрешает сервер); UI-фильтры листинга и фасеты — 2.13/4.1 |
 | 2.1 | Режимы наличия и сроки | закрыт: `Product.availabilityMode` + CHECK-инварианты и бэкфилл, `availability.spec.ts`, seller-поля и правила покупки (`ONE_OF_A_KIND` — 1 шт.), `availability` в карточке и бейдж режима в листинге, секция «Наличие и сроки» в редакторе, e2e `product-availability` |
-| 2.2 | Автопроверки и полнота карточки | запланирован |
-| 2.3 | Очередь ручной модерации | запланирован |
+| 2.2 | Автопроверки и полнота карточки | закрыт: миграция `listing_quality_reviews` (`Product.reviewState/qualityScore/qualityIssues/submittedAt` + CHECK, словарь `BannedWord`), `ListingQualityChecker` (7 правил, оценка 0–100), `POST /api/seller/products/:id/submit`, автопроверка после существенной правки опубликованного товара, unit + e2e `product-quality` |
+| 2.3 | Очередь ручной модерации | закрыт: миграция `moderation_queue` (`PENDING`/`IN_REVIEW`, `reviewDeadlineAt`, поля события, словарь `ModerationReason`, шаблоны писем), `moderation-queue.ts`, `GET /api/admin/moderation/products` + решения `take/approve/request-changes/hide/escalate`, мягкий гейт публикации, экраны `ModerationQueuePage`/`ModerationProductPage`/«Требует исправлений» |
 | 2.4 | Варианты и фото по варианту | запланирован |
 | 2.5 | Архив, удаление, страница «Продано» | запланирован |
 | 3.1 | Заявка бренда v2 и машина состояний | запланирован |
@@ -507,6 +507,7 @@ A (Кабинеты v1, этапы 2–8)
 - **Правило:** существенная правка опубликованного товара (категория, материалы, фото, название) запускает автопроверку, но текущая версия остаётся опубликованной до решения (карта §5.2).
 - **Тесты:** unit на каждое правило; e2e «опубликован → правка → повторная проверка» и «score < порога → `CHANGES_REQUESTED`».
 - **Заглушки:** ML-проверка фото отсутствует (`ST-12`).
+- **Реализовано (2026-12-28):** миграция `listing_quality_reviews` (enum `ProductReviewState`, поля проверки с CHECK, словарь `catalog.BannedWord` с базовым набором), `catalog/domain/listing-quality.ts` (`checkListingQuality`: обязательные характеристики, ≥ 3 фото, сторона файла `media` от 800 px, описание от 80 символов, запрещённые слова, подозрительная цена по медиане категории, дубликаты по хешу/ссылке; штрафы 0–100, порог 60), `ProductReviewService` и `POST /api/seller/products/:id/submit` (`{ reviewState, qualityScore, issues[] }`), автопроверка после существенной правки опубликованного товара (статус не меняется), `MediaService.getImageFacts` для размеров и sha256 файла, unit `listing-quality.spec.ts` (16 тестов) и e2e `product-quality.e2e-spec.ts` (6 тестов). Web-экрана «Требует исправлений» и админки словаря нет — они в этапе 2.3. Отчёт — [`product-map-stage2.2.md`](../history/dev_stages/product-map-stage2.2.md).
 
 #### 4.4.3 Этап 2.3 — Очередь ручной модерации и причины по полям (L)
 
@@ -517,6 +518,7 @@ A (Кабинеты v1, этапы 2–8)
 - **Web:** `WEB/features/admin/ModerationQueuePage.tsx`, карточка с фото, атрибутами и причинами по полям; `features/seller` — экран «Требует исправлений» со ссылками на поля.
 - **Тесты:** e2e очереди (порядок по возрасту/риску, лимит 10 первых товаров), повторная подача после исправлений, скрытие модерацией с уведомлением.
 - **Заглушки:** предскоринг риска (`AI-A02`) — простая эвристика в конфиге.
+- **Реализовано (2026-12-28):** миграция `moderation_queue` (`PENDING`/`IN_REVIEW` в enum, `Product.reviewDeadlineAt` с CHECK и индексом очереди, `decisionCode`/`fieldReasons`/`scope`/`policyVersion` в `ProductModerationEvent`, словарь `catalog.ModerationReason`, шаблоны писем `moderation.changes_requested`/`moderation.hidden`), домен `moderation-queue.ts` (правило очереди: риск-категории из `MODERATION_RISK_CATEGORY_SLUGS` + `MODERATION_NEW_SHOP_LIMIT`, машина состояний, причины по словарю, мягкий гейт публикации), `GET /api/admin/moderation/products` (+ `reasons`) и `POST …/:id/take|approve|request-changes|hide|escalate`, письма бренду через outbox, `ProductReviewService` ставит `PENDING` по риску, экраны `/admin/moderation/products[/:id]` и `/seller/changes`, unit `moderation-queue.spec.ts` и e2e `product-moderation-queue.e2e-spec.ts`. Админки словаря причин нет, эскалация — только событие (аудит T&S — этап 10.5). Отчёт — [`product-map-stage2.3.md`](../history/dev_stages/product-map-stage2.3.md).
 
 #### 4.4.4 Этап 2.4 — Варианты до трёх осей и фото по варианту (M)
 

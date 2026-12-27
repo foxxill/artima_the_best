@@ -5,6 +5,7 @@ export type {
   AllowedImageContentType,
   CompletedMedia,
   MediaAsset,
+  MediaImageFacts,
   MediaOwnerType,
   MediaPublicUrls,
   MediaStatus,

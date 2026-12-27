@@ -18,6 +18,7 @@ import type {
   TaxonomyRepository,
 } from '../domain/taxonomy.repository.js';
 import { SellerCatalogService } from './seller-catalog.service.js';
+import type { ProductReviewService } from './product-review.service.js';
 
 const NOW = new Date('2026-01-01T00:00:00.000Z');
 
@@ -84,6 +85,11 @@ function product(overrides: Partial<ProductWithVariants> = {}): ProductWithVaria
     isHidden: false,
     moderationHiddenAt: null,
     moderationNote: null,
+    reviewState: 'NONE',
+    qualityScore: null,
+    qualityIssues: [],
+    submittedAt: null,
+    reviewDeadlineAt: null,
     publishedAt: null,
     priceFromMinor: 450_000,
     leadTimeDays: null,
@@ -128,6 +134,7 @@ function build(stubs: Stubs = {}) {
     syncVariants: vi.fn(async () => [variant()]),
     setPriceFrom: vi.fn(async () => undefined),
     findImages: vi.fn(async () => [] as ProductImageSource[]),
+    findLatestDecisionReasons: vi.fn(async () => new Map()),
     setScheduledPublishAt: vi.fn(async () => product({ scheduledPublishAt: new Date() })),
     listScheduledDue: vi.fn(async () => [] as ProductWithVariants[]),
     ...stubs.products,
@@ -167,6 +174,7 @@ function build(stubs: Stubs = {}) {
     run: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => callback({})),
   };
   const projection = { apply: vi.fn(async () => undefined) };
+  const review = { runAutoCheck: vi.fn(async () => ({ reviewState: 'AUTO_REVIEW' as const, qualityScore: 100, issues: [] })) };
 
   const service = new SellerCatalogService(
     products as unknown as ProductRepository,
@@ -177,9 +185,10 @@ function build(stubs: Stubs = {}) {
     media as unknown as MediaService,
     uow as unknown as UnitOfWork,
     projection as unknown as SearchProjection,
+    review as unknown as ProductReviewService,
   );
 
-  return { service, products, categories, taxonomy, stock, shops, media, uow, projection };
+  return { service, products, categories, taxonomy, stock, shops, media, uow, projection, review };
 }
 
 const createBody = {

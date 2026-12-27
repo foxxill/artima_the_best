@@ -29,6 +29,9 @@ export function SellerNav({ shopSlug, showOrders = true }: SellerNavProps) {
             Заказы
           </NavLink>
         ) : null}
+        <NavLink to="/seller/changes" className={linkClass}>
+          Исправления
+        </NavLink>
         <NavLink to="/seller/reviews" className={linkClass}>
           Отзывы
         </NavLink>

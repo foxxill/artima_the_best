@@ -1,11 +1,14 @@
 import type { DbTransaction } from '../../../shared/kernel/persistence/transaction.js';
 import type { ProductAttributeRow } from './product-attributes.js';
+import type { QualityIssue } from './listing-quality.js';
+import type { ModerationAction, ModerationFieldReasons } from './moderation-queue.js';
 import type {
   ProductAvailabilityMode,
   ProductListPage,
   ProductListQuery,
   ProductListRow,
   ProductModerationEvent,
+  ProductReviewState,
   ProductStatus,
   ProductVariant,
   ProductWithVariants,
@@ -110,6 +113,54 @@ export interface SyncVariantData {
   readonly stockQty?: number | null;
   readonly isDefault?: boolean;
   readonly leadTimeDays?: number | null;
+}
+
+/** Статистика цен опубликованных товаров категории (этап 2.2): медиана и размер выборки. */
+export interface CategoryPriceStats {
+  readonly medianMinor: number | null;
+  readonly sampleSize: number;
+}
+
+/** Итог автопроверки карточки (этап 2.2): пишется в товар, статус не меняется. */
+export interface SetReviewResultData {
+  readonly reviewState: ProductReviewState;
+  readonly qualityScore: number;
+  readonly issues: readonly QualityIssue[];
+  readonly submittedAt: Date;
+  /** Срок решения модератора (этап 2.3): есть только у `PENDING`/`IN_REVIEW`. */
+  readonly reviewDeadlineAt: Date | null;
+}
+
+/** Строка очереди модерации: товар и путь категории — по нему считается риск (этап 2.3). */
+export interface ModerationQueueRow {
+  readonly product: ProductWithVariants;
+  readonly categoryPath: string;
+}
+
+export interface ModerationQueueFilter {
+  /** По умолчанию — `PENDING` и `IN_REVIEW`. */
+  readonly states?: readonly ProductReviewState[];
+  readonly shopId?: string;
+  /** Фильтр «старше N дней»: подан не позже этой даты. */
+  readonly submittedBefore?: Date;
+}
+
+/** Решение модератора из очереди: состояние и событие пишутся одной транзакцией (этап 2.3). */
+export interface ApplyModerationDecisionData {
+  readonly action: ModerationAction;
+  /** Новое состояние проверки; `null` — состояние не меняется (`ESCALATE`). */
+  readonly nextState: ProductReviewState | null;
+  readonly reviewDeadlineAt: Date | null;
+  /** Для `HIDE`: скрыть товар и записать сообщение бренду. */
+  readonly hidden: boolean;
+  readonly note: string | null;
+  readonly actorUserId: string;
+  readonly internalReason: string | null;
+  readonly publicMessage: string | null;
+  readonly decisionCode: string | null;
+  readonly fieldReasons: ModerationFieldReasons;
+  readonly scope: string;
+  readonly policyVersion: string;
 }
 
 /** Данные скрытия/возврата товара модератором: товар и событие пишутся одной транзакцией. */
@@ -229,6 +280,42 @@ export abstract class ProductRepository {
 
   /** История решений модератора по товару: от старых к новым. */
   abstract listModerationEvents(productId: string): Promise<ProductModerationEvent[]>;
+
+  /** Очередь ручной модерации (этап 2.3): товары в `PENDING`/`IN_REVIEW` с путём категории. */
+  abstract listModerationQueue(filter: ModerationQueueFilter): Promise<ModerationQueueRow[]>;
+
+  /** Сколько товаров бренда уже проходили проверку: лимит первых товаров (`TS-03`). */
+  abstract countReviewedByShop(shopId: string): Promise<number>;
+
+  /**
+   * Решение модератора: состояние проверки, скрытие и событие в одной транзакции.
+   * Гонка двух решений даёт `412 INVALID_STATUS_TRANSITION`; `null` — товара нет.
+   */
+  abstract applyModerationDecision(
+    productId: string,
+    data: ApplyModerationDecisionData,
+  ): Promise<ProductWithVariants | null>;
+
+  /**
+   * Причины по полям последнего решения модерации (`REQUEST_CHANGES`/`HIDE`) по списку
+   * товаров: экран бренда «Требует исправлений» показывает их рядом с полями.
+   */
+  abstract findLatestDecisionReasons(
+    productIds: readonly string[],
+  ): Promise<ReadonlyMap<string, ModerationFieldReasons>>;
+
+  /**
+   * Медиана `priceFromMinor` видимых опубликованных товаров категории (этап 2.2):
+   * по ней автопроверка ловит подозрительную цену. Мало товаров — медианы нет.
+   */
+  abstract findCategoryPriceStats(categoryId: string): Promise<CategoryPriceStats>;
+
+  /** Итог автопроверки карточки: статус и публикация товара не меняются (карта §5.2). */
+  abstract setReviewResult(
+    shopId: string,
+    productId: string,
+    data: SetReviewResultData,
+  ): Promise<ProductWithVariants | null>;
 
   /**
    * Полная замена активного набора вариантов: пришедшие обновляются/создаются,

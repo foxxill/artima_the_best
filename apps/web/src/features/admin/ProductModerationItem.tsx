@@ -170,11 +170,20 @@ export function ProductModerationItem({ product, shop }: ProductModerationItemPr
   );
 }
 
+const ACTION_LABEL: Readonly<Record<ProductModerationAction, string>> = {
+  HIDE: 'Скрыт модератором',
+  RESTORE: 'Возвращён на витрину',
+  TAKE: 'Взят в работу',
+  APPROVE: 'Одобрен',
+  REQUEST_CHANGES: 'Возвращён на исправление',
+  ESCALATE: 'Эскалирован в T&S',
+};
+
 function EventItem({ event }: { readonly event: ProductModerationEvent }) {
   return (
     <li className="rounded-card border border-line bg-white/60 px-4 py-2">
       <p className="font-medium">
-        {event.action === 'HIDE' ? 'Скрыт модератором' : 'Возвращён на витрину'} ·{' '}
+        {ACTION_LABEL[event.action]} ·{' '}
         {new Date(event.createdAt).toLocaleString('ru-RU')}
       </p>
       {event.internalReason ? <p>Причина: {event.internalReason}</p> : null}

@@ -85,6 +85,19 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ??
   повторная публикация с истёкшей датой; web — `features/seller/availability.test.ts`
   (бейджи плитки и валидация формы), `ProductForm`/`ProductEditForm` (payload режима и ошибки),
   `ProductPage` (подпись наличия, блокировка покупки), `ProductGrid` (бейдж режима);
+- автопроверка карточки (этап 2.2): unit `catalog/domain/listing-quality.spec.ts` — семь правил
+  (обязательные характеристики, фото и разрешение, описание, запрещённые слова, медиана цены,
+  дубликаты по хешу/ссылке), порог 60 и границы оценки; e2e `product-quality.e2e-spec.ts` —
+  `CHANGES_REQUESTED` с замечаниями по полям без смены статуса, `AUTO_REVIEW` и повторная подача,
+  запрещённое слово, обязательная характеристика, автопроверка после существенной правки
+  опубликованного товара, дубликаты и размеры через файлы `media` (web в этапе не менялся);
+- ручная модерация листинга (этап 2.3): unit `catalog/domain/moderation-queue.spec.ts` — правило
+  очереди (риск-категории, первые 10 товаров бренда), машина состояний `take/approve/
+  request-changes/hide/escalate`, обязательность причин и коды словаря, мягкий гейт публикации;
+  e2e `product-moderation-queue.e2e-spec.ts` — `PENDING` и `412 MODERATION_REQUIRED` при
+  публикации, `take/request-changes` с `422`/`412`, письма бренду в outbox, скрытие из очереди,
+  лимит 10 товаров и риск-категория, сортировка и фильтры `state`/`age`; web —
+  `features/admin/ModerationQueuePage.test.tsx`, `features/seller/SellerChangesPage.test.tsx`;
 - реальные внешние запросы в тестах запрещены.
 
 ## Что обязательно проверять перед демо

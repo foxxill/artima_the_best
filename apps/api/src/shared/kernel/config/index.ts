@@ -14,6 +14,18 @@ const corsOrigins = z
       .filter((origin) => origin.length > 0),
   );
 
+/** Список слагов через запятую: риск-категории модерации (этап 2.3, `AI-A02`). */
+const slugList = (fallback: string) =>
+  z
+    .string()
+    .default(fallback)
+    .transform((value) =>
+      value
+        .split(',')
+        .map((slug) => slug.trim().toLowerCase())
+        .filter((slug) => slug.length > 0),
+    );
+
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(3000),
@@ -84,6 +96,12 @@ const schema = z.object({
   MEDIA_CLEANUP_WORKER_ENABLED: z.enum(['true', 'false']).default('true'),
   /** Отложенная публикация товаров (этап 7 «Кабинеты v1»). */
   PRODUCT_PUBLISH_WORKER_ENABLED: z.enum(['true', 'false']).default('true'),
+  /** Риск-категории модерации (этап 2.3, `AI-A02`): слаг в пути категории → ручная проверка. */
+  MODERATION_RISK_CATEGORY_SLUGS: slugList('ukrasheniya,svechi,kollektsionnoe'),
+  /** Сколько первых проверенных товаров бренда идут через ручную модерацию (`TS-03`); 0 — выключено. */
+  MODERATION_NEW_SHOP_LIMIT: z.coerce.number().int().min(0).max(1000).default(10),
+  /** Срок решения модератора по товару в очереди, часов. */
+  MODERATION_REVIEW_DEADLINE_HOURS: z.coerce.number().int().positive().max(720).default(24),
   MEDIA_CLEANUP_INTERVAL_MINUTES: z.coerce.number().int().positive().max(24 * 60).default(60),
   MEDIA_PENDING_RETENTION_MINUTES: z.coerce.number().int().positive().max(7 * 24 * 60).default(60),
   MEDIA_READY_ORPHAN_RETENTION_HOURS: z.coerce.number().int().positive().max(30 * 24).default(168),

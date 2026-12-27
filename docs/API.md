@@ -366,6 +366,7 @@ portfolioUrls, productionDescription, returnPolicy, rightsConfirmed: true }`; И
 | `POST` | `/api/seller/products/:id/duplicate` | `201`; копия товара черновиком (этап 6 «Кабинеты v1») |
 | `POST` | `/api/seller/products/:id/schedule` | `201`; отложенная публикация черновика (этап 7 «Кабинеты v1»): `{ publishAt }`, ответ — товар с `scheduledPublishAt` |
 | `DELETE` | `/api/seller/products/:id/schedule` | `204`; снятие расписания (идемпотентно) |
+| `POST` | `/api/seller/products/:id/submit` | `201`; автопроверка карточки (этапы 2.2–2.3): `{ reviewState, qualityScore, issues[] }`, статус не меняется; риск → `PENDING` в очередь |
 
 `POST /api/seller/products/bulk`: ровно одно из двух — `patch` (`isHidden?`,
 `leadTimeDays?` 0–60 или `null`, `categoryId?`) **или** `action`
@@ -397,6 +398,22 @@ ISO-8601 в будущем и не дальше 90 дней (`422 VALIDATION_ERR
 цены, `isActive`, `isDefault`, срок) и новый `slug` из названия. Остаток: `null` (безлимит)
 копируется как `null`, конечный — как `0`. Копия всегда `DRAFT` без `publishedAt`,
 `salesCount = 0`, без скрытия и модерации. Чужой или несуществующий товар — `404 PRODUCT_NOT_FOUND`.
+
+Автопроверка карточки (этап 2.2 программы): `POST /api/seller/products/:id/submit` считает
+оценку 0–100 и возвращает `{ reviewState, qualityScore, issues[] }`; статус и публикация товара
+не меняются. Правила: обязательные характеристики категории, ≥ 3 фото, сторона файла `media`
+от 800 px, описание от 80 символов, запрещённые слова из словаря `catalog."BannedWord"`
+(в названии, описании, материалах, тегах), цена ниже 30% или выше 300% медианы опубликованных
+товаров категории (выборка от 5), дубликаты фото по хешу файла или внешней ссылке. Замечание —
+`{ code, severity (BLOCKING|WARNING), field, message, details? }`. Любое `BLOCKING`-замечание
+или оценка ниже 60 → `CHANGES_REQUESTED`; иначе риск-категория или первые 10 товаров бренда →
+`PENDING` (очередь модерации, этап 2.3), остальные → `AUTO_REVIEW`; повторная подача разрешена.
+Существенная правка опубликованного товара (категория, название, материалы, галерея) запускает
+ту же проверку автоматически, текущая версия остаётся на витрине; результат виден в
+`reviewState`, `qualityScore`, `qualityIssues`, `submittedAt`, `reviewDeadlineAt` и
+`moderationFieldReasons` ответа seller-товара. Публикация (`publish`, в том числе отложенная)
+закрыта, пока товар ждёт решения (`412 MODERATION_REQUIRED`) или возвращён на исправление
+(`422 QUALITY_CHANGES_REQUIRED` с `details.issues`).
 
 `slug` при создании **необязателен**: без него адрес строится из `title` — транслит в латиницу
 (`«Плед крупной вязки»` → `pled-krupnoy-vyazki`), только `a-z0-9-`, 3–120 символов; если из
@@ -507,6 +524,25 @@ slug опции строкой, `MULTISELECT` — массив slug'ов, `NUMBE
 | `GET` | `/api/admin/products/:id` | `ADMIN`, `MODERATOR` | карточка для решения `{ product, shop, events }`; свой бренд — `403 OWN_SHOP_MODERATION` |
 | `POST` | `/api/admin/products/:id/hide` | `ADMIN`, `MODERATOR` | `{ internalReason, publicMessage }`; оба обязательны (`422 MODERATION_REASON_REQUIRED`, `422 MODERATION_MESSAGE_REQUIRED`) |
 | `POST` | `/api/admin/products/:id/restore` | `ADMIN`, `MODERATOR` | `{ internalReason, publicMessage? }`; возвращает товар на витрину |
+
+### Очередь ручной модерации (этап 2.3)
+
+| Метод | Путь | Роль | Примечание |
+|---|---|---|---|
+| `GET` | `/api/admin/moderation/products?state=&risk=&age=&shopId=` | `ADMIN`, `MODERATOR` | очередь: элементы `{ product, shop, risk }`, сортировка — риск (`HIGH` → `NEW_SHOP` → `LOW`), внутри группы от старых к новым; `age` — товары старше N дней; по умолчанию `PENDING` и `IN_REVIEW` |
+| `GET` | `/api/admin/moderation/products/reasons` | `ADMIN`, `MODERATOR` | словарь причин: `{ code, label, field }` |
+| `POST` | `/api/admin/moderation/products/:id/take` | `ADMIN`, `MODERATOR` | `PENDING → IN_REVIEW`, ставит срок решения (`reviewDeadlineAt`) |
+| `POST` | `/api/admin/moderation/products/:id/approve` | `ADMIN`, `MODERATOR` | `PENDING/IN_REVIEW → AUTO_REVIEW`; публикация остаётся за брендом |
+| `POST` | `/api/admin/moderation/products/:id/request-changes` | `ADMIN`, `MODERATOR` | `→ CHANGES_REQUESTED`; причина обязательна (`422 MODERATION_REASON_REQUIRED`), письмо бренду |
+| `POST` | `/api/admin/moderation/products/:id/hide` | `ADMIN`, `MODERATOR` | скрывает товар (`moderationHiddenAt`, `moderationNote`), из очереди — в `CHANGES_REQUESTED`; письмо бренду |
+| `POST` | `/api/admin/moderation/products/:id/escalate` | `ADMIN`, `MODERATOR` | эскалация в T&S: событие без смены состояния и публикации |
+
+Тело решения: `{ decisionCode?, fieldReasons?, internalReason?, publicMessage? }`. `decisionCode` и
+`fieldReasons` (`{ images: ['LOW_QUALITY_PHOTO'], description: ['MISLEADING'] }`) проверяются по
+словарю `catalog."ModerationReason"`: неизвестный код — `422 MODERATION_REASON_UNKNOWN`;
+недопустимый переход состояния — `412 INVALID_STATUS_TRANSITION`. Каждое решение пишет
+`ProductModerationEvent` с `decisionCode`, `fieldReasons`, `scope = 'PRODUCT'`,
+`policyVersion = 'v1'` и возвращает карточку `{ product, shop, events }`.
 
 ### Категории
 
@@ -652,7 +688,8 @@ ATTRIBUTE_DEFINITION_NOT_FOUND` / `ATTRIBUTE_OPTION_NOT_FOUND`.
 `DELIVERY_SHOP_MISMATCH`, `DUPLICATE_DELIVERY`, `TRACKING_REQUIRED`,
 `PAYMENT_NOT_FOUND`, `PAYMENT_NOT_REQUIRED`, `CHECKOUT_PAYMENT_FAILED`,
 `INVALID_STATUS_TRANSITION`, `INVALID_PAYMENT_STATUS`,
-`MODERATION_REASON_REQUIRED`, `MODERATION_MESSAGE_REQUIRED`,
+`MODERATION_REASON_REQUIRED`, `MODERATION_MESSAGE_REQUIRED`, `MODERATION_REASON_UNKNOWN`,
+`MODERATION_REQUIRED`, `QUALITY_CHANGES_REQUIRED`,
 `COLLECTION_NOT_FOUND`, `COLLECTION_SLUG_TAKEN`, `COLLECTION_ITEMS_LIMIT`,
 `COLLECTION_PRODUCT_UNAVAILABLE`,
 `USER_COLLECTION_NOT_FOUND`, `USER_COLLECTION_LIMIT`, `USER_COLLECTION_ITEMS_LIMIT`,

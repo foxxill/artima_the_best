@@ -32,6 +32,7 @@ interface MediaRow {
   sizeBytes: number;
   width: number | null;
   height: number | null;
+  checksumSha256: string | null;
   status: string;
   createdAt: Date;
   derivatives: DerivativeRow[];
@@ -187,6 +188,7 @@ function toMediaAsset(row: MediaRow): MediaAsset {
     sizeBytes: row.sizeBytes,
     width: row.width,
     height: row.height,
+    checksumSha256: row.checksumSha256,
     status: row.status as MediaStatus,
     derivatives: row.derivatives.map(toDerivative),
     createdAt: row.createdAt,

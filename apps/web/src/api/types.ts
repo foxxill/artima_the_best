@@ -183,11 +183,32 @@ export interface BrandReview {
   readonly events: readonly ShopModerationEvent[];
 }
 
-export type ProductModerationAction = 'HIDE' | 'RESTORE';
+/** Состояние проверки карточки (этапы 2.2–2.3): автопроверка и ручная очередь модерации. */
+export type ProductReviewState = 'NONE' | 'AUTO_REVIEW' | 'PENDING' | 'IN_REVIEW' | 'CHANGES_REQUESTED';
+
+export type ProductModerationAction =
+  | 'HIDE'
+  | 'RESTORE'
+  | 'TAKE'
+  | 'APPROVE'
+  | 'REQUEST_CHANGES'
+  | 'ESCALATE';
 
 export interface ProductModerationInput {
   readonly internalReason?: string;
   readonly publicMessage?: string;
+}
+
+/** Причины по полям карточки: поле → коды словаря `ModerationReason`. */
+export type ModerationFieldReasons = Readonly<Record<string, readonly string[]>>;
+
+/** Замечание автопроверки карточки (этап 2.2) или решения модератора (этап 2.3). */
+export interface QualityIssue {
+  readonly code: string;
+  readonly severity: 'BLOCKING' | 'WARNING';
+  readonly field: string;
+  readonly message: string;
+  readonly details?: Readonly<Record<string, string | number | readonly string[]>>;
 }
 
 export interface ProductModerationEvent {
@@ -196,8 +217,49 @@ export interface ProductModerationEvent {
   readonly action: ProductModerationAction;
   readonly internalReason: string | null;
   readonly publicMessage: string | null;
+  /** Код причины из словаря (этап 2.3). */
+  readonly decisionCode?: string | null;
+  readonly fieldReasons?: ModerationFieldReasons;
+  readonly scope?: string;
+  readonly policyVersion?: string | null;
   readonly actorUserId: string;
   readonly createdAt: string;
+}
+
+/** Ответ подачи карточки на проверку (этапы 2.2–2.3). */
+export interface ReviewResult {
+  readonly reviewState: ProductReviewState;
+  readonly qualityScore: number;
+  readonly issues: readonly QualityIssue[];
+}
+
+/** Риск листинга в очереди модерации: `HIGH` — риск-категория, `NEW_SHOP` — новый бренд. */
+export type ModerationRisk = 'HIGH' | 'NEW_SHOP' | 'LOW';
+
+export interface ModerationQueueItem extends AdminProductItem {
+  readonly risk: ModerationRisk;
+}
+
+export interface ModerationQueueQuery {
+  readonly state?: 'PENDING' | 'IN_REVIEW';
+  readonly risk?: ModerationRisk;
+  /** Товары, поданные не позже чем N дней назад. */
+  readonly age?: number;
+  readonly shopId?: string;
+}
+
+/** Причина модерации из словаря: код, подпись и поле карточки. */
+export interface ModerationReason {
+  readonly code: string;
+  readonly label: string;
+  readonly field: string | null;
+}
+
+export interface ModerationDecisionInput {
+  readonly decisionCode?: string;
+  readonly fieldReasons?: ModerationFieldReasons;
+  readonly internalReason?: string;
+  readonly publicMessage?: string;
 }
 
 /** Бренд товара в админском списке: поля для подписи и ссылки. */
@@ -445,6 +507,14 @@ export interface SellerProduct {
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly variants: readonly SellerVariant[];
+  /** Проверка карточки (этапы 2.2–2.3): состояние, оценка 0–100, замечания и срок решения. */
+  readonly reviewState?: ProductReviewState;
+  readonly qualityScore?: number | null;
+  readonly qualityIssues?: readonly QualityIssue[];
+  readonly submittedAt?: string | null;
+  readonly reviewDeadlineAt?: string | null;
+  /** Причины модератора по полям последнего решения: экран «Требует исправлений». */
+  readonly moderationFieldReasons?: ModerationFieldReasons;
 }
 
 export interface CreateProductInput {

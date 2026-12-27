@@ -18,6 +18,7 @@ import {
   restoreProduct,
   scheduleProductPublish,
   setProductVisibility,
+  submitProduct,
   unpublishProduct,
   updateProduct,
   type AdjustStockBody,
@@ -106,6 +107,15 @@ export function useCreateProduct() {
 
 export function usePublishProduct() {
   return useSellerProductCommand(publishProduct);
+}
+
+/** Подача карточки на проверку (этап 2.3): результат — состояние проверки и замечания. */
+export function useSubmitProduct() {
+  const invalidate = useSellerCatalogInvalidation();
+  return useMutation({
+    mutationFn: (productId: string) => submitProduct(productId),
+    onSuccess: invalidate,
+  });
 }
 
 /** Общая инвалидация после смены статуса или видимости товара. */

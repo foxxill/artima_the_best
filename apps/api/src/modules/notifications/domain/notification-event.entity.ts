@@ -17,8 +17,21 @@ export type NotificationOutboxStatus = (typeof OUTBOX_STATUSES)[number];
  */
 export const TRANSACTIONAL_EVENT_TYPES = [AUTH_WELCOME_EVENT] as const;
 
-
 export type TransactionalEventType = (typeof TRANSACTIONAL_EVENT_TYPES)[number];
+
+/**
+ * Служебные письма о решениях модерации (этап 2.3): их ставит `catalog` через kernel-порт.
+ * В настройках пользователя они не показываются — это уведомления владельцу бренда.
+ */
+export const MODERATION_CHANGES_REQUESTED_EVENT = 'moderation.changes_requested';
+export const MODERATION_HIDDEN_EVENT = 'moderation.hidden';
+
+export const MODERATION_EVENT_TYPES = [
+  MODERATION_CHANGES_REQUESTED_EVENT,
+  MODERATION_HIDDEN_EVENT,
+] as const;
+
+export type ModerationEventType = (typeof MODERATION_EVENT_TYPES)[number];
 
 /**
  * Маркетинговые события: ставятся в outbox только при согласии (`D-03`). Пока модели
@@ -28,10 +41,20 @@ export const MARKETING_EVENT_TYPES = ['marketing.digest'] as const;
 
 export type MarketingEventType = (typeof MARKETING_EVENT_TYPES)[number];
 
-export type NotificationEventType = TransactionalEventType | MarketingEventType;
+export type NotificationEventType =
+  | TransactionalEventType
+  | ModerationEventType
+  | MarketingEventType;
 
 /** Полный список известных типов: `code` шаблона совпадает с типом события. */
 export const KNOWN_EVENT_TYPES = [
+  ...TRANSACTIONAL_EVENT_TYPES,
+  ...MODERATION_EVENT_TYPES,
+  ...MARKETING_EVENT_TYPES,
+] as const;
+
+/** Типы, которые пользователь видит и переключает в настройках каналов. */
+export const PREFERENCE_EVENT_TYPES = [
   ...TRANSACTIONAL_EVENT_TYPES,
   ...MARKETING_EVENT_TYPES,
 ] as const;
@@ -40,17 +63,21 @@ export function isTransactionalEventType(type: string): type is TransactionalEve
   return (TRANSACTIONAL_EVENT_TYPES as readonly string[]).includes(type);
 }
 
+export function isModerationEventType(type: string): type is ModerationEventType {
+  return (MODERATION_EVENT_TYPES as readonly string[]).includes(type);
+}
+
 export function isMarketingEventType(type: string): type is MarketingEventType {
   return (MARKETING_EVENT_TYPES as readonly string[]).includes(type);
 }
 
 export function isKnownEventType(type: string): type is NotificationEventType {
-  return isTransactionalEventType(type) || isMarketingEventType(type);
+  return isTransactionalEventType(type) || isModerationEventType(type) || isMarketingEventType(type);
 }
 
 /** Значение по умолчанию: транзакционные письма нужны всегда, маркетинг — только по согласию. */
 export function defaultChannelPreference(type: NotificationEventType): boolean {
-  return isTransactionalEventType(type);
+  return !isMarketingEventType(type);
 }
 
 /** Строка канальных настроек: пользователь × тип события × канал. */
@@ -75,7 +102,7 @@ export function resolveChannelPreferences(
   records: readonly NotificationPreferenceRecord[],
 ): Readonly<Record<string, boolean>> {
   const view: Record<string, boolean> = {};
-  for (const type of KNOWN_EVENT_TYPES) {
+  for (const type of PREFERENCE_EVENT_TYPES) {
     view[type] = defaultChannelPreference(type);
   }
   for (const record of records) {

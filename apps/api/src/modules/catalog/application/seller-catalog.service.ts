@@ -6,7 +6,9 @@ import { MediaService } from '../../media/index.js';
 import { SearchProjection } from '../../search/index.js';
 import { ShopsService } from '../../shops/index.js';
 import { toSearchSnapshot } from './product-search-snapshot.js';
+import { ProductReviewService } from './product-review.service.js';
 import { assertAvailability, type AvailabilityFields, type AvailabilityVariant } from '../domain/availability.js';
+import { assertPublishAllowed, type ModerationFieldReasons } from '../domain/moderation-queue.js';
 import type { Category } from '../domain/category.entity.js';
 import { CategoryRepository } from '../domain/category.repository.js';
 import { calculatePriceFrom } from '../domain/price.js';
@@ -74,6 +76,8 @@ export interface BulkProductResult {
 /** Товар в кабинете бренда: карточка плюс значения характеристик в форме API (этап 1.2). */
 export interface SellerProductView extends ProductWithVariants {
   readonly attributes: ProductAttributes;
+  /** Причины по полям последнего решения модерации (этап 2.3): экран «Требует исправлений». */
+  readonly moderationFieldReasons: ModerationFieldReasons;
 }
 
 /** Продавец управляет только своими товарами: чужая мастерская = `404`, как и в этапе 1. */
@@ -90,6 +94,7 @@ export class SellerCatalogService {
     private readonly media: MediaService,
     private readonly uow: UnitOfWork,
     private readonly projection: SearchProjection,
+    private readonly review: ProductReviewService,
   ) {}
 
   async listProducts(ownerUserId: string): Promise<SellerProductView[]> {
@@ -474,6 +479,8 @@ export class SellerCatalogService {
         await this.assertRequiredAttributes(product.id, product.categoryId);
         // Устаревший режим наличия (дата предзаказа прошла) тоже останавливает публикацию.
         assertAvailability(currentAvailability(product), now, product.variants);
+        // Мягкий гейт модерации (этап 2.3): товар в очереди или на исправлении не публикуется.
+        assertPublishAllowed(product.reviewState, product.qualityIssues);
       } catch (error) {
         const reason = isDomainError(error) ? error.code : String(error);
         this.logger.warn(`Отложенная публикация: товар ${product.id} ждёт — ${reason}`);
@@ -635,7 +642,28 @@ export class SellerCatalogService {
       }
     }
 
-    return this.withOne(result);
+    // Существенная правка опубликованного товара запускает автопроверку (этап 2.2):
+    // текущая версия остаётся опубликованной до решения модерации (карта §5.2).
+    const reviewed =
+      current.status === 'PUBLISHED' && isSignificantEdit(current, body)
+        ? await this.runAutoCheck(shop.id, result)
+        : result;
+
+    return this.withOne(reviewed);
+  }
+
+  /** Автопроверка после правки: её сбой не отменяет сохранённые изменения товара. */
+  private async runAutoCheck(
+    shopId: string,
+    product: ProductWithVariants,
+  ): Promise<ProductWithVariants> {
+    try {
+      await this.review.runAutoCheck(shopId, product);
+      return (await this.products.findByShopAndId(shopId, product.id)) ?? product;
+    } catch (error) {
+      this.logger.warn(`Автопроверка товара ${product.id} не удалась: ${String(error)}`);
+      return product;
+    }
   }
 
   async publishProduct(ownerUserId: string, productId: string): Promise<SellerProductView> {
@@ -669,6 +697,8 @@ export class SellerCatalogService {
     await this.assertRequiredAttributes(product.id, product.categoryId);
     // Режим наличия мог устареть в черновике (например, дата предзаказа прошла) — этап 2.1.
     assertAvailability(currentAvailability(product), new Date(), product.variants);
+    // Мягкий гейт модерации (этап 2.3): `PENDING`/`IN_REVIEW` ждут решения, `CHANGES_REQUESTED` — правок.
+    assertPublishAllowed(product.reviewState, product.qualityIssues);
 
     const published = await this.uow.run(async (tx) => {
       const result = await this.products.publish(
@@ -781,15 +811,19 @@ export class SellerCatalogService {
       return [];
     }
     const rows = await this.taxonomy.findJoinedRows(products.map((product) => product.id));
+    const reasons = await this.products.findLatestDecisionReasons(
+      products.map((product) => product.id),
+    );
     return products.map((product) => ({
       ...product,
       attributes: presentAttributes(rows.get(product.id) ?? []),
+      moderationFieldReasons: reasons.get(product.id) ?? {},
     }));
   }
 
   private async withOne(product: ProductWithVariants): Promise<SellerProductView> {
     const [view] = await this.withAttributes([product]);
-    return view ?? { ...product, attributes: {} };
+    return view ?? { ...product, attributes: {}, moderationFieldReasons: {} };
   }
 
   /** Публикация требует заполненных обязательных характеристик категории. */
@@ -1079,6 +1113,23 @@ function isDocumentChanged(current: ProductWithVariants, body: UpdateProductBody
 
 function sameList(left: readonly string[], right: readonly string[]): boolean {
   return left.length === right.length && left.every((value, index) => value === right[index]);
+}
+
+/**
+ * Существенная правка опубликованного товара (карта §5.2, этап 2.2): категория,
+ * название, материалы или фото. Описание и цены автопроверку не запускают.
+ */
+function isSignificantEdit(current: ProductWithVariants, body: UpdateProductBody): boolean {
+  if (body.categoryId !== undefined && body.categoryId !== current.categoryId) {
+    return true;
+  }
+  if (body.title !== undefined && body.title !== current.title) {
+    return true;
+  }
+  if (body.materials !== undefined && !sameList(body.materials, current.materials)) {
+    return true;
+  }
+  return body.imageUrls !== undefined || body.imageMediaIds !== undefined;
 }
 
 function sameAttributes(

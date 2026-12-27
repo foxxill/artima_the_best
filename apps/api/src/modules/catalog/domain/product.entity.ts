@@ -1,7 +1,21 @@
 import type { ListingCursor, ListingSort } from './listing-cursor.js';
 import type { AttributeFilter } from './attribute-filter.js';
+import type { QualityIssue } from './listing-quality.js';
 
 export type ProductStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
+
+/**
+ * Состояние проверки карточки (этап 2.2, ручная очередь — этап 2.3): `NONE` — не проверялся,
+ * `AUTO_REVIEW` — прошёл, `PENDING` — ждёт модератора, `IN_REVIEW` — взят в работу,
+ * `CHANGES_REQUESTED` — есть блокирующие замечания или решение модератора вернуть на исправление.
+ * Совпадает с enum `catalog.ProductReviewState`.
+ */
+export type ProductReviewState =
+  | 'NONE'
+  | 'AUTO_REVIEW'
+  | 'PENDING'
+  | 'IN_REVIEW'
+  | 'CHANGES_REQUESTED';
 
 /**
  * Способ наличия товара (этап 2.1, `PDP-05`): от режима зависят сроки, остаток
@@ -14,8 +28,14 @@ export type ProductAvailabilityMode =
   | 'ONE_OF_A_KIND'
   | 'LIMITED_EDITION';
 
-/** Действия модератора по товару (этап 4 «Демо v1»). */
-export type ProductModerationAction = 'HIDE' | 'RESTORE';
+/** Действия модератора по товару: скрытие и возврат (этап 4 «Демо v1»), очередь (этап 2.3). */
+export type ProductModerationAction =
+  | 'HIDE'
+  | 'RESTORE'
+  | 'TAKE'
+  | 'APPROVE'
+  | 'REQUEST_CHANGES'
+  | 'ESCALATE';
 
 export interface ProductVariant {
   readonly id: string;
@@ -53,6 +73,13 @@ export interface Product {
   readonly moderationHiddenAt: Date | null;
   /** Публичное сообщение модератора: видит только владелец в кабинете бренда. */
   readonly moderationNote: string | null;
+  /** Автопроверка карточки (этап 2.2): состояние, оценка 0–100, замечания, время подачи. */
+  readonly reviewState: ProductReviewState;
+  readonly qualityScore: number | null;
+  readonly qualityIssues: readonly QualityIssue[];
+  readonly submittedAt: Date | null;
+  /** Срок решения модератора (этап 2.3): только пока товар ждёт решения. */
+  readonly reviewDeadlineAt: Date | null;
   readonly publishedAt: Date | null;
   readonly priceFromMinor: number;
   readonly leadTimeDays: number | null;
@@ -86,6 +113,14 @@ export interface ProductModerationEvent {
   readonly action: ProductModerationAction;
   readonly internalReason: string | null;
   readonly publicMessage: string | null;
+  /** Код причины из словаря (этап 2.3); у старых решений скрытия — `null`. */
+  readonly decisionCode: string | null;
+  /** Причины по полям карточки: поле → коды словаря. */
+  readonly fieldReasons: Readonly<Record<string, readonly string[]>>;
+  /** Область решения: `PRODUCT` — листинг. */
+  readonly scope: string;
+  /** Версия политики модерации на момент решения. */
+  readonly policyVersion: string | null;
   readonly actorUserId: string;
   readonly createdAt: Date;
 }

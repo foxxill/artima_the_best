@@ -10,6 +10,15 @@ export type {
   UpdateCategoryBody,
 } from './application/dto/admin-category.dto.js';
 export { ProductModerationService } from './application/product-moderation.service.js';
+export { ProductReviewService } from './application/product-review.service.js';
+export type { ProductReviewResult } from './application/product-review.service.js';
+export type {
+  ListingQualityResult,
+  QualityIssue,
+  QualityIssueCode,
+  QualityIssueField,
+  QualityIssueSeverity,
+} from './domain/listing-quality.js';
 export type { ProductCard, RestockedProduct } from './application/catalog.service.js';
 export { TaxonomyService } from './application/taxonomy.service.js';
 export type {
@@ -39,11 +48,16 @@ export type {
 } from './application/seller-catalog.service.js';
 export type { BulkProductsBody } from './application/dto/bulk-products.dto.js';
 export type {
+  ModerationDecisionBody,
   ModerationProductItem,
   ModerationProductShop,
+  ModerationQueueItem,
+  ModerationQueueQuery,
   ProductReview,
 } from './application/product-moderation.service.js';
 export type {
+  ModerationDecisionBodySchema,
+  ModerationQueueQueryBody,
   ProductModerationBody,
   ProductModerationQuery,
 } from './application/dto/product-moderation.dto.js';
@@ -61,6 +75,7 @@ export type {
   ProductModerationAction,
   ProductModerationEvent,
   ProductPage,
+  ProductReviewState,
   ProductStatus,
   ProductVariant,
   ProductWithVariants,

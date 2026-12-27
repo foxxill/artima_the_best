@@ -33,9 +33,18 @@ export interface MediaAsset {
   readonly sizeBytes: number;
   readonly width: number | null;
   readonly height: number | null;
+  /** SHA-256 перекодированного файла: по нему ловятся дубликаты фото (этап 2.2). */
+  readonly checksumSha256: string | null;
   readonly status: MediaStatus;
   readonly derivatives: readonly MediaDerivative[];
   readonly createdAt: Date;
+}
+
+/** Факты файла для автопроверки карточки: размеры и хеш содержимого. */
+export interface MediaImageFacts {
+  readonly width: number;
+  readonly height: number;
+  readonly checksumSha256: string | null;
 }
 
 /** Готовый файл: то, что нужно карточке товара. */

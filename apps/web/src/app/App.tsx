@@ -17,6 +17,8 @@ import { AccountProfilePage } from '../features/account/AccountProfilePage';
 import { AccountReviewsPage } from '../features/account/AccountReviewsPage';
 import { AdminIndex, AdminLayout } from '../features/admin/AdminLayout';
 import { AdminProductsPage } from '../features/admin/AdminProductsPage';
+import { ModerationProductPage } from '../features/admin/ModerationProductPage';
+import { ModerationQueuePage } from '../features/admin/ModerationQueuePage';
 import { BrandQueuePage } from '../features/admin/BrandQueuePage';
 import { BrandReviewPage } from '../features/admin/BrandReviewPage';
 import { CollectionsPage } from '../features/admin/CollectionsPage';
@@ -37,6 +39,7 @@ import { DevPayPage } from '../features/orders/DevPayPage';
 import { OrderPage } from '../features/orders/OrderPage';
 import { SbpPayPage } from '../features/orders/SbpPayPage';
 import { SellerOrdersPage } from '../features/orders/SellerOrdersPage';
+import { SellerChangesPage } from '../features/seller/SellerChangesPage';
 import { SellerReviewsPage } from '../features/seller/SellerReviewsPage';
 import { ProductPage } from '../features/product/ProductPage';
 import { SellerPage } from '../features/seller/SellerPage';
@@ -132,6 +135,14 @@ function AppRoutes() {
           }
         />
         <Route
+          path="seller/changes"
+          element={
+            <RequireAuth>
+              <SellerChangesPage />
+            </RequireAuth>
+          }
+        />
+        <Route
           path="dev/pay/:id"
           element={
             <RequireAuth>
@@ -190,6 +201,22 @@ function AppRoutes() {
             element={
               <RequireRole roles={['ADMIN', 'MODERATOR']}>
                 <AdminProductsPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="moderation/products"
+            element={
+              <RequireRole roles={['ADMIN', 'MODERATOR']}>
+                <ModerationQueuePage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="moderation/products/:id"
+            element={
+              <RequireRole roles={['ADMIN', 'MODERATOR']}>
+                <ModerationProductPage />
               </RequireRole>
             }
           />

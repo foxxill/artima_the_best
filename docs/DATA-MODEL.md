@@ -42,6 +42,23 @@
   `editionSize/editionNumber` (только `LIMITED_EDITION`, `1 ≤ number ≤ size`). CHECK
   `Product_availability_mode_chk`, `_days_chk`, `_edition_chk` запрещают поля чужого режима;
   суммарный остаток `ONE_OF_A_KIND` ≤ 1 и отсутствие безлимита проверяет домен (`422 INVALID_QTY`);
+- `Product.reviewState/qualityScore/qualityIssues/submittedAt` (этап 2.2) — итог автопроверки
+  карточки: `NONE` — не проверялся (оценки нет, замечаний пусто), `AUTO_REVIEW` — прошёл,
+  `CHANGES_REQUESTED` — есть блокирующее замечание или оценка ниже порога. CHECK
+  `Product_quality_score_chk` (0–100) и `Product_review_state_chk` (оценка и время подачи есть
+  ровно тогда, когда товар проверялся); статус и публикация товара проверкой не меняются.
+  `qualityIssues` — JSON-массив `{ code, severity, field, message, details? }`;
+- `Product.reviewState` (этап 2.3) расширен ручной очередью: `PENDING` — ждёт модератора,
+  `IN_REVIEW` — взят в работу; `reviewDeadlineAt` есть только у этих двух состояний (CHECK
+  `Product_review_deadline_chk`), индекс `(reviewState, submittedAt)` — порядок очереди.
+  `ProductModerationEvent` получил `decisionCode`, `fieldReasons Json` (`поле → коды причин`),
+  `scope = 'PRODUCT'` и `policyVersion`; `catalog.ModerationReason` — словарь причин
+  (`code` уникален, `field` — поле карточки или `NULL` у общей причины), базовый набор
+  заводит миграция `moderation_queue`, админки словаря пока нет;
+- `catalog.BannedWord` (этап 2.2) — словарь запрещённых слов автопроверки: `word` уникален и
+  хранится в нижнем регистре, сравнение — по вхождению без учёта регистра и `ё`; словарь
+  наполняет миграция `listing_quality_reviews`, админки пока нет; `isActive = false` выключает
+  слово без удаления;
 - миграция `availability_modes` бэкфиллит: товар с безлимитным вариантом и `leadTimeDays`
   становится `MADE_TO_ORDER` с `productionDaysMin = productionDaysMax = leadTimeDays`
   (минимум 1), остальные — `IN_STOCK`;
@@ -187,6 +204,7 @@ keyset-курсором `(updatedAt, id)` и последним событием
 | `ShopStatus` | `DRAFT`, `ACTIVE`, `SUSPENDED`, `CLOSED` |
 | `ProductStatus` | `DRAFT`, `PUBLISHED`, `ARCHIVED` |
 | `AvailabilityMode` | `IN_STOCK`, `MADE_TO_ORDER`, `PREORDER`, `ONE_OF_A_KIND`, `LIMITED_EDITION` |
+| `ProductReviewState` | `NONE`, `AUTO_REVIEW`, `PENDING`, `IN_REVIEW`, `CHANGES_REQUESTED` |
 | `ReservationStatus` | `ACTIVE`, `COMMITTED`, `RELEASED`, `EXPIRED` |
 | `OrderStatus` | `PENDING_PAYMENT`, `PAID`, `SHIPPED`, `COMPLETED`, `CANCELLED`, `REFUNDED` |
 | `PaymentStatus` | `CREATED`, `REQUIRES_ACTION`, `SUCCEEDED`, `FAILED`, `CANCELLED` |

@@ -1,6 +1,21 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { APP_CONFIG, type AppConfig } from '../../../shared/kernel/config/index.js';
 import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
+import { NotificationQueue } from '../../../shared/kernel/notifications/notification-queue.port.js';
 import { ShopsService } from '../../shops/index.js';
+import {
+  assertDecisionReasons,
+  MODERATION_RISK_WEIGHT,
+  MODERATION_SCOPE,
+  moderationRisk,
+  nextReviewState,
+  POLICY_VERSION,
+  reviewDeadline,
+  type ModerationAction,
+  type ModerationFieldReasons,
+  type ModerationRisk,
+} from '../domain/moderation-queue.js';
+import { ModerationReasonRepository, type ModerationReason } from '../domain/moderation-reason.repository.js';
 import { assertProductModerationNotes } from '../domain/product-moderation.js';
 import type {
   ProductModerationAction,
@@ -31,6 +46,29 @@ export interface ProductReview extends ModerationProductItem {
   readonly events: readonly ProductModerationEvent[];
 }
 
+/** Элемент очереди ручной модерации (этап 2.3, `ADM-06`): товар, бренд и риск. */
+export interface ModerationQueueItem extends ModerationProductItem {
+  readonly risk: ModerationRisk;
+}
+
+/** Фильтры очереди: состояние проверки, риск, давность подачи и бренд. */
+export interface ModerationQueueQuery {
+  readonly state?: 'PENDING' | 'IN_REVIEW';
+  readonly risk?: ModerationRisk;
+  readonly age?: number;
+  readonly shopId?: string;
+}
+
+/** Решение модератора из очереди: код причины и причины по полям — из словаря. */
+export interface ModerationDecisionBody {
+  readonly decisionCode?: string;
+  readonly fieldReasons?: ModerationFieldReasons;
+  readonly internalReason?: string;
+  readonly publicMessage?: string;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 /**
  * Скрытие товаров модератором (этап 4 «Демо v1»): товар уходит из витрины, карточки,
  * поиска и корзины; вернуть его может только явный `restore`. Свой бренд модерировать
@@ -38,11 +76,68 @@ export interface ProductReview extends ModerationProductItem {
  */
 @Injectable()
 export class ProductModerationService {
+  private readonly logger = new Logger(ProductModerationService.name);
+
   constructor(
     private readonly products: ProductRepository,
     private readonly shops: ShopsService,
     private readonly catalog: CatalogService,
+    private readonly reasons: ModerationReasonRepository,
+    private readonly notifications: NotificationQueue,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
+
+  /** Словарь причин модерации для формы решения и экрана «Требует исправлений». */
+  listReasons(): Promise<ModerationReason[]> {
+    return this.reasons.listActive();
+  }
+
+  /**
+   * Очередь ручной модерации (этап 2.3, `ADM-06`): сначала риск-категории, потом первые
+   * товары новых брендов, внутри группы — от старых к новым.
+   */
+  async queue(query: ModerationQueueQuery): Promise<ModerationQueueItem[]> {
+    const rows = await this.products.listModerationQueue({
+      ...(query.state ? { states: [query.state] } : {}),
+      ...(query.shopId ? { shopId: await this.requireShopId(query.shopId) } : {}),
+      ...(query.age !== undefined
+        ? { submittedBefore: new Date(Date.now() - query.age * DAY_MS) }
+        : {}),
+    });
+    if (rows.length === 0) {
+      return [];
+    }
+
+    const reviewedByShop = new Map<string, number>();
+    for (const shopId of new Set(rows.map((row) => row.product.shopId))) {
+      reviewedByShop.set(shopId, await this.products.countReviewedByShop(shopId));
+    }
+
+    const ranked = rows
+      .map((row) => ({
+        product: row.product,
+        risk: moderationRisk({
+          reviewedCount: reviewedByShop.get(row.product.shopId) ?? 0,
+          categoryPath: row.categoryPath,
+          riskSlugs: this.config.MODERATION_RISK_CATEGORY_SLUGS,
+          newShopLimit: this.config.MODERATION_NEW_SHOP_LIMIT,
+        }),
+      }))
+      .filter((item) => query.risk === undefined || item.risk === query.risk)
+      .sort(
+        (left, right) =>
+          MODERATION_RISK_WEIGHT[right.risk] - MODERATION_RISK_WEIGHT[left.risk] ||
+          submittedAt(left.product) - submittedAt(right.product),
+      );
+
+    const withShops = await this.withShops(ranked.map((item) => item.product));
+    const shopOf = new Map(withShops.map((item) => [item.product.id, item.shop]));
+
+    return ranked.flatMap((item) => {
+      const shop = shopOf.get(item.product.id);
+      return shop ? [{ product: item.product, shop, risk: item.risk }] : [];
+    });
+  }
 
   async list(query: ProductModerationQuery): Promise<ModerationProductItem[]> {
     const shopIds = query.shopId
@@ -94,6 +189,47 @@ export class ProductModerationService {
     return this.moderate(adminUserId, productId, 'RESTORE', body);
   }
 
+  /** Взять товар в работу: `PENDING → IN_REVIEW`, срок решения — окно из конфига. */
+  take(adminUserId: string, productId: string, body: ModerationDecisionBody): Promise<ProductReview> {
+    return this.decide(adminUserId, productId, 'TAKE', body);
+  }
+
+  /** Одобрить: `PENDING/IN_REVIEW → AUTO_REVIEW`; публикация остаётся за брендом. */
+  approve(
+    adminUserId: string,
+    productId: string,
+    body: ModerationDecisionBody,
+  ): Promise<ProductReview> {
+    return this.decide(adminUserId, productId, 'APPROVE', body);
+  }
+
+  /** Вернуть на исправление: `→ CHANGES_REQUESTED`, причины — из словаря. */
+  requestChanges(
+    adminUserId: string,
+    productId: string,
+    body: ModerationDecisionBody,
+  ): Promise<ProductReview> {
+    return this.decide(adminUserId, productId, 'REQUEST_CHANGES', body);
+  }
+
+  /** Скрыть из очереди: товар уходит с витрины и получает сообщение бренду. */
+  hideFromQueue(
+    adminUserId: string,
+    productId: string,
+    body: ModerationDecisionBody,
+  ): Promise<ProductReview> {
+    return this.decide(adminUserId, productId, 'HIDE', body);
+  }
+
+  /** Эскалация в T&S: товар остаётся в работе, факт фиксируется событием. */
+  escalate(
+    adminUserId: string,
+    productId: string,
+    body: ModerationDecisionBody,
+  ): Promise<ProductReview> {
+    return this.decide(adminUserId, productId, 'ESCALATE', body);
+  }
+
   private async moderate(
     adminUserId: string,
     productId: string,
@@ -120,6 +256,101 @@ export class ProductModerationService {
 
     await this.catalog.refreshSearch([productId]);
     return this.getForReview(adminUserId, productId);
+  }
+
+  /**
+   * Решение очереди (этап 2.3): переход состояния, причины из словаря, событие с `scope`
+   * и версией политики, письмо бренду для `REQUEST_CHANGES`/`HIDE`.
+   */
+  private async decide(
+    adminUserId: string,
+    productId: string,
+    action: ModerationAction,
+    body: ModerationDecisionBody,
+  ): Promise<ProductReview> {
+    const item = await this.findProduct(adminUserId, productId);
+    const dictionary = await this.reasons.listActive();
+    const decisionCode = body.decisionCode?.trim() || null;
+    const fieldReasons = body.fieldReasons ?? {};
+    assertDecisionReasons(
+      action,
+      { decisionCode, fieldReasons },
+      dictionary.map((reason) => reason.code),
+    );
+
+    const nextState = nextReviewState(item.product.reviewState, action);
+    const hidden = action === 'HIDE';
+    const publicMessage = body.publicMessage?.trim() || null;
+    const updated = await this.products.applyModerationDecision(productId, {
+      action,
+      nextState,
+      reviewDeadlineAt:
+        nextState === 'IN_REVIEW'
+          ? reviewDeadline(new Date(), this.config.MODERATION_REVIEW_DEADLINE_HOURS)
+          : null,
+      hidden,
+      note: hidden ? publicMessage : null,
+      actorUserId: adminUserId,
+      internalReason: body.internalReason?.trim() || null,
+      publicMessage,
+      decisionCode,
+      fieldReasons,
+      scope: MODERATION_SCOPE,
+      policyVersion: POLICY_VERSION,
+    });
+    if (!updated) {
+      throw DomainError.notFound('PRODUCT_NOT_FOUND', 'Товар не найден');
+    }
+
+    await this.catalog.refreshSearch([productId]);
+    const message = publicMessage ?? reasonLabels(decisionCode, fieldReasons, dictionary);
+    await this.notifyBrand(updated, action, message);
+    return this.getForReview(adminUserId, productId);
+  }
+
+  /** Письмо бренду о решении: только `REQUEST_CHANGES` и `HIDE` (остальные — без письма). */
+  private async notifyBrand(
+    product: ProductWithVariants,
+    action: ModerationAction,
+    message: string,
+  ): Promise<void> {
+    const eventType =
+      action === 'REQUEST_CHANGES'
+        ? 'moderation.changes_requested'
+        : action === 'HIDE'
+          ? 'moderation.hidden'
+          : null;
+    if (eventType === null) {
+      return;
+    }
+
+    try {
+      const [shop] = await this.shops.getShopsByIds([product.shopId]);
+      if (!shop) {
+        return;
+      }
+      const emails = await this.shops.getOwnerEmails([shop.ownerUserId]);
+      const email = emails.get(shop.ownerUserId);
+      if (!email) {
+        return;
+      }
+
+      await this.notifications.enqueue({
+        eventType,
+        recipientUserId: shop.ownerUserId,
+        recipientEmail: email,
+        data: {
+          displayName: shop.name,
+          productTitle: product.title,
+          message,
+          link: '/seller/products',
+        },
+        // Ключ привязан к решению (время изменения товара): повтор не создаст второе письмо.
+        idempotencyKey: `${eventType}:${product.id}:${product.updatedAt.getTime()}`,
+      });
+    } catch (error) {
+      this.logger.warn(`Не удалось поставить письмо о решении по ${product.id}: ${String(error)}`);
+    }
   }
 
   private async findProduct(adminUserId: string, productId: string): Promise<ModerationProductItem> {
@@ -164,4 +395,28 @@ export class ProductModerationService {
     }
     return shop.id;
   }
+}
+
+/** Время подачи товара: очередь сортируется от старых к новым (`ADM-06`). */
+function submittedAt(product: ProductWithVariants): number {
+  return (product.submittedAt ?? product.updatedAt).getTime();
+}
+
+/** Подписи причин решения из словаря — текст письма, если модератор не написал сообщение. */
+function reasonLabels(
+  decisionCode: string | null,
+  fieldReasons: ModerationFieldReasons,
+  dictionary: readonly { readonly code: string; readonly label: string }[],
+): string {
+  const codes = new Set<string>();
+  if (decisionCode) {
+    codes.add(decisionCode);
+  }
+  for (const list of Object.values(fieldReasons)) {
+    for (const code of list) {
+      codes.add(code);
+    }
+  }
+  const labels = dictionary.filter((reason) => codes.has(reason.code)).map((reason) => reason.label);
+  return labels.length > 0 ? labels.join('; ') : 'Подробности — в карточке товара';
 }

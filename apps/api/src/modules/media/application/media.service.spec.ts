@@ -32,6 +32,7 @@ function asset(overrides: Partial<MediaAsset> = {}): MediaAsset {
     sizeBytes: 400,
     width: 2000,
     height: 1000,
+    checksumSha256: 'sha-1',
     status: 'READY',
     derivatives: [
       {

@@ -6,6 +6,7 @@ import { Roles } from '../../../shared/kernel/web/auth/roles.decorator.js';
 import { RolesGuard } from '../../../shared/kernel/web/auth/roles.guard.js';
 import { ZodValidationPipe } from '../../../shared/kernel/web/zod-validation.pipe.js';
 import { SellerCatalogService, type BulkProductResult, type SellerProductView } from '../application/seller-catalog.service.js';
+import { ProductReviewService, type ProductReviewResult } from '../application/product-review.service.js';
 import {
   adjustStockSchema,
   type AdjustStockBody,
@@ -32,7 +33,10 @@ import type { ProductVariant } from '../domain/product.entity.js';
 @UseGuards(AuthGuard, RolesGuard)
 @Roles('SELLER')
 export class SellerCatalogController {
-  constructor(private readonly seller: SellerCatalogService) {}
+  constructor(
+    private readonly seller: SellerCatalogService,
+    private readonly review: ProductReviewService,
+  ) {}
 
   @Get()
   list(@CurrentPrincipal() principal: AuthenticatedPrincipal): Promise<SellerProductView[]> {
@@ -93,6 +97,15 @@ export class SellerCatalogController {
     @Body(new ZodValidationPipe(updateProductSchema)) body: UpdateProductBody,
   ): Promise<SellerProductView> {
     return this.seller.updateProduct(principal.userId, id, body);
+  }
+
+  /** Автопроверка карточки (этап 2.2): `AUTO_REVIEW` или `CHANGES_REQUESTED`, статус не меняется. */
+  @Post(':id/submit')
+  submit(
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Param('id') id: string,
+  ): Promise<ProductReviewResult> {
+    return this.review.submit(principal.userId, id);
   }
 
   @Post(':id/publish')

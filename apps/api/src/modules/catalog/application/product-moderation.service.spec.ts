@@ -1,7 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { AppConfig } from '../../../shared/kernel/config/index.js';
+import type { NotificationQueue } from '../../../shared/kernel/notifications/notification-queue.port.js';
 import type { Shop, ShopsService } from '../../shops/index.js';
+import type { ModerationReasonRepository } from '../domain/moderation-reason.repository.js';
 import type { ProductModerationEvent, ProductWithVariants } from '../domain/product.entity.js';
-import type { ProductRepository } from '../domain/product.repository.js';
+import type {
+  ApplyModerationDecisionData,
+  ModerationQueueRow,
+  ProductRepository,
+} from '../domain/product.repository.js';
 import type { CatalogService } from './catalog.service.js';
 import { ProductModerationService } from './product-moderation.service.js';
 
@@ -56,6 +63,11 @@ function product(overrides: Partial<ProductWithVariants> = {}): ProductWithVaria
     isHidden: false,
     moderationHiddenAt: null,
     moderationNote: null,
+    reviewState: 'NONE',
+    qualityScore: null,
+    qualityIssues: [],
+    submittedAt: null,
+    reviewDeadlineAt: null,
     publishedAt: NOW,
     priceFromMinor: 100_000,
     leadTimeDays: null,
@@ -81,6 +93,10 @@ function event(action: ProductModerationEvent['action']): ProductModerationEvent
     action,
     internalReason: 'причина',
     publicMessage: 'сообщение',
+    decisionCode: null,
+    fieldReasons: {},
+    scope: 'PRODUCT',
+    policyVersion: null,
     actorUserId: 'admin-1',
     createdAt: NOW,
   };
@@ -90,6 +106,9 @@ interface Stubs {
   products?: Partial<ProductRepository>;
   shops?: Partial<ShopsService>;
   catalog?: Partial<CatalogService>;
+  reasons?: Partial<ModerationReasonRepository>;
+  notifications?: Partial<NotificationQueue>;
+  config?: Partial<AppConfig>;
 }
 
 function build(stubs: Stubs = {}) {
@@ -104,22 +123,50 @@ function build(stubs: Stubs = {}) {
       }),
     ),
     listModerationEvents: vi.fn(async () => []),
+    listModerationQueue: vi.fn(async () => [] as ModerationQueueRow[]),
+    countReviewedByShop: vi.fn(async () => 0),
+    applyModerationDecision: vi.fn(async (productId: string, data: ApplyModerationDecisionData) =>
+      product({
+        id: productId,
+        reviewState: data.nextState ?? 'PENDING',
+        moderationHiddenAt: data.hidden ? NOW : null,
+        moderationNote: data.hidden ? data.note : null,
+      }),
+    ),
     ...stubs.products,
   };
   const shops = {
     getShopsByIds: vi.fn(async (ids: readonly string[]) => ids.map((id) => shop(id))),
     listAllShopIds: vi.fn(async () => ['shop-1']),
+    getOwnerEmails: vi.fn(async () => new Map([['u1', 'owner@example.com']])),
     ...stubs.shops,
   };
   const catalog = { refreshSearch: vi.fn(async () => undefined), ...stubs.catalog };
+  const reasons = {
+    listActive: vi.fn(async () => [
+      { code: 'MISLEADING', label: 'Вводит в заблуждение', field: 'description' },
+      { code: 'OTHER', label: 'Другое', field: null },
+    ]),
+    ...stubs.reasons,
+  };
+  const notifications = { enqueue: vi.fn(async () => ({ queued: true })), ...stubs.notifications };
+  const config = {
+    MODERATION_RISK_CATEGORY_SLUGS: ['ukrasheniya', 'svechi', 'kollektsionnoe'],
+    MODERATION_NEW_SHOP_LIMIT: 10,
+    MODERATION_REVIEW_DEADLINE_HOURS: 24,
+    ...stubs.config,
+  };
 
   const service = new ProductModerationService(
     products as unknown as ProductRepository,
     shops as unknown as ShopsService,
     catalog as unknown as CatalogService,
+    reasons as unknown as ModerationReasonRepository,
+    notifications as unknown as NotificationQueue,
+    config as unknown as AppConfig,
   );
 
-  return { service, products, shops, catalog };
+  return { service, products, shops, catalog, reasons, notifications, config };
 }
 
 describe('ProductModerationService: решения', () => {

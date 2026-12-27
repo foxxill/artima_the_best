@@ -35,6 +35,20 @@ enum AttributeType {
   @@schema("catalog")
 }
 
+/// Итог автопроверки карточки (этап 2.2, `TS-02`): `AUTO_REVIEW` — замечаний, блокирующих
+/// публикацию, нет; `CHANGES_REQUESTED` — оценка ниже порога или есть блокирующие замечания.
+/// Ручная очередь (этап 2.3, `TS-03`): `PENDING` — ждёт модератора, `IN_REVIEW` — взят в работу.
+/// Статус и публикация товара проверкой не меняются.
+enum ProductReviewState {
+  NONE
+  AUTO_REVIEW
+  PENDING
+  IN_REVIEW
+  CHANGES_REQUESTED
+
+  @@schema("catalog")
+}
+
 /// Способ наличия товара (этап 2.1): от режима зависят сроки, остаток и правила покупки.
 enum AvailabilityMode {
   IN_STOCK
@@ -93,6 +107,14 @@ model Product {
   moderationHiddenAt DateTime?
   /// Публичное сообщение модератора: видит только владелец в кабинете бренда.
   moderationNote     String?
+  /// Автопроверка карточки (этап 2.2): состояние, оценка 0–100, замечания и время подачи.
+  /// Инварианты — CHECK `Product_quality_score_chk` и `Product_review_state_chk`.
+  reviewState        ProductReviewState @default(NONE)
+  qualityScore       Int?
+  qualityIssues      Json                @default("[]")
+  submittedAt        DateTime?
+  /// Срок решения модератора (этап 2.3): есть только пока товар ждёт решения (`PENDING`/`IN_REVIEW`).
+  reviewDeadlineAt   DateTime?
   publishedAt        DateTime?
   priceFromMinor     Int
   leadTimeDays       Int?
@@ -124,18 +146,45 @@ model Product {
   @@schema("catalog")
 }
 
-/// История скрытия и возврата товара модератором (этап 4 «Демо v1»).
+/// История решений модератора по товару (этап 4 «Демо v1», этап 2.3 программы).
+/// `action` — что сделано (`HIDE`, `RESTORE`, `TAKE`, `APPROVE`, `REQUEST_CHANGES`, `ESCALATE`),
+/// `decisionCode` — причина из словаря `ModerationReason`, `fieldReasons` — причины по полям
+/// (`{ images: ['LOW_RESOLUTION'], description: ['MISLEADING'] }`).
 model ProductModerationEvent {
   id             String   @id @default(uuid(7))
   productId      String
   action         String
   internalReason String?
   publicMessage  String?
+  /// Код причины из словаря (этап 2.3): обязателен для решений очереди.
+  decisionCode   String?
+  /// Причины по полям карточки: поле → массив кодов словаря.
+  fieldReasons   Json     @default("{}")
+  /// Область решения: `PRODUCT` — листинг; позже появятся бренды и отзывы.
+  scope          String   @default("PRODUCT")
+  /// Версия политики модерации на момент решения (этап 2.3).
+  policyVersion  String?
   actorUserId    String
   createdAt      DateTime @default(now())
   product        Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
 
   @@index([productId, createdAt])
+  @@index([action, createdAt])
+  @@schema("catalog")
+}
+
+/// Словарь причин модерации (этап 2.3, `ADM-07`): коды — данные, а не enum.
+/// `field` — поле карточки, к которому причина относится (`images`, `description`, ...);
+/// `null` — общая причина решения. Базовый набор заводит миграция.
+model ModerationReason {
+  id        String   @id @default(uuid(7))
+  code      String   @unique
+  label     String
+  field     String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
   @@schema("catalog")
 }
 
@@ -288,5 +337,19 @@ model ProductAttribute {
   @@unique([productId, definitionId, optionId])
   @@index([definitionId, optionId])
   @@index([productId])
+  @@schema("catalog")
+}
+
+/// Словарь запрещённых слов автопроверки карточки (этап 2.2, `AI-B03`): `word` хранится
+/// в нижнем регистре и сравнивается по вхождению без учёта регистра. Базовый набор
+/// заводит миграция `listing_quality_reviews`; админки словаря пока нет.
+model BannedWord {
+  id        String   @id @default(uuid(7))
+  word      String   @unique
+  isActive  Boolean  @default(true)
+  comment   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
   @@schema("catalog")
 }

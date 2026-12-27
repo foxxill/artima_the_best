@@ -10,12 +10,15 @@ import {
 } from '../domain/listing-cursor.js';
 import type { ProductAttributeRow } from '../domain/product-attributes.js';
 import type { AttributeFilter } from '../domain/attribute-filter.js';
+import type { QualityIssue } from '../domain/listing-quality.js';
+import type { ModerationFieldReasons } from '../domain/moderation-queue.js';
 import type {
   ProductAvailabilityMode,
   ProductListPage,
   ProductListQuery,
   ProductListRow,
   ProductModerationEvent,
+  ProductReviewState,
   ProductStatus,
   ProductVariant,
   ProductWithVariants,
@@ -23,10 +26,15 @@ import type {
 } from '../domain/product.entity.js';
 import {
   ProductRepository,
+  type ApplyModerationDecisionData,
+  type CategoryPriceStats,
   type CreateProductData,
+  type ModerationQueueFilter,
+  type ModerationQueueRow,
   type ProductImageData,
   type ProductImageSource,
   type SetModerationHiddenData,
+  type SetReviewResultData,
   type SyncVariantData,
   type UpdateProductData,
 } from '../domain/product.repository.js';
@@ -73,6 +81,11 @@ interface ProductRow {
   isHidden: boolean;
   moderationHiddenAt: Date | null;
   moderationNote: string | null;
+  reviewState: string;
+  qualityScore: number | null;
+  qualityIssues: unknown;
+  submittedAt: Date | null;
+  reviewDeadlineAt: Date | null;
   publishedAt: Date | null;
   priceFromMinor: number;
   leadTimeDays: number | null;
@@ -96,6 +109,10 @@ interface ModerationEventRow {
   action: string;
   internalReason: string | null;
   publicMessage: string | null;
+  decisionCode: string | null;
+  fieldReasons: unknown;
+  scope: string;
+  policyVersion: string | null;
   actorUserId: string;
   createdAt: Date;
 }
@@ -667,6 +684,159 @@ export class PrismaProductRepository extends ProductRepository {
     return rows.map(toModerationEvent);
   }
 
+  /**
+   * Медиана цен категории (этап 2.2): `percentile_cont` на Prisma-фильтрах не выразить,
+   * поэтому здесь сырой запрос по своей схеме. Скрытые и неопубликованные не считаются.
+   */
+  async findCategoryPriceStats(categoryId: string): Promise<CategoryPriceStats> {
+    const rows = await this.prisma.$queryRaw<{ median: number | null; sample: number }[]>`
+      SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY p."priceFromMinor") AS median,
+             COUNT(*)::int AS sample
+      FROM "catalog"."Product" p
+      WHERE p."categoryId" = ${categoryId}
+        AND p."status" = 'PUBLISHED'
+        AND p."isHidden" = false
+        AND p."moderationHiddenAt" IS NULL
+        AND p."priceFromMinor" > 0
+    `;
+    const row = rows[0];
+    if (!row || row.sample === 0 || row.median === null) {
+      return { medianMinor: null, sampleSize: row?.sample ?? 0 };
+    }
+    return { medianMinor: Math.round(row.median), sampleSize: row.sample };
+  }
+
+  async setReviewResult(
+    shopId: string,
+    productId: string,
+    data: SetReviewResultData,
+  ): Promise<ProductWithVariants | null> {
+    if (!(await this.ownsProduct(shopId, productId))) {
+      return null;
+    }
+    const row = await this.prisma.product.update({
+      where: { id: productId },
+      data: {
+        reviewState: data.reviewState,
+        qualityScore: data.qualityScore,
+        qualityIssues: data.issues as unknown as Prisma.InputJsonValue,
+        submittedAt: data.submittedAt,
+        reviewDeadlineAt: data.reviewDeadlineAt,
+      },
+      include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] }, images: { orderBy: { position: 'asc' }, select: { mediaId: true } } },
+    });
+    return toProduct(row);
+  }
+
+  /** Очередь ручной модерации (этап 2.3): категория нужна сервису для оценки риска. */
+  async listModerationQueue(filter: ModerationQueueFilter): Promise<ModerationQueueRow[]> {
+    const rows = await this.prisma.product.findMany({
+      where: {
+        reviewState: { in: [...(filter.states ?? ['PENDING', 'IN_REVIEW'])] },
+        ...(filter.shopId ? { shopId: filter.shopId } : {}),
+        ...(filter.submittedBefore ? { submittedAt: { lt: filter.submittedBefore } } : {}),
+      },
+      include: {
+        variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] },
+        images: { orderBy: { position: 'asc' }, select: { mediaId: true } },
+        category: { select: { path: true } },
+      },
+    });
+    return rows.map((row) => ({ product: toProduct(row), categoryPath: row.category.path }));
+  }
+
+  /** Сколько товаров бренда уже проходили проверку: первые 10 идут через модератора (`TS-03`). */
+  countReviewedByShop(shopId: string): Promise<number> {
+    return this.prisma.product.count({
+      where: { shopId, reviewState: { not: 'NONE' } },
+    });
+  }
+
+  async applyModerationDecision(
+    productId: string,
+    data: ApplyModerationDecisionData,
+  ): Promise<ProductWithVariants | null> {
+    const write = async (tx: Prisma.TransactionClient): Promise<ProductWithVariants | null> => {
+      const existing = await tx.product.findUnique({
+        where: { id: productId },
+        select: { id: true, reviewState: true, moderationHiddenAt: true },
+      });
+      if (!existing) {
+        return null;
+      }
+
+      // Условный `updateMany`: гонка двух решений не запишет второе событие.
+      const result = await tx.product.updateMany({
+        where: {
+          id: productId,
+          reviewState: existing.reviewState,
+          ...(data.hidden ? { moderationHiddenAt: null } : {}),
+        },
+        data: {
+          ...(data.nextState === null ? {} : { reviewState: data.nextState }),
+          ...(data.nextState === null ? {} : { reviewDeadlineAt: data.reviewDeadlineAt }),
+          ...(data.hidden ? { moderationHiddenAt: new Date(), moderationNote: data.note } : {}),
+        },
+      });
+      if (result.count === 0) {
+        throw DomainError.precondition(
+          'INVALID_STATUS_TRANSITION',
+          'Состояние товара изменилось: обновите очередь и повторите решение',
+          { productId, action: data.action },
+        );
+      }
+
+      await tx.productModerationEvent.create({
+        data: {
+          productId,
+          action: data.action,
+          internalReason: data.internalReason,
+          publicMessage: data.publicMessage,
+          decisionCode: data.decisionCode,
+          fieldReasons: data.fieldReasons as unknown as Prisma.InputJsonValue,
+          scope: data.scope,
+          policyVersion: data.policyVersion,
+          actorUserId: data.actorUserId,
+        },
+      });
+
+      const row = await tx.product.findUnique({
+        where: { id: productId },
+        include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] }, images: { orderBy: { position: 'asc' }, select: { mediaId: true } } },
+      });
+      return row ? toProduct(row) : null;
+    };
+
+    return this.prisma.$transaction(write);
+  }
+
+  /** Последние решения модерации с причинами по полям: по одному на товар (этап 2.3). */
+  async findLatestDecisionReasons(
+    productIds: readonly string[],
+  ): Promise<ReadonlyMap<string, ModerationFieldReasons>> {
+    const result = new Map<string, ModerationFieldReasons>();
+    if (productIds.length === 0) {
+      return result;
+    }
+    const rows = await this.prisma.productModerationEvent.findMany({
+      where: {
+        productId: { in: [...productIds] },
+        action: { in: ['REQUEST_CHANGES', 'HIDE'] },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { productId: true, fieldReasons: true },
+    });
+    for (const row of rows) {
+      if (!result.has(row.productId)) {
+        result.set(
+          row.productId,
+          (row.fieldReasons ?? {}) as Readonly<Record<string, readonly string[]>>,
+        );
+      }
+    }
+    return result;
+  }
+
   async syncVariants(
     productId: string,
     variants: readonly SyncVariantData[],
@@ -985,6 +1155,11 @@ function toProduct(row: ProductRow): ProductWithVariants {
     isHidden: row.isHidden,
     moderationHiddenAt: row.moderationHiddenAt,
     moderationNote: row.moderationNote,
+    reviewState: row.reviewState as ProductReviewState,
+    qualityScore: row.qualityScore,
+    qualityIssues: (row.qualityIssues ?? []) as QualityIssue[],
+    submittedAt: row.submittedAt,
+    reviewDeadlineAt: row.reviewDeadlineAt,
     publishedAt: row.publishedAt,
     priceFromMinor: row.priceFromMinor,
     leadTimeDays: row.leadTimeDays,
@@ -1009,6 +1184,10 @@ function toModerationEvent(row: ModerationEventRow): ProductModerationEvent {
     action: row.action as ProductModerationEvent['action'],
     internalReason: row.internalReason,
     publicMessage: row.publicMessage,
+    decisionCode: row.decisionCode,
+    fieldReasons: (row.fieldReasons ?? {}) as Readonly<Record<string, readonly string[]>>,
+    scope: row.scope,
+    policyVersion: row.policyVersion,
     actorUserId: row.actorUserId,
     createdAt: row.createdAt,
   };

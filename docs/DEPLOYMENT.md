@@ -58,6 +58,10 @@ docker compose ps
   `NotificationOutboxWorker` включается `NOTIFICATION_WORKER_ENABLED` (на лишних инстансах
   выключите); `NOTIFICATION_BATCH_SIZE`, `NOTIFICATION_MAX_ATTEMPTS` и
   `NOTIFICATION_RETRY_BASE_SECONDS` задают пачку, лимит попыток и экспоненциальную задержку.
+- модерация листинга (этап 2.3): `MODERATION_RISK_CATEGORY_SLUGS` — слаги риск-категорий
+  через запятую (по умолчанию `ukrasheniya,svechi,kollektsionnoe`),
+  `MODERATION_NEW_SHOP_LIMIT` — сколько первых товаров бренда идут через ручную проверку
+  (`10`, `0` выключает правило), `MODERATION_REVIEW_DEADLINE_HOURS` — срок решения в часах (`24`).
 
 ## 3.1 Карта будущих переменных (ещё не читаются кодом)
 

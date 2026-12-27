@@ -12,6 +12,10 @@ import type {
   BrandDecisionInput,
   BrandQueueItem,
   BrandReview,
+  ModerationDecisionInput,
+  ModerationQueueItem,
+  ModerationQueueQuery,
+  ModerationReason,
   ProductModerationInput,
   ShopStatus,
   StaffMember,
@@ -164,6 +168,47 @@ export function restoreProduct(
 ): Promise<AdminProductReview> {
   return apiRequest<AdminProductReview>(
     `/admin/products/${encodeURIComponent(productId)}/restore`,
+    {
+      method: 'POST',
+      body: JSON.stringify(body),
+    },
+  );
+}
+
+/** Очередь ручной модерации (этап 2.3): сначала риск-категории, потом новые бренды. */
+export function listModerationQueue(query: ModerationQueueQuery = {}): Promise<ModerationQueueItem[]> {
+  const params = new URLSearchParams();
+  if (query.state) {
+    params.set('state', query.state);
+  }
+  if (query.risk) {
+    params.set('risk', query.risk);
+  }
+  if (query.age !== undefined) {
+    params.set('age', String(query.age));
+  }
+  if (query.shopId) {
+    params.set('shopId', query.shopId);
+  }
+  const search = params.toString();
+  return apiRequest<ModerationQueueItem[]>(`/admin/moderation/products${search ? `?${search}` : ''}`);
+}
+
+/** Словарь причин модерации: коды, подписи и поле карточки. */
+export function listModerationReasons(): Promise<ModerationReason[]> {
+  return apiRequest<ModerationReason[]>('/admin/moderation/products/reasons');
+}
+
+export type ModerationDecisionKind = 'take' | 'approve' | 'request-changes' | 'hide' | 'escalate';
+
+/** Решение модератора по товару из очереди: причины — коды словаря. */
+export function decideModeration(
+  productId: string,
+  decision: ModerationDecisionKind,
+  body: ModerationDecisionInput = {},
+): Promise<AdminProductReview> {
+  return apiRequest<AdminProductReview>(
+    `/admin/moderation/products/${encodeURIComponent(productId)}/${decision}`,
     {
       method: 'POST',
       body: JSON.stringify(body),
