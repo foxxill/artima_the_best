@@ -5,11 +5,16 @@ import { listCategories } from '../../api/catalog';
 import { ApiError } from '../../api/client';
 import { deleteMedia } from '../../api/media';
 import { cancelProductSchedule, scheduleProductPublish, updateProduct } from '../../api/seller';
-import type { Category, SellerProduct } from '../../api/types';
+import { getTaxonomy } from '../../api/taxonomy';
+import type { Category, PublicTaxonomyDefinition, SellerProduct } from '../../api/types';
 import { ProductEditForm } from './ProductEditForm';
 
 vi.mock('../../api/catalog', () => ({
   listCategories: vi.fn(),
+}));
+
+vi.mock('../../api/taxonomy', () => ({
+  getTaxonomy: vi.fn(),
 }));
 
 vi.mock('../../api/media', async (importOriginal) => {
@@ -24,6 +29,7 @@ vi.mock('../../api/seller', () => ({
 }));
 
 const listCategoriesMock = vi.mocked(listCategories);
+const getTaxonomyMock = vi.mocked(getTaxonomy);
 const deleteMediaMock = vi.mocked(deleteMedia);
 const updateProductMock = vi.mocked(updateProduct);
 const scheduleMock = vi.mocked(scheduleProductPublish);
@@ -37,6 +43,10 @@ const category: Category = {
   path: '/dom/tekstil/pledy/',
   depth: 0,
   position: 0,
+  isActive: true,
+  seoTitle: null,
+  seoDescription: null,
+  heroText: null,
   children: [],
 };
 
@@ -48,6 +58,10 @@ const secondCategory: Category = {
   path: '/odezhda/',
   depth: 0,
   position: 1,
+  isActive: true,
+  seoTitle: null,
+  seoDescription: null,
+  heroText: null,
   children: [],
 };
 
@@ -60,6 +74,7 @@ const product: SellerProduct = {
   description: 'Тёплый плед из шерсти',
   materials: ['шерсть'],
   tags: ['уют'],
+  attributes: { material: ['hlopok'] },
   imageUrls: [],
   imageMediaIds: [],
   status: 'PUBLISHED',
@@ -90,6 +105,21 @@ const product: SellerProduct = {
   ],
 };
 
+const materialDefinition: PublicTaxonomyDefinition = {
+  id: 'd-material',
+  categoryId: 'c1',
+  code: 'material',
+  name: 'Материал',
+  help: null,
+  type: 'MULTISELECT',
+  unit: null,
+  isRequired: false,
+  isFilterable: true,
+  includeDescendants: true,
+  position: 0,
+  options: [{ slug: 'hlopok', value: 'Хлопок', position: 0, productCount: 1 }],
+};
+
 function renderForm(item: SellerProduct = product, onClose = vi.fn()) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -103,6 +133,10 @@ function renderForm(item: SellerProduct = product, onClose = vi.fn()) {
 beforeEach(() => {
   vi.clearAllMocks();
   listCategoriesMock.mockResolvedValue([category, secondCategory]);
+  getTaxonomyMock.mockResolvedValue({
+    categories: [category, secondCategory],
+    definitions: [materialDefinition],
+  });
   deleteMediaMock.mockResolvedValue(undefined);
   updateProductMock.mockResolvedValue(product);
   scheduleMock.mockResolvedValue(product);
@@ -113,6 +147,7 @@ describe('ProductEditForm', () => {
   it('отправляет PATCH с категорией, полями и активными вариантами', async () => {
     const { onClose } = renderForm();
     await screen.findByRole('option', { name: 'Пледы' });
+    await screen.findByLabelText('Хлопок');
 
     fireEvent.change(screen.getByLabelText(/^Название$/), {
       target: { value: 'Плед XL' },
@@ -130,6 +165,7 @@ describe('ProductEditForm', () => {
         tags: ['уют'],
         imageUrls: [],
         imageMediaIds: [],
+        attributes: { material: ['hlopok'] },
         variants: [
           expect.objectContaining({
             id: 'v1',
@@ -173,6 +209,8 @@ describe('ProductEditForm', () => {
         categoryId: 'c2',
         imageMediaIds: ['m1'],
         imageUrls: [],
+        // Новая категория не знает `material`: несовместимое значение сброшено.
+        attributes: {},
       }),
     );
   });

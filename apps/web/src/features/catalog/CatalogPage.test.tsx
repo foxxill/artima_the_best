@@ -47,6 +47,10 @@ const tree: Category[] = [
     path: '/odezhda/',
     depth: 0,
     position: 0,
+    isActive: true,
+    seoTitle: null,
+    seoDescription: null,
+    heroText: null,
     children: [
       {
         id: 'c2',
@@ -56,6 +60,10 @@ const tree: Category[] = [
         path: '/odezhda/futbolki-i-hudi/',
         depth: 1,
         position: 0,
+        isActive: true,
+        seoTitle: null,
+        seoDescription: null,
+        heroText: null,
         children: [],
       },
     ],
@@ -68,6 +76,10 @@ const tree: Category[] = [
     path: '/personalizaciya/',
     depth: 0,
     position: 1,
+    isActive: true,
+    seoTitle: null,
+    seoDescription: null,
+    heroText: null,
     children: [],
   },
 ];

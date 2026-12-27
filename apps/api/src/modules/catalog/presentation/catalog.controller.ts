@@ -9,6 +9,7 @@ import {
   listProductsQuerySchema,
   type ListProductsQueryBody,
 } from '../application/dto/list-products.query.js';
+import type { DescribedAttribute } from '../domain/product-attributes.js';
 import type { ProductPage } from '../domain/product.entity.js';
 
 export interface ProductCardResponse {
@@ -23,6 +24,8 @@ export interface ProductCardResponse {
   readonly leadTimeDays: number | null;
   readonly publishedAt: Date | null;
   readonly category: { readonly slug: string; readonly name: string; readonly path: string };
+  /** Характеристики товара с подписями и единицами (`PDP-09`, этап 1.4). */
+  readonly attributes: readonly DescribedAttribute[];
   readonly shop: {
     readonly slug: string;
     readonly name: string;
@@ -67,7 +70,10 @@ export class CatalogController {
     @Param('slug') slug: string,
     @CurrentPrincipalOptional() principal: AuthenticatedPrincipal | undefined,
   ): Promise<ProductCardResponse> {
-    const { product, category, shop } = await this.catalog.getProduct(shopSlug, slug);
+    const { product, category, shop, attributes } = await this.catalog.getProduct(
+      shopSlug,
+      slug,
+    );
 
     // Просмотр залогиненным не-владельцем — сигнал рекомендаций (MVP §7.6).
     // Ошибка записи проглатывается внутри сервиса: карточка не должна падать.
@@ -87,6 +93,7 @@ export class CatalogController {
       leadTimeDays: product.leadTimeDays,
       publishedAt: product.publishedAt,
       category: { slug: category.slug, name: category.name, path: category.path },
+      attributes,
       shop: {
         slug: shop.slug,
         name: shop.name,

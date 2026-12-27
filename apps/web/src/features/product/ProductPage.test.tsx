@@ -55,6 +55,24 @@ const card: ProductCard = {
   leadTimeDays: 5,
   publishedAt: '2026-01-01T00:00:00.000Z',
   category: { slug: 'tekstil', name: 'Текстиль', path: '/dom/tekstil/' },
+  attributes: [
+    {
+      code: 'material',
+      name: 'Материал',
+      type: 'MULTISELECT',
+      unit: null,
+      value: ['Шерсть мериноса', 'Акрил'],
+    },
+    { code: 'god', name: 'Год', type: 'NUMBER', unit: 'год', value: 2024 },
+    {
+      code: 'gabarity',
+      name: 'Габариты',
+      type: 'DIMENSIONS',
+      unit: 'см',
+      value: { length: 180, width: 120, height: 5 },
+    },
+    { code: 'ruchnaya', name: 'Ручная работа', type: 'BOOL', unit: null, value: true },
+  ],
   shop: {
     slug: 'anna',
     name: 'Мастерская Анны',
@@ -160,5 +178,23 @@ describe('ProductPage', () => {
 
     expect(await screen.findByText('Поиск недоступен')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Плед крупной вязки' })).toBeInTheDocument();
+  });
+
+  it('показывает характеристики с единицами, габаритами и «Да/Нет»', async () => {
+    renderPage();
+
+    expect(await screen.findByRole('heading', { name: 'Характеристики' })).toBeInTheDocument();
+    expect(screen.getByText('Шерсть мериноса, Акрил')).toBeInTheDocument();
+    expect(screen.getByText('2024 год')).toBeInTheDocument();
+    expect(screen.getByText('180 × 120 × 5 см')).toBeInTheDocument();
+    expect(screen.getByText('Да')).toBeInTheDocument();
+  });
+
+  it('скрывает секцию характеристик, когда значений нет', async () => {
+    getProductCardMock.mockResolvedValue({ ...card, attributes: [] });
+    renderPage();
+
+    await screen.findByRole('heading', { name: 'Плед крупной вязки' });
+    expect(screen.queryByRole('heading', { name: 'Характеристики' })).not.toBeInTheDocument();
   });
 });

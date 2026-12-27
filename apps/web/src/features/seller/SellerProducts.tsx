@@ -1,6 +1,12 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import type { BulkProductPatch, BulkProductsInput, SellerVariant } from '../../api/types';
+import { ApiError } from '../../api/client';
+import type {
+  BulkProductPatch,
+  BulkProductsInput,
+  PublicTaxonomyDefinition,
+  SellerVariant,
+} from '../../api/types';
 import { formatMinor } from '../../lib/money';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
@@ -8,6 +14,8 @@ import { EmptyState, ErrorBox, PageLoading } from '../../ui/PageState';
 import { useToast } from '../../ui/Toaster';
 import { flattenCategories, type CategoryOption } from '../catalog/categories';
 import { useCategories } from '../catalog/queries';
+import { attributeNamesForCodes, missingAttributeCodes } from '../taxonomy/draft';
+import { useTaxonomy } from '../taxonomy/queries';
 import { ProductEditForm } from './ProductEditForm';
 import { PRODUCT_STATUS_LABEL } from './labels';
 import {
@@ -33,6 +41,7 @@ export function SellerProducts({ shopSlug }: { shopSlug: string }) {
   const duplicate = useDuplicateProduct();
   const toast = useToast();
   const categories = useCategories();
+  const taxonomy = useTaxonomy();
   const categoryOptions = useMemo(() => flattenCategories(categories.data ?? []), [categories.data]);
   const [actionError, setActionError] = useState<unknown>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -109,7 +118,9 @@ export function SellerProducts({ shopSlug }: { shopSlug: string }) {
 
   return (
     <div className="space-y-4">
-      {actionError ? <ErrorBox error={actionError} /> : null}
+      {actionError ? (
+        <ActionError error={actionError} definitions={taxonomy.data?.definitions ?? []} />
+      ) : null}
 
       {selectedIds.length > 0 ? (
         <BulkPanel
@@ -501,5 +512,33 @@ function BulkPanel({
       ) : null}
     </section>
   );
+}
+
+
+/**
+ * Ошибка действия в списке: `422 ATTRIBUTE_REQUIRED` показываем названиями характеристик
+ * (`details.missing` → `name` из живого словаря), остальное — обычным `ErrorBox`.
+ */
+function ActionError({
+  error,
+  definitions,
+}: {
+  readonly error: unknown;
+  readonly definitions: readonly PublicTaxonomyDefinition[];
+}) {
+  if (error instanceof ApiError && error.code === 'ATTRIBUTE_REQUIRED') {
+    const names = attributeNamesForCodes(definitions, missingAttributeCodes(error.details));
+    return (
+      <div
+        role="alert"
+        className="rounded-card border border-signal/30 bg-white px-4 py-3 text-sm text-ink"
+      >
+        Для публикации заполните характеристики:{' '}
+        {names.length > 0 ? names.join(', ') : 'обязательные поля категории'}. Черновик можно
+        сохранить и так.
+      </div>
+    );
+  }
+  return <ErrorBox error={error} />;
 }
 

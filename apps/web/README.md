@@ -73,7 +73,7 @@ src/
 ├── api/        # fetch-клиент, типы контрактов, модули эндпоинтов
 ├── app/        # роутинг, layout, сессия, query-client, RequireAuth
 ├── features/   # home, catalog, product, search, selects, cart, orders, seller, shop,
-│               # profile, community, reviews, recommendations, auth, admin, not-found
+│               # profile, community, reviews, recommendations, auth, admin, taxonomy, not-found
 ├── lib/        # деньги (копейки ↔ рубли), даты (isNewProduct)
 ├── ui/         # Container, Button, icons, Logo, Chip, Badge, PageState
 └── test/       # setup для Testing Library
@@ -88,7 +88,7 @@ src/
 | `/selects`, `/selects/:slug` | подборки редакции ARTIMA SELECTS: список и карточка с товарами; метка «Партнёрский материал» | `GET /api/collections`, `/api/collections/:slug` |
 | `/brands` | каталог брендов: только активные и не скрытые, по имени | `GET /api/shops` |
 | `/shops/:shopSlug` | витрина мастерской | `GET /api/shops/:slug`, `/api/products?shop=` |
-| `/shops/:shopSlug/products/:productSlug` | карточка товара, варианты, отзывы (средняя оценка, форма после получения заказа, скрытие для `ADMIN`/`MODERATOR`) | `GET /api/shops/:shopSlug/products/:slug`, `/api/products/:id/reviews*` |
+| `/shops/:shopSlug/products/:productSlug` | карточка товара, варианты, характеристики (`PDP-09`: подписи, единицы, габариты, «Да/Нет»), отзывы (средняя оценка, форма после получения заказа, скрытие для `ADMIN`/`MODERATOR`) | `GET /api/shops/:shopSlug/products/:slug`, `/api/products/:id/reviews*` |
 | `/login`, `/register` | вход и регистрация по email+паролю | `POST /api/auth/login`, `/api/auth/register` |
 | `/cart` | корзина: группировка по мастерским | `GET/POST/PATCH/DELETE /api/cart*` |
 | `/checkout` | контакты, доставка (выбор из адресной книги, основной адрес подставляется автоматически), итог | `POST /api/checkout` (`Idempotency-Key`), `GET /api/me/addresses` |
@@ -97,7 +97,7 @@ src/
 | `/maintenance` | страница обслуживания (`SYS-06`, этап 0.3): сообщение и время окончания из `GET /api/system/status`; сюда уводит событие `artima:maintenance` при `503` | `GET /api/system/status` |
 | `/seller`, `/seller/orders`, `/seller/reviews` | кабинет бренда: навигация, сводка, товары с правкой галереи и категории, массовые действия, копирование и отложенная публикация товара (этапы 6–7), заказы с деталями и сроками изготовления позиций, отправкой и отменой, отзывы с ответом (этап 8 «Кабинеты v1»), счётчик новых событий бренда в шапке (этап 4) | `/api/shops/me`, `/api/seller/products*`, `POST /api/seller/products/bulk`, `POST /api/seller/products/:id/duplicate`, `POST|DELETE /api/seller/products/:id/schedule`, `/api/seller/orders*`, `/api/seller/reviews*`, `GET /api/me/notifications`, `DELETE /api/media/:id` |
 | `/pay/sbp/:orderId`, `/dev/pay/:orderId` | демо-оплата (`PAYMENT_FAKE_UI=sbp\|dev`) | `POST /api/orders/:id/pay` |
-| `/admin`, `/admin/brands`, `/admin/brands/:id`, `/admin/products`, `/admin/reviews`, `/admin/buyers`, `/admin/orders`, `/admin/categories`, `/admin/collections`, `/admin/staff` | админка команды: заявки брендов, модерация товаров, отзывы (скрытые и возврат), покупатели (поиск, карточка, блокировка), заказы (поиск по номеру, карточка, read-only), категории (дерево, перенос, порядок), подборки ARTIMA SELECTS, роли сотрудников; вкладки и действия зависят от роли (`ADMIN`, `MODERATOR`, `EDITOR`) | `/api/admin/*` |
+| `/admin`, `/admin/brands`, `/admin/brands/:id`, `/admin/products`, `/admin/reviews`, `/admin/buyers`, `/admin/orders`, `/admin/categories`, `/admin/taxonomy`, `/admin/collections`, `/admin/staff` | админка команды: заявки брендов, модерация товаров, отзывы (скрытые и возврат), покупатели (поиск, карточка, блокировка), заказы (поиск по номеру, карточка, read-only), категории (дерево, перенос, порядок, витринные поля), словарь характеристик (дерево категорий, определения и справочники значений), подборки ARTIMA SELECTS, роли сотрудников; вкладки и действия зависят от роли (`ADMIN`, `MODERATOR`, `EDITOR`) | `/api/admin/*`, `/api/taxonomy` |
 
 Старые пути `/profile`, `/orders`, `/favorites`, `/following` перенаправляют на `/account/profile`,
 `/account/orders`, `/account/favorites`, `/account/brands` — закладки и внешние ссылки работают.
@@ -156,6 +156,26 @@ src/
   (select родителя исключает саму категорию и её поддерево), порядок «Вверх/Вниз» (выравнивает
   `position` соседей) и удаление пустой категории с показом `409 CATEGORY_NOT_EMPTY`; после
   успеха инвалидируются `['admin-categories']`, `categories`, `products` и `search`;
+- витринные поля категории (этап 1.4, `PUB-03`/`ADM-29`): в создании и правке — флажок
+  «Показывать на витрине» (`isActive`, скрытая категория получает бейдж «скрыта», а её поддерево
+  исчезает с витрины) и тексты `seoTitle`/`seoDescription`/`heroText`; пустое поле правки
+  очищает значение (`null`), меняются только тронутые поля;
+- словарь характеристик (`/admin/taxonomy`, роль `ADMIN`, этап 1.4): слева дерево категорий
+  (скрытые — с бейджем), справа определения выбранной категории (`type`, `unit`, обязательность,
+  фильтруемость, подкатегории, позиция, `usageCount`) и значения справочника; создание с опциями
+  строками `значение | slug | синонимы`, правка без `code`/`type`, удаление через `ConfirmDialog`
+  (`409 ATTRIBUTE_IN_USE`); `ATTRIBUTE_CODE_TAKEN`/`ATTRIBUTE_DEFINITION_INVALID` объясняются
+  человекочитаемо; после мутаций инвалидируются `['admin-attributes']`, `taxonomy` и `product`;
+- характеристики в редакторе товара (этап 1.4): `ProductAttributesFields` строит контрол по типу
+  (справочник, мультиселект, число с единицей, текст, флажок, габариты), звёздочкой отмечает
+  обязательные и подсказывает «Для публикации заполните: …»; применимые определения считает
+  `features/taxonomy/applicable.ts` (зеркало серверного правила), черновики — `draft.ts`;
+  создание отправляет только заполненные коды, правка — полную замену, при смене категории
+  несовместимые значения сбрасываются; `422 ATTRIBUTE_REQUIRED` в `SellerProducts` показывает
+  названия из `details.missing`;
+- блок «Характеристики» на карточке (`PDP-09`, этап 1.4) — после описания: «название — значение»,
+  `NUMBER` с единицей, габариты `Д × Ш × В`, флаги «Да/Нет»; подписи, порядок и значения приходят
+  с сервера (`attributes[]`), пустой список скрывает секцию целиком;
 - раздел «Покупатели» (`/admin/buyers`, роли `ADMIN`/`MODERATOR`, этап 5 «Демо v2»): поиск по
   email, фильтры статуса и роли, список с keyset-пагинацией, карточка (профиль, роли,
   последний вход) и блокировка/разблокировка через `ConfirmDialog` (кнопка только у `ADMIN`;

@@ -10,8 +10,9 @@ import type {
   ProductWithVariants,
 } from '../domain/product.entity.js';
 import type { ProductRepository } from '../domain/product.repository.js';
+import type { JoinedAttributeRow } from '../domain/product-attributes.js';
 import type { StockRepository } from '../domain/stock.repository.js';
-import type { TaxonomyRepository } from '../domain/taxonomy.repository.js';
+import type { TaxonomyDefinitionRecord, TaxonomyRepository } from '../domain/taxonomy.repository.js';
 import { CatalogService } from './catalog.service.js';
 
 const NOW = new Date('2026-01-01T00:00:00.000Z');
@@ -145,6 +146,7 @@ function build(stubs: Stubs = {}) {
   const projection = { applyCategories: vi.fn(async () => undefined) };
   const taxonomy = {
     listDefinitions: vi.fn(async () => []),
+    findJoinedRows: vi.fn(async () => new Map()),
     ...stubs.taxonomy,
   };
   const stock = {
@@ -388,6 +390,108 @@ describe('CatalogService.getProduct', () => {
       code: 'PRODUCT_NOT_FOUND',
       httpStatus: 404,
     });
+  });
+
+  it('отдаёт характеристики с подписями, единицами и человекочитаемыми опциями', async () => {
+    const definitions: TaxonomyDefinitionRecord[] = [
+      {
+        id: 'd-material',
+        categoryId: 'cat-1',
+        categoryPath: '/dom-i-interer/tekstil/pledy/',
+        code: 'material',
+        name: 'Материал',
+        help: null,
+        type: 'MULTISELECT',
+        unit: null,
+        isRequired: false,
+        isFilterable: true,
+        includeDescendants: true,
+        position: 0,
+        isActive: true,
+        options: [
+          {
+            id: 'o1',
+            definitionId: 'd-material',
+            slug: 'hlopok',
+            value: 'Хлопок',
+            synonyms: [],
+            position: 0,
+            isActive: true,
+          },
+        ],
+      },
+      {
+        id: 'd-god',
+        categoryId: 'cat-1',
+        categoryPath: '/dom-i-interer/tekstil/pledy/',
+        code: 'god',
+        name: 'Год',
+        help: null,
+        type: 'NUMBER',
+        unit: 'год',
+        isRequired: false,
+        isFilterable: true,
+        includeDescendants: true,
+        position: 1,
+        isActive: true,
+        options: [],
+      },
+    ];
+    const rows: JoinedAttributeRow[] = [
+      {
+        definitionId: 'd-material',
+        optionId: 'o1',
+        optionSlug: 'hlopok',
+        code: 'material',
+        type: 'MULTISELECT',
+        valueText: null,
+        valueNumber: null,
+        valueBool: null,
+        valueLength: null,
+        valueWidth: null,
+        valueHeight: null,
+      },
+      {
+        definitionId: 'd-god',
+        optionId: null,
+        optionSlug: null,
+        code: 'god',
+        type: 'NUMBER',
+        valueText: null,
+        valueNumber: 2021,
+        valueBool: null,
+        valueLength: null,
+        valueWidth: null,
+        valueHeight: null,
+      },
+    ];
+    const { service } = build({
+      taxonomy: {
+        listDefinitions: vi.fn(async () => definitions),
+        findJoinedRows: vi.fn(async () => new Map([['p1', rows]])),
+      },
+    });
+
+    const card = await service.getProduct('shop-1-slug', 'pled');
+
+    expect(card.attributes).toEqual([
+      {
+        code: 'material',
+        name: 'Материал',
+        type: 'MULTISELECT',
+        unit: null,
+        value: ['Хлопок'],
+      },
+      { code: 'god', name: 'Год', type: 'NUMBER', unit: 'год', value: 2021 },
+    ]);
+  });
+
+  it('товар без значений отдаёт пустой список характеристик', async () => {
+    const { service } = build();
+
+    const card = await service.getProduct('shop-1-slug', 'pled');
+
+    expect(card.attributes).toEqual([]);
   });
 });
 

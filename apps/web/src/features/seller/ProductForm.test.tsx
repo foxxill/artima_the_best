@@ -3,7 +3,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { listCategories } from '../../api/catalog';
 import { createProduct } from '../../api/seller';
-import type { Category, SellerProduct } from '../../api/types';
+import { getTaxonomy } from '../../api/taxonomy';
+import type { Category, PublicTaxonomyDefinition, SellerProduct } from '../../api/types';
 import { ProductForm } from './ProductForm';
 
 vi.mock('../../api/catalog', () => ({
@@ -14,8 +15,13 @@ vi.mock('../../api/seller', () => ({
   createProduct: vi.fn(),
 }));
 
+vi.mock('../../api/taxonomy', () => ({
+  getTaxonomy: vi.fn(),
+}));
+
 const listCategoriesMock = vi.mocked(listCategories);
 const createProductMock = vi.mocked(createProduct);
+const getTaxonomyMock = vi.mocked(getTaxonomy);
 
 const category: Category = {
   id: 'c1',
@@ -25,6 +31,10 @@ const category: Category = {
   path: '/dom/tekstil/pledy/',
   depth: 0,
   position: 0,
+  isActive: true,
+  seoTitle: null,
+  seoDescription: null,
+  heroText: null,
   children: [],
 };
 
@@ -37,6 +47,7 @@ const createdProduct: SellerProduct = {
   description: 'Тёплый плед крупной вязки из шерсти мериноса',
   materials: ['шерсть'],
   tags: [],
+  attributes: {},
   imageUrls: [],
   imageMediaIds: [],
   status: 'DRAFT',
@@ -53,6 +64,21 @@ const createdProduct: SellerProduct = {
   variants: [],
 };
 
+const materialDefinition: PublicTaxonomyDefinition = {
+  id: 'd-material',
+  categoryId: 'c1',
+  code: 'material',
+  name: 'Материал',
+  help: null,
+  type: 'MULTISELECT',
+  unit: null,
+  isRequired: true,
+  isFilterable: true,
+  includeDescendants: true,
+  position: 0,
+  options: [{ slug: 'hlopok', value: 'Хлопок', position: 0, productCount: 1 }],
+};
+
 function renderForm() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -66,6 +92,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   listCategoriesMock.mockResolvedValue([category]);
   createProductMock.mockResolvedValue(createdProduct);
+  getTaxonomyMock.mockResolvedValue({
+    categories: [category],
+    definitions: [materialDefinition],
+  });
 });
 
 describe('ProductForm', () => {
@@ -109,6 +139,32 @@ describe('ProductForm', () => {
     expect(payload?.variants[0]).toMatchObject({
       title: 'Основной вариант',
       priceMinor: 450_000,
+    });
+  });
+
+  it('показывает словарь категории, подсказку и отправляет характеристики', async () => {
+    renderForm();
+    await screen.findByRole('option', { name: 'Пледы' });
+
+    fireEvent.change(screen.getByLabelText(/Категория/), { target: { value: 'c1' } });
+    expect(await screen.findByText(/Для публикации заполните: Материал/)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByPlaceholderText('Плед крупной вязки'), {
+      target: { value: 'Плед крупной вязки' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('Материал, размеры, особенности ухода'), {
+      target: { value: 'Тёплый плед крупной вязки из шерсти мериноса' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('Основной вариант'), {
+      target: { value: 'Основной вариант' },
+    });
+    fireEvent.change(screen.getByLabelText(/Цена, ₽/), { target: { value: '4500' } });
+    fireEvent.click(screen.getByLabelText('Хлопок'));
+    fireEvent.click(screen.getByRole('button', { name: 'Создать черновик' }));
+
+    await waitFor(() => expect(createProductMock).toHaveBeenCalledTimes(1));
+    expect(createProductMock.mock.calls[0]?.[0]).toMatchObject({
+      attributes: { material: ['hlopok'] },
     });
   });
 });

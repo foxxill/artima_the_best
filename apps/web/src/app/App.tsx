@@ -25,6 +25,7 @@ import { BuyersPage } from '../features/admin/BuyersPage';
 import { AdminOrdersPage } from '../features/admin/AdminOrdersPage';
 import { ReviewsPage } from '../features/admin/ReviewsPage';
 import { StaffPage } from '../features/admin/StaffPage';
+import { TaxonomyPage } from '../features/admin/TaxonomyPage';
 import { LoginPage } from '../features/auth/LoginPage';
 import { RegisterPage } from '../features/auth/RegisterPage';
 import { CartPage } from '../features/cart/CartPage';
@@ -205,6 +206,14 @@ function AppRoutes() {
             element={
               <RequireRole roles={['ADMIN']}>
                 <CategoriesPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="taxonomy"
+            element={
+              <RequireRole roles={['ADMIN']}>
+                <TaxonomyPage />
               </RequireRole>
             }
           />

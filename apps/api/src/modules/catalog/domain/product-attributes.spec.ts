@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   assertAttributeDefinitionShape,
+  describeProductAttributes,
   findMissingRequiredAttributes,
   normalizeProductAttributes,
   presentAttributes,
   selectApplicableDefinitions,
+  type AttributeDefinitionForPresentation,
   type AttributeOptionRef,
   type JoinedAttributeRow,
   type ScopedAttributeDefinition,
@@ -338,5 +340,117 @@ describe('presentAttributes', () => {
 
   it('без значений — пустой объект', () => {
     expect(presentAttributes([])).toEqual({});
+  });
+});
+
+describe('describeProductAttributes', () => {
+  function option(id: string, slug: string, value: string): AttributeOptionRef {
+    return { id, slug, value, isActive: true };
+  }
+
+  function definition(
+    partial: Pick<AttributeDefinitionForPresentation, 'code' | 'name' | 'type'> &
+      Partial<AttributeDefinitionForPresentation>,
+  ): AttributeDefinitionForPresentation {
+    return { unit: null, options: [], ...partial };
+  }
+
+  function row(
+    partial: Partial<JoinedAttributeRow> & Pick<JoinedAttributeRow, 'code' | 'type'>,
+  ): JoinedAttributeRow {
+    return {
+      definitionId: `d-${partial.code}`,
+      optionId: null,
+      optionSlug: null,
+      valueText: null,
+      valueNumber: null,
+      valueBool: null,
+      valueLength: null,
+      valueWidth: null,
+      valueHeight: null,
+      ...partial,
+    };
+  }
+
+  const definitions = [
+    definition({
+      code: 'material',
+      name: 'Материал',
+      type: 'MULTISELECT',
+      options: [option('o1', 'hlopok', 'Хлопок'), option('o2', 'len', 'Лён')],
+    }),
+    definition({
+      code: 'razmer',
+      name: 'Размер',
+      type: 'SELECT',
+      options: [option('o3', 'm', 'M')],
+    }),
+    definition({ code: 'god', name: 'Год', type: 'NUMBER', unit: 'год' }),
+    definition({ code: 'uhod', name: 'Уход', type: 'TEXT' }),
+    definition({ code: 'ruchnaya', name: 'Ручная работа', type: 'BOOL' }),
+    definition({ code: 'gabarity', name: 'Габариты', type: 'DIMENSIONS', unit: 'см' }),
+  ];
+
+  it('отдаёт подписи, человекочитаемые опции, числа, флаги и габариты', () => {
+    const attributes = describeProductAttributes(definitions, [
+      row({ code: 'material', type: 'MULTISELECT', optionId: 'o1', optionSlug: 'hlopok' }),
+      row({ code: 'material', type: 'MULTISELECT', optionId: 'o2', optionSlug: 'len' }),
+      row({ code: 'razmer', type: 'SELECT', optionId: 'o3', optionSlug: 'm' }),
+      row({ code: 'god', type: 'NUMBER', valueNumber: 2021 }),
+      row({ code: 'uhod', type: 'TEXT', valueText: 'Ручная стирка' }),
+      row({ code: 'ruchnaya', type: 'BOOL', valueBool: false }),
+      row({
+        code: 'gabarity',
+        type: 'DIMENSIONS',
+        valueLength: 30,
+        valueWidth: 20,
+        valueHeight: 10,
+      }),
+    ]);
+
+    expect(attributes).toEqual([
+      { code: 'material', name: 'Материал', type: 'MULTISELECT', unit: null, value: ['Хлопок', 'Лён'] },
+      { code: 'razmer', name: 'Размер', type: 'SELECT', unit: null, value: 'M' },
+      { code: 'god', name: 'Год', type: 'NUMBER', unit: 'год', value: 2021 },
+      { code: 'uhod', name: 'Уход', type: 'TEXT', unit: null, value: 'Ручная стирка' },
+      { code: 'ruchnaya', name: 'Ручная работа', type: 'BOOL', unit: null, value: false },
+      {
+        code: 'gabarity',
+        name: 'Габариты',
+        type: 'DIMENSIONS',
+        unit: 'см',
+        value: { length: 30, width: 20, height: 10 },
+      },
+    ]);
+  });
+
+  it('порядок задаёт репозиторий, чужие и неполные строки пропускаются', () => {
+    const attributes = describeProductAttributes(
+      [definition({ code: 'god', name: 'Год', type: 'NUMBER', unit: 'год' })],
+      [
+        row({ code: 'god', type: 'NUMBER', valueNumber: 2020 }),
+        row({ code: 'material', type: 'SELECT', optionSlug: 'hlopok' }),
+        row({ code: 'gabarity', type: 'DIMENSIONS', valueLength: 10, valueWidth: 5 }),
+      ],
+    );
+
+    expect(attributes).toEqual([
+      { code: 'god', name: 'Год', type: 'NUMBER', unit: 'год', value: 2020 },
+    ]);
+  });
+
+  it('опцию, убранную из словаря, отдаёт сохранённым slug’ом', () => {
+    const attributes = describeProductAttributes(
+      [definition({ code: 'razmer', name: 'Размер', type: 'SELECT', options: [] })],
+      [row({ code: 'razmer', type: 'SELECT', optionSlug: 'xl' })],
+    );
+
+    expect(attributes).toEqual([
+      { code: 'razmer', name: 'Размер', type: 'SELECT', unit: null, value: 'xl' },
+    ]);
+  });
+
+  it('без значений — пустой массив', () => {
+    expect(describeProductAttributes(definitions, [])).toEqual([]);
   });
 });

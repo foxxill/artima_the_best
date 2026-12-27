@@ -2,19 +2,26 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../../api/client';
 import {
   bulkUpdateProducts,
   duplicateProduct,
   listSellerProducts,
+  publishProduct,
   restoreProduct,
   setProductVisibility,
   unpublishProduct,
 } from '../../api/seller';
-import type { SellerProduct } from '../../api/types';
+import { getTaxonomy } from '../../api/taxonomy';
+import type { PublicTaxonomyDefinition, SellerProduct } from '../../api/types';
 import { SellerProducts } from './SellerProducts';
 
 vi.mock('../catalog/queries', () => ({
   useCategories: () => ({ data: [] }),
+}));
+
+vi.mock('../../api/taxonomy', () => ({
+  getTaxonomy: vi.fn(),
 }));
 
 vi.mock('../../api/seller', () => ({
@@ -37,6 +44,23 @@ const restoreMock = vi.mocked(restoreProduct);
 const visibilityMock = vi.mocked(setProductVisibility);
 const bulkMock = vi.mocked(bulkUpdateProducts);
 const duplicateMock = vi.mocked(duplicateProduct);
+const publishMock = vi.mocked(publishProduct);
+const getTaxonomyMock = vi.mocked(getTaxonomy);
+
+const materialDefinition: PublicTaxonomyDefinition = {
+  id: 'd-material',
+  categoryId: 'c1',
+  code: 'material',
+  name: 'Материал',
+  help: null,
+  type: 'MULTISELECT',
+  unit: null,
+  isRequired: true,
+  isFilterable: true,
+  includeDescendants: true,
+  position: 0,
+  options: [],
+};
 
 const product: SellerProduct = {
   id: 'p1',
@@ -47,6 +71,7 @@ const product: SellerProduct = {
   description: 'Тёплый плед из шерсти',
   materials: ['шерсть'],
   tags: ['уют'],
+  attributes: {},
   imageUrls: [],
   imageMediaIds: [],
   status: 'PUBLISHED',
@@ -91,6 +116,7 @@ function renderProducts() {
 beforeEach(() => {
   vi.clearAllMocks();
   listMock.mockResolvedValue([product]);
+  getTaxonomyMock.mockResolvedValue({ categories: [], definitions: [materialDefinition] });
   unpublishMock.mockResolvedValue({ ...product, status: 'DRAFT' });
   restoreMock.mockResolvedValue({ ...product, status: 'DRAFT' });
   visibilityMock.mockResolvedValue({ ...product, isHidden: true });
@@ -188,5 +214,22 @@ describe('SellerProducts', () => {
 
     await waitFor(() => expect(duplicateMock).toHaveBeenCalledWith('p1'));
   });
+
+  it('422 ATTRIBUTE_REQUIRED называет незаполненные характеристики', async () => {
+    listMock.mockResolvedValue([{ ...product, status: 'DRAFT' }]);
+    publishMock.mockRejectedValue(
+      new ApiError(422, 'ATTRIBUTE_REQUIRED', 'Заполните обязательные характеристики', {
+        missing: ['material'],
+      }),
+    );
+    renderProducts();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Опубликовать' }));
+
+    expect(
+      await screen.findByText(/Для публикации заполните характеристики: Материал/),
+    ).toBeInTheDocument();
+  });
 });
+
 

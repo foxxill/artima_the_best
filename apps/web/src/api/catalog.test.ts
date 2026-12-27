@@ -39,6 +39,27 @@ describe('listProducts', () => {
 
     expect(apiRequestMock).toHaveBeenCalledWith('/products');
   });
+
+  it('кодирует характеристики как повторяющиеся attr[<код>]', async () => {
+    apiRequestMock.mockResolvedValue({ items: [], nextCursor: null });
+
+    await listProducts({ attributes: { material: ['hlopok', 'len'], god: ['2020..2022'] } });
+
+    const expected = new URLSearchParams([
+      ['attr[material]', 'hlopok'],
+      ['attr[material]', 'len'],
+      ['attr[god]', '2020..2022'],
+    ]).toString();
+    expect(apiRequestMock).toHaveBeenCalledWith(`/products?${expected}`);
+  });
+
+  it('пустые значения характеристик в URL не попадают', async () => {
+    apiRequestMock.mockResolvedValue({ items: [], nextCursor: null });
+
+    await listProducts({ attributes: { material: [] } });
+
+    expect(apiRequestMock).toHaveBeenCalledWith('/products');
+  });
 });
 
 describe('админские категории', () => {

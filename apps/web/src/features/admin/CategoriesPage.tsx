@@ -20,7 +20,15 @@ function invalidateCategories(client: QueryClient): Promise<unknown> {
     client.invalidateQueries({ queryKey: ['categories'] }),
     client.invalidateQueries({ queryKey: ['products'] }),
     client.invalidateQueries({ queryKey: ['search'] }),
+    // Скрытие категории меняет живой словарь характеристик (этап 1.2).
+    client.invalidateQueries({ queryKey: ['taxonomy'] }),
   ]);
+}
+
+/** Пустое поле в форме правки означает «очистить»: сервер ждёт `null`. */
+function emptyToNull(value: string): string | null {
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
 }
 
 interface ParentOption {
@@ -64,6 +72,10 @@ export function CategoriesPage() {
   });
   const [name, setName] = useState('');
   const [parentId, setParentId] = useState('');
+  const [isActive, setIsActive] = useState(true);
+  const [seoTitle, setSeoTitle] = useState('');
+  const [seoDescription, setSeoDescription] = useState('');
+  const [heroText, setHeroText] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<unknown>(null);
 
@@ -73,6 +85,10 @@ export function CategoriesPage() {
       toast.success(`Категория «${created.name}» создана`);
       setName('');
       setParentId('');
+      setIsActive(true);
+      setSeoTitle('');
+      setSeoDescription('');
+      setHeroText('');
       await invalidateCategories(client);
     },
   });
@@ -89,6 +105,12 @@ export function CategoriesPage() {
     const input: CreateCategoryInput = {
       name: trimmedName,
       ...(parentId ? { parentId } : {}),
+      ...(isActive ? {} : { isActive: false }),
+      ...(emptyToNull(seoTitle) === null ? {} : { seoTitle: emptyToNull(seoTitle) }),
+      ...(emptyToNull(seoDescription) === null
+        ? {}
+        : { seoDescription: emptyToNull(seoDescription) }),
+      ...(emptyToNull(heroText) === null ? {} : { heroText: emptyToNull(heroText) }),
     };
     try {
       await createMutation.mutateAsync(input);
@@ -155,6 +177,49 @@ export function CategoriesPage() {
             </select>
           </label>
         </div>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={isActive}
+            aria-label="Показывать новую категорию на витрине"
+            onChange={(event) => setIsActive(event.target.checked)}
+          />
+          Показывать на витрине
+        </label>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block text-sm">
+            SEO-заголовок
+            <input
+              value={seoTitle}
+              maxLength={120}
+              aria-label="SEO-заголовок новой категории"
+              onChange={(event) => setSeoTitle(event.target.value)}
+              className="mt-1 w-full rounded-card border border-line px-3 py-2"
+            />
+          </label>
+          <label className="block text-sm">
+            Текст на странице категории
+            <textarea
+              rows={2}
+              value={heroText}
+              maxLength={500}
+              aria-label="Текст новой категории"
+              onChange={(event) => setHeroText(event.target.value)}
+              className="mt-1 w-full rounded-card border border-line px-3 py-2"
+            />
+          </label>
+          <label className="block text-sm sm:col-span-2">
+            SEO-описание
+            <textarea
+              rows={2}
+              value={seoDescription}
+              maxLength={300}
+              aria-label="SEO-описание новой категории"
+              onChange={(event) => setSeoDescription(event.target.value)}
+              className="mt-1 w-full rounded-card border border-line px-3 py-2"
+            />
+          </label>
+        </div>
         {formError ? (
           <p role="alert" className="text-sm text-signal">
             {formError}
@@ -203,6 +268,10 @@ function CategoryRow({ node, depth, siblings, index, all }: CategoryRowProps) {
   const [confirming, setConfirming] = useState(false);
   const [name, setName] = useState(node.name);
   const [parentId, setParentId] = useState(node.parentId ?? '');
+  const [isActive, setIsActive] = useState(node.isActive);
+  const [seoTitle, setSeoTitle] = useState(node.seoTitle ?? '');
+  const [seoDescription, setSeoDescription] = useState(node.seoDescription ?? '');
+  const [heroText, setHeroText] = useState(node.heroText ?? '');
   const [editError, setEditError] = useState<string | null>(null);
 
   const updateMutation = useMutation({
@@ -258,6 +327,10 @@ function CategoryRow({ node, depth, siblings, index, all }: CategoryRowProps) {
     setEditing((current) => !current);
     setName(node.name);
     setParentId(node.parentId ?? '');
+    setIsActive(node.isActive);
+    setSeoTitle(node.seoTitle ?? '');
+    setSeoDescription(node.seoDescription ?? '');
+    setHeroText(node.heroText ?? '');
     setEditError(null);
     updateMutation.reset();
   }
@@ -270,7 +343,14 @@ function CategoryRow({ node, depth, siblings, index, all }: CategoryRowProps) {
       return;
     }
     setEditError(null);
-    const changes: { name?: string; parentId?: string | null } = {};
+    const changes: {
+      name?: string;
+      parentId?: string | null;
+      isActive?: boolean;
+      seoTitle?: string | null;
+      seoDescription?: string | null;
+      heroText?: string | null;
+    } = {};
     if (trimmedName !== node.name) {
       changes.name = trimmedName;
     }
@@ -278,7 +358,22 @@ function CategoryRow({ node, depth, siblings, index, all }: CategoryRowProps) {
     if (nextParentId !== node.parentId) {
       changes.parentId = nextParentId;
     }
-    if (changes.name === undefined && changes.parentId === undefined) {
+    if (isActive !== node.isActive) {
+      changes.isActive = isActive;
+    }
+    const nextSeoTitle = emptyToNull(seoTitle);
+    if (nextSeoTitle !== node.seoTitle) {
+      changes.seoTitle = nextSeoTitle;
+    }
+    const nextSeoDescription = emptyToNull(seoDescription);
+    if (nextSeoDescription !== node.seoDescription) {
+      changes.seoDescription = nextSeoDescription;
+    }
+    const nextHeroText = emptyToNull(heroText);
+    if (nextHeroText !== node.heroText) {
+      changes.heroText = nextHeroText;
+    }
+    if (Object.keys(changes).length === 0) {
       setEditing(false);
       return;
     }
@@ -294,6 +389,7 @@ function CategoryRow({ node, depth, siblings, index, all }: CategoryRowProps) {
               <h3 className="font-medium">{node.name}</h3>
               <span className="text-xs text-muted">/{node.slug}</span>
               {depth === 0 ? <Badge tone="outline">раздел</Badge> : null}
+              {node.isActive ? null : <Badge tone="signal">скрыта</Badge>}
             </div>
             <p className="text-xs text-muted">
               {node.path} · товаров: {node.productCount}
@@ -372,6 +468,49 @@ function CategoryRow({ node, depth, siblings, index, all }: CategoryRowProps) {
                     </option>
                   ))}
                 </select>
+              </label>
+            </div>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={isActive}
+                aria-label={`Витрина: ${node.name}`}
+                onChange={(event) => setIsActive(event.target.checked)}
+              />
+              Показывать на витрине
+            </label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block text-sm">
+                SEO-заголовок
+                <input
+                  value={seoTitle}
+                  maxLength={120}
+                  aria-label={`SEO-заголовок: ${node.name}`}
+                  onChange={(event) => setSeoTitle(event.target.value)}
+                  className="mt-1 w-full rounded-card border border-line px-3 py-2"
+                />
+              </label>
+              <label className="block text-sm">
+                Текст на странице категории
+                <textarea
+                  rows={2}
+                  value={heroText}
+                  maxLength={500}
+                  aria-label={`Текст категории: ${node.name}`}
+                  onChange={(event) => setHeroText(event.target.value)}
+                  className="mt-1 w-full rounded-card border border-line px-3 py-2"
+                />
+              </label>
+              <label className="block text-sm sm:col-span-2">
+                SEO-описание
+                <textarea
+                  rows={2}
+                  value={seoDescription}
+                  maxLength={300}
+                  aria-label={`SEO-описание: ${node.name}`}
+                  onChange={(event) => setSeoDescription(event.target.value)}
+                  className="mt-1 w-full rounded-card border border-line px-3 py-2"
+                />
               </label>
             </div>
             <p className="text-xs text-muted">

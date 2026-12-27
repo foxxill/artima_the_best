@@ -1,5 +1,5 @@
-import { useFieldArray, useForm } from 'react-hook-form';
-import { useState } from 'react';
+import { useFieldArray, useForm, useWatch } from 'react-hook-form';
+import { useMemo, useState } from 'react';
 import { z } from 'zod';
 import { MAX_PRODUCT_IMAGES, deleteMedia, type UploadedImage } from '../../api/media';
 import type { SellerProduct } from '../../api/types';
@@ -9,7 +9,16 @@ import { ErrorBox } from '../../ui/PageState';
 import { useToast } from '../../ui/Toaster';
 import { flattenCategories } from '../catalog/categories';
 import { useCategories } from '../catalog/queries';
+import { selectApplicableDefinitions } from '../taxonomy/applicable';
+import {
+  missingRequiredAttributeNames,
+  toAttributeDrafts,
+  toAttributesPayload,
+  type AttributeDraftValue,
+} from '../taxonomy/draft';
+import { useTaxonomy } from '../taxonomy/queries';
 import { ImageUploader } from './ImageUploader';
+import { ProductAttributesFields } from './ProductAttributesFields';
 import {
   useCancelProductSchedule,
   useScheduleProduct,
@@ -101,6 +110,26 @@ export function ProductEditForm({
   const variants = useFieldArray({ control, name: 'variants' });
   const categoriesOptions = flattenCategories(categories.data ?? []);
 
+  const taxonomy = useTaxonomy();
+  const categoryId = useWatch({ control, name: 'categoryId' }) ?? '';
+  const definitions = useMemo(
+    () =>
+      taxonomy.data && categoryId
+        ? selectApplicableDefinitions(taxonomy.data.definitions, taxonomy.data.categories, categoryId)
+        : [],
+    [taxonomy.data, categoryId],
+  );
+  // Значения по категориям: базовые берём из товара, смена категории не тащит чужие коды.
+  const [attributeEdits, setAttributeEdits] = useState<
+    Record<string, Record<string, AttributeDraftValue>>
+  >({});
+  const attributeDrafts = useMemo(
+    () => attributeEdits[categoryId] ?? toAttributeDrafts(definitions, product.attributes),
+    [attributeEdits, categoryId, definitions, product.attributes],
+  );
+
+  const attributesPayload = toAttributesPayload(definitions, attributeDrafts);
+
   const onSubmit = handleSubmit(async (values) => {
     setError(null);
 
@@ -189,6 +218,7 @@ export function ProductEditForm({
           imageUrls,
           imageMediaIds: images.map((image) => image.mediaId),
           leadTimeDays,
+          attributes: attributesPayload,
           variants: variantsPayload,
         },
       });
@@ -275,6 +305,22 @@ export function ProductEditForm({
           />
         </label>
       </div>
+
+      {taxonomy.error ? <ErrorBox error={taxonomy.error} /> : null}
+      {definitions.length > 0 ? (
+        <ProductAttributesFields
+          definitions={definitions}
+          drafts={attributeDrafts}
+          missingNames={missingRequiredAttributeNames(definitions, attributesPayload)}
+          disabled={update.isPending}
+          onChange={(code, value) =>
+            setAttributeEdits((current) => ({
+              ...current,
+              [categoryId]: { ...(current[categoryId] ?? attributeDrafts), [code]: value },
+            }))
+          }
+        />
+      ) : null}
 
       <div className="space-y-2 text-sm">
         <span className="block">

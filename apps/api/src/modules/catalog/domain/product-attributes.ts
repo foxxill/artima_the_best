@@ -243,6 +243,126 @@ export function presentAttributes(rows: readonly JoinedAttributeRow[]): ProductA
   return result;
 }
 
+/**
+ * Определение в том виде, который нужен для описания значений в карточке товара:
+ * подпись и справочник значений (`slug` → `value`). Структурный тип, а не
+ * `TaxonomyDefinitionRecord`, чтобы домен не зависел от репозитория.
+ */
+export interface AttributeDefinitionForPresentation {
+  readonly code: string;
+  readonly name: string;
+  readonly type: AttributeValueType;
+  readonly unit: string | null;
+  readonly options: readonly AttributeOptionRef[];
+}
+
+/** Характеристика карточки витрины (`PDP-09`): подпись, тип, единица и значение. */
+export interface DescribedAttribute {
+  readonly code: string;
+  readonly name: string;
+  readonly type: AttributeValueType;
+  readonly unit: string | null;
+  readonly value: AttributeValue;
+}
+
+/**
+ * Строки значений → характеристики карточки витрины с человекочитаемыми значениями
+ * (этап 1.4, `PDP-09`). Порядок задаёт репозиторий (`position`, `code`), поэтому
+ * значение отдаётся как пришло. Неактивная опция остаётся видимой: значение сохранено
+ * в товаре, словарь лишь не предлагает её для новых товаров.
+ */
+export function describeProductAttributes(
+  definitions: readonly AttributeDefinitionForPresentation[],
+  rows: readonly JoinedAttributeRow[],
+): DescribedAttribute[] {
+  const byCode = new Map(definitions.map((definition) => [definition.code, definition]));
+  const grouped = new Map<string, JoinedAttributeRow[]>();
+  for (const row of rows) {
+    const list = grouped.get(row.code);
+    if (list) {
+      list.push(row);
+    } else {
+      grouped.set(row.code, [row]);
+    }
+  }
+
+  const described: DescribedAttribute[] = [];
+  for (const [code, list] of grouped) {
+    const definition = byCode.get(code);
+    if (!definition) {
+      continue;
+    }
+    const value = describeValue(definition, list);
+    if (value === null) {
+      continue;
+    }
+    described.push({
+      code,
+      name: definition.name,
+      type: definition.type,
+      unit: definition.unit,
+      value,
+    });
+  }
+  return described;
+}
+
+function describeValue(
+  definition: AttributeDefinitionForPresentation,
+  rows: readonly JoinedAttributeRow[],
+): AttributeValue | null {
+  const first = rows[0];
+  if (!first) {
+    return null;
+  }
+
+  switch (definition.type) {
+    case 'SELECT': {
+      const slug = first.optionSlug;
+      if (slug === null) {
+        return null;
+      }
+      return optionValue(definition, slug) ?? slug;
+    }
+    case 'MULTISELECT': {
+      const values = rows.flatMap((row) => {
+        const value = row.optionSlug === null ? null : optionValue(definition, row.optionSlug);
+        return value === null ? [] : [value];
+      });
+      return values.length > 0 ? values : null;
+    }
+    case 'NUMBER':
+      return first.valueNumber;
+    case 'TEXT':
+      return first.valueText;
+    case 'BOOL':
+      return first.valueBool;
+    case 'DIMENSIONS':
+      if (
+        first.valueLength === null ||
+        first.valueWidth === null ||
+        first.valueHeight === null
+      ) {
+        return null;
+      }
+      return {
+        length: first.valueLength,
+        width: first.valueWidth,
+        height: first.valueHeight,
+      };
+    default:
+      return null;
+  }
+}
+
+/** Значение опции по slug; `null`, если опцию убрали из словаря. */
+function optionValue(
+  definition: AttributeDefinitionForPresentation,
+  slug: string,
+): string | null {
+  return definition.options.find((option) => option.slug === slug)?.value ?? null;
+}
+
 const DIMENSION_KEYS = new Set(['length', 'width', 'height']);
 
 function normalizeValue(

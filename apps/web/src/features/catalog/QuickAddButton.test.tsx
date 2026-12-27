@@ -64,6 +64,7 @@ function card(variants: readonly ProductCardVariant[]): ProductCard {
     description: '',
     materials: [],
     tags: [],
+    attributes: [],
     imageUrls: [],
     priceFromMinor: 690_000,
     leadTimeDays: null,

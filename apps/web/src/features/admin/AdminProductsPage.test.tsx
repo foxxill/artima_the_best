@@ -27,6 +27,7 @@ const item: AdminProductItem = {
     description: 'Тёплый плед',
     materials: ['шерсть'],
     tags: [],
+    attributes: {},
     imageUrls: [],
     imageMediaIds: [],
     status: 'PUBLISHED',

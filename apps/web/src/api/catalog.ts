@@ -14,6 +14,11 @@ export interface CatalogQuery {
   readonly shop?: string;
   /** OR-семантика: товар подходит, если есть хотя бы один тег. */
   readonly tags?: readonly string[];
+  /**
+   * Фильтры по характеристикам (этап 1.3): код определения → значения.
+   * Уходят как повторяющиеся `attr[<код>]`; внутри кода — OR, между кодами — AND.
+   */
+  readonly attributes?: Readonly<Record<string, readonly string[]>>;
   readonly sort?: ListingSort;
   readonly minPriceMinor?: number;
   readonly maxPriceMinor?: number;
@@ -58,6 +63,16 @@ export function listProducts(query: CatalogQuery = {}): Promise<ProductPage> {
   if (query.category) params.set('category', query.category);
   if (query.shop) params.set('shop', query.shop);
   if (query.tags && query.tags.length > 0) params.set('tags', query.tags.join(','));
+  if (query.attributes) {
+    // Каждое значение — отдельный `attr[<код>]`: сервер трактует повторы как OR.
+    for (const [code, values] of Object.entries(query.attributes)) {
+      for (const value of values) {
+        if (value.length > 0) {
+          params.append(`attr[${code}]`, value);
+        }
+      }
+    }
+  }
   if (query.sort && query.sort !== 'new') params.set('sort', query.sort);
   if (query.minPriceMinor !== undefined) params.set('minPriceMinor', String(query.minPriceMinor));
   if (query.maxPriceMinor !== undefined) params.set('maxPriceMinor', String(query.maxPriceMinor));

@@ -30,6 +30,10 @@ const pledy: AdminCategory = {
   path: '/dom/pledy/',
   depth: 1,
   position: 0,
+  isActive: true,
+  seoTitle: 'Пледы ручной работы',
+  seoDescription: 'Каталог пледов крупной вязки',
+  heroText: 'Тёплые пледы из натуральной шерсти',
   productCount: 2,
   children: [],
 };
@@ -42,6 +46,10 @@ const dom: AdminCategory = {
   path: '/dom/',
   depth: 0,
   position: 0,
+  isActive: true,
+  seoTitle: null,
+  seoDescription: null,
+  heroText: null,
   productCount: 0,
   children: [pledy],
 };
@@ -54,6 +62,10 @@ const emptyRoot: AdminCategory = {
   path: '/ukrasheniya/',
   depth: 0,
   position: 1,
+  isActive: false,
+  seoTitle: null,
+  seoDescription: null,
+  heroText: null,
   productCount: 0,
   children: [],
 };
@@ -80,6 +92,10 @@ beforeEach(() => {
     path: '/dom/svetilniki/',
     depth: 1,
     position: 1,
+    isActive: true,
+    seoTitle: null,
+    seoDescription: null,
+    heroText: null,
     productCount: 0,
     children: [],
   });
@@ -185,5 +201,61 @@ describe('CategoriesPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Подтвердить удаление' }));
 
     await waitFor(() => expect(deleteMock).toHaveBeenCalledWith('u1'));
+  });
+
+  it('скрытая категория помечена бейджем «скрыта»', async () => {
+    renderPage();
+    await screen.findByRole('heading', { name: 'Украшения' });
+
+    expect(screen.getByText('скрыта')).toBeInTheDocument();
+  });
+
+  it('создаёт категорию с витринными полями и снятым флагом видимости', async () => {
+    renderPage();
+    await screen.findByRole('heading', { name: 'Дом' });
+
+    fireEvent.change(screen.getByLabelText('Название новой категории'), {
+      target: { value: 'Светильники' },
+    });
+    fireEvent.click(screen.getByLabelText('Показывать новую категорию на витрине'));
+    fireEvent.change(screen.getByLabelText('SEO-заголовок новой категории'), {
+      target: { value: 'Светильники ручной работы' },
+    });
+    fireEvent.change(screen.getByLabelText('SEO-описание новой категории'), {
+      target: { value: 'Лампы и абажуры' },
+    });
+    fireEvent.change(screen.getByLabelText('Текст новой категории'), {
+      target: { value: 'Свет для дома' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Создать категорию' }));
+
+    await waitFor(() =>
+      expect(createMock).toHaveBeenCalledWith({
+        name: 'Светильники',
+        isActive: false,
+        seoTitle: 'Светильники ручной работы',
+        seoDescription: 'Лампы и абажуры',
+        heroText: 'Свет для дома',
+      }),
+    );
+  });
+
+  it('правка отправляет снятый флаг видимости и новые тексты страницы', async () => {
+    renderPage();
+    await screen.findByRole('heading', { name: 'Дом' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Изменить Дом' }));
+    fireEvent.click(screen.getByLabelText('Витрина: Дом'));
+    fireEvent.change(screen.getByLabelText('SEO-заголовок: Дом'), {
+      target: { value: 'Товары для дома' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+
+    await waitFor(() =>
+      expect(updateMock).toHaveBeenCalledWith('k1', {
+        isActive: false,
+        seoTitle: 'Товары для дома',
+      }),
+    );
   });
 });

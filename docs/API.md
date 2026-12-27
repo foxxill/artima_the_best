@@ -63,7 +63,7 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 |---|---|---|
 | `GET` | `/api/categories` | дерево активных категорий; скрытые разделы (`isActive = false`) и их поддерево не отдаются |
 | `GET` | `/api/products` | `category`, `shop`, `tags` (CSV, ≤5, OR), `attr[<код>]` (этап 1.3), `sort=new\|price_asc\|price_desc`, `minPriceMinor`, `maxPriceMinor`, `inStock`, `cursor`, `limit ≤ 48` |
-| `GET` | `/api/shops/:shopSlug/products/:slug` | карточка; публичная, `OptionalAuthGuard` пишет `VIEW` |
+| `GET` | `/api/shops/:shopSlug/products/:slug` | карточка; публичная, `OptionalAuthGuard` пишет `VIEW`; `attributes[]` — разрешённые характеристики (этап 1.4) |
 | `GET` | `/api/products/:productId/similar` | «похожие» по сохранённому вектору, `limit ≤ 24` (6) |
 | `GET` | `/api/search` | `q`, `category`, `minPriceMinor`, `maxPriceMinor`, `inStock`, `limit ≤ 48`; пустой `q` → `400` |
 | `GET` | `/api/recommendations` | только для вошедшего; до 12 товаров; `degraded: true` — популярное |
@@ -102,6 +102,34 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 (`GET /api/taxonomy`), поэтому новое определение из админки работает без деплоя.
 Скрытая ветка категорий (`isActive` предка) не попадает ни в листинг, ни в карточку товара,
 ни в поиск и рекомендации.
+
+### Характеристики в карточке товара (этап 1.4)
+
+`GET /api/shops/:shopSlug/products/:slug` отдаёт `attributes[]` — значения уже разрешены
+на сервере: витрина не повторяет правило наследования (`includeDescendants`, ближайшее
+определение перекрывает предка с тем же кодом).
+
+| Поле | Примечание |
+|---|---|
+| `code` | код определения |
+| `name` | подпись для витрины |
+| `type` | `SELECT \| MULTISELECT \| NUMBER \| TEXT \| BOOL \| DIMENSIONS` |
+| `unit` | единица измерения (`NUMBER`, `DIMENSIONS`), иначе `null` |
+| `value` | `SELECT` — название опции, `MULTISELECT` — массив названий, `NUMBER` — число, `TEXT` — строка, `BOOL` — флаг, `DIMENSIONS` — `{ length, width, height }` |
+
+Порядок — как у словаря (`position`, затем `code`). Значение опции, убранной из словаря,
+отдаётся сохранённым `slug`; у товара без значений `attributes` — пустой массив.
+Значения неактивных определений в карточку не попадают.
+
+```json
+{ "attributes": [
+  { "code": "material", "name": "Материал", "type": "MULTISELECT", "unit": null, "value": ["Хлопок"] },
+  { "code": "god", "name": "Год", "type": "NUMBER", "unit": "год", "value": 2021 }
+] }
+```
+
+Редактор бренда получает сырые значения (slug'и опций) из seller-API (`SellerProduct.attributes`)
+и подсказки об обязательности из `GET /api/taxonomy` — там же живые определения категории.
 
 Поиск — top-N по косинусу без пагинации, ответ `{ items, degraded }`. При недоступном AI
 выдача строится по FTS и помечается `degraded: true`. `score` в FTS — `ts_rank_cd`,

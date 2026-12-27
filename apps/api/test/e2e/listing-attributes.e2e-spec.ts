@@ -35,6 +35,19 @@ interface ErrorBody {
   readonly details?: { readonly attributes?: readonly { code: string; reason: string }[] };
 }
 
+/** Характеристика в публичной карточке товара (этап 1.4, `PDP-09`). */
+interface CardAttribute {
+  readonly code: string;
+  readonly name: string;
+  readonly type: string;
+  readonly unit: string | null;
+  readonly value: unknown;
+}
+
+interface CardBody {
+  readonly attributes: readonly CardAttribute[];
+}
+
 let app: INestApplication;
 let prisma: PrismaService;
 let server: Server;
@@ -410,5 +423,36 @@ describe('Этап 1.3: фильтры листинга по характери�
     } finally {
       await prisma.category.update({ where: { id: hiddenRootId }, data: { isActive: false } });
     }
+  });
+
+  it('карточка отдаёт характеристики, разрешённые на сервере', async () => {
+    const card = (await request(server)
+      .get(`/api/shops/${shopSlug}/products/filter-p1-${runId}`)
+      .expect(200)).body as CardBody;
+    const byCode = new Map(card.attributes.map((attribute) => [attribute.code, attribute]));
+
+    expect(byCode.get('material')).toEqual({
+      code: 'material',
+      name: 'Материал',
+      type: 'MULTISELECT',
+      unit: null,
+      value: ['Хлопок'],
+    });
+    expect(byCode.get('razmer')).toMatchObject({ type: 'SELECT', value: 'M' });
+    expect(byCode.get('god')).toMatchObject({ type: 'NUMBER', unit: 'год', value: 2021 });
+    expect(byCode.get('ruchnaya')).toMatchObject({ type: 'BOOL', value: true });
+
+    // Товар без значений отдаёт пустой массив, а не отсутствие поля.
+    await createProduct({
+      key: 'p5',
+      categoryId: childId,
+      slug: `filter-p5-${runId}`,
+      title: 'Плед без характеристик',
+      priceFromMinor: 300_000,
+    });
+    const bare = (await request(server)
+      .get(`/api/shops/${shopSlug}/products/filter-p5-${runId}`)
+      .expect(200)).body as CardBody;
+    expect(bare.attributes).toEqual([]);
   });
 });

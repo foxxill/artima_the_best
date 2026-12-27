@@ -13,6 +13,10 @@ import {
   type AttributeFilter,
 } from '../domain/attribute-filter.js';
 import { decodeListingCursor } from '../domain/listing-cursor.js';
+import {
+  describeProductAttributes,
+  type DescribedAttribute,
+} from '../domain/product-attributes.js';
 import type {
   ProductListItem,
   ProductListRow,
@@ -32,6 +36,8 @@ export interface ProductCard {
   readonly product: ProductWithVariants;
   readonly category: Category;
   readonly shop: Shop;
+  /** Характеристики уже разрешены на сервере: витрина не повторяет правило наследования. */
+  readonly attributes: readonly DescribedAttribute[];
 }
 
 /** Товар, который бренд вручную вернул в наличие (лента уведомлений, этап 4). */
@@ -263,7 +269,15 @@ export class CatalogService {
       throw DomainError.notFound('PRODUCT_NOT_FOUND', 'Товар не найден');
     }
 
-    return { product, category, shop };
+    // Значения разрешает сервер (этап 1.4): витрина получает подписи и единицы измерения,
+    // а не коды словаря, и не повторяет правило наследования определений.
+    const [definitions, joined] = await Promise.all([
+      this.taxonomy.listDefinitions(),
+      this.taxonomy.findJoinedRows([product.id]),
+    ]);
+    const attributes = describeProductAttributes(definitions, joined.get(product.id) ?? []);
+
+    return { product, category, shop, attributes };
   }
 
   getSellableVariants(variantIds: readonly string[]): Promise<SellableVariant[]> {

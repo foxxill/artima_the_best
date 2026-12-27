@@ -2,7 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { getProductCard } from '../../api/catalog';
-import type { ProductCardVariant } from '../../api/types';
+import type {
+  AttributeDimensions,
+  ProductCardAttribute,
+  ProductCardVariant,
+} from '../../api/types';
 import { useSession } from '../../app/session';
 import { formatMinor } from '../../lib/money';
 import { Button } from '../../ui/Button';
@@ -286,6 +290,22 @@ function ProductView({
               </ul>
             ) : null}
           </section>
+
+          {product.attributes.length > 0 ? (
+            <section className="space-y-2">
+              <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">
+                Характеристики
+              </h2>
+              <dl className="divide-y divide-line text-sm">
+                {product.attributes.map((attribute) => (
+                  <div key={attribute.code} className="flex flex-wrap gap-x-4 py-1.5">
+                    <dt className="min-w-32 text-muted">{attribute.name}</dt>
+                    <dd className="text-ink">{formatAttributeValue(attribute)}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          ) : null}
         </div>
       </div>
 
@@ -316,4 +336,35 @@ function availability(variant: ProductCardVariant): string {
     return 'нет в наличии';
   }
   return `в наличии: ${variant.availableQty ?? 0}`;
+}
+
+/** Значение характеристики на витрине: единицы, габариты `Д × Ш × В` и «Да/Нет». */
+function formatAttributeValue(attribute: ProductCardAttribute): string {
+  const { value, unit } = attribute;
+  if (attribute.type === 'DIMENSIONS' && isDimensions(value)) {
+    const sizes = `${value.length} × ${value.width} × ${value.height}`;
+    return unit === null ? sizes : `${sizes} ${unit}`;
+  }
+  if (typeof value === 'boolean') {
+    return value ? 'Да' : 'Нет';
+  }
+  if (Array.isArray(value)) {
+    return value.join(', ');
+  }
+  if (typeof value === 'number') {
+    return unit === null ? String(value) : `${value} ${unit}`;
+  }
+  return String(value);
+}
+
+function isDimensions(value: unknown): value is AttributeDimensions {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const source = value as Record<string, unknown>;
+  return (
+    typeof source.length === 'number' &&
+    typeof source.width === 'number' &&
+    typeof source.height === 'number'
+  );
 }

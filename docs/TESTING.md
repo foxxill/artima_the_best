@@ -70,6 +70,14 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ??
   `422 details.attributes`, скрытый предок скрывает листинг/фильтр категории/карточку;
   `search.integration-spec.ts` проверяет, что скрытая категория исчезает из поиска и даёт
   `404 CATEGORY_NOT_FOUND` в фильтре категорий;
+- характеристики в карточке и редакторе (этап 1.4): unit `describeProductAttributes` и e2e
+  `listing-attributes.e2e-spec.ts` (карточка отдаёт `material: "Хлопок"`, `god: 2021`, у товара
+  без значений — пустой массив); web — `features/taxonomy/{applicable,draft}.test.ts` (зеркало
+  наследования и черновики), `features/admin/TaxonomyPage.test.tsx` (CRUD словаря, `409`),
+  `features/admin/CategoriesPage.test.tsx` (витринные поля и бейдж «скрыта»),
+  `features/seller/ProductAttributesFields.test.tsx`, `ProductForm`/`ProductEditForm`
+  (payload `attributes`, сброс при смене категории), `SellerProducts` (`422 ATTRIBUTE_REQUIRED`
+  названиями характеристик), `ProductPage` (`PDP-09`, пустая секция скрыта);
 - реальные внешние запросы в тестах запрещены.
 
 ## Что обязательно проверять перед демо

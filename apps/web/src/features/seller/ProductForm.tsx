@@ -1,5 +1,5 @@
-import { useFieldArray, useForm } from 'react-hook-form';
-import { useState } from 'react';
+import { useFieldArray, useForm, useWatch } from 'react-hook-form';
+import { useMemo, useState } from 'react';
 import { z } from 'zod';
 import { MAX_PRODUCT_IMAGES, type UploadedImage } from '../../api/media';
 import type { CreateProductInput } from '../../api/types';
@@ -7,7 +7,16 @@ import { parseRubles } from '../../lib/money';
 import { ErrorBox, PageLoading } from '../../ui/PageState';
 import { flattenCategories } from '../catalog/categories';
 import { useCategories } from '../catalog/queries';
+import { selectApplicableDefinitions } from '../taxonomy/applicable';
+import {
+  missingRequiredAttributeNames,
+  toAttributeDrafts,
+  toAttributesPayload,
+  type AttributeDraftValue,
+} from '../taxonomy/draft';
+import { useTaxonomy } from '../taxonomy/queries';
 import { ImageUploader } from './ImageUploader';
+import { ProductAttributesFields } from './ProductAttributesFields';
 import { useCreateProduct } from './queries';
 import { useToast } from '../../ui/Toaster';
 
@@ -52,15 +61,36 @@ const EMPTY_FORM: ProductFormValues = {
 
 export function ProductForm() {
   const categories = useCategories();
+  const taxonomy = useTaxonomy();
   const createProduct = useCreateProduct();
   const toast = useToast();
   const [error, setError] = useState<unknown>(null);
   const [images, setImages] = useState<UploadedImage[]>([]);
+  // Значения по категориям: смена категории не тащит чужие коды, возврат — сохраняет набранное.
+  const [attributeEdits, setAttributeEdits] = useState<
+    Record<string, Record<string, AttributeDraftValue>>
+  >({});
 
   const { register, handleSubmit, control, reset, formState } = useForm<ProductFormValues>({
     defaultValues: EMPTY_FORM,
   });
   const variants = useFieldArray({ control, name: 'variants' });
+  const categoryId = useWatch({ control, name: 'categoryId' }) ?? '';
+
+  // Применимые определения и черновики значений: словарь живой, категория меняется на месте.
+  const definitions = useMemo(
+    () =>
+      taxonomy.data && categoryId
+        ? selectApplicableDefinitions(taxonomy.data.definitions, taxonomy.data.categories, categoryId)
+        : [],
+    [taxonomy.data, categoryId],
+  );
+
+  const attributeDrafts = useMemo(
+    () => attributeEdits[categoryId] ?? toAttributeDrafts(definitions),
+    [attributeEdits, categoryId, definitions],
+  );
+  const attributesPayload = toAttributesPayload(definitions, attributeDrafts);
 
   const onSubmit = handleSubmit(async (values) => {
     setError(null);
@@ -120,10 +150,12 @@ export function ProductForm() {
         imageUrls,
         imageMediaIds: images.map((image) => image.mediaId),
         leadTimeDays,
+        ...(Object.keys(attributesPayload).length > 0 ? { attributes: attributesPayload } : {}),
         variants: payloadVariants,
       });
       reset(EMPTY_FORM);
       setImages([]);
+      setAttributeEdits({});
       toast.success('Товар создан черновиком — опубликуйте его в списке');
     } catch (submitError) {
       setError(submitError);
@@ -226,6 +258,25 @@ export function ProductForm() {
           />
         </label>
       </div>
+
+      {taxonomy.error ? <ErrorBox error={taxonomy.error} /> : null}
+      {taxonomy.isPending && categoryId ? (
+        <p className="text-xs text-muted">Загружаем словарь характеристик…</p>
+      ) : null}
+      {categoryId && !taxonomy.isPending && !taxonomy.error ? (
+        <ProductAttributesFields
+          definitions={definitions}
+          drafts={attributeDrafts}
+          missingNames={missingRequiredAttributeNames(definitions, attributesPayload)}
+          disabled={createProduct.isPending}
+          onChange={(code, value) =>
+            setAttributeEdits((current) => ({
+              ...current,
+              [categoryId]: { ...(current[categoryId] ?? attributeDrafts), [code]: value },
+            }))
+          }
+        />
+      ) : null}
 
       <section className="space-y-3">
         <div className="flex items-center justify-between">

@@ -224,6 +224,12 @@ export interface Category {
   readonly path: string;
   readonly depth: number;
   readonly position: number;
+  /** Видимость на витрине: скрытая категория убирает из меню и себя, и поддерево. */
+  readonly isActive: boolean;
+  /** Тексты страницы категории (`PUB-03`), заполняются админкой. */
+  readonly seoTitle: string | null;
+  readonly seoDescription: string | null;
+  readonly heroText: string | null;
   readonly children: readonly Category[];
 }
 
@@ -240,6 +246,11 @@ export interface CreateCategoryInput {
   /** `null` или отсутствие — корневая категория. */
   readonly parentId?: string | null;
   readonly position?: number;
+  /** `false` — раздел скрыт на витрине вместе с поддеревом. */
+  readonly isActive?: boolean;
+  readonly seoTitle?: string | null;
+  readonly seoDescription?: string | null;
+  readonly heroText?: string | null;
 }
 
 /** `PATCH /admin/categories/:id`: `slug` не меняется. */
@@ -248,6 +259,40 @@ export interface UpdateCategoryInput {
   /** `null` — перенос в корень. */
   readonly parentId?: string | null;
   readonly position?: number;
+  readonly isActive?: boolean;
+  readonly seoTitle?: string | null;
+  readonly seoDescription?: string | null;
+  readonly heroText?: string | null;
+}
+
+export type AttributeValueType =
+  | 'SELECT'
+  | 'MULTISELECT'
+  | 'NUMBER'
+  | 'TEXT'
+  | 'BOOL'
+  | 'DIMENSIONS';
+
+/** Габариты `DIMENSIONS`: единица измерения живёт в определении (`unit`). */
+export interface AttributeDimensions {
+  readonly length: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** Значение характеристики в форме API: форма зависит от типа определения. */
+export type AttributeValue = string | readonly string[] | number | boolean | AttributeDimensions;
+
+/** Значения характеристик товара: код определения → значение. */
+export type ProductAttributes = Readonly<Record<string, AttributeValue>>;
+
+/** Характеристика карточки витрины: сервер уже разрешил наследование и значения. */
+export interface ProductCardAttribute {
+  readonly code: string;
+  readonly name: string;
+  readonly type: AttributeValueType;
+  readonly unit: string | null;
+  readonly value: AttributeValue;
 }
 
 export type ListingSort = 'new' | 'price_asc' | 'price_desc';
@@ -300,6 +345,8 @@ export interface ProductCard {
   readonly leadTimeDays: number | null;
   readonly publishedAt: string | null;
   readonly category: { readonly slug: string; readonly name: string; readonly path: string };
+  /** Характеристики с подписями и единицами: порядок задаёт словарь категории. */
+  readonly attributes: readonly ProductCardAttribute[];
   readonly shop: {
     readonly slug: string;
     readonly name: string;
@@ -339,6 +386,8 @@ export interface SellerProduct {
   readonly description: string;
   readonly materials: readonly string[];
   readonly tags: readonly string[];
+  /** Значения характеристик в форме API (этап 1.2): код определения → значение. */
+  readonly attributes: ProductAttributes;
   /** Полные URL галереи: сначала файлы `media`, затем внешние ссылки. */
   readonly imageUrls: readonly string[];
   /** Загруженные файлы в порядке галереи (внешние ссылки не входят). */
@@ -372,6 +421,8 @@ export interface CreateProductInput {
   /** Загруженные через `media` файлы: идут в галерее перед внешними ссылками. */
   readonly imageMediaIds?: readonly string[];
   readonly leadTimeDays: number | null;
+  /** Характеристики: ключ — код определения категории, форма зависит от типа. */
+  readonly attributes?: ProductAttributes;
   readonly variants: ReadonlyArray<{
     readonly title: string;
     readonly priceMinor: number;
@@ -405,6 +456,8 @@ export interface UpdateProductInput {
   readonly imageUrls?: readonly string[];
   readonly imageMediaIds?: readonly string[];
   readonly leadTimeDays?: number | null;
+  /** Полная замена значений характеристик: `{}` очищает, отсутствие поля — не меняет. */
+  readonly attributes?: ProductAttributes;
   readonly variants?: readonly UpdateProductVariantInput[];
 }
 
@@ -798,5 +851,116 @@ export interface SystemStatus {
   readonly banner: SystemBannerView | null;
   readonly maintenance: SystemMaintenanceView | null;
   readonly serverTime: string;
+}
+
+/** Значение справочника на витрине: стабильный `slug` и число опубликованных товаров. */
+export interface PublicTaxonomyOption {
+  readonly slug: string;
+  readonly value: string;
+  readonly position: number;
+  readonly productCount: number;
+}
+
+/** Определение характеристики из живого словаря (`GET /api/taxonomy`, этап 1.2). */
+export interface PublicTaxonomyDefinition {
+  readonly id: string;
+  readonly categoryId: string;
+  readonly code: string;
+  readonly name: string;
+  readonly help: string | null;
+  readonly type: AttributeValueType;
+  readonly unit: string | null;
+  readonly isRequired: boolean;
+  readonly isFilterable: boolean;
+  readonly includeDescendants: boolean;
+  readonly position: number;
+  readonly options: readonly PublicTaxonomyOption[];
+}
+
+/** Дерево видимых категорий и активный словарь: редактор товара берёт отсюда подсказки. */
+export interface PublicTaxonomy {
+  readonly categories: readonly Category[];
+  readonly definitions: readonly PublicTaxonomyDefinition[];
+}
+
+/** Значение справочника в админке: с числом товаров, которые его используют. */
+export interface AdminAttributeOption {
+  readonly id: string;
+  readonly slug: string;
+  readonly value: string;
+  readonly synonyms: readonly string[];
+  readonly position: number;
+  readonly isActive: boolean;
+  readonly usageCount: number;
+}
+
+/** Определение характеристики в админке (`ADM-29`): `code`/`type` неизменяемы. */
+export interface AdminAttribute {
+  readonly id: string;
+  readonly categoryId: string;
+  readonly code: string;
+  readonly name: string;
+  readonly help: string | null;
+  readonly type: AttributeValueType;
+  readonly unit: string | null;
+  readonly isRequired: boolean;
+  readonly isFilterable: boolean;
+  readonly includeDescendants: boolean;
+  readonly position: number;
+  readonly isActive: boolean;
+  readonly usageCount: number;
+  readonly options: readonly AdminAttributeOption[];
+}
+
+/** Опция при создании определения: без `slug` он строится из `value` транслитом. */
+export interface AttributeOptionDraft {
+  readonly value: string;
+  readonly slug?: string;
+  readonly synonyms?: readonly string[];
+  readonly position?: number;
+}
+
+export interface CreateAttributeInput {
+  readonly categoryId: string;
+  readonly code: string;
+  readonly name: string;
+  readonly help?: string | null;
+  readonly type: AttributeValueType;
+  /** Обязательна для `NUMBER` и `DIMENSIONS`, запрещена для остальных. */
+  readonly unit?: string | null;
+  readonly isRequired?: boolean;
+  readonly isFilterable?: boolean;
+  readonly includeDescendants?: boolean;
+  readonly position?: number;
+  readonly isActive?: boolean;
+  readonly options?: readonly AttributeOptionDraft[];
+}
+
+/** Правка определения: `code`, `type` и `categoryId` не меняются. */
+export interface UpdateAttributeInput {
+  readonly name?: string;
+  readonly help?: string | null;
+  readonly unit?: string | null;
+  readonly isRequired?: boolean;
+  readonly isFilterable?: boolean;
+  readonly includeDescendants?: boolean;
+  readonly position?: number;
+  readonly isActive?: boolean;
+}
+
+export interface CreateAttributeOptionInput {
+  readonly value: string;
+  readonly slug?: string;
+  readonly synonyms?: readonly string[];
+  readonly position?: number;
+  readonly isActive?: boolean;
+}
+
+/** Правка значения справочника: `slug` не меняется — на него ссылаются фильтры. */
+export interface UpdateAttributeOptionInput {
+  readonly value?: string;
+  readonly synonyms?: readonly string[];
+  readonly position?: number;
+  readonly isActive?: boolean;
 }
 
