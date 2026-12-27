@@ -11,7 +11,32 @@ export type {
 } from './application/dto/admin-category.dto.js';
 export { ProductModerationService } from './application/product-moderation.service.js';
 export type { ProductCard, RestockedProduct } from './application/catalog.service.js';
-export type { BulkProductResult } from './application/seller-catalog.service.js';
+export { TaxonomyService } from './application/taxonomy.service.js';
+export type {
+  PublicTaxonomyDefinition,
+  PublicTaxonomyOption,
+  PublicTaxonomyView,
+} from './application/taxonomy.service.js';
+export { AdminTaxonomyService } from './application/admin-taxonomy.service.js';
+export type {
+  AdminAttributeOptionView,
+  AdminAttributeView,
+} from './application/admin-taxonomy.service.js';
+export type {
+  CreateAttributeBody,
+  CreateOptionBody,
+  UpdateAttributeBody,
+  UpdateOptionBody,
+} from './application/dto/admin-attribute.dto.js';
+export type {
+  AttributeValue,
+  ProductAttributes,
+  ProductAttributeRow,
+} from './domain/product-attributes.js';
+export type {
+  BulkProductResult,
+  SellerProductView,
+} from './application/seller-catalog.service.js';
 export type { BulkProductsBody } from './application/dto/bulk-products.dto.js';
 export type {
   ModerationProductItem,

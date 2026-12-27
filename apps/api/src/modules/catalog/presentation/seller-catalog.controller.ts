@@ -5,7 +5,7 @@ import type { AuthenticatedPrincipal } from '../../../shared/kernel/web/auth/pri
 import { Roles } from '../../../shared/kernel/web/auth/roles.decorator.js';
 import { RolesGuard } from '../../../shared/kernel/web/auth/roles.guard.js';
 import { ZodValidationPipe } from '../../../shared/kernel/web/zod-validation.pipe.js';
-import { SellerCatalogService, type BulkProductResult } from '../application/seller-catalog.service.js';
+import { SellerCatalogService, type BulkProductResult, type SellerProductView } from '../application/seller-catalog.service.js';
 import {
   adjustStockSchema,
   type AdjustStockBody,
@@ -26,7 +26,7 @@ import {
   type ProductVisibilityBody,
   type UpdateProductBody,
 } from '../application/dto/create-product.dto.js';
-import type { ProductVariant, ProductWithVariants } from '../domain/product.entity.js';
+import type { ProductVariant } from '../domain/product.entity.js';
 
 @Controller('seller/products')
 @UseGuards(AuthGuard, RolesGuard)
@@ -35,7 +35,7 @@ export class SellerCatalogController {
   constructor(private readonly seller: SellerCatalogService) {}
 
   @Get()
-  list(@CurrentPrincipal() principal: AuthenticatedPrincipal): Promise<ProductWithVariants[]> {
+  list(@CurrentPrincipal() principal: AuthenticatedPrincipal): Promise<SellerProductView[]> {
     return this.seller.listProducts(principal.userId);
   }
 
@@ -54,7 +54,7 @@ export class SellerCatalogController {
   duplicate(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Param('id') id: string,
-  ): Promise<ProductWithVariants> {
+  ): Promise<SellerProductView> {
     return this.seller.duplicateProduct(principal.userId, id);
   }
 
@@ -64,7 +64,7 @@ export class SellerCatalogController {
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Param('id') id: string,
     @Body(new ZodValidationPipe(scheduleProductSchema)) body: ScheduleProductBody,
-  ): Promise<ProductWithVariants> {
+  ): Promise<SellerProductView> {
     return this.seller.scheduleProduct(principal.userId, id, body);
   }
 
@@ -82,7 +82,7 @@ export class SellerCatalogController {
   create(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Body(new ZodValidationPipe(createProductSchema)) body: CreateProductBody,
-  ): Promise<ProductWithVariants> {
+  ): Promise<SellerProductView> {
     return this.seller.createProduct(principal.userId, body);
   }
 
@@ -91,7 +91,7 @@ export class SellerCatalogController {
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Param('id') id: string,
     @Body(new ZodValidationPipe(updateProductSchema)) body: UpdateProductBody,
-  ): Promise<ProductWithVariants> {
+  ): Promise<SellerProductView> {
     return this.seller.updateProduct(principal.userId, id, body);
   }
 
@@ -99,7 +99,7 @@ export class SellerCatalogController {
   publish(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Param('id') id: string,
-  ): Promise<ProductWithVariants> {
+  ): Promise<SellerProductView> {
     return this.seller.publishProduct(principal.userId, id);
   }
 
@@ -107,7 +107,7 @@ export class SellerCatalogController {
   unpublish(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Param('id') id: string,
-  ): Promise<ProductWithVariants> {
+  ): Promise<SellerProductView> {
     return this.seller.unpublishProduct(principal.userId, id);
   }
 
@@ -115,7 +115,7 @@ export class SellerCatalogController {
   archive(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Param('id') id: string,
-  ): Promise<ProductWithVariants> {
+  ): Promise<SellerProductView> {
     return this.seller.archiveProduct(principal.userId, id);
   }
 
@@ -123,7 +123,7 @@ export class SellerCatalogController {
   restore(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Param('id') id: string,
-  ): Promise<ProductWithVariants> {
+  ): Promise<SellerProductView> {
     return this.seller.restoreProduct(principal.userId, id);
   }
 
@@ -132,7 +132,7 @@ export class SellerCatalogController {
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Param('id') id: string,
     @Body(new ZodValidationPipe(productVisibilitySchema)) body: ProductVisibilityBody,
-  ): Promise<ProductWithVariants> {
+  ): Promise<SellerProductView> {
     return this.seller.setProductVisibility(principal.userId, id, body.isHidden);
   }
 

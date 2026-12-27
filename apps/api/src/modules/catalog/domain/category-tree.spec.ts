@@ -17,6 +17,10 @@ function category(
     path: `/${partial.slug}/`,
     depth: 0,
     position: 0,
+    isActive: true,
+    seoTitle: null,
+    seoDescription: null,
+    heroText: null,
     ...partial,
   };
 }

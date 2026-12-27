@@ -6,7 +6,7 @@ import { SearchProjection } from '../../search/index.js';
 import type { Shop } from '../../shops/index.js';
 import { ShopsService } from '../../shops/index.js';
 import type { Category, CategoryNode } from '../domain/category.entity.js';
-import { buildCategoryTree } from '../domain/category.entity.js';
+import { buildCategoryTree, visibleCategories } from '../domain/category.entity.js';
 import { CategoryRepository } from '../domain/category.repository.js';
 import { decodeListingCursor } from '../domain/listing-cursor.js';
 import type {
@@ -63,7 +63,8 @@ export class CatalogService {
     } catch {
       // Витрина категорий не должна падать из-за проекции поиска.
     }
-    return buildCategoryTree(categories);
+    // Витрина не показывает скрытые разделы и их поддерево (этап 1.2).
+    return buildCategoryTree(visibleCategories(categories));
   }
 
   async listProducts(query: ListProductsQueryBody): Promise<ProductPage> {

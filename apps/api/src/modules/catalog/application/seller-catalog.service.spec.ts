@@ -4,10 +4,19 @@ import { UnitOfWork } from '../../../shared/kernel/persistence/unit-of-work.js';
 import type { MediaService } from '../../media/index.js';
 import type { SearchProjection } from '../../search/index.js';
 import type { Shop, ShopsService } from '../../shops/index.js';
+import type { Category } from '../domain/category.entity.js';
 import type { CategoryRepository } from '../domain/category.repository.js';
 import type { ProductVariant, ProductWithVariants } from '../domain/product.entity.js';
 import type { ProductRepository, ProductImageSource } from '../domain/product.repository.js';
+import type {
+  JoinedAttributeRow,
+  ProductAttributeRow,
+} from '../domain/product-attributes.js';
 import type { StockRepository } from '../domain/stock.repository.js';
+import type {
+  TaxonomyDefinitionRecord,
+  TaxonomyRepository,
+} from '../domain/taxonomy.repository.js';
 import { SellerCatalogService } from './seller-catalog.service.js';
 
 const NOW = new Date('2026-01-01T00:00:00.000Z');
@@ -90,6 +99,7 @@ function product(overrides: Partial<ProductWithVariants> = {}): ProductWithVaria
 interface Stubs {
   products?: Partial<ProductRepository>;
   categories?: Partial<CategoryRepository>;
+  taxonomy?: Partial<TaxonomyRepository>;
   stock?: Partial<StockRepository>;
   media?: Partial<MediaService>;
   shop?: Shop;
@@ -128,6 +138,12 @@ function build(stubs: Stubs = {}) {
     })),
     ...stubs.categories,
   };
+  const taxonomy = {
+    listDefinitions: vi.fn(async () => []),
+    findValueRows: vi.fn(async () => []),
+    findJoinedRows: vi.fn(async () => new Map()),
+    ...stubs.taxonomy,
+  };
   const stock = { adjustStock: vi.fn(async () => variant({ stockQty: 5 })), ...stubs.stock };
   const shops = {
     getMyShop: vi.fn(async () => stubs.shop ?? shop),
@@ -149,6 +165,7 @@ function build(stubs: Stubs = {}) {
   const service = new SellerCatalogService(
     products as unknown as ProductRepository,
     categories as unknown as CategoryRepository,
+    taxonomy as unknown as TaxonomyRepository,
     stock as unknown as StockRepository,
     shops as unknown as ShopsService,
     media as unknown as MediaService,
@@ -156,7 +173,7 @@ function build(stubs: Stubs = {}) {
     projection as unknown as SearchProjection,
   );
 
-  return { service, products, categories, stock, shops, media, uow, projection };
+  return { service, products, categories, taxonomy, stock, shops, media, uow, projection };
 }
 
 const createBody = {
@@ -859,4 +876,227 @@ describe('SellerCatalogService.publishScheduled', () => {
     expect(products.publish).not.toHaveBeenCalled();
   });
 });
+
+describe('SellerCatalogService.attributes', () => {
+  const materialDefinition = attributeDefinition({
+    id: 'd-mat',
+    code: 'material',
+    type: 'MULTISELECT',
+    isRequired: true,
+  });
+
+  it('создание сохраняет значения по словарю и возвращает их в форме API', async () => {
+    const joined = joinedRow({ code: 'material', type: 'MULTISELECT', optionId: 'o-hlopok', optionSlug: 'hlopok' });
+    const { service, products } = build({
+      taxonomy: {
+        listDefinitions: vi.fn(async () => [materialDefinition]),
+        findJoinedRows: vi.fn(async (ids: readonly string[]) => new Map(ids.map((id) => [id, [joined]]))),
+      },
+    });
+
+    const result = await service.createProduct('u1', {
+      ...createBody,
+      attributes: { material: ['hlopok'] },
+    });
+
+    expect(products.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        attributes: [expect.objectContaining({ definitionId: 'd-mat', optionId: 'o-hlopok' })],
+      }),
+    );
+    expect(result.attributes).toEqual({ material: ['hlopok'] });
+  });
+
+  it('неизвестный код или неверное значение — 422 без создания товара', async () => {
+    const { service, products } = build({
+      taxonomy: { listDefinitions: vi.fn(async () => [materialDefinition]) },
+    });
+
+    await expect(
+      service.createProduct('u1', { ...createBody, attributes: { cvet: 'belyj' } }),
+    ).rejects.toMatchObject({ code: 'ATTRIBUTE_DEFINITION_NOT_FOUND', httpStatus: 422 });
+    await expect(
+      service.createProduct('u1', { ...createBody, attributes: { material: ['shelk'] } }),
+    ).rejects.toMatchObject({ code: 'ATTRIBUTE_VALUE_INVALID', httpStatus: 422 });
+    expect(products.create).not.toHaveBeenCalled();
+  });
+
+  it('черновик без обязательных характеристик сохраняется, но не публикуется', async () => {
+    const { service, products } = build({
+      taxonomy: { listDefinitions: vi.fn(async () => [materialDefinition]) },
+    });
+
+    await expect(service.createProduct('u1', createBody)).resolves.toMatchObject({ attributes: {} });
+    await expect(service.publishProduct('u1', 'p1')).rejects.toMatchObject({
+      code: 'ATTRIBUTE_REQUIRED',
+      httpStatus: 422,
+      meta: { missing: ['material'] },
+    });
+    expect(products.publish).not.toHaveBeenCalled();
+  });
+
+  it('публикация проходит, когда обязательные значения заполнены', async () => {
+    const { service, products } = build({
+      taxonomy: {
+        listDefinitions: vi.fn(async () => [materialDefinition]),
+        findValueRows: vi.fn(async () => [
+          attributeRow({ definitionId: 'd-mat', optionId: 'o-hlopok' }),
+        ]),
+      },
+    });
+
+    await service.publishProduct('u1', 'p1');
+
+    expect(products.publish).toHaveBeenCalled();
+  });
+
+  it('PATCH с attributes заменяет набор, без поля — не трогает значения', async () => {
+    const { service, products } = build({
+      taxonomy: { listDefinitions: vi.fn(async () => [materialDefinition]) },
+    });
+
+    await service.updateProduct('u1', 'p1', { attributes: { material: ['hlopok'] } });
+    expect(products.update).toHaveBeenCalledWith(
+      'shop-1',
+      'p1',
+      expect.objectContaining({
+        attributes: [expect.objectContaining({ definitionId: 'd-mat', optionId: 'o-hlopok' })],
+      }),
+      expect.anything(),
+    );
+
+    await service.updateProduct('u1', 'p1', { title: 'Новое имя' });
+    const second = callArgs<[string, string, Record<string, unknown>, unknown]>(products.update, 1);
+    expect(second?.[2]).not.toHaveProperty('attributes');
+  });
+
+  it('смена категории с несовместимыми значениями без attributes — 422', async () => {
+    const nextCategory = categoryFixture({
+      id: 'cat-2',
+      slug: 'odezhda',
+      path: '/odezhda/',
+      depth: 0,
+    });
+    const { service, products } = build({
+      categories: {
+        findById: vi.fn(async (id: string) =>
+          id === 'cat-2' ? nextCategory : categoryFixture(),
+        ),
+      },
+      taxonomy: {
+        findValueRows: vi.fn(async () => [attributeRow({ definitionId: 'd-mat', optionId: 'o-hlopok' })]),
+        listDefinitions: vi.fn(async () => [materialDefinition]),
+      },
+    });
+
+    await expect(service.updateProduct('u1', 'p1', { categoryId: 'cat-2' })).rejects.toMatchObject({
+      code: 'ATTRIBUTE_VALUE_INVALID',
+      httpStatus: 422,
+      meta: { code: 'material', reason: 'CATEGORY_CHANGED' },
+    });
+    expect(products.update).not.toHaveBeenCalled();
+  });
+
+  it('копия наследует значения характеристик', async () => {
+    const rows = [attributeRow({ definitionId: 'd-mat', optionId: 'o-hlopok' })];
+    const { service, products } = build({
+      taxonomy: { findValueRows: vi.fn(async () => rows) },
+    });
+
+    await service.duplicateProduct('u1', 'p1');
+
+    expect(products.create).toHaveBeenCalledWith(expect.objectContaining({ attributes: rows }));
+  });
+
+  it('отложенная публикация ждёт заполнения обязательных характеристик', async () => {
+    const { service, products } = build({
+      products: {
+        listScheduledDue: vi.fn(async () => [product({ scheduledPublishAt: NOW })]),
+      },
+      taxonomy: { listDefinitions: vi.fn(async () => [materialDefinition]) },
+    });
+
+    expect(await service.publishScheduled(NOW, 10)).toEqual([]);
+    expect(products.publish).not.toHaveBeenCalled();
+  });
+});
+
+function categoryFixture(overrides: Partial<Category> = {}): Category {
+  return {
+    id: 'cat-1',
+    parentId: null,
+    slug: 'pledy',
+    name: 'Пледы',
+    path: '/dom-i-interer/tekstil/pledy/',
+    depth: 2,
+    position: 0,
+    isActive: true,
+    seoTitle: null,
+    seoDescription: null,
+    heroText: null,
+    ...overrides,
+  };
+}
+
+function attributeDefinition(
+  overrides: Partial<TaxonomyDefinitionRecord> &
+    Pick<TaxonomyDefinitionRecord, 'id' | 'code' | 'type'>,
+): TaxonomyDefinitionRecord {
+  return {
+    categoryId: 'cat-1',
+    categoryPath: '/dom-i-interer/tekstil/pledy/',
+    includeDescendants: true,
+    name: 'Материал',
+    help: null,
+    unit: null,
+    isRequired: false,
+    isFilterable: false,
+    isActive: true,
+    position: 0,
+    options: [
+      {
+        id: 'o-hlopok',
+        definitionId: overrides.id,
+        value: 'Хлопок',
+        slug: 'hlopok',
+        synonyms: [],
+        position: 0,
+        isActive: true,
+      },
+    ],
+    ...overrides,
+  };
+}
+
+function attributeRow(
+  overrides: Partial<ProductAttributeRow> & Pick<ProductAttributeRow, 'definitionId'>,
+): ProductAttributeRow {
+  return {
+    optionId: null,
+    valueText: null,
+    valueNumber: null,
+    valueBool: null,
+    valueLength: null,
+    valueWidth: null,
+    valueHeight: null,
+    ...overrides,
+  };
+}
+
+function joinedRow(
+  overrides: Partial<JoinedAttributeRow> & Pick<JoinedAttributeRow, 'code' | 'type'>,
+): JoinedAttributeRow {
+  return {
+    definitionId: `d-${overrides.code}`,
+    optionId: null,
+    optionSlug: null,
+    valueText: null,
+    valueNumber: null,
+    valueBool: null,
+    valueLength: null,
+    valueWidth: null,
+    valueHeight: null,
+    ...overrides,
+  };
+}
 

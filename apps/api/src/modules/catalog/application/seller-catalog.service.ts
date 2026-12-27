@@ -6,8 +6,19 @@ import { MediaService } from '../../media/index.js';
 import { SearchProjection } from '../../search/index.js';
 import { ShopsService } from '../../shops/index.js';
 import { toSearchSnapshot } from './product-search-snapshot.js';
+import type { Category } from '../domain/category.entity.js';
 import { CategoryRepository } from '../domain/category.repository.js';
 import { calculatePriceFrom } from '../domain/price.js';
+import {
+  findMissingRequiredAttributes,
+  normalizeProductAttributes,
+  presentAttributes,
+  selectApplicableDefinitions,
+  type ProductAttributes,
+  type ProductAttributeRow,
+  type ScopedAttributeDefinition,
+} from '../domain/product-attributes.js';
+import { TaxonomyRepository } from '../domain/taxonomy.repository.js';
 import type {
   ProductStatus,
   ProductVariant,
@@ -58,6 +69,11 @@ export interface BulkProductResult {
   readonly failed: readonly { readonly productId: string; readonly code: string }[];
 }
 
+/** Товар в кабинете бренда: карточка плюс значения характеристик в форме API (этап 1.2). */
+export interface SellerProductView extends ProductWithVariants {
+  readonly attributes: ProductAttributes;
+}
+
 /** Продавец управляет только своими товарами: чужая мастерская = `404`, как и в этапе 1. */
 @Injectable()
 export class SellerCatalogService {
@@ -66,6 +82,7 @@ export class SellerCatalogService {
   constructor(
     private readonly products: ProductRepository,
     private readonly categories: CategoryRepository,
+    private readonly taxonomy: TaxonomyRepository,
     private readonly stock: StockRepository,
     private readonly shops: ShopsService,
     private readonly media: MediaService,
@@ -73,17 +90,24 @@ export class SellerCatalogService {
     private readonly projection: SearchProjection,
   ) {}
 
-  async listProducts(ownerUserId: string): Promise<ProductWithVariants[]> {
+  async listProducts(ownerUserId: string): Promise<SellerProductView[]> {
     const shop = await this.shops.getMyShop(ownerUserId);
-    return this.products.listByShop(shop.id);
+    const products = await this.products.listByShop(shop.id);
+    return this.withAttributes(products);
   }
 
-  async createProduct(ownerUserId: string, body: CreateProductBody): Promise<ProductWithVariants> {
+  async createProduct(ownerUserId: string, body: CreateProductBody): Promise<SellerProductView> {
     const shop = await this.shops.getMyShop(ownerUserId);
     const category = await this.categories.findById(body.categoryId);
     if (!category) {
       throw DomainError.validation('CATEGORY_NOT_FOUND', 'Категория не найдена');
     }
+
+    // Значения проверяются до создания товара: невалидный запрос не оставляет следов.
+    const attributes = normalizeProductAttributes(
+      await this.applicableDefinitions(category),
+      body.attributes ?? {},
+    );
 
     const variants = normalizeVariants(body.variants);
     const priceFromMinor = calculatePriceFrom(
@@ -112,12 +136,13 @@ export class SellerCatalogService {
       leadTimeDays: body.leadTimeDays ?? null,
       priceFromMinor,
       variants,
+      attributes,
     };
 
     try {
       const created = await this.createWithSlug(draft, body.slug);
       await this.applySearch(shop.id, productId, false);
-      return created;
+      return this.withOne(created);
     } catch (error) {
       await this.media
         .syncProductMedia(ownerUserId, productId, [])
@@ -239,7 +264,7 @@ export class SellerCatalogService {
    * остатка и истории. Файлы `media` переиспользуются: `MediaUsage` допускает один
    * файл у нескольких товаров, поэтому физические фото не дублируются.
    */
-  async duplicateProduct(ownerUserId: string, productId: string): Promise<ProductWithVariants> {
+  async duplicateProduct(ownerUserId: string, productId: string): Promise<SellerProductView> {
     const shop = await this.shops.getMyShop(ownerUserId);
     const source = await this.products.findByShopAndId(shop.id, productId);
     if (!source) {
@@ -281,6 +306,8 @@ export class SellerCatalogService {
       leadTimeDays: source.leadTimeDays,
       priceFromMinor,
       variants,
+      // Копия наследует значения характеристик: категория та же, словарь тот же.
+      attributes: await this.taxonomy.findValueRows(source.id),
     };
 
     const created = await this.createWithSlug(draft, undefined);
@@ -294,7 +321,7 @@ export class SellerCatalogService {
       );
     }
 
-    return created;
+    return this.withOne(created);
   }
 
   /**
@@ -348,7 +375,7 @@ export class SellerCatalogService {
     ownerUserId: string,
     productId: string,
     body: ScheduleProductBody,
-  ): Promise<ProductWithVariants> {
+  ): Promise<SellerProductView> {
     const shop = await this.shops.getMyShop(ownerUserId);
     if (shop.status !== 'ACTIVE') {
       throw DomainError.precondition('SHOP_NOT_ACTIVE', 'Бренд ещё не прошёл проверку');
@@ -378,7 +405,7 @@ export class SellerCatalogService {
     if (!updated) {
       throw DomainError.notFound('PRODUCT_NOT_FOUND', 'Товар не найден');
     }
-    return updated;
+    return this.withOne(updated);
   }
 
   /** Снятие расписания: чужой/неизвестный товар — `404`, отсутствие даты — не ошибка. */
@@ -427,6 +454,15 @@ export class SellerCatalogService {
         continue;
       }
 
+      // Обязательные характеристики (этап 1.2): без них публикация ждёт, дата сохраняется.
+      try {
+        await this.assertRequiredAttributes(product.id, product.categoryId);
+      } catch (error) {
+        const reason = isDomainError(error) ? error.code : String(error);
+        this.logger.warn(`Отложенная публикация: товар ${product.id} ждёт — ${reason}`);
+        continue;
+      }
+
       try {
         const result = await this.uow.run(async (tx) =>
           this.products.publish(product.shopId, product.id, priceFromMinor, now, tx),
@@ -449,21 +485,45 @@ export class SellerCatalogService {
     ownerUserId: string,
     productId: string,
     body: UpdateProductBody,
-  ): Promise<ProductWithVariants> {
+  ): Promise<SellerProductView> {
     const shop = await this.shops.getMyShop(ownerUserId);
     const current = await this.products.findByShopAndId(shop.id, productId);
     if (!current) {
       throw DomainError.notFound('PRODUCT_NOT_FOUND', 'Товар не найден');
     }
 
+    let nextCategory: Category | null = null;
     if (body.categoryId && body.categoryId !== current.categoryId) {
-      const category = await this.categories.findById(body.categoryId);
-      if (!category) {
+      nextCategory = await this.categories.findById(body.categoryId);
+      if (!nextCategory) {
         throw DomainError.validation('CATEGORY_NOT_FOUND', 'Категория не найдена');
       }
     }
 
-    const { imageMediaIds, imageUrls, variants, ...fields } = body;
+    const {
+      imageMediaIds,
+      imageUrls,
+      variants,
+      attributes: attributesInput,
+      ...fields
+    } = body;
+
+    // Характеристики: присланные значения заменяют набор целиком и проверяются по словарю
+    // целевой категории. Без них смена категории допустима, только если существующие
+    // значения остаются применимыми (иначе — `422 ATTRIBUTE_VALUE_INVALID`).
+    let attributeRows: ProductAttributeRow[] | undefined;
+    if (attributesInput !== undefined) {
+      const category = nextCategory ?? (await this.categories.findById(current.categoryId));
+      if (!category) {
+        throw DomainError.validation('CATEGORY_NOT_FOUND', 'Категория не найдена');
+      }
+      attributeRows = normalizeProductAttributes(
+        await this.applicableDefinitions(category),
+        attributesInput,
+      );
+    } else if (nextCategory) {
+      await this.assertCategoryChangeAllowed(productId, nextCategory);
+    }
     const hasGalleryChange = imageMediaIds !== undefined || imageUrls !== undefined;
     const images = hasGalleryChange
       ? await this.resolveImages(ownerUserId, { imageMediaIds, imageUrls })
@@ -501,6 +561,7 @@ export class SellerCatalogService {
           ...fields,
           ...(images ? { images } : {}),
           ...(priceFromMinor !== undefined ? { priceFromMinor } : {}),
+          ...(attributeRows !== undefined ? { attributes: attributeRows } : {}),
         },
         tx,
       );
@@ -524,10 +585,10 @@ export class SellerCatalogService {
       }
     }
 
-    return result;
+    return this.withOne(result);
   }
 
-  async publishProduct(ownerUserId: string, productId: string): Promise<ProductWithVariants> {
+  async publishProduct(ownerUserId: string, productId: string): Promise<SellerProductView> {
     const shop = await this.shops.getMyShop(ownerUserId);
     if (shop.status !== 'ACTIVE') {
       throw DomainError.precondition('SHOP_NOT_ACTIVE', 'Бренд ещё не прошёл проверку');
@@ -551,8 +612,11 @@ export class SellerCatalogService {
 
     // Повторная публикация идемпотентна: `publishedAt` не сдвигается.
     if (product.status === 'PUBLISHED' && product.priceFromMinor === priceFromMinor) {
-      return product;
+      return this.withOne(product);
     }
+
+    // Без обязательных характеристик категории товар не публикуется (этап 1.2).
+    await this.assertRequiredAttributes(product.id, product.categoryId);
 
     const published = await this.uow.run(async (tx) => {
       const result = await this.products.publish(
@@ -569,22 +633,28 @@ export class SellerCatalogService {
     });
 
     await this.applySearch(shop.id, productId, true);
-    return published;
+    return this.withOne(published);
   }
 
   /** `PUBLISHED → DRAFT`: товар пропадает из витрины, но остаётся у продавца. */
-  async unpublishProduct(ownerUserId: string, productId: string): Promise<ProductWithVariants> {
-    return this.changeStatus(ownerUserId, productId, 'DRAFT', ['PUBLISHED']);
+  async unpublishProduct(ownerUserId: string, productId: string): Promise<SellerProductView> {
+    return this.withOne(
+      await this.changeStatus(ownerUserId, productId, 'DRAFT', ['PUBLISHED']),
+    );
   }
 
   /** `DRAFT/PUBLISHED → ARCHIVED`: терминальное состояние, выход — только restore. */
-  async archiveProduct(ownerUserId: string, productId: string): Promise<ProductWithVariants> {
-    return this.changeStatus(ownerUserId, productId, 'ARCHIVED', ['DRAFT', 'PUBLISHED']);
+  async archiveProduct(ownerUserId: string, productId: string): Promise<SellerProductView> {
+    return this.withOne(
+      await this.changeStatus(ownerUserId, productId, 'ARCHIVED', ['DRAFT', 'PUBLISHED']),
+    );
   }
 
   /** `ARCHIVED → DRAFT`: вернуть товар в работу, затем можно публиковать. */
-  async restoreProduct(ownerUserId: string, productId: string): Promise<ProductWithVariants> {
-    return this.changeStatus(ownerUserId, productId, 'DRAFT', ['ARCHIVED']);
+  async restoreProduct(ownerUserId: string, productId: string): Promise<SellerProductView> {
+    return this.withOne(
+      await this.changeStatus(ownerUserId, productId, 'DRAFT', ['ARCHIVED']),
+    );
   }
 
   /** Скрытие из витрины без смены статуса; идемпотентно. */
@@ -592,14 +662,14 @@ export class SellerCatalogService {
     ownerUserId: string,
     productId: string,
     isHidden: boolean,
-  ): Promise<ProductWithVariants> {
+  ): Promise<SellerProductView> {
     const shop = await this.shops.getMyShop(ownerUserId);
     const product = await this.products.findByShopAndId(shop.id, productId);
     if (!product) {
       throw DomainError.notFound('PRODUCT_NOT_FOUND', 'Товар не найден');
     }
     if (product.isHidden === isHidden) {
-      return product;
+      return this.withOne(product);
     }
 
     const updated = await this.uow.run(async (tx) => {
@@ -611,7 +681,83 @@ export class SellerCatalogService {
     });
 
     await this.applySearch(shop.id, productId, false);
-    return updated;
+    return this.withOne(updated);
+  }
+
+  /** Применимые определения категории товара: собственные и унаследованные (этап 1.2). */
+  private async applicableDefinitions(
+    category: Category,
+  ): Promise<ScopedAttributeDefinition[]> {
+    const definitions = await this.taxonomy.listDefinitions();
+    return selectApplicableDefinitions(definitions, category);
+  }
+
+  /** Значения характеристик в форме API для списка товаров (один запрос на пачку). */
+  private async withAttributes(
+    products: readonly ProductWithVariants[],
+  ): Promise<SellerProductView[]> {
+    if (products.length === 0) {
+      return [];
+    }
+    const rows = await this.taxonomy.findJoinedRows(products.map((product) => product.id));
+    return products.map((product) => ({
+      ...product,
+      attributes: presentAttributes(rows.get(product.id) ?? []),
+    }));
+  }
+
+  private async withOne(product: ProductWithVariants): Promise<SellerProductView> {
+    const [view] = await this.withAttributes([product]);
+    return view ?? { ...product, attributes: {} };
+  }
+
+  /** Публикация требует заполненных обязательных характеристик категории. */
+  private async assertRequiredAttributes(productId: string, categoryId: string): Promise<void> {
+    const category = await this.categories.findById(categoryId);
+    if (!category) {
+      return;
+    }
+    const definitions = await this.applicableDefinitions(category);
+    if (!definitions.some((definition) => definition.isRequired)) {
+      return;
+    }
+    const rows = await this.taxonomy.findValueRows(productId);
+    const missing = findMissingRequiredAttributes(definitions, rows);
+    if (missing.length > 0) {
+      throw DomainError.validation(
+        'ATTRIBUTE_REQUIRED',
+        'Заполните обязательные характеристики категории',
+        { missing },
+      );
+    }
+  }
+
+  /**
+   * Смена категории без `attributes`: существующие значения должны остаться применимыми,
+   * иначе продавец обязан прислать новый набор (иначе значения «повиснут» без словаря).
+   */
+  private async assertCategoryChangeAllowed(
+    productId: string,
+    category: Category,
+  ): Promise<void> {
+    const rows = await this.taxonomy.findValueRows(productId);
+    if (rows.length === 0) {
+      return;
+    }
+    const definitions = await this.taxonomy.listDefinitions();
+    const applicable = new Set(
+      selectApplicableDefinitions(definitions, category).map((definition) => definition.id),
+    );
+    const stale = rows.find((row) => !applicable.has(row.definitionId));
+    if (!stale) {
+      return;
+    }
+    const code = definitions.find((definition) => definition.id === stale.definitionId)?.code;
+    throw DomainError.validation(
+      'ATTRIBUTE_VALUE_INVALID',
+      'Характеристики не подходят к новой категории — пришлите attributes',
+      { ...(code === undefined ? {} : { code }), reason: 'CATEGORY_CHANGED' },
+    );
   }
 
   private async changeStatus(

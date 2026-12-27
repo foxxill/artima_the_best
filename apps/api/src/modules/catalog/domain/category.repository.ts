@@ -8,15 +8,24 @@ export interface CreateCategoryData {
   readonly path: string;
   readonly depth: number;
   readonly position: number;
+  /** Витринные поля (этап 1.2): по умолчанию раздел виден, текстов нет. */
+  readonly isActive?: boolean;
+  readonly seoTitle?: string | null;
+  readonly seoDescription?: string | null;
+  readonly heroText?: string | null;
 }
 
-/** Новые поля корня при переносе/переименовании/смене порядка. */
+/** Новые поля корня при переносе/переименовании/смене порядка и витринных настройках. */
 export interface UpdateCategoryTreeData {
   readonly name: string;
   readonly parentId: string | null;
   readonly position: number;
   readonly path: string;
   readonly depth: number;
+  readonly isActive?: boolean;
+  readonly seoTitle?: string | null;
+  readonly seoDescription?: string | null;
+  readonly heroText?: string | null;
 }
 
 /** Пересчёт `path`/`depth` потомков в той же транзакции, что и перенос корня. */

@@ -61,7 +61,7 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 
 | Метод | Путь | Примечание |
 |---|---|---|
-| `GET` | `/api/categories` | дерево категорий |
+| `GET` | `/api/categories` | дерево активных категорий; скрытые разделы (`isActive = false`) и их поддерево не отдаются |
 | `GET` | `/api/products` | `category`, `shop`, `tags` (CSV, ≤5, OR), `sort=new\|price_asc\|price_desc`, `minPriceMinor`, `maxPriceMinor`, `inStock`, `cursor`, `limit ≤ 48` |
 | `GET` | `/api/shops/:shopSlug/products/:slug` | карточка; публичная, `OptionalAuthGuard` пишет `VIEW` |
 | `GET` | `/api/products/:productId/similar` | «похожие» по сохранённому вектору, `limit ≤ 24` (6) |
@@ -82,6 +82,23 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 Поиск — top-N по косинусу без пагинации, ответ `{ items, degraded }`. При недоступном AI
 выдача строится по FTS и помечается `degraded: true`. `score` в FTS — `ts_rank_cd`,
 в векторном поиске — косинус; UI его не показывает.
+
+## Таксономия (этап 1.2 программы)
+
+| Метод | Путь | Примечание |
+|---|---|---|
+| `GET` | `/api/taxonomy` | публичная: дерево активных категорий, активные определения характеристик с опциями и счётчиками |
+
+Ответ `{ categories, definitions }`:
+
+- `categories` — дерево как у `GET /api/categories` (скрытые разделы и их поддерево не входят);
+- `definitions[]` — `{ id, categoryId, code, name, help, type, unit, isRequired, isFilterable,
+  includeDescendants, position, options[] }`; активные и только у видимых категорий;
+- `options[]` — `{ slug, value, position, productCount }`; `productCount` — число
+  опубликованных, не скрытых и не снятых модератором товаров с этим значением.
+
+`type`: `SELECT | MULTISELECT | NUMBER | TEXT | BOOL | DIMENSIONS`; `unit` есть только у `NUMBER`
+и `DIMENSIONS`. Словарь наполняется через админку (`ADM-29`), витрина читает его без деплоя.
 
 ## Подборки (ARTIMA SELECTS)
 
@@ -335,6 +352,26 @@ ISO-8601 в будущем и не дальше 90 дней (`422 VALIDATION_ERR
 файлы, `imageUrls` — внешние ссылки), поэтому кабинет бренда всегда присылает оба массива, чтобы
 не потерять привязки.
 
+Характеристики (этап 1.2 программы): `attributes` — объект «код определения → значение».
+Ключи — коды активных определений категории товара (свои и унаследованные по `includeDescendants`;
+ближайшее к товару определение перекрывает предка). Форма значения зависит от типа: `SELECT` —
+slug опции строкой, `MULTISELECT` — массив slug'ов, `NUMBER` — число (в `unit`), `TEXT` — строка
+до 2000 символов, `BOOL` — `true|false`, `DIMENSIONS` — `{ length, width, height }` (положительные
+числа в `unit`). `null` и `[]` очищают значение.
+
+- `POST` принимает `attributes` (по умолчанию `{}`), `PATCH` — полная замена набора: поле не
+  передано — значения не меняются, `{}` — очищаются; ответы seller-товара отдают `attributes`
+  в том же формате;
+- ошибки: неизвестный код — `422 ATTRIBUTE_DEFINITION_NOT_FOUND` (`details.code`), неверная форма
+  или опция не из справочника — `422 ATTRIBUTE_VALUE_INVALID`;
+- черновик можно сохранять неполным: обязательные (`isRequired`) характеристики проверяются при
+  публикации — `422 ATTRIBUTE_REQUIRED` (`details.missing` — коды), в том числе в `bulk`
+  (`failed`) и в отложенной публикации (дата сохраняется, попытка повторится на следующем тике);
+- смена `categoryId` без `attributes` допустима, только если существующие значения применимы к
+  новой категории; иначе `422 ATTRIBUTE_VALUE_INVALID` (`details.code`, `details.reason =
+  CATEGORY_CHANGED`) — пришлите новый набор;
+- `duplicate` копирует значения характеристик исходного товара.
+
 ## Админка (роли команды)
 
 Все маршруты требуют входа и staff-роли: покупатель или продавец без staff-роли получает
@@ -394,14 +431,38 @@ ISO-8601 в будущем и не дальше 90 дней (`422 VALIDATION_ERR
 | Метод | Путь | Роль | Примечание |
 |---|---|---|---|
 | `GET` | `/api/admin/categories` | `ADMIN` | дерево со счётчиком товаров: элемент — `{ id, parentId, slug, name, path, depth, position, productCount, children }`; `productCount` — все товары категории (любой статус) |
-| `POST` | `/api/admin/categories` | `ADMIN` | `{ name, slug?, parentId?, position? }` → `201`; без `slug` он строится из `name` (транслит, 3–120, при занятости суффикс `-2`, `-3`…); явный занятый `slug` — `409 SLUG_TAKEN`; неизвестный родитель — `404 CATEGORY_NOT_FOUND`; `position` по умолчанию — в конец соседей |
-| `PATCH` | `/api/admin/categories/:id` | `ADMIN` | `{ name?, parentId?, position? }`, хотя бы одно поле; `slug` не меняется; `parentId: null` — перенос в корень; перенос в себя или потомка — `409 CATEGORY_CYCLE`; `path` и `depth` всего поддерева пересчитываются одной транзакцией |
+| `POST` | `/api/admin/categories` | `ADMIN` | `{ name, slug?, parentId?, position?, isActive?, seoTitle?, seoDescription?, heroText? }` → `201`; без `slug` он строится из `name` (транслит, 3–120, при занятости суффикс `-2`, `-3`…); явный занятый `slug` — `409 SLUG_TAKEN`; неизвестный родитель — `404 CATEGORY_NOT_FOUND`; `position` по умолчанию — в конец соседей |
+| `PATCH` | `/api/admin/categories/:id` | `ADMIN` | `{ name?, parentId?, position?, isActive?, seoTitle?, seoDescription?, heroText? }`, хотя бы одно поле; `slug` не меняется; `parentId: null` — перенос в корень; перенос в себя или потомка — `409 CATEGORY_CYCLE`; `path` и `depth` всего поддерева пересчитываются одной транзакцией |
 | `DELETE` | `/api/admin/categories/:id` | `ADMIN` | `204`; только пустая категория (нет товаров и подкатегорий), иначе `409 CATEGORY_NOT_EMPTY`; неизвестная — `404 CATEGORY_NOT_FOUND` |
 
 После создания, переименования и переноса `catalog` обновляет снимок категорий
 (`search.SearchCategory`) и `ProductSearchDoc` товаров категории и её поддерева
 (`categoryPath`, `categoryTitle`); после удаления категория убирается из `SearchCategory`.
 Ошибки проекции не отменяют CRUD — проекцию восстанавливает `npm run search:rebuild`.
+`isActive: false` скрывает раздел и его поддерево из публичных `GET /api/categories` и
+`GET /api/taxonomy`; в админ-дереве категория остаётся. Тексты `seoTitle`, `seoDescription`,
+`heroText` — для страницы категории (`PUB-03`, отображение — этап 4.1).
+
+### Атрибуты
+
+Словарь характеристик (этап 1.2 программы, `ADM-29`, только `ADMIN`).
+
+| Метод | Путь | Примечание |
+|---|---|---|
+| `GET` | `/api/admin/attributes?categoryId=` | все определения (включая неактивные) с опциями; `usageCount` — число товаров со значением (у определения и у каждой опции) |
+| `POST` | `/api/admin/attributes` | `{ categoryId, code, name, type, help?, unit?, isRequired?, isFilterable?, includeDescendants?, position?, isActive?, options?: [{ value, slug?, synonyms?, position? }] }` → `201` |
+| `PATCH` | `/api/admin/attributes/:id` | `{ name?, help?, unit?, isRequired?, isFilterable?, includeDescendants?, position?, isActive? }`; `code`, `type`, `categoryId` не меняются |
+| `DELETE` | `/api/admin/attributes/:id` | `204`; есть значения товаров — `409 ATTRIBUTE_IN_USE` (`details.usageCount`) |
+| `POST` | `/api/admin/attributes/:id/options` | `{ value, slug?, synonyms?, position?, isActive? }` → `201` |
+| `PATCH` | `/api/admin/attributes/:id/options/:optionId` | `{ value?, synonyms?, position?, isActive? }`; `slug` не меняется |
+| `DELETE` | `/api/admin/attributes/:id/options/:optionId` | `204`; опция используется — `409 ATTRIBUTE_IN_USE` |
+
+Правила: `code` — латиница/цифры/`-`/`_`, 2–41 символ, уникален в категории
+(`409 ATTRIBUTE_CODE_TAKEN`); `unit` обязателен ровно для `NUMBER`/`DIMENSIONS`; опции — только у
+`SELECT`/`MULTISELECT` (иначе `422 ATTRIBUTE_DEFINITION_INVALID`). Slug опции строится транслитом
+из `value` (`Хлопок` → `hlopok`, при занятости `-2`, `-3`…), явный занятый — `409 SLUG_TAKEN`;
+синонимы хранятся в нижнем регистре. Неизвестное определение/опция — `404
+ATTRIBUTE_DEFINITION_NOT_FOUND` / `ATTRIBUTE_OPTION_NOT_FOUND`.
 
 ## Checkout и заказы
 
@@ -494,6 +555,9 @@ ISO-8601 в будущем и не дальше 90 дней (`422 VALIDATION_ERR
 `SHOP_NOT_FOUND`, `SHOP_NOT_ACTIVE`, `SHOP_ALREADY_EXISTS`, `SLUG_TAKEN`,
 `PRODUCT_NOT_FOUND`, `PRODUCT_SLUG_TAKEN`, `VARIANT_NOT_FOUND`, `VARIANT_CONFLICT`,
 `CATEGORY_NOT_FOUND`, `CATEGORY_CYCLE`, `CATEGORY_NOT_EMPTY`,
+`ATTRIBUTE_REQUIRED`, `ATTRIBUTE_VALUE_INVALID`, `ATTRIBUTE_DEFINITION_INVALID`,
+`ATTRIBUTE_DEFINITION_NOT_FOUND`, `ATTRIBUTE_OPTION_NOT_FOUND`, `ATTRIBUTE_CODE_TAKEN`,
+`ATTRIBUTE_IN_USE`,
 `PROFILE_NOT_FOUND`, `ACCOUNT_NOT_FOUND`, `ADDRESS_NOT_FOUND`, `ADDRESS_LIMIT`,
 `OWN_SHOP_CHECKOUT`, `OWN_SHOP_MODERATION`, `TOO_MANY_IMAGES`,
 `CART_ITEM_NOT_FOUND`, `CART_ITEM_UNAVAILABLE`, `CART_EMPTY`,
@@ -520,6 +584,14 @@ ISO-8601 в будущем и не дальше 90 дней (`422 VALIDATION_ERR
 - `CATEGORY_NOT_FOUND` бывает `404` в фильтре листинга, в теле создания товара и в админке
   категорий; `409 CATEGORY_CYCLE` — перенос категории в себя или своего потомка;
   `409 CATEGORY_NOT_EMPTY` — удаление категории с товарами или подкатегориями;
+- `422 ATTRIBUTE_REQUIRED` — публикация без обязательных характеристик (`details.missing` — коды);
+  `422 ATTRIBUTE_VALUE_INVALID` — форма значения или опция не из справочника (`details.code`,
+  при смене категории ещё `reason: CATEGORY_CHANGED`); `422 ATTRIBUTE_DEFINITION_NOT_FOUND` —
+  неизвестный код в `attributes` товара (`details.code`), `404` — неизвестное определение в
+  админке; `422 ATTRIBUTE_DEFINITION_INVALID` — форма определения (единица измерения, справочник);
+  `409 ATTRIBUTE_CODE_TAKEN` — код уже занят в категории; `409 ATTRIBUTE_IN_USE` — удаление
+  используемых определения или опции (`details.usageCount`); `404 ATTRIBUTE_OPTION_NOT_FOUND` —
+  неизвестное значение справочника;
 - `CHECKOUT_PAYMENT_FAILED` сохранён в `IdempotencyRecord`: повтор с тем же ключом вернёт
   ошибку, а не создаст второй checkout;
 - `403 PURCHASE_REQUIRED` — отзыв без полученного (`COMPLETED`) заказа с этим товаром;

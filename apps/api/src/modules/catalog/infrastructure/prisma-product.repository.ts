@@ -8,6 +8,7 @@ import {
   type ListingCursor,
   type ListingSort,
 } from '../domain/listing-cursor.js';
+import type { ProductAttributeRow } from '../domain/product-attributes.js';
 import type {
   ProductListPage,
   ProductListQuery,
@@ -371,6 +372,10 @@ export class PrismaProductRepository extends ProductRepository {
               isActive: variant.isActive ?? true,
             })),
           },
+          // Значения характеристик пишутся вложенной записью: одна транзакция с товаром.
+          ...(data.attributes && data.attributes.length > 0
+            ? { attributes: { create: data.attributes.map(toProductAttributeValues) } }
+            : {}),
         },
         include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] }, images: { orderBy: { position: 'asc' }, select: { mediaId: true } } },
       });
@@ -410,6 +415,16 @@ export class PrismaProductRepository extends ProductRepository {
         if (data.images.length > 0) {
           await tx.productImage.createMany({
             data: data.images.map((image) => ({ productId, ...toProductImageValues(image) })),
+          });
+        }
+      }
+
+      if (data.attributes) {
+        // Характеристики заменяются целиком: `undefined` — не трогаем, `[]` — очищаем.
+        await tx.productAttribute.deleteMany({ where: { productId } });
+        if (data.attributes.length > 0) {
+          await tx.productAttribute.createMany({
+            data: data.attributes.map((row) => ({ productId, ...toProductAttributeValues(row) })),
           });
         }
       }
@@ -769,6 +784,19 @@ export class PrismaProductRepository extends ProductRepository {
     });
     return row !== null;
   }
+}
+
+function toProductAttributeValues(row: ProductAttributeRow) {
+  return {
+    definitionId: row.definitionId,
+    optionId: row.optionId,
+    valueText: row.valueText,
+    valueNumber: row.valueNumber,
+    valueBool: row.valueBool,
+    valueLength: row.valueLength,
+    valueWidth: row.valueWidth,
+    valueHeight: row.valueHeight,
+  };
 }
 
 function toProductImageValues(image: ProductImageData): {

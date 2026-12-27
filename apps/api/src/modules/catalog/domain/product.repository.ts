@@ -1,4 +1,5 @@
 import type { DbTransaction } from '../../../shared/kernel/persistence/transaction.js';
+import type { ProductAttributeRow } from './product-attributes.js';
 import type {
   ProductListPage,
   ProductListQuery,
@@ -62,6 +63,8 @@ export interface CreateProductData {
   readonly leadTimeDays: number | null;
   readonly priceFromMinor: number;
   readonly variants: readonly CreateVariantData[];
+  /** Значения характеристик (этап 1.2); пишутся в той же транзакции, что и товар. */
+  readonly attributes?: readonly ProductAttributeRow[];
 }
 
 export interface UpdateProductData {
@@ -75,6 +78,8 @@ export interface UpdateProductData {
   readonly leadTimeDays?: number | null;
   /** Пересчитывается сервисом при правке вариантов: минимум по активным. */
   readonly priceFromMinor?: number;
+  /** `undefined` — значения характеристик не меняются; массив заменяет их целиком. */
+  readonly attributes?: readonly ProductAttributeRow[];
 }
 
 /**

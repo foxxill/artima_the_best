@@ -71,6 +71,10 @@ export class AdminCategoryService {
       path: buildCategoryPath(parent, slug),
       depth: categoryDepth(parent),
       position: body.position ?? nextSiblingPosition(categories, parentId),
+      isActive: body.isActive ?? true,
+      seoTitle: body.seoTitle ?? null,
+      seoDescription: body.seoDescription ?? null,
+      heroText: body.heroText ?? null,
     });
 
     await this.syncCategories();
@@ -105,6 +109,11 @@ export class AdminCategoryService {
         position,
         path: rootUpdate.path,
         depth: rootUpdate.depth,
+        isActive: body.isActive ?? existing.isActive,
+        seoTitle: body.seoTitle === undefined ? existing.seoTitle : body.seoTitle,
+        seoDescription:
+          body.seoDescription === undefined ? existing.seoDescription : body.seoDescription,
+        heroText: body.heroText === undefined ? existing.heroText : body.heroText,
       },
       subtreeUpdates,
     );

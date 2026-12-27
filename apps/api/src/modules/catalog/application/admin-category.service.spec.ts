@@ -16,6 +16,10 @@ function category(partial: Partial<Category> & Pick<Category, 'id' | 'slug' | 'n
     path: `/${partial.slug}/`,
     depth: 0,
     position: 0,
+    isActive: true,
+    seoTitle: null,
+    seoDescription: null,
+    heroText: null,
     ...partial,
   };
 }
@@ -116,6 +120,10 @@ describe('AdminCategoryService.create', () => {
       path: '/dom/pledy-2/',
       depth: 1,
       position: 1,
+      isActive: true,
+      seoTitle: null,
+      seoDescription: null,
+      heroText: null,
     });
     expect(created).toMatchObject({ slug: 'pledy-2', path: '/dom/pledy-2/', productCount: 0 });
     expect(projection.applyCategories).toHaveBeenCalledWith([
@@ -171,6 +179,10 @@ describe('AdminCategoryService.update', () => {
         position: 0,
         path: '/dom/pledy/',
         depth: 1,
+        isActive: true,
+        seoTitle: null,
+        seoDescription: null,
+        heroText: null,
       },
       [],
     );
@@ -199,7 +211,17 @@ describe('AdminCategoryService.update', () => {
 
     expect(categories.updateTree).toHaveBeenCalledWith(
       'b',
-      { name: 'Б', parentId: null, position: 0, path: '/b/', depth: 0 },
+      {
+        name: 'Б',
+        parentId: null,
+        position: 0,
+        path: '/b/',
+        depth: 0,
+        isActive: true,
+        seoTitle: null,
+        seoDescription: null,
+        heroText: null,
+      },
       [{ id: 'c', path: '/b/c/', depth: 1 }],
     );
   });

@@ -23,6 +23,10 @@ const category: Category = {
   path: '/dom-i-interer/tekstil/pledy/',
   depth: 2,
   position: 0,
+  isActive: true,
+  seoTitle: null,
+  seoDescription: null,
+  heroText: null,
 };
 
 function shop(id: string, overrides: Partial<Shop> = {}): Shop {

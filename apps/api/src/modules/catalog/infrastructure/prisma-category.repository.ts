@@ -18,6 +18,10 @@ interface CategoryRow {
   path: string;
   depth: number;
   position: number;
+  isActive: boolean;
+  seoTitle: string | null;
+  seoDescription: string | null;
+  heroText: string | null;
 }
 
 const CATEGORY_SELECT = {
@@ -28,6 +32,10 @@ const CATEGORY_SELECT = {
   path: true,
   depth: true,
   position: true,
+  isActive: true,
+  seoTitle: true,
+  seoDescription: true,
+  heroText: true,
 } as const;
 
 @Injectable()
@@ -67,6 +75,10 @@ export class PrismaCategoryRepository extends CategoryRepository {
           path: data.path,
           depth: data.depth,
           position: data.position,
+          isActive: data.isActive ?? true,
+          seoTitle: data.seoTitle ?? null,
+          seoDescription: data.seoDescription ?? null,
+          heroText: data.heroText ?? null,
         },
         select: CATEGORY_SELECT,
       });
@@ -106,6 +118,10 @@ export class PrismaCategoryRepository extends CategoryRepository {
             position: data.position,
             path: data.path,
             depth: data.depth,
+            isActive: data.isActive,
+            seoTitle: data.seoTitle,
+            seoDescription: data.seoDescription,
+            heroText: data.heroText,
           },
           select: CATEGORY_SELECT,
         });
@@ -165,5 +181,9 @@ function toCategory(row: CategoryRow): Category {
     path: row.path,
     depth: row.depth,
     position: row.position,
+    isActive: row.isActive,
+    seoTitle: row.seoTitle,
+    seoDescription: row.seoDescription,
+    heroText: row.heroText,
   };
 }

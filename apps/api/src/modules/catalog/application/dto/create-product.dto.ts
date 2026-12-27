@@ -56,6 +56,13 @@ const variantSchema = z.object({
   leadTimeDays: z.number().int().min(0).max(60).nullable().optional(),
 });
 
+/**
+ * Характеристики товара (этап 1.2): ключ — код определения категории, значение — форма
+ * по типу (`string`, `string[]`, `number`, `boolean`, `{ length, width, height }`).
+ * Семантику проверяет домен (`ProductAttributes`) по словарю категории.
+ */
+const attributesSchema = z.record(z.string().max(60), z.unknown());
+
 export const createProductSchema = z
   .object({
     categoryId: z.uuid(),
@@ -69,6 +76,8 @@ export const createProductSchema = z
     /** Загруженные файлы (`media`): идут в галерее перед внешними ссылками. */
     imageMediaIds: z.array(z.uuid()).max(MAX_PRODUCT_IMAGES).default([]),
     leadTimeDays: z.number().int().min(0).max(60).nullable().optional(),
+    /** Черновик можно сохранить неполным: обязательность проверяется при публикации. */
+    attributes: attributesSchema.optional(),
     variants: z.array(variantSchema).min(1).max(MAX_PRODUCT_VARIANTS),
   })
   .superRefine((value, context) => {
@@ -129,6 +138,8 @@ export const updateProductSchema = z
     imageUrls: z.array(imageUrl).max(MAX_PRODUCT_IMAGES).optional(),
     imageMediaIds: z.array(z.uuid()).max(MAX_PRODUCT_IMAGES).optional(),
     leadTimeDays: z.number().int().min(0).max(60).nullable().optional(),
+    /** Полная замена значений характеристик: `{}` очищает, отсутствие поля — не меняет. */
+    attributes: attributesSchema.optional(),
     /** Полная замена активного набора: отсутствующие варианты деактивируются. */
     variants: z.array(updateVariantSchema).min(1).max(MAX_PRODUCT_VARIANTS).optional(),
   })

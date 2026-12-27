@@ -289,4 +289,43 @@ describe('Этап 4 «Демо v2»: категории в админке', () 
     await admin.delete(`/api/admin/categories/${createdId}`).expect(204);
     expect((await treeNode(createdId))).toBeUndefined();
   });
+
+  it('витринные поля: isActive скрывает ветку в публичном дереве, тексты сохраняются', async () => {
+    const created = await admin
+      .post('/api/admin/categories')
+      .send({
+        name: 'Скрываемая витрина',
+        parentId: childId,
+        isActive: false,
+        heroText: 'Заголовок раздела',
+        seoTitle: 'SEO раздела',
+        seoDescription: 'Описание раздела для поиска',
+      })
+      .expect(201);
+    const id = created.body.id as string;
+    categoryIds.push(id);
+    categorySlugs.push(created.body.slug as string);
+    expect(created.body).toMatchObject({
+      isActive: false,
+      heroText: 'Заголовок раздела',
+      seoTitle: 'SEO раздела',
+      seoDescription: 'Описание раздела для поиска',
+    });
+
+    const hiddenTree = (await request(server).get('/api/categories').expect(200))
+      .body as readonly AdminNode[];
+    expect(findNode(hiddenTree, id)).toBeUndefined();
+
+    const patched = await admin
+      .patch(`/api/admin/categories/${id}`)
+      .send({ isActive: true })
+      .expect(200);
+    expect(patched.body).toMatchObject({ isActive: true, heroText: 'Заголовок раздела' });
+
+    const visibleTree = (await request(server).get('/api/categories').expect(200))
+      .body as readonly AdminNode[];
+    expect(findNode(visibleTree, id)).toBeDefined();
+
+    await admin.delete(`/api/admin/categories/${id}`).expect(204);
+  });
 });
