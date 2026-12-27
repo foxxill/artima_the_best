@@ -54,6 +54,7 @@ function review(overrides: Partial<Review> = {}): Review {
     authorName: 'A.',
     rating: 5,
     text: 'Отличная работа',
+    sellerReply: null,
     createdAt,
     updatedAt: createdAt,
     ...overrides,
@@ -118,6 +119,30 @@ describe('ReviewsBlock', () => {
 
     expect(await screen.findByText(/Отзывов пока нет/)).toBeInTheDocument();
     expect(screen.queryByText(/из 5 ·/)).not.toBeInTheDocument();
+  });
+
+  it('показывает ответ бренда у видимого отзыва', async () => {
+    await guestEligibility();
+    listReviewsMock.mockResolvedValue({
+      items: [
+        review({ sellerReply: { text: 'Спасибо за отзыв!', createdAt, updatedAt: createdAt } }),
+      ],
+      count: 1,
+      average: 5,
+    });
+    renderBlock();
+
+    expect(await screen.findByText('Ответ бренда')).toBeInTheDocument();
+    expect(screen.getByText('Спасибо за отзыв!')).toBeInTheDocument();
+  });
+
+  it('без ответа бренда блок не показывается', async () => {
+    await guestEligibility();
+    listReviewsMock.mockResolvedValue({ items: [review()], count: 1, average: 5 });
+    renderBlock();
+
+    await screen.findByText('Отличная работа');
+    expect(screen.queryByText('Ответ бренда')).not.toBeInTheDocument();
   });
 
   it('покупатель с полученным заказом отправляет отзыв и видит его в списке', async () => {

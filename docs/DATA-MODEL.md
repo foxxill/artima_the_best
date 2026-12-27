@@ -18,7 +18,7 @@
 | `platform` | `PlatformSetting`, `IdempotencyRecord` | настройки без релиза, идемпотентность |
 | `editorial` | `Collection`, `CollectionItem` | редакционные подборки ARTIMA SELECTS и их состав |
 | `community` | `Favorite`, `BrandFollow`, `UserCollection`, `UserCollectionItem` | избранные товары, подписки на бренды и персональные подборки покупателя |
-| `reviews` | `Review`, `ReviewModerationEvent` | отзывы покупателей и история решений модератора |
+| `reviews` | `Review`, `ReviewModerationEvent`, `ReviewReply` | отзывы покупателей, история решений модератора и ответы брендов |
 
 ## Ключевые инварианты
 
@@ -43,6 +43,9 @@
   порядок задаёт `position` (индекс массива при полной замене); каскад по `collectionId`;
   `title` непустой после trim (CHECK `UserCollection_title_chk`); лимиты 30 подборок и
   100 товаров проверяет сервис (`USER_COLLECTION_LIMIT`, `USER_COLLECTION_ITEMS_LIMIT`);
+- `reviews.ReviewReply`: ровно один ответ на отзыв (`@@unique([reviewId])`), удаление отзыва
+  каскадом снимает ответ; текст 2–2000 после trim (CHECK `ReviewReply_text_chk`); ответ
+  хранится и у `HIDDEN`-отзыва, но в публичную выдачу попадает только с `VISIBLE`;
 - переходы статусов — условный `UPDATE` + `OrderStatusHistory`;
 - `ProductEmbedding.embedding` — `vector(1024)`, размерность сверяется с конфигом на старте;
 - `IdempotencyRecord` уникален по `(scope, key)`, TTL 24 часа, «выполняется» — `statusCode = 0`.

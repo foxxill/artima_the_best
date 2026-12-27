@@ -5,9 +5,12 @@ import type {
   AdminReviewListQuery,
   OwnReview,
   OwnReviewListItem,
+  ReplyToReviewInput,
   ReviewEligibility,
   ReviewList,
   ReviewModerationInput,
+  ReviewReply,
+  SellerReviewList,
   UpsertReviewInput,
 } from './types';
 
@@ -72,4 +75,30 @@ export function restoreReview(
       body: JSON.stringify(input),
     },
   );
+}
+
+/** Отзывы бренда в кабинете (этап 8 «Кабинеты v1»): все статусы, keyset-курсор. */
+export function listSellerReviews(
+  query: { readonly cursor?: string; readonly limit?: number } = {},
+): Promise<SellerReviewList> {
+  const params = new URLSearchParams();
+  if (query.cursor) {
+    params.set('cursor', query.cursor);
+  }
+  if (query.limit !== undefined) {
+    params.set('limit', String(query.limit));
+  }
+  const search = params.toString();
+  return apiRequest<SellerReviewList>(`/seller/reviews${search ? `?${search}` : ''}`);
+}
+
+/** Ответ бренда на отзыв: один ответ на отзыв, повторный вызов меняет текст. */
+export function replyToReview(
+  reviewId: string,
+  input: ReplyToReviewInput,
+): Promise<ReviewReply> {
+  return apiRequest<ReviewReply>(`/seller/reviews/${encodeURIComponent(reviewId)}/reply`, {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  });
 }

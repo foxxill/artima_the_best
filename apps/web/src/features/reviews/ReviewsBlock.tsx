@@ -76,6 +76,19 @@ export function ReviewsBlock({ productId }: ReviewsBlockProps) {
                     {review.text}
                   </p>
                 ) : null}
+                {review.sellerReply ? (
+                  <div className="mt-3 rounded-card border border-line bg-white/70 p-3">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+                      Ответ бренда
+                    </p>
+                    <p className="mt-1 whitespace-pre-line text-sm leading-6 text-ink">
+                      {review.sellerReply.text}
+                    </p>
+                    <p className="mt-1 text-[11px] text-muted">
+                      {new Date(review.sellerReply.createdAt).toLocaleDateString('ru-RU')}
+                    </p>
+                  </div>
+                ) : null}
                 {canModerate && moderating === review.id ? (
                   <HideReviewForm review={review} onClose={() => setModerating(null)} />
                 ) : null}

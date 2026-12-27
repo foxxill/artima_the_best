@@ -52,7 +52,7 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 | `cart` | `cart` | корзина в БД, снимки для рендера, пересчёт доступности | `CartService`, типы `CartView`/`CheckoutCart` |
 | `editorial` | `editorial` | редакционные подборки ARTIMA SELECTS: ручной состав, черновик и публикация | `EditorialService`, типы `CollectionSummary`/`CollectionView`/`AdminCollectionView` |
 | `community` | `community` | избранное, подписки и персональные подборки покупателя | `CommunityService`, `UserCollectionService`, `USER_COLLECTION_LIMITS`, типы `FollowsFeed`/`UserCollectionSummary`/`UserCollectionView` |
-| `reviews` | `reviews` | отзывы покупателей: только после получения заказа, скрытие модератором и список для возврата | `ReviewService`, типы `ReviewView`/`ReviewList`/`ReviewEligibility`/`AdminReviewList` |
+| `reviews` | `reviews` | отзывы покупателей: только после получения заказа, скрытие модератором, список для возврата и ответ бренда | `ReviewService`, типы `ReviewView`/`ReviewReplyView`/`ReviewList`/`ReviewEligibility`/`AdminReviewList`/`SellerReviewList` |
 | `orders` | `orders` | checkout по мастерским, заказы, статусы, история, резервы, воркеры срока, админский список и карточка заказов (read-only) | `CheckoutService`, `OrderService`, `AdminOrderService`, порт `PaymentProvider`, типы `OrderDetails`, `AdminOrderSummary` |
 | `payments` | `payments` | **только** fake-провайдер (`@Global()` композиционный корень) | `FakePaymentProvider` |
 | `search` | `search` | read-model `ProductSearchDoc`, эмбеддинги, поиск, «похожие», рекомендации, сигналы | `SearchService`, `SearchProjection`, `RecommendationService`, `EmbeddingQueue`, `EmbeddingWorker` |

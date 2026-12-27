@@ -34,6 +34,7 @@ import { DevPayPage } from '../features/orders/DevPayPage';
 import { OrderPage } from '../features/orders/OrderPage';
 import { SbpPayPage } from '../features/orders/SbpPayPage';
 import { SellerOrdersPage } from '../features/orders/SellerOrdersPage';
+import { SellerReviewsPage } from '../features/seller/SellerReviewsPage';
 import { ProductPage } from '../features/product/ProductPage';
 import { SellerPage } from '../features/seller/SellerPage';
 import { CollectionPage } from '../features/selects/CollectionPage';
@@ -111,6 +112,14 @@ function AppRoutes() {
           element={
             <RequireAuth>
               <SellerOrdersPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="seller/reviews"
+          element={
+            <RequireAuth>
+              <SellerReviewsPage />
             </RequireAuth>
           }
         />

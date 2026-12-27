@@ -9,10 +9,16 @@ import { PrismaReviewRepository } from './infrastructure/prisma-review.repositor
 import { AdminReviewsController } from './presentation/admin-reviews.controller.js';
 import { MeReviewsController } from './presentation/me-reviews.controller.js';
 import { ReviewsController } from './presentation/reviews.controller.js';
+import { SellerReviewsController } from './presentation/seller-reviews.controller.js';
 
 @Module({
   imports: [CatalogModule, OrdersModule, ShopsModule, UsersModule],
-  controllers: [ReviewsController, AdminReviewsController, MeReviewsController],
+  controllers: [
+    ReviewsController,
+    AdminReviewsController,
+    MeReviewsController,
+    SellerReviewsController,
+  ],
   providers: [
     ReviewService,
     PrismaReviewRepository,

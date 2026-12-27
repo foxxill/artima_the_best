@@ -1,10 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import { encodeModerationCursor } from '../domain/moderation-cursor.js';
+import { encodeSellerReviewCursor } from '../domain/seller-review-cursor.js';
 import type {
   ReviewModerationEventRecord,
   ReviewRecord,
+  ReviewReplyRecord,
   ReviewStatus,
+  ReviewWithReply,
   UpsertReviewData,
 } from '../domain/review.entity.js';
 import {
@@ -12,6 +15,9 @@ import {
   type ModerationReviewPage,
   type ModerationReviewQuery,
   type ReviewModerationData,
+  type SellerReviewPage,
+  type SellerReviewQuery,
+  type UpsertReviewReplyData,
 } from '../domain/review.repository.js';
 
 interface ReviewRow {
@@ -44,12 +50,72 @@ export class PrismaReviewRepository extends ReviewRepository {
     super();
   }
 
-  async listVisibleByProduct(productId: string): Promise<ReviewRecord[]> {
+  async listVisibleWithReplies(productId: string): Promise<ReviewWithReply[]> {
     const rows = await this.prisma.review.findMany({
       where: { productId, status: 'VISIBLE' },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      include: { reply: true },
     });
-    return rows.map(toReview);
+    return rows.map((row) => ({
+      review: toReview(row),
+      reply: row.reply ? toReply(row.reply) : null,
+    }));
+  }
+
+  async listByShop(query: SellerReviewQuery): Promise<SellerReviewPage> {
+    const { cursor } = query;
+    const rows = await this.prisma.review.findMany({
+      where: {
+        shopId: query.shopId,
+        // Keyset по паре `(createdAt, id)`: отзывы с одинаковым временем не теряются.
+        ...(cursor
+          ? {
+              OR: [
+                { createdAt: { lt: cursor.createdAt } },
+                { createdAt: cursor.createdAt, id: { lt: cursor.id } },
+              ],
+            }
+          : {}),
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: query.limit + 1,
+      include: { reply: true },
+    });
+
+    const page = rows.slice(0, query.limit);
+    const last = page.at(-1);
+    const hasMore = rows.length > query.limit;
+
+    return {
+      rows: page.map((row) => ({
+        review: toReview(row),
+        reply: row.reply ? toReply(row.reply) : null,
+      })),
+      nextCursor:
+        hasMore && last
+          ? encodeSellerReviewCursor({ createdAt: last.createdAt, id: last.id })
+          : null,
+    };
+  }
+
+  findReplyByReview(reviewId: string): Promise<ReviewReplyRecord | null> {
+    return this.prisma.reviewReply
+      .findUnique({ where: { reviewId } })
+      .then((row) => (row ? toReply(row) : null));
+  }
+
+  async upsertReply(data: UpsertReviewReplyData): Promise<ReviewReplyRecord> {
+    const row = await this.prisma.reviewReply.upsert({
+      where: { reviewId: data.reviewId },
+      create: {
+        reviewId: data.reviewId,
+        shopId: data.shopId,
+        authorUserId: data.authorUserId,
+        text: data.text,
+      },
+      update: { text: data.text, authorUserId: data.authorUserId },
+    });
+    return toReply(row);
   }
 
   async listByAuthor(authorUserId: string, limit: number): Promise<ReviewRecord[]> {
@@ -180,6 +246,26 @@ function toModerationEvent(row: ModerationEventRow): ReviewModerationEventRecord
     publicMessage: row.publicMessage,
     actorUserId: row.actorUserId,
     createdAt: row.createdAt,
+  };
+}
+
+function toReply(row: {
+  id: string;
+  reviewId: string;
+  shopId: string;
+  authorUserId: string;
+  text: string;
+  createdAt: Date;
+  updatedAt: Date;
+}): ReviewReplyRecord {
+  return {
+    id: row.id,
+    reviewId: row.reviewId,
+    shopId: row.shopId,
+    authorUserId: row.authorUserId,
+    text: row.text,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
   };
 }
 

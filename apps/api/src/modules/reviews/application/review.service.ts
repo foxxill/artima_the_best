@@ -5,19 +5,30 @@ import { OrderService } from '../../orders/index.js';
 import { ShopsService } from '../../shops/index.js';
 import { UsersService } from '../../users/index.js';
 import { decodeModerationCursor } from '../domain/moderation-cursor.js';
+import { decodeSellerReviewCursor } from '../domain/seller-review-cursor.js';
 import {
   assertReviewModerationNotes,
   toAuthorName,
   type ReviewAction,
   type ReviewRecord,
+  type ReviewReplyRecord,
   type ReviewStatus,
 } from '../domain/review.entity.js';
 import { ReviewRepository } from '../domain/review.repository.js';
 import type {
   AdminReviewListQueryBody,
+  ReplyToReviewBody,
   ReviewModerationBody,
+  SellerReviewListQueryBody,
   UpsertReviewBody,
 } from './dto/review.dto.js';
+
+/** Ответ бренда в публичной выдаче и кабинете: текст и даты. */
+export interface ReviewReplyView {
+  readonly text: string;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+}
 
 /** Публичный отзыв: без автора-аккаунта, заказа и служебных полей. */
 export interface ReviewView {
@@ -25,13 +36,34 @@ export interface ReviewView {
   readonly authorName: string;
   readonly rating: number;
   readonly text: string | null;
+  readonly sellerReply: ReviewReplyView | null;
   readonly createdAt: Date;
   readonly updatedAt: Date;
 }
 
 /** Свой отзыв: дополнительно статус, чтобы автор видел, что отзыв скрыт. */
-export interface OwnReviewView extends ReviewView {
+export interface OwnReviewView extends Omit<ReviewView, 'sellerReply'> {
   readonly status: ReviewStatus;
+}
+
+/** Страница отзывов бренда: статус виден владельцу, ответ — если он уже есть. */
+export interface SellerReviewListItem {
+  readonly id: string;
+  readonly productId: string;
+  readonly productTitle: string | null;
+  readonly rating: number;
+  readonly text: string | null;
+  readonly status: ReviewStatus;
+  readonly authorName: string;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+  readonly reply: ReviewReplyView | null;
+}
+
+/** Страница отзывов бренда: keyset-курсор по `createdAt DESC, id DESC`. */
+export interface SellerReviewList {
+  readonly items: readonly SellerReviewListItem[];
+  readonly nextCursor: string | null;
 }
 
 /** Ответ публичного списка отзывов: средняя оценка только по видимым. */
@@ -123,13 +155,13 @@ export class ReviewService {
 
   async list(productId: string): Promise<ReviewList> {
     await this.requireVisibleProduct(productId);
-    const rows = await this.reviews.listVisibleByProduct(productId);
-    const items = rows.map(toReviewView);
+    const rows = await this.reviews.listVisibleWithReplies(productId);
+    const items = rows.map(({ review, reply }) => toReviewView(review, reply));
     const count = items.length;
     const average =
       count === 0
         ? null
-        : Math.round((rows.reduce((sum, row) => sum + row.rating, 0) / count) * 10) / 10;
+        : Math.round((rows.reduce((sum, row) => sum + row.review.rating, 0) / count) * 10) / 10;
     return { items, count, average };
   }
 
@@ -290,6 +322,74 @@ export class ReviewService {
     });
   }
 
+  /**
+   * Список отзывов бренда (этап 8 «Кабинеты v1»): все статусы, чтобы владелец видел
+   * и скрытые модератором. Названия товаров — через публичный порт `catalog`, поэтому
+   * скрытый товар даёт `productTitle: null`.
+   */
+  async listForSeller(
+    ownerUserId: string,
+    query: SellerReviewListQueryBody,
+  ): Promise<SellerReviewList> {
+    const shop = await this.requireOwnShop(ownerUserId);
+    const cursor = query.cursor ? decodeSellerReviewCursor(query.cursor) : undefined;
+    if (query.cursor && !cursor) {
+      throw DomainError.validation('INVALID_CURSOR', 'Некорректный курсор страницы');
+    }
+
+    const page = await this.reviews.listByShop({
+      shopId: shop.id,
+      ...(cursor ? { cursor } : {}),
+      limit: query.limit,
+    });
+    if (page.rows.length === 0) {
+      return { items: [], nextCursor: page.nextCursor };
+    }
+
+    const productIds = [...new Set(page.rows.map((row) => row.review.productId))];
+    const products = await this.catalog.getListItemsByIds(productIds);
+    const titleById = new Map(products.map((product) => [product.id, product.title]));
+
+    const items = page.rows.map(({ review, reply }): SellerReviewListItem => ({
+      id: review.id,
+      productId: review.productId,
+      productTitle: titleById.get(review.productId) ?? null,
+      rating: review.rating,
+      text: review.text,
+      status: review.status,
+      authorName: review.authorName,
+      createdAt: review.createdAt,
+      updatedAt: review.updatedAt,
+      reply: reply ? toReplyView(reply) : null,
+    }));
+
+    return { items, nextCursor: page.nextCursor };
+  }
+
+  /**
+   * Ответ бренда на свой отзыв: чужой отзыв неотличим от несуществующего (`404`).
+   * Ответ разрешён и на скрытый отзыв — публично он появится вместе с ним.
+   */
+  async reply(
+    ownerUserId: string,
+    reviewId: string,
+    body: ReplyToReviewBody,
+  ): Promise<ReviewReplyView> {
+    const shop = await this.requireOwnShop(ownerUserId);
+    const review = await this.reviews.findById(reviewId);
+    if (!review || review.shopId !== shop.id) {
+      throw DomainError.notFound('REVIEW_NOT_FOUND', 'Отзыв не найден');
+    }
+
+    const saved = await this.reviews.upsertReply({
+      reviewId,
+      shopId: shop.id,
+      authorUserId: ownerUserId,
+      text: body.text.trim(),
+    });
+    return toReplyView(saved);
+  }
+
   private async moderate(
     adminUserId: string,
     reviewId: string,
@@ -321,6 +421,11 @@ export class ReviewService {
     return updated;
   }
 
+  /** Мастерская текущего владельца: без неё кабинет бренда недоступен (`404 SHOP_NOT_FOUND`). */
+  private requireOwnShop(ownerUserId: string) {
+    return this.shops.getMyShop(ownerUserId);
+  }
+
   /** Скрытый или снятый товар отзывов не показывает — `404 PRODUCT_NOT_FOUND`. */
   private async requireVisibleProduct(productId: string): Promise<void> {
     const visible = await this.catalog.getListItemsByIds([productId]);
@@ -330,17 +435,31 @@ export class ReviewService {
   }
 }
 
-function toReviewView(row: ReviewRecord): ReviewView {
+function toReviewView(row: ReviewRecord, reply: ReviewReplyRecord | null): ReviewView {
   return {
     id: row.id,
     authorName: row.authorName,
     rating: row.rating,
     text: row.text,
+    sellerReply: reply ? toReplyView(reply) : null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
 }
 
+function toReplyView(row: ReviewReplyRecord): ReviewReplyView {
+  return { text: row.text, createdAt: row.createdAt, updatedAt: row.updatedAt };
+}
+
 function toOwnReviewView(row: ReviewRecord): OwnReviewView {
-  return { ...toReviewView(row), status: row.status };
+  // Ответа бренда в «Моих отзывах» нет: публичный контракт этапа 8 его не включает.
+  return {
+    id: row.id,
+    authorName: row.authorName,
+    rating: row.rating,
+    text: row.text,
+    status: row.status,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
 }

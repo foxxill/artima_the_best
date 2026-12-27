@@ -3,7 +3,10 @@ import type {
   ModerationReviewRecord,
   ReviewAction,
   ReviewRecord,
+  ReviewReplyRecord,
   ReviewStatus,
+  ReviewWithReply,
+  SellerReviewCursor,
   UpsertReviewData,
 } from './review.entity.js';
 
@@ -13,6 +16,27 @@ export interface ReviewModerationData {
   readonly actorUserId: string;
   readonly internalReason: string;
   readonly publicMessage: string | null;
+}
+
+/** Данные ответа бренда: один ответ на отзыв, повторный `PUT` обновляет текст. */
+export interface UpsertReviewReplyData {
+  readonly reviewId: string;
+  readonly shopId: string;
+  readonly authorUserId: string;
+  readonly text: string;
+}
+
+/** Параметры списка отзывов бренда: keyset-курсор и размер страницы. */
+export interface SellerReviewQuery {
+  readonly shopId: string;
+  readonly cursor?: SellerReviewCursor;
+  readonly limit: number;
+}
+
+/** Страница отзывов бренда: строки с ответом и курсор следующей страницы. */
+export interface SellerReviewPage {
+  readonly rows: readonly ReviewWithReply[];
+  readonly nextCursor: string | null;
 }
 
 /** Параметры списка модерации: фильтр статуса, keyset-курсор и размер страницы. */
@@ -29,8 +53,11 @@ export interface ModerationReviewPage {
 }
 
 export abstract class ReviewRepository {
-  /** Видимые отзывы товара: сначала новые. */
-  abstract listVisibleByProduct(productId: string): Promise<ReviewRecord[]>;
+  /**
+   * Видимые отзывы товара вместе с ответом бренда: сначала новые (этап 8
+   * «Кабинеты v1» — ответ показывается только у видимого отзыва).
+   */
+  abstract listVisibleWithReplies(productId: string): Promise<ReviewWithReply[]>;
 
   /**
    * Отзывы покупателя (этап 1 «Кабинеты v1»): все статусы, включая `HIDDEN`,
@@ -63,4 +90,12 @@ export abstract class ReviewRepository {
     status: ReviewStatus,
     data: ReviewModerationData,
   ): Promise<ReviewRecord | null>;
+
+  /** Отзывы бренда (этап 8 «Кабинеты v1»): все статусы, порядок `createdAt DESC, id DESC`. */
+  abstract listByShop(query: SellerReviewQuery): Promise<SellerReviewPage>;
+
+  abstract findReplyByReview(reviewId: string): Promise<ReviewReplyRecord | null>;
+
+  /** Создаёт или обновляет единственный ответ на отзыв (`@@unique([reviewId])`). */
+  abstract upsertReply(data: UpsertReviewReplyData): Promise<ReviewReplyRecord>;
 }

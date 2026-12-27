@@ -31,3 +31,21 @@ export const reviewModerationSchema = z.object({
 });
 
 export type ReviewModerationBody = z.infer<typeof reviewModerationSchema>;
+
+/**
+ * Ответ бренда на отзыв (этап 8 «Кабинеты v1»): текст 2–2000 после trim.
+ * Минимум проверяем здесь, чтобы пробельное сообщение не дошло до БД.
+ */
+export const replyToReviewSchema = z.object({
+  text: z.string().trim().min(2, 'Ответ: от 2 до 2000 символов').max(2000, 'Ответ не длиннее 2000 символов'),
+});
+
+export type ReplyToReviewBody = z.infer<typeof replyToReviewSchema>;
+
+/** Список отзывов бренда: курсор keyset-пагинации проверяет сервис (`422 INVALID_CURSOR`). */
+export const sellerReviewListQuerySchema = z.object({
+  cursor: z.string().trim().min(1).max(200).optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+
+export type SellerReviewListQueryBody = z.infer<typeof sellerReviewListQuerySchema>;

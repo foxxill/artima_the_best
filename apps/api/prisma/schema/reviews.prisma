@@ -23,9 +23,28 @@ model Review {
   updatedAt    DateTime     @updatedAt
 
   events ReviewModerationEvent[]
+  reply  ReviewReply?
 
   @@unique([authorUserId, productId])
   @@index([productId, status, createdAt])
+  @@schema("reviews")
+}
+
+/// Ответ бренда на отзыв (этап 8 «Кабинеты v1»): один ответ на отзыв, повторный `PUT`
+/// обновляет текст. `shopId`/`authorUserId` — id без FK на чужие модули (MVP §4).
+/// Ответ разрешён и на скрытый отзыв, но публично показывается только с `VISIBLE`.
+model ReviewReply {
+  id           String   @id @default(uuid(7))
+  reviewId     String   @unique
+  shopId       String
+  authorUserId String
+  text         String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  review Review @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+
+  @@index([shopId, createdAt])
   @@schema("reviews")
 }
 

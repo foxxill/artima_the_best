@@ -49,6 +49,29 @@ export interface ModerationReviewRecord {
   readonly lastEvent: ReviewModerationEventRecord | null;
 }
 
+/** Ответ бренда на отзыв (этап 8 «Кабинеты v1»): один на отзыв. */
+export interface ReviewReplyRecord {
+  readonly id: string;
+  readonly reviewId: string;
+  readonly shopId: string;
+  readonly authorUserId: string;
+  readonly text: string;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+}
+
+/** Отзыв вместе с ответом бренда: публичная выдача и кабинет бренда. */
+export interface ReviewWithReply {
+  readonly review: ReviewRecord;
+  readonly reply: ReviewReplyRecord | null;
+}
+
+/** Ключ keyset-курсора списка бренда: порядок `createdAt DESC, id DESC`. */
+export interface SellerReviewCursor {
+  readonly createdAt: Date;
+  readonly id: string;
+}
+
 /** Ключ keyset-курсора списка модерации: порядок `updatedAt DESC, id DESC`. */
 export interface ModerationCursor {
   readonly updatedAt: Date;

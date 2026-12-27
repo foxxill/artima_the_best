@@ -164,12 +164,16 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 | `POST` | `/api/admin/reviews/:id/hide` | `ADMIN`, `MODERATOR`; `{ internalReason, publicMessage? }`; причина обязательна (`422 MODERATION_REASON_REQUIRED`), неизвестный отзыв — `404 REVIEW_NOT_FOUND` |
 | `POST` | `/api/admin/reviews/:id/restore` | `ADMIN`, `MODERATOR`; те же поля, возвращает отзыв в `VISIBLE` |
 | `GET` | `/api/admin/reviews?status=&cursor=&limit=` | `ADMIN`, `MODERATOR`; список для модерации, по умолчанию `status=HIDDEN`; `limit` до 50 (по умолчанию 20); ответ `{ items, nextCursor }` |
+| `GET` | `/api/seller/reviews?cursor=&limit=` | `SELLER`; отзывы своей мастерской (этап 8 «Кабинеты v1»): все статусы, порядок `createdAt DESC, id DESC`, `limit` до 50 (по умолчанию 20); элемент — `{ id, productId, productTitle, rating, text, status, authorName, createdAt, updatedAt, reply }`, где `reply` — `{ text, createdAt, updatedAt }` или `null`; нет мастерской — `404 SHOP_NOT_FOUND`, мусорный курсор — `422 INVALID_CURSOR` |
+| `PUT` | `/api/seller/reviews/:id/reply` | `SELLER`; `{ text: 2..2000 }`; один ответ на отзыв, повтор меняет текст; чужой отзыв — `404 REVIEW_NOT_FOUND`; ответ разрешён и на `HIDDEN`-отзыв |
 
-Публичный отзыв — `{ id, authorName, rating, text, createdAt, updatedAt }`: без `authorUserId`,
-`orderId` и `shopId`; `authorName` — первая буква имени заглавной и точка (`A.`). Скрытый
-отзыв не входит в `items`, `count` и `average`; правка автором статус не меняет. Скрытый
-товар отвечает `404 PRODUCT_NOT_FOUND` на все маршруты отзывов. Повторный `hide`/`restore`
-пишет новое событие модерации и не является ошибкой.
+Публичный отзыв — `{ id, authorName, rating, text, sellerReply, createdAt, updatedAt }`: без
+`authorUserId`, `orderId` и `shopId`; `authorName` — первая буква имени заглавной и точка (`A.`).
+`sellerReply` — `{ text, createdAt, updatedAt }` или `null`: ответ бренда есть только у видимого
+отзыва, вместе со скрытием отзыва пропадает из выдачи. Скрытый отзыв не входит в `items`,
+`count` и `average`; правка автором статус не меняет. Скрытый товар отвечает
+`404 PRODUCT_NOT_FOUND` на все маршруты отзывов. Повторный `hide`/`restore` пишет новое событие
+модерации и не является ошибкой.
 
 Элемент списка модерации (`GET /api/admin/reviews`) — `{ id, productId, productTitle, shopId,
 shopName, authorName, rating, text, status, createdAt, updatedAt, lastEvent }`, где `lastEvent`
@@ -424,6 +428,9 @@ portfolioUrls, productionDescription, returnPolicy, rightsConfirmed: true }`; И
 - `404 USER_COLLECTION_NOT_FOUND` — чужая или несуществующая персональная подборка;
   `409 USER_COLLECTION_LIMIT` — 31-я подборка (`details.limit = 30`);
   `409 USER_COLLECTION_ITEMS_LIMIT` — добавление товара в полную подборку (`details.limit = 100`);
+- `404 REVIEW_NOT_FOUND` — чужой или несуществующий отзыв в кабинете бренда (ответ на отзыв
+  другой мастерской неотличим от отсутствующего); `404 SHOP_NOT_FOUND` — у продавца нет
+  мастерской;
 - `409 EMAIL_TAKEN` — занятый email при регистрации; `401 INVALID_CREDENTIALS` — неверная
   пара email/пароль; `403 OWN_SHOP_CHECKOUT` — попытка купить у своей мастерской;
   `422 TOO_MANY_IMAGES` — больше 10 фото; `404 PAYMENT_NOT_FOUND` — платёж не найден;

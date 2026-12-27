@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
 import type { CatalogService, ProductListItem } from '../../catalog/index.js';
 import type { OrderService } from '../../orders/index.js';
 import type { Shop, ShopsService } from '../../shops/index.js';
@@ -37,7 +38,7 @@ interface Stubs {
 
 function build(stubs: Stubs = {}) {
   const reviews = {
-    listVisibleByProduct: vi.fn(async () => [review()]),
+    listVisibleWithReplies: vi.fn(async () => [{ review: review(), reply: null }]),
     listByAuthor: vi.fn(async () => [] as ReviewRecord[]),
     listForModeration: vi.fn(async () => ({ rows: [], nextCursor: null })),
     findByAuthorAndProduct: vi.fn(async () => null),
@@ -48,6 +49,14 @@ function build(stubs: Stubs = {}) {
     setStatus: vi.fn(async (_id: string, status: 'VISIBLE' | 'HIDDEN') =>
       review({ status }),
     ),
+    listByShop: vi.fn(async () => ({ rows: [], nextCursor: null })),
+    findReplyByReview: vi.fn(async () => null),
+    upsertReply: vi.fn(async (data: Parameters<ReviewRepository['upsertReply']>[0]) => ({
+      id: 'rep1',
+      ...data,
+      createdAt: NOW,
+      updatedAt: NOW,
+    })),
     ...stubs.reviews,
   };
   const catalog = {
@@ -68,6 +77,7 @@ function build(stubs: Stubs = {}) {
     getShopsByIds: vi.fn(async (ids: readonly string[]) =>
       ids.map((id) => ({ id, name: `Бренд ${id}` })),
     ),
+    getMyShop: vi.fn(async () => ({ id: 'shop-1', name: 'Бренд', slug: 'brand' })),
     ...stubs.shops,
   };
 
@@ -94,10 +104,10 @@ describe('ReviewService.list', () => {
   it('считает среднюю оценку по видимым отзывам и отдаёт их без служебных полей', async () => {
     const { service, catalog } = build({
       reviews: {
-        listVisibleByProduct: vi.fn(async () => [
-          review({ id: 'r1', rating: 5 }),
-          review({ id: 'r2', rating: 4 }),
-          review({ id: 'r3', rating: 4 }),
+        listVisibleWithReplies: vi.fn(async () => [
+          { review: review({ id: 'r1', rating: 5 }), reply: null },
+          { review: review({ id: 'r2', rating: 4 }), reply: null },
+          { review: review({ id: 'r3', rating: 4 }), reply: null },
         ]),
       },
     });
@@ -112,6 +122,7 @@ describe('ReviewService.list', () => {
       authorName: 'A.',
       rating: 5,
       text: 'Отличная вещь',
+      sellerReply: null,
       createdAt: NOW,
       updatedAt: NOW,
     });
@@ -120,7 +131,7 @@ describe('ReviewService.list', () => {
   });
 
   it('без отзывов отдаёт пустой список и `average: null`', async () => {
-    const { service } = build({ reviews: { listVisibleByProduct: vi.fn(async () => []) } });
+    const { service } = build({ reviews: { listVisibleWithReplies: vi.fn(async () => []) } });
 
     expect(await service.list('p1')).toEqual({ items: [], count: 0, average: null });
   });
@@ -134,7 +145,32 @@ describe('ReviewService.list', () => {
       code: 'PRODUCT_NOT_FOUND',
       httpStatus: 404,
     });
-    expect(reviews.listVisibleByProduct).not.toHaveBeenCalled();
+    expect(reviews.listVisibleWithReplies).not.toHaveBeenCalled();
+  });
+
+  it('ответ бренда приходит вместе с видимым отзывом (этап 8)', async () => {
+    const reply = {
+      id: 'rep1',
+      reviewId: 'r1',
+      shopId: 'shop-1',
+      authorUserId: 'owner-1',
+      text: 'Спасибо за отзыв!',
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
+    const { service } = build({
+      reviews: {
+        listVisibleWithReplies: vi.fn(async () => [{ review: review(), reply }]),
+      },
+    });
+
+    const list = await service.list('p1');
+
+    expect(list.items[0]?.sellerReply).toEqual({
+      text: 'Спасибо за отзыв!',
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
   });
 });
 
@@ -477,3 +513,115 @@ describe('ReviewService.listMine', () => {
     expect(shops.getShopsByIds).not.toHaveBeenCalled();
   });
 });
+
+describe('ReviewService.reply', () => {
+  it('создаёт ответ от имени владельца мастерской', async () => {
+    const { service, reviews } = build();
+
+    const reply = await service.reply('owner-1', 'r1', { text: '  Спасибо за отзыв!  ' });
+
+    expect(reviews.upsertReply).toHaveBeenCalledWith({
+      reviewId: 'r1',
+      shopId: 'shop-1',
+      authorUserId: 'owner-1',
+      text: 'Спасибо за отзыв!',
+    });
+    expect(reply).toEqual({ text: 'Спасибо за отзыв!', createdAt: NOW, updatedAt: NOW });
+  });
+
+  it('чужой отзыв — 404 REVIEW_NOT_FOUND без записи', async () => {
+    const { service, reviews } = build({ reviews: { findById: vi.fn(async () => null) } });
+
+    await expect(service.reply('owner-1', 'alien', { text: 'Ответ' })).rejects.toMatchObject({
+      code: 'REVIEW_NOT_FOUND',
+      httpStatus: 404,
+    });
+    expect(reviews.upsertReply).not.toHaveBeenCalled();
+  });
+
+  it('без мастерской — 404 SHOP_NOT_FOUND', async () => {
+    const { service } = build({
+      shops: {
+        getMyShop: vi.fn(async () => {
+          throw DomainError.notFound('SHOP_NOT_FOUND', 'Бренд не создан');
+        }),
+      },
+    });
+
+    await expect(service.reply('owner-1', 'r1', { text: 'Ответ' })).rejects.toMatchObject({
+      code: 'SHOP_NOT_FOUND',
+      httpStatus: 404,
+    });
+  });
+
+  it('отвечать можно и на скрытый модератором отзыв', async () => {
+    const { service, reviews } = build({
+      reviews: { findById: vi.fn(async () => review({ status: 'HIDDEN' })) },
+    });
+
+    await service.reply('owner-1', 'r1', { text: 'Верните, пожалуйста' });
+
+    expect(reviews.upsertReply).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ReviewService.listForSeller', () => {
+  it('отдаёт отзывы бренда с ответом и названием товара', async () => {
+    const { service, reviews, catalog } = build({
+      reviews: {
+        listByShop: vi.fn(async () => ({
+          rows: [
+            {
+              review: review({ id: 'r1', status: 'VISIBLE' }),
+              reply: {
+                id: 'rep1',
+                reviewId: 'r1',
+                shopId: 'shop-1',
+                authorUserId: 'owner-1',
+                text: 'Спасибо!',
+                createdAt: NOW,
+                updatedAt: NOW,
+              },
+            },
+            { review: review({ id: 'r2', rating: 3, status: 'HIDDEN' }), reply: null },
+          ],
+          nextCursor: 'cursor-2',
+        })),
+      },
+    });
+
+    const page = await service.listForSeller('owner-1', { limit: 20 });
+
+    expect(reviews.listByShop).toHaveBeenCalledWith({ shopId: 'shop-1', limit: 20 });
+    expect(catalog.getListItemsByIds).toHaveBeenCalledWith(['p1']);
+    expect(page.items).toHaveLength(2);
+    expect(page.items[0]).toMatchObject({
+      id: 'r1',
+      productTitle: 'Товар p1',
+      status: 'VISIBLE',
+      reply: { text: 'Спасибо!', createdAt: NOW, updatedAt: NOW },
+    });
+    expect(page.items[1]).toMatchObject({ id: 'r2', status: 'HIDDEN', reply: null });
+    expect(page.nextCursor).toBe('cursor-2');
+  });
+
+  it('мусорный курсор — 422 INVALID_CURSOR без чтения отзывов', async () => {
+    const { service, reviews } = build();
+
+    await expect(
+      service.listForSeller('owner-1', { cursor: 'not-a-cursor', limit: 20 }),
+    ).rejects.toMatchObject({ code: 'INVALID_CURSOR', httpStatus: 422 });
+    expect(reviews.listByShop).not.toHaveBeenCalled();
+  });
+
+  it('пустая страница не ходит в catalog', async () => {
+    const { service, catalog } = build();
+
+    expect(await service.listForSeller('owner-1', { limit: 20 })).toEqual({
+      items: [],
+      nextCursor: null,
+    });
+    expect(catalog.getListItemsByIds).not.toHaveBeenCalled();
+  });
+});
+

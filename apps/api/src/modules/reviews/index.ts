@@ -9,11 +9,16 @@ export type {
   OwnReviewView,
   ReviewEligibility,
   ReviewList,
+  ReviewReplyView,
   ReviewView,
+  SellerReviewList,
+  SellerReviewListItem,
 } from './application/review.service.js';
 export type {
   AdminReviewListQueryBody,
+  ReplyToReviewBody,
   ReviewModerationBody,
+  SellerReviewListQueryBody,
   UpsertReviewBody,
 } from './application/dto/review.dto.js';
 export type {
@@ -22,6 +27,9 @@ export type {
   ReviewAction,
   ReviewModerationEventRecord,
   ReviewRecord,
+  ReviewReplyRecord,
   ReviewStatus,
+  ReviewWithReply,
+  SellerReviewCursor,
   UpsertReviewData,
 } from './domain/review.entity.js';

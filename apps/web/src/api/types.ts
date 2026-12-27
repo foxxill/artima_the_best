@@ -523,11 +523,20 @@ export interface FollowsView {
 export type ReviewStatus = 'VISIBLE' | 'HIDDEN';
 
 /** Публичный отзыв товара: без автора-аккаунта и заказа (этап 9 «Демо v1»). */
+/** Ответ бренда на отзыв (этап 8 «Кабинеты v1»). */
+export interface ReviewReply {
+  readonly text: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
 export interface Review {
   readonly id: string;
   readonly authorName: string;
   readonly rating: number;
   readonly text: string | null;
+  /** Ответ бренда: только у видимых отзывов, у гостя тоже есть. */
+  readonly sellerReply: ReviewReply | null;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -546,6 +555,29 @@ export interface ReviewList {
 export interface ReviewEligibility {
   readonly canReview: boolean;
   readonly review: OwnReview | null;
+}
+
+/** Отзыв в кабинете бренда (этап 8): статус и уже опубликованный ответ. */
+export interface SellerReview {
+  readonly id: string;
+  readonly productId: string;
+  readonly productTitle: string | null;
+  readonly rating: number;
+  readonly text: string | null;
+  readonly status: ReviewStatus;
+  readonly authorName: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly reply: ReviewReply | null;
+}
+
+export interface SellerReviewList {
+  readonly items: readonly SellerReview[];
+  readonly nextCursor: string | null;
+}
+
+export interface ReplyToReviewInput {
+  readonly text: string;
 }
 
 export interface UpsertReviewInput {
