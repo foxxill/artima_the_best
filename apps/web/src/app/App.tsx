@@ -5,6 +5,8 @@ import { RequireRole } from './RequireRole';
 import { ToastProvider } from '../ui/Toaster';
 import { AccountAddressesPage } from '../features/account/AddressesPage';
 import { AccountBrandsPage } from '../features/account/AccountBrandsPage';
+import { AccountCollectionPage } from '../features/account/CollectionDetailPage';
+import { AccountCollectionsPage } from '../features/account/CollectionsPage';
 import { AccountFavoritesPage } from '../features/account/AccountFavoritesPage';
 import { AccountIndexPage } from '../features/account/AccountIndexPage';
 import { AccountLayout } from '../features/account/AccountLayout';
@@ -88,6 +90,8 @@ function AppRoutes() {
           <Route index element={<AccountIndexPage />} />
           <Route path="profile" element={<AccountProfilePage />} />
           <Route path="addresses" element={<AccountAddressesPage />} />
+          <Route path="collections" element={<AccountCollectionsPage />} />
+          <Route path="collections/:id" element={<AccountCollectionPage />} />
           <Route path="orders" element={<AccountOrdersPage />} />
           <Route path="favorites" element={<AccountFavoritesPage />} />
           <Route path="brands" element={<AccountBrandsPage />} />

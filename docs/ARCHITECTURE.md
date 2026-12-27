@@ -51,7 +51,7 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 | `media` | `media` | presigned-загрузка, `sharp` → webp, производные `full/card/thumb`, `MediaUsage`, очистка сирот | `MediaService` (в т.ч. `syncProductMedia`) |
 | `cart` | `cart` | корзина в БД, снимки для рендера, пересчёт доступности | `CartService`, типы `CartView`/`CheckoutCart` |
 | `editorial` | `editorial` | редакционные подборки ARTIMA SELECTS: ручной состав, черновик и публикация | `EditorialService`, типы `CollectionSummary`/`CollectionView`/`AdminCollectionView` |
-| `community` | `community` | избранное и подписки покупателя: личные списки, лента новинок брендов | `CommunityService`, `FOLLOWS_FEED_LIMIT`, типы `FollowsFeed`/`FollowsResponse` |
+| `community` | `community` | избранное, подписки и персональные подборки покупателя | `CommunityService`, `UserCollectionService`, `USER_COLLECTION_LIMITS`, типы `FollowsFeed`/`UserCollectionSummary`/`UserCollectionView` |
 | `reviews` | `reviews` | отзывы покупателей: только после получения заказа, скрытие модератором и список для возврата | `ReviewService`, типы `ReviewView`/`ReviewList`/`ReviewEligibility`/`AdminReviewList` |
 | `orders` | `orders` | checkout по мастерским, заказы, статусы, история, резервы, воркеры срока, админский список и карточка заказов (read-only) | `CheckoutService`, `OrderService`, `AdminOrderService`, порт `PaymentProvider`, типы `OrderDetails`, `AdminOrderSummary` |
 | `payments` | `payments` | **только** fake-провайдер (`@Global()` композиционный корень) | `FakePaymentProvider` |

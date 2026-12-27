@@ -10,6 +10,7 @@ import { EmptyState, ErrorBox, PageLoading, ProductGridLoading } from '../../ui/
 import { useAddToCart } from '../cart/queries';
 import { ProductGrid } from '../catalog/ProductGrid';
 import { FavoriteButton } from '../community/FavoriteButton';
+import { AddToCollectionButton } from './AddToCollectionButton';
 import { ReviewsBlock } from '../reviews/ReviewsBlock';
 import { useSimilarProducts } from '../search/queries';
 
@@ -160,7 +161,10 @@ function ProductView({
               <h1 className="font-display text-3xl font-extrabold leading-tight tracking-[-0.03em]">
                 {product.title}
               </h1>
-              <FavoriteButton productId={product.id} withLabel />
+              <div className="flex flex-wrap items-center gap-2">
+                <AddToCollectionButton productId={product.id} />
+                <FavoriteButton productId={product.id} withLabel />
+              </div>
             </div>
             <p className="font-display text-3xl font-extrabold tabular-nums">
               {formatMinor(selected?.priceMinor ?? product.priceFromMinor)}

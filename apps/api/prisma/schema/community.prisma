@@ -23,3 +23,33 @@ model BrandFollow {
   @@index([shopId])
   @@schema("community")
 }
+
+/// Персональная подборка покупателя (этап 3 «Кабинеты v1»): название и описание
+/// видит только автор, публичных ссылок в цикле нет. `userId` — ссылка без FK:
+/// владелец `identity` (MVP §4).
+model UserCollection {
+  id          String   @id @default(uuid(7))
+  userId      String
+  title       String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  items       UserCollectionItem[]
+
+  @@index([userId, createdAt])
+  @@schema("community")
+}
+
+/// Состав персональной подборки: `productId` — ссылка без FK (владелец `catalog`),
+/// `position` = порядок в коллекции, пары `collectionId + productId` уникальны.
+model UserCollectionItem {
+  collectionId String
+  productId    String
+  position     Int      @default(0)
+  createdAt    DateTime @default(now())
+  collection   UserCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+
+  @@id([collectionId, productId])
+  @@index([collectionId, position])
+  @@schema("community")
+}

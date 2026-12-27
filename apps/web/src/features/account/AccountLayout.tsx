@@ -10,6 +10,7 @@ export interface AccountTab {
 export const ACCOUNT_TABS: readonly AccountTab[] = [
   { to: '/account/profile', label: 'Профиль' },
   { to: '/account/addresses', label: 'Адреса' },
+  { to: '/account/collections', label: 'Коллекции' },
   { to: '/account/orders', label: 'Заказы' },
   { to: '/account/favorites', label: 'Избранное' },
   { to: '/account/brands', label: 'Бренды' },

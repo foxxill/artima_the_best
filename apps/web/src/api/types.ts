@@ -474,6 +474,30 @@ export interface AdminCollection {
   readonly items: readonly ProductListItem[];
 }
 
+/** Персональная подборка покупателя (этап 3 «Кабинеты v1»): `preview` — до 4 видимых. */
+export interface UserCollectionSummary {
+  readonly id: string;
+  readonly title: string;
+  readonly description: string | null;
+  readonly itemCount: number;
+  readonly preview: readonly ProductListItem[];
+  /** Заполняется при запросе списка с `?product=<id>` — товар уже в коллекции. */
+  readonly hasProduct?: boolean;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+/** Карточка персональной подборки: видимые товары в порядке коллекции. */
+export interface UserCollectionView {
+  readonly id: string;
+  readonly title: string;
+  readonly description: string | null;
+  readonly items: readonly ProductListItem[];
+  readonly itemCount: number;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
 export interface CreateCollectionInput {
   /** Необязателен: без него сервер строит адрес подборки из `title`. */
   readonly slug?: string;

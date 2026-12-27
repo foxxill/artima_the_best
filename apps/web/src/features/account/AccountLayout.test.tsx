@@ -43,6 +43,10 @@ describe('AccountLayout', () => {
       'href',
       '/account/addresses',
     );
+    expect(screen.getByRole('link', { name: 'Коллекции' })).toHaveAttribute(
+      'href',
+      '/account/collections',
+    );
     expect(screen.getByRole('link', { name: 'Избранное' })).toHaveAttribute(
       'href',
       '/account/favorites',

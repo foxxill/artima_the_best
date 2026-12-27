@@ -93,7 +93,7 @@ src/
 | `/cart` | корзина: группировка по мастерским | `GET/POST/PATCH/DELETE /api/cart*` |
 | `/checkout` | контакты, доставка (выбор из адресной книги, основной адрес подставляется автоматически), итог | `POST /api/checkout` (`Idempotency-Key`), `GET /api/me/addresses` |
 | `/orders/:id` | заказ: история, действия покупателя | `GET /api/orders/:id`, `POST .../complete`, `.../cancel` |
-| `/account`, `/account/profile`, `/account/addresses`, `/account/orders`, `/account/favorites`, `/account/brands`, `/account/reviews` | личный кабинет покупателя (этапы 1–2 «Кабинеты v1»): вкладки профиля, адресной книги (создание, правка, «сделать основным», удаление с подтверждением), заказов («Текущие» и «Завершённые»), избранного, любимых брендов и своих отзывов (включая скрытые); `/account` открывает профиль | `GET/PATCH /api/profile`, `GET/POST/PATCH/DELETE /api/me/addresses*`, `GET /api/orders`, `/api/me/favorites`, `/api/me/follows`, `/api/me/reviews` |
+| `/account`, `/account/profile`, `/account/addresses`, `/account/collections`, `/account/collections/:id`, `/account/orders`, `/account/favorites`, `/account/brands`, `/account/reviews` | личный кабинет покупателя (этапы 1–3 «Кабинеты v1»): вкладки профиля, адресной книги (создание, правка, «сделать основным», удаление с подтверждением), персональных подборок (создание, переименование, удаление товара и коллекции), заказов («Текущие» и «Завершённые»), избранного, любимых брендов и своих отзывов (включая скрытые); `/account` открывает профиль | `GET/PATCH /api/profile`, `GET/POST/PATCH/DELETE /api/me/addresses*`, `GET/POST/PATCH/DELETE /api/me/collections*`, `GET /api/orders`, `/api/me/favorites`, `/api/me/follows`, `/api/me/reviews` |
 | `/seller`, `/seller/orders` | кабинет бренда: навигация, сводка, товары с правкой галереи и категории, заказы с деталями, отправкой и отменой | `/api/shops/me`, `/api/seller/products*`, `/api/seller/orders*`, `DELETE /api/media/:id` |
 | `/pay/sbp/:orderId`, `/dev/pay/:orderId` | демо-оплата (`PAYMENT_FAKE_UI=sbp\|dev`) | `POST /api/orders/:id/pay` |
 | `/admin`, `/admin/brands`, `/admin/brands/:id`, `/admin/products`, `/admin/reviews`, `/admin/buyers`, `/admin/orders`, `/admin/categories`, `/admin/collections`, `/admin/staff` | админка команды: заявки брендов, модерация товаров, отзывы (скрытые и возврат), покупатели (поиск, карточка, блокировка), заказы (поиск по номеру, карточка, read-only), категории (дерево, перенос, порядок), подборки ARTIMA SELECTS, роли сотрудников; вкладки и действия зависят от роли (`ADMIN`, `MODERATOR`, `EDITOR`) | `/api/admin/*` |
@@ -120,6 +120,10 @@ src/
   общего кэша `['favorites']` (гость запросов не делает, клик уводит на `/login` с
   возвратом); подписка на бренд — `FollowButton` в шапке витрины и в `/account/brands`, лента
   любимых брендов — до 24 новинок;
+- «В коллекцию» на странице товара (`features/product/AddToCollectionButton.tsx`, этап 3
+  «Кабинеты v1»): поповер с чекбоксами личных подборок; членство приходит одним запросом
+  `GET /api/me/collections?product=<id>` (`hasProduct`), поэтому нет N+1; создание новой
+  подборки сразу добавляет в неё товар; гость уходит на `/login` с возвратом;
 - отзывы (этап 9) — `ReviewsBlock` на странице товара: средняя оценка и только видимые
   отзывы, форма доступна покупателю с полученным заказом (`eligibility`), свой скрытый отзыв
   виден автору с пометкой; `ADMIN`/`MODERATOR` скрывают отзыв с обязательной внутренней

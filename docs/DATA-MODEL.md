@@ -17,7 +17,7 @@
 | `search` | `ProductSearchDoc`, `ProductEmbedding`, `EmbeddingJob`, `SearchCategory`, `UserInteraction`, `UserProductSignal` | поиск, векторы, категории и сигналы рекомендаций |
 | `platform` | `PlatformSetting`, `IdempotencyRecord` | настройки без релиза, идемпотентность |
 | `editorial` | `Collection`, `CollectionItem` | редакционные подборки ARTIMA SELECTS и их состав |
-| `community` | `Favorite`, `BrandFollow` | избранные товары и подписки покупателя на бренды |
+| `community` | `Favorite`, `BrandFollow`, `UserCollection`, `UserCollectionItem` | избранные товары, подписки на бренды и персональные подборки покупателя |
 | `reviews` | `Review`, `ReviewModerationEvent` | отзывы покупателей и история решений модератора |
 
 ## Ключевые инварианты
@@ -39,6 +39,10 @@
   `Address_default_per_account_uq ... WHERE "isDefault"`; удаление основного и снятие флага
   передают его самому новому из оставшихся (транзакция репозитория); лимит 10 адресов
   проверяет сервис (`409 ADDRESS_LIMIT`);
+- `community.UserCollection`: уникальность состава — `@@id([collectionId, productId])`,
+  порядок задаёт `position` (индекс массива при полной замене); каскад по `collectionId`;
+  `title` непустой после trim (CHECK `UserCollection_title_chk`); лимиты 30 подборок и
+  100 товаров проверяет сервис (`USER_COLLECTION_LIMIT`, `USER_COLLECTION_ITEMS_LIMIT`);
 - переходы статусов — условный `UPDATE` + `OrderStatusHistory`;
 - `ProductEmbedding.embedding` — `vector(1024)`, размерность сверяется с конфигом на старте;
 - `IdempotencyRecord` уникален по `(scope, key)`, TTL 24 часа, «выполняется» — `statusCode = 0`.

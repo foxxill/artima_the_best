@@ -134,6 +134,25 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 уходит текст адреса, собранный витриной (`город, улица, д. …, кв. …, индекс`); основной адрес
 подставляется в поле доставки автоматически.
 
+## Персональные подборки (нужен вход)
+
+| Метод | Путь | Примечание |
+|---|---|---|
+| `GET` | `/api/me/collections` | `UserCollectionSummary[]`: `{ id, title, description, itemCount, preview, createdAt, updatedAt }` (`preview` — до 4 видимых `ProductListItem`), порядок `updatedAt DESC, id DESC`; `?product=<productId>` добавляет к каждой подборке `hasProduct` — чекбоксы «В коллекцию» на карточке товара |
+| `POST` | `/api/me/collections` | `201 UserCollectionSummary`; тело `{ title (1–80), description? (≤ 500) }`; пустое описание сохраняется как `null`; больше 30 подборок — `409 USER_COLLECTION_LIMIT` |
+| `GET` | `/api/me/collections/:id` | `UserCollectionView`: `{ id, title, description, items, itemCount, createdAt, updatedAt }`; видимые товары в порядке коллекции; чужая или несуществующая — `404 USER_COLLECTION_NOT_FOUND` |
+| `PATCH` | `/api/me/collections/:id` | `UserCollectionSummary`; частичное обновление (нужно хотя бы одно поле); `description: null` или пустая строка очищает описание |
+| `DELETE` | `/api/me/collections/:id` | `204`; состав уходит каскадом; повтор — `404 USER_COLLECTION_NOT_FOUND` |
+| `PUT` | `/api/me/collections/:id/items` | `200 UserCollectionView`; `{ productIds: string[] }` — полная замена состава (≤ 100), порядок массива = порядок в коллекции, дубли схлопываются; больше 100 — `422 VALIDATION_ERROR` |
+| `PUT` | `/api/me/collections/:id/items/:productId` | `204`; идемпотентно, товар добавляется в конец; скрытый/несуществующий — `422 COLLECTION_PRODUCT_UNAVAILABLE`; полная коллекция — `409 USER_COLLECTION_ITEMS_LIMIT` |
+| `DELETE` | `/api/me/collections/:id/items/:productId` | `204`; удаление отсутствующего товара — тоже `204` |
+
+`itemCount` считает весь сохранённый состав, а `items`/`preview` — только видимые товары
+(`PUBLISHED`, бренд активен, нет скрытия модератором): скрытый товар остаётся в подборке и
+снова появляется после возврата в витрину. Добавить скрытый товар нельзя, а уже добавленный и
+позже скрытый не удаляется автоматически (как в ARTIMA SELECTS). Публичных ссылок на подборки
+в цикле нет: их видит только автор.
+
 ## Отзывы
 
 | Метод | Путь | Примечание |
@@ -385,6 +404,7 @@ portfolioUrls, productionDescription, returnPolicy, rightsConfirmed: true }`; И
 `MODERATION_REASON_REQUIRED`, `MODERATION_MESSAGE_REQUIRED`,
 `COLLECTION_NOT_FOUND`, `COLLECTION_SLUG_TAKEN`, `COLLECTION_ITEMS_LIMIT`,
 `COLLECTION_PRODUCT_UNAVAILABLE`,
+`USER_COLLECTION_NOT_FOUND`, `USER_COLLECTION_LIMIT`, `USER_COLLECTION_ITEMS_LIMIT`,
 `PURCHASE_REQUIRED`, `REVIEW_NOT_FOUND`,
 `MEDIA_NOT_FOUND`, `MEDIA_IN_USE`, `MEDIA_UNAVAILABLE`, `MEDIA_TOO_LARGE`,
 `MEDIA_INVALID_IMAGE`, `MEDIA_UPLOAD_MISSING`, `MEDIA_UPLOAD_INVALID`, `MEDIA_NOT_READY`,
@@ -401,6 +421,9 @@ portfolioUrls, productionDescription, returnPolicy, rightsConfirmed: true }`; И
   `404 REVIEW_NOT_FOUND` — модерация неизвестного отзыва;
 - `404 ADDRESS_NOT_FOUND` — чужой или несуществующий адрес (`PATCH` и `DELETE` отвечают
   одинаково); `409 ADDRESS_LIMIT` — одиннадцатый адрес в адресной книге (`details.limit = 10`);
+- `404 USER_COLLECTION_NOT_FOUND` — чужая или несуществующая персональная подборка;
+  `409 USER_COLLECTION_LIMIT` — 31-я подборка (`details.limit = 30`);
+  `409 USER_COLLECTION_ITEMS_LIMIT` — добавление товара в полную подборку (`details.limit = 100`);
 - `409 EMAIL_TAKEN` — занятый email при регистрации; `401 INVALID_CREDENTIALS` — неверная
   пара email/пароль; `403 OWN_SHOP_CHECKOUT` — попытка купить у своей мастерской;
   `422 TOO_MANY_IMAGES` — больше 10 фото; `404 PAYMENT_NOT_FOUND` — платёж не найден;
