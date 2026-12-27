@@ -54,6 +54,13 @@ describe('Этап 0.4 программы: письма через outbox и н�
     const session = await registerUser(buyer, buyerEmail);
     userId = session.userId;
     accountIds.push(userId);
+
+    // Другие спеки тоже регистрируют аккаунты и оставляют свои welcome-письма.
+    // Воркер берёт пачку по `runAfter`, поэтому чужие строки убираем: иначе результат
+    // зависит от порядка файлов и письмо теста может не попасть в первые `NOTIFICATION_BATCH_SIZE`.
+    await prisma.notificationOutbox.deleteMany({
+      where: { OR: [{ recipientUserId: { not: userId } }, { recipientUserId: null }] },
+    });
   });
 
   afterAll(async () => {
