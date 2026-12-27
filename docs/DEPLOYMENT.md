@@ -53,6 +53,36 @@ docker compose ps
   `PAYMENT_FAKE_UI=sbp`; `auto` — только тесты/CI, `dev` — локальная отладка
   (`/dev/pay/:id`); после смены режима перезапустите API. В БД провайдер всегда `fake`.
 
+## 3.1 Карта будущих переменных (ещё не читаются кодом)
+
+Эти переменные появятся в этапах программы продуктовой карты. **Сейчас их нет в коде**: список
+нужен, чтобы ни одна новая переменная не появилась в реализации без строки здесь и в
+`apps/api/.env.example`. Значения по умолчанию — гипотезы до решений `D-01…D-20`
+([`decisions/0009-marketplace-legal-and-money-model.md`](decisions/0009-marketplace-legal-and-money-model.md));
+статус «ждёт» означает, что переменная вводится только вместе с соответствующим этапом.
+
+| Группа | Переменные (план) | Зачем | Этап | Решение |
+|---|---|---|---|---|
+| `PAYMENTS_*` | `PAYMENT_MODE` (`fake`), `PAYMENT_CAPTURE_MODE` (`immediate`/`on_accept`), `PAYMENT_LEGAL_MODEL` (`operator`/`brand`), `PAYMENT_WEBHOOK_SECRET`, `PAYMENT_RETURN_URL` | выбор провайдера, момент списания, юридическая модель | 6.4 | `D-01`, `D-08`, `D-09` |
+| `MAIL_*` | `MAIL_TRANSPORT` (`file`), `MAIL_FROM`, `MAIL_SMTP_URL` / `MAIL_API_KEY`, `MAIL_OUTBOX_DIR` | отправка писем через outbox | 0.4 | `D-09` |
+| `NOTIFICATION_*` | `NOTIFICATION_WORKER_ENABLED` (`true`), `NOTIFICATION_BATCH_SIZE`, `NOTIFICATION_MAX_ATTEMPTS`, `NOTIFICATION_RETRY_BASE_SECONDS` | воркер писем и ретраи | 0.4 | — |
+| `PAYOUTS_*` | `PAYOUT_HOLD_DAYS_NEW` (14), `PAYOUT_HOLD_DAYS_TRUSTED` (7), `PAYOUT_SCHEDULE` (`weekly`), `PAYOUT_MIN_AMOUNT_MINOR` (100000), `PAYOUT_PROVIDER` (`manual`) | hold, график, минимум, исполнение | 9.3 | `D-11`, `D-09` |
+| `KYC_*` | `KYC_PROVIDER` (`fake`), `KYC_API_KEY`, `KYC_WEBHOOK_SECRET`, `KYC_AUTO_APPROVE` (`false`) | верификация бренда | 3.3 | `D-09` |
+| `MFA_*` | `MFA_ENFORCED_ROLES` (`shop_owner,finance,staff`), `MFA_ISSUER`, `MFA_BACKUP_CODES_COUNT` (10) | 2FA по ролям | 3.5 | `D-16` |
+| `TAX_*` | `TAX_DEFAULT_RATE_BPS` (0), `TAX_RECEIPT_ENABLED` (`false`), `TAX_KKT_PROVIDER` (`none`) | налоги и чеки | 9.5 | `D-01`, `D-05` |
+| `LOGISTICS_*` | `LOGISTICS_PROVIDER` (`manual`), `LOGISTICS_API_KEY`, `LOGISTICS_TRACKING_URL_TEMPLATE` | перевозчики и трекинг | 7.3 | `D-09` |
+| `TRUST_*` | `TRUST_AUTO_ACTION_ENABLED` (`false`), `TRUST_HEALTH_THRESHOLDS_JSON`, `TRUST_FOUR_EYES_REQUIRED` (`true`), `CATEGORY_RESTRICTIONS_ENABLED` (`false`) | автосанкции, пороги здоровья, четыре глаза, ограничения категорий | 10.3–10.5 | `D-04`, `D-13` |
+| `PLATFORM_*` | `PLATFORM_WORKER_ENABLED` (`true`), `MAINTENANCE_AUTO_ENABLED` (`false`), `SYSTEM_BANNER_CACHE_SECONDS` (60) | флаги, баннер, обслуживание по расписанию | 0.3 | — |
+| `SEARCH_*` (расширение) | `SEARCH_FACETS_ENABLED` (`true`), `SEARCH_EDITORIAL_WEIGHT_DECAY_DAYS` (60) | фасеты атрибутов и ротация метки редакции | 1.3, 4.5 | `D-17` |
+| `PRODUCT_PUBLISH_*` | `PRODUCT_PUBLISH_WORKER_ENABLED` (**уже есть**, `true`) | отложенная публикация (реализовано в «Кабинетах v1», этап 7) | 7 | — |
+
+Правила:
+
+- переменная попадает в код только вместе с записью в этой таблице и в `apps/api/.env.example`;
+- в тестах и CI внешние адаптеры всегда выключены (`*_WORKER_ENABLED=false`, провайдеры `fake`);
+- чтение переменных — только через `shared/kernel/config` с zod-схемой и дефолтом;
+- значение по умолчанию не должно быть секретом и не должно включать платные вызовы.
+
 ## 4. Порядок выкладки (demo)
 
 ```powershell
