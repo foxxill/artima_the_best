@@ -37,7 +37,7 @@ cookie-авторизация.
 | Что | Файлы | Где используется |
 |---|---|---|
 | Hero | `design/hero.jpg` (1400×1050) | `features/home/Hero.tsx` |
-| Обложки корневых категорий | `design/categories/{odezhda,dom,personalizaciya,povsednevnost,kollektsionnoe}.jpg` (600×450) | `features/home/CategoryStrip.tsx` через `features/home/categoryCovers.ts` |
+| Обложки корневых категорий | `design/categories/{odezhda,dom,personalizaciya,kollektsionnoe}.jpg` (600×450); `povsednevnost.jpg` не используется (категория упразднена) | `features/home/CategoryStrip.tsx` через `features/home/categoryCovers.ts`; для `aksessuary`/`art-print` — обложка первого товара |
 | Баннеры | `design/banner-selects.jpg` (1000×700), `design/banner-join-chair.jpg` (700×900) | `features/home/PromoBanners.tsx` |
 | Пул товаров | `design/products/*.jpg` (800×800, 42 файла) | `apps/api/scripts/seed-demo.mjs` → `imageUrls` товаров |
 
@@ -221,11 +221,11 @@ src/
 
 - реальной оплаты: `/pay/sbp` и `/dev/pay` — заглушки, деньги не списываются;
 - журнала и страницы «О проекте» — соответствующих API нет;
-- адресов доставки, персональных подборок и уведомлений в кабинете — этапы 2–4 плана
-  [`docs/product/cabinets-v1-plan.md`](../../docs/product/cabinets-v1-plan.md);
-- раздела «Возвраты» в заказах: `REFUNDED` пока не достигается, деньги и возвраты — вне цикла.
+- аналитики магазина в кабинете бренда — этап 5 «Кабинетов v1» отложен решением 2026-12-27;
+- раздела «Возвраты» в заказах: `REFUNDED` пока не достигается, деньги и возвраты — вне текущего цикла.
 
-Текущий цикл и его этапы — [`docs/product/cabinets-v1-plan.md`](../../docs/product/cabinets-v1-plan.md).
+Текущее состояние и активный этап — [`docs/STATUS.md`](../../docs/STATUS.md);
+активный план — [`docs/product/product-map-plan-v1.md`](../../docs/product/product-map-plan-v1.md).
 
 ## Этапы переделки дизайна
 
@@ -246,6 +246,6 @@ src/
 `AccountOrdersPage`, `AccountReviewsPage`) и роли, действия жизненного цикла товара,
 избранное и подписки (`FavoriteButton`, `FollowButton`, `AccountFavoritesPage`,
 `AccountBrandsPage`),
-отзывы (`ReviewsBlock`, `ReviewsPage`), категории (`CategoriesPage`), покупатели (`BuyersPage`), заказы (`AdminOrdersPage`), диалог подтверждения (`ConfirmDialog`), рекомендации, `shortCategoryName`, `isNewProduct`. Запросы подменяются через `vi.mock`
+отзывы (`ReviewsBlock`, `ReviewsPage`), категории (`CategoriesPage`), покупатели (`BuyersPage`), заказы (`AdminOrdersPage`), диалог подтверждения (`ConfirmDialog`), рекомендации, адреса (`AddressesPage`), подборки (`AddToCollectionButton`), уведомления (`NotificationsPage`), таксономия (`TaxonomyPage`, `taxonomy.test.ts`, `applicable.test.ts`, `draft.test.ts`), наличие и характеристики (`availability.test.ts`, `ProductAttributesFields`), ответы бренда (`SellerReviewsPage`), системные состояния (`SystemFlagsProvider`), `shortCategoryName`, `isNewProduct`. Запросы подменяются через `vi.mock`
 модулей `src/api` (MSW не используется).
 

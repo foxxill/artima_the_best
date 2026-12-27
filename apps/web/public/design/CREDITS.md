@@ -16,7 +16,7 @@
 | `categories/odezhda.jpg` | 600×450 | [photo-1490481651871-ab68de25d43d](https://images.unsplash.com/photo-1490481651871-ab68de25d43d) |
 | `categories/dom.jpg` | 600×450 | [photo-1612196808214-b8e1d6145a8c](https://images.unsplash.com/photo-1612196808214-b8e1d6145a8c) |
 | `categories/personalizaciya.jpg` | 600×450 | [photo-1572119865084-43c285814d63](https://images.unsplash.com/photo-1572119865084-43c285814d63) |
-| `categories/povsednevnost.jpg` | 600×450 | [photo-1531346878377-a5be20888e57](https://images.unsplash.com/photo-1531346878377-a5be20888e57) |
+| `categories/povsednevnost.jpg` | 600×450 (не используется: категория упразднена) | [photo-1531346878377-a5be20888e57](https://images.unsplash.com/photo-1531346878377-a5be20888e57) |
 | `categories/kollektsionnoe.jpg` | 600×450 | [photo-1603048588665-791ca8aea617](https://images.unsplash.com/photo-1603048588665-791ca8aea617) |
 | `banner-selects.jpg` | 1000×700 | [photo-1506794778202-cad84cf45f1d](https://images.unsplash.com/photo-1506794778202-cad84cf45f1d) |
 | `banner-join-chair.jpg` | 700×900 | [photo-1581539250439-c96689b516dd](https://images.unsplash.com/photo-1581539250439-c96689b516dd) |

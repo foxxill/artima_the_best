@@ -1,6 +1,6 @@
 # ADR-0004: уведомления и аналитика на публичных портах владельцев
 
-**Статус:** принято, к реализации (этапы 4–5 «Кабинеты v1») · **Область:** `notifications`,
+**Статус:** принято и частично реализовано: этап 4 (лента уведомлений) закрыт, этап 5 (аналитика) отложен 2026-12-27 · **Область:** `notifications`,
 `analytics`, `catalog`, `community`, `orders`, `search`, `apps/web` · **Дата:** 2026-12-25
 **Связанные документы:** [`docs/product/cabinets-v1-plan.md`](../product/cabinets-v1-plan.md);
 [`docs/decisions/0001-search-and-recommendations.md`](0001-search-and-recommendations.md);

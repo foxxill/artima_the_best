@@ -24,7 +24,7 @@ npm run api:build / web:build    # сборка
 `npm run api:test` и `npm run web:test`. E2E-аккаунты регистрируются через `apps/api/test/support/auth.ts`
 (`registerUser`/`loginUser`), оплата в тестах — `PAYMENT_FAKE_MODE=auto`.
 
-План текущего цикла и критерии приёмки этапов «Демо v2» — [`docs/product/demo-v2-plan.md`](product/demo-v2-plan.md).
+Текущее состояние и активный план — [`docs/STATUS.md`](STATUS.md) и [`docs/product/product-map-plan-v1.md`](product/product-map-plan-v1.md). Матрица проверок по областям — `.clinerules/10-workflow.md`.
 
 ## Тестовая БД
 
@@ -106,9 +106,9 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ??
    пишет `SearchCategory.isActive/position` (42 категории, 58 товаров).
 6. `npm run smoke:stage1` и `npm run smoke:stage2` на запущенном API (тоже с
    `SMOKE_BASE_URL`, если порт не `3000`).
-7. Ручной прогон по [`docs/DEMO.md`](DEMO.md) §4: заявка бренда → уточнения → одобрение →
-   товар; избранное/подписки → корзина двух брендов → две оплаты; отправка → получение →
-   отзыв; подборка редактора; скрытие товара модератором; 375 px и клавиатура (§4.8).
+7. Ручной прогон по [`docs/DEMO.md`](DEMO.md): базовый сценарий §4 (заявка бренда → товар;
+   корзина двух брендов → две оплаты; отправка → получение → отзыв; подборка редактора;
+   скрытие товара модератором; 375 px и клавиатура §4.8) и приёмка новых циклов §8.
 
 Автотесты закрывают API-контракты и компоненты web, но **не заменяют** ручной визуальный
 прогон: браузерных e2e (Playwright) в проекте нет.

@@ -135,3 +135,22 @@ Pop-Location
 - команды с `$` (например, имена файлов Word) берите в одинарные кавычки;
 - `Copy-Item`, `Remove-Item -LiteralPath` надёжнее `cmd /c`;
 - в README команды даны для PowerShell, в отчётах этапов встречается bash.
+## Письма не появляются в `.mail/`
+
+- проверьте `MAIL_TRANSPORT=file`, `MAIL_OUTBOX_DIR` (по умолчанию `.mail/` рядом с API) и `NOTIFICATION_WORKER_ENABLED=true`;
+- письмо создаётся в транзакции события (`auth.welcome` при регистрации) и отправляется воркером `NotificationOutboxWorker` (интервал 60 с);
+- статус строки — `notifications.NotificationOutbox` (`PENDING`/`SENT`/`FAILED`), причина — в `NotificationLog`;
+- `409 TRANSACTIONAL_TYPE_LOCKED` — попытка отключить транзакционный тип; `409 MARKETING_CONSENT_REQUIRED` — маркетинг без согласия (`D-03`).
+
+## `503 MAINTENANCE_ACTIVE` на изменяющих запросах
+
+- активно окно обслуживания (`platform.MaintenanceWindow`): чтение, `/health`, `/auth`, `/system` проходят всегда;
+- проверьте `GET /api/system/status` (`maintenance`) и закройте окно через `POST /api/admin/system/maintenance` или дождитесь его окончания;
+- состояние задаётся временем окна, а не флагом процесса — деплой не нужен; проверка кэшируется на 5 секунд.
+
+## Таксономия: `seed:taxonomy`, `ATTRIBUTE_REQUIRED`, пустой фильтр
+
+- порядок сидов: `seed:categories` → `seed:demo` → `seed:taxonomy`; `seed:taxonomy` идемпотентен (24 определения, 89 опций);
+- `422 ATTRIBUTE_REQUIRED` (`details.missing`) — у товара не заполнены обязательные характеристики категории; проверьте `GET /api/taxonomy` и `includeDescendants` определения;
+- `409 ATTRIBUTE_IN_USE` — определение/опция используется товарами; `409 ATTRIBUTE_CODE_TAKEN` — код уже занят в категории;
+- пустой листинг по `attr[<код>]` — проверьте `isActive` категории и скрытых предков, а также `npm run search:rebuild` для проекции `SearchCategory`.

@@ -1,4 +1,4 @@
-# Запуск и деплой (закрытый демо-стенд «Демо v2»)
+# Запуск и деплой (закрытый демо-стенд)
 
 ## 1. Режимы
 
@@ -7,7 +7,7 @@
 | `development` / `test` | всё, что описано в README и `docs/DEMO.md` | `PAYMENT_PROVIDER=fake`, rate limit в памяти процесса |
 | `production` | **не запускается** | `loadConfig` намеренно бросает `FAKE_PAYMENTS_FORBIDDEN_IN_PRODUCTION` |
 
-«Демо v2» — закрытый демонстрационный стенд. Для настоящего деплоя нужны: реальный
+Стенд закрытый (демо). Для настоящего деплоя нужны: реальный
 `PaymentProvider`, HTTPS, распределённый rate limit, бэкапы, секреты в vault и
 security-review (см. `docs/SECURITY.md`, `docs/ROADMAP.md`). Вход уже использует
 access-JWT (15 минут), refresh-сессии с ротацией, CSRF double-submit и rate limit в

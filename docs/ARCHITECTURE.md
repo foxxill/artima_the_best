@@ -1,6 +1,6 @@
 # Архитектура artima — как устроено сейчас
 
-**Статус:** нормативный документ; обновляется вместе с кодом. **Срез:** 2026-12-25 (HEAD `396a15e`).
+**Статус:** нормативный документ; обновляется вместе с кодом. **Срез:** 2026-12-27 (HEAD `e64df50`).
 **Связанные:** [`API.md`](API.md) — HTTP-контракт, [`DATA-MODEL.md`](DATA-MODEL.md) — схема БД,
 [`CONTRIBUTING.md`](../CONTRIBUTING.md) — правила, [`architecture/MVP.md`](architecture/MVP.md) —
 обоснования MVP, [`architecture/TARGET-baseline-3.0.md`](architecture/TARGET-baseline-3.0.md) — цель.
@@ -223,8 +223,9 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 apps/web/src/
   api/        fetch-клиент (cookie), типы контрактов (*-types.ts), модули эндпоинтов
   app/        App.tsx (роутинг), AppLayout, session, query-client, RequireAuth
-  features/   home, catalog, product, search, cart, orders, seller, shop, profile,
-              community, reviews, recommendations, auth, not-found
+  features/   account, admin, auth, cart, catalog, community, home, not-found,
+              notifications, orders, product, profile, recommendations, reviews,
+              search, selects, seller, shop, system, taxonomy
   ui/         общие компоненты (Container, Button, icons, Logo, Chip, Badge, PageState)
   lib/        деньги, даты
   test/       setup для Testing Library
@@ -267,9 +268,9 @@ CSP и HSTS — на reverse proxy (`docs/DEPLOYMENT.md` §5).
 [`docs/product/demo-v2-plan.md`](product/demo-v2-plan.md).
 Refresh-сессии, CSRF и rate limit на инстанс сделаны в Gate 2 (см. `docs/ROADMAP.md`).
 
-Текущий цикл разработки — «Кабинеты v1» ([`docs/product/cabinets-v1-plan.md`](product/cabinets-v1-plan.md),
-этапы 0–8): кабинет покупателя (`/account`, адреса доставки, персональные подборки, лента
-уведомлений) и инструменты бренда (аналитика, массовые операции, планирование публикаций,
-ответы на отзывы). На этом срезе функции цикла ещё не реализованы; архитектурные решения —
-ADR-0004 и ADR-0005.
+Текущее состояние и активный этап — [`docs/STATUS.md`](STATUS.md): цикл «Кабинеты v1» закрыт
+(этап 5 «аналитика» отложен), активна программа [`product/product-map-plan-v1.md`](product/product-map-plan-v1.md).
+Реализовано: кабинет покупателя (`/account`, адреса, персональные подборки, лента уведомлений),
+инструменты бренда (массовые операции, копирование, отложенная публикация, ответы на отзывы);
+архитектурные решения — ADR-0004 и ADR-0005. Модуль `analytics` не создан.
 

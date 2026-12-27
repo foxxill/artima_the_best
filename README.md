@@ -1,12 +1,11 @@
-# artima — маркетплейс вещей с характером (Демо v2)
+# artima — маркетплейс вещей с характером
 
 Монорепозиторий на npm workspaces: витрина, кабинет бренда и админка для авторских,
-мелкосерийных и handmade-товаров. Сейчас это **закрытый демо-стенд «Демо v2»** (этапы 0–7
-плана [`docs/product/demo-v2-plan.md`](docs/product/demo-v2-plan.md), цикл закрыт по коду и
-автоматике; ручная приёмка — по [`docs/DEMO.md`](docs/DEMO.md)). Реальной оплаты и
-production-режима по-прежнему нет — см. «Ограничения стенда». Текущий цикл разработки —
-[«Кабинеты v1»](docs/product/cabinets-v1-plan.md) (личный кабинет покупателя и инструменты бренда,
-этапы 0–8); денежный контур — вне цикла.
+мелкосерийных и handmade-товаров. Демо-стенд закрыт для показа партнёрам, разработка идёт по
+программе продуктовой карты ([`docs/product/product-map-plan-v1.md`](docs/product/product-map-plan-v1.md));
+следующий этап — 2.2. Что уже работает и что дальше — [`docs/STATUS.md`](docs/STATUS.md).
+Реальной оплаты и production-режима по-прежнему нет — см. «Ограничения стенда»;
+денежный контур вне текущей программы.
 
 | Пакет | Что это |
 |---|---|
@@ -86,23 +85,27 @@ docs/                          документация (карта — docs/REA
 
 | Документ | О чём |
 |---|---|
-| [`docs/README.md`](docs/README.md) | карта всех документов и источник истины по темам |
+| [`docs/README.md`](docs/README.md) | карта всех документов и единственный авторитет по темам |
+| [`docs/STATUS.md`](docs/STATUS.md) | текущее состояние: срез HEAD, цикл, этап, что работает, чего нет |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | как устроено сейчас: модули, границы, механики, воркеры |
 | [`docs/API.md`](docs/API.md) | HTTP-контракт, ошибки, идемпотентность |
 | [`docs/DATA-MODEL.md`](docs/DATA-MODEL.md) | схемы БД, инварианты, статусы |
-| [`docs/DEMO.md`](docs/DEMO.md) | сценарий демо на 10–15 минут |
+| [`docs/DEMO.md`](docs/DEMO.md) | runbook и приёмка демо-стенда |
 | [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) | запуск, reverse proxy, воркеры, бэкапы |
 | [`docs/TESTING.md`](docs/TESTING.md) | уровни тестов, тестовая БД, фейки |
 | [`docs/SECURITY.md`](docs/SECURITY.md) | модель безопасности и известные ограничения |
 | [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md) | типовые ошибки окружения |
-| [`docs/ROADMAP.md`](docs/ROADMAP.md) | что сделано и приоритеты после MVP |
-| [`docs/product/cabinets-v1-plan.md`](docs/product/cabinets-v1-plan.md) | план «Кабинеты v1»: личный кабинет покупателя и инструменты бренда (этапы 0–8) |
-| [`docs/product/demo-v2-plan.md`](docs/product/demo-v2-plan.md) | план «Демо v2»: этапы доведения закрытого демо-стенда до чистого состояния |
-| [`docs/product/demo-v1-plan.md`](docs/product/demo-v1-plan.md) | план «Демо v1»: этапы 0–10, статусы и отчёты |
-| [`docs/history/`](docs/history/README.md) | отчёты этапов 0–14, «Демо v1» 0–10, «Демо v2» 0–7 и «Кабинеты v1» 0–1 (дальше — по мере закрытия этапов), аудит и обзор архитектуры (снимки) |
+| [`docs/ROADMAP.md`](docs/ROADMAP.md) | backlog после программы и условия возврата отложенного |
+| [`docs/product/PRODUCT_MAP.md`](docs/product/PRODUCT_MAP.md) | продуктовая карта: что должно быть |
+| [`docs/product/product-map-plan-v1.md`](docs/product/product-map-plan-v1.md) | активный план программы (циклы 0–15) |
+| [`docs/decisions/`](docs/decisions/0001-search-and-recommendations.md) | принятые архитектурные решения (ADR) |
+| [`docs/history/`](docs/history/README.md) | история: отчёты этапов, планы закрытых циклов, аудиты |
+| [`docs/DOCUMENTATION_AUDIT.md`](docs/DOCUMENTATION_AUDIT.md) | ревизия документации и AI-правил |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | правила кода, миграций, проверок и коммитов |
 
-## Что умеет «Демо v2»
+Правила для AI-агента Cline: `.clinerules/` и `.cline/skills/artima-development/SKILL.md`.
+
+## Что уже работает
 
 - витрина: 6 категорий, коллекции-теги, поиск (AI или FTS), «похожие», рекомендации;
 - бренды: заявка на допуск → решение модератора (`CHANGES_REQUESTED` → повтор → `APPROVED`),
@@ -117,9 +120,18 @@ docs/                          документация (карта — docs/REA
   блокировка), заказы (поиск по номеру, карточка — только чтение), категории (дерево, перенос,
   порядок), подборки, роли `ADMIN`/`MODERATOR`/`EDITOR`;
 - харденинг стенда: security headers API, CSP/HSTS на reverse proxy, канон оплаты
-  `manual` + `sbp`, Nginx с `auth_basic`/allowlist (`docs/DEPLOYMENT.md` §5).
+  `manual` + `sbp`, Nginx с `auth_basic`/allowlist (`docs/DEPLOYMENT.md` §5);
+- программа: feature-флаги, системный баннер, окна обслуживания (`503 MAINTENANCE_ACTIVE`,
+  `/maintenance`), статус `GET /api/system/status`, транзакционные письма через outbox
+  (`MAIL_TRANSPORT=file`, `.mail/*.eml`);
+- кабинет покупателя: адресная книга (`/account/addresses`), персональные подборки
+  (`/account/collections`), лента уведомлений и настройки (`/account/notifications`);
+- бренд: массовые операции, копирование и отложенная публикация товаров, ответы на отзывы
+  (`/seller/reviews`);
+- каталог: словарь характеристик (`/admin/taxonomy`: 24 определения, 89 опций), фильтры
+  `attr[...]`, витринные поля категорий, режимы наличия и сроки изготовления.
 
-## Ограничения стенда (Демо v2)
+## Ограничения стенда
 
 - **Только development/demo.** `NODE_ENV=production` намеренно не стартует: `PAYMENT_PROVIDER=fake`
   запрещён в проде (`docs/ROADMAP.md`).

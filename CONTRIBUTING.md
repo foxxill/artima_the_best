@@ -72,3 +72,8 @@ npm run prisma:validate
 - [ ] деньги/остатки/статусы защищены CHECK;
 - [ ] ошибки не раскрывают внутренние детали;
 - [ ] документация обновлена (`docs/API.md`, `docs/ARCHITECTURE.md`, README).
+## AI-агент (Cline)
+
+- постоянные правила: `.clinerules/` (`00-core`, `10-workflow`, `20-docs`, `30-tokens`);
+- базовый скилл: `.cline/skills/artima-development/SKILL.md`, факты репозитория: `references/artima-repo-facts.md`;
+- индекс документации — `docs/README.md`, текущее состояние — `docs/STATUS.md`, аудит документации — `docs/DOCUMENTATION_AUDIT.md`.

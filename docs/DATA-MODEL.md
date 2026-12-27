@@ -1,4 +1,4 @@
-# Карта данных (Демо v2)
+# Карта данных
 
 Источник истины — `apps/api/prisma/schema/*.prisma`. Ниже — обзор для нового разработчика.
 В БД 14 схем: `identity`, `users`, `media`, `shops`, `catalog`, `cart`, `orders`,

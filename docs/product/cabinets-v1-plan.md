@@ -1,6 +1,8 @@
 # ARTIMA — план «Кабинеты v1»: кабинет покупателя и рабочий кабинет бренда
 
-**Статус:** этап 0 закрыт ([отчёт](../history/dev_stages/cabinets-v1-stage0.md)); этап 1 закрыт по коду и автоматике ([отчёт](../history/dev_stages/cabinets-v1-stage1.md)); этапы 2, 3, 4, 6, 7 и 8 закрыты полностью — миграции применены, e2e зелёные ([отчёты](../history/dev_stages/cabinets-v1-stage2.md), [3](../history/dev_stages/cabinets-v1-stage3.md), [4](../history/dev_stages/cabinets-v1-stage4.md), [6](../history/dev_stages/cabinets-v1-stage6.md), [7](../history/dev_stages/cabinets-v1-stage7.md), [8](../history/dev_stages/cabinets-v1-stage8.md)); этап 5 отложен решением от 2026-12-27 (метрики выводимы, материализация преждевременна).
+> **Архив.** Цикл закрыт, этап 5 (аналитика) отложен 2026-12-27. Актуальное состояние — [../STATUS.md](../STATUS.md), активный план — [product-map-plan-v1.md](product-map-plan-v1.md).
+
+**Статус:** цикл закрыт (архив; этап 5 отложен). Этап 0 закрыт ([отчёт](../history/dev_stages/cabinets-v1-stage0.md)); этап 1 закрыт по коду и автоматике ([отчёт](../history/dev_stages/cabinets-v1-stage1.md)); этапы 2, 3, 4, 6, 7 и 8 закрыты полностью — миграции применены, e2e зелёные ([отчёты](../history/dev_stages/cabinets-v1-stage2.md), [3](../history/dev_stages/cabinets-v1-stage3.md), [4](../history/dev_stages/cabinets-v1-stage4.md), [6](../history/dev_stages/cabinets-v1-stage6.md), [7](../history/dev_stages/cabinets-v1-stage7.md), [8](../history/dev_stages/cabinets-v1-stage8.md)); этап 5 отложен решением от 2026-12-27 (метрики выводимы, материализация преждевременна).
 **Дата:** 2026-12-25.
 **Основа:** запрос владельца от 2026-12-25 (список возможностей покупателя и автора/бренда), аудит
 репозитория на HEAD `396a15e`, [`ARCHITECTURE.md`](../ARCHITECTURE.md), [`API.md`](../API.md),
