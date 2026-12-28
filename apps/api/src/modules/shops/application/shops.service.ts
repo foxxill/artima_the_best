@@ -12,6 +12,7 @@ import { MediaService, type MediaPublicUrls } from '../../media/index.js';
 import type { CreateShopBody, UpdateShopBody } from './dto/shop.dto.js';
 import { SHOP_SLUG_RULES, type Shop } from '../domain/shop.entity.js';
 import { ShopRepository } from '../domain/shop.repository.js';
+import { TeamRepository } from '../domain/team.repository.js';
 
 /** Сколько суффиксов `-2`, `-3`… перебрать, прежде чем добавить случайный хвост. */
 const MAX_SLUG_PICK_ATTEMPTS = 20;
@@ -33,6 +34,7 @@ export class ShopsService {
     private readonly shops: ShopRepository,
     private readonly identity: AuthService,
     private readonly media: MediaService,
+    private readonly team: TeamRepository,
   ) {}
 
   /** Витрина: только активные и не скрытые бренды, иначе `404` неотличим от несуществующего. */
@@ -44,12 +46,24 @@ export class ShopsService {
     return shop;
   }
 
-  async getMyShop(ownerUserId: string): Promise<Shop> {
-    const shop = await this.shops.findByOwnerId(ownerUserId);
-    if (!shop) {
-      throw DomainError.notFound('SHOP_NOT_FOUND', 'Бренд не создан');
+  /**
+   * Бренд пользователя: свой (владелец) или тот, куда его пригласили (этап 3.4).
+   * Права роли проверяет `ShopPermissionGuard` до входа в use-case, поэтому здесь
+   * достаточно найти бренд; `404 SHOP_NOT_FOUND` — бренда нет вовсе.
+   */
+  async getMyShop(userId: string): Promise<Shop> {
+    const owned = await this.shops.findByOwnerId(userId);
+    if (owned) {
+      return owned;
     }
-    return shop;
+    const membership = await this.team.findMembershipByAccount(userId);
+    if (membership) {
+      const [shop] = await this.shops.findByIds([membership.shopId]);
+      if (shop) {
+        return shop;
+      }
+    }
+    throw DomainError.notFound('SHOP_NOT_FOUND', 'Бренд не создан');
   }
 
   getShopsByIds(ids: readonly string[]): Promise<Shop[]> {

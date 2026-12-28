@@ -1,5 +1,6 @@
 import { Injectable, type CanActivate, type ExecutionContext } from '@nestjs/common';
 import { DomainError } from '../../errors/domain-error.js';
+import type { ShopAccess } from '../../shops/shop-access.port.js';
 import type { HttpRequestLike } from '../http-types.js';
 import { ACCESS_TOKEN_COOKIE } from './auth.constants.js';
 import { AccessTokenVerifier, type AuthenticatedPrincipal } from './principal.js';
@@ -7,6 +8,8 @@ import { AccessTokenVerifier, type AuthenticatedPrincipal } from './principal.js
 export interface AuthenticatedRequest extends HttpRequestLike {
   cookies?: Record<string, string | undefined>;
   principal?: AuthenticatedPrincipal;
+  /** Роль в команде бренда: кладёт `ShopPermissionGuard` (этап 3.4). */
+  shopAccess?: ShopAccess;
 }
 
 /**

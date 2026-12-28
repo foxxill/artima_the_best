@@ -43,6 +43,30 @@ enum VerificationStatus {
   @@schema("shops")
 }
 
+/// Роль в команде бренда (этап 3.4, PRODUCT_MAP §4.10). `SHOP_OWNER` — владелец
+/// (`Shop.ownerUserId`), в `ShopMember` и приглашениях запрещён CHECK-инвариантом.
+enum ShopRole {
+  SHOP_OWNER
+  SHOP_ADMIN
+  SHOP_CATALOG
+  SHOP_ORDERS
+  SHOP_FINANCE
+  SHOP_VIEWER
+
+  @@schema("shops")
+}
+
+/// Статус приглашения в команду бренда (этап 3.4, `AUTH-07`).
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  REVOKED
+  EXPIRED
+
+  @@schema("shops")
+}
+
 model Shop {
   id                 String     @id @default(uuid(7))
   ownerUserId        String     @unique
@@ -81,6 +105,8 @@ model Shop {
   onboarding       OnboardingChecklist?
   agreements       SellerAgreement[]
   verification     VerificationCase?
+  members          ShopMember[]
+  invitations      ShopInvitation[]
 
   @@index([status, isHidden])
   @@schema("shops")
@@ -258,5 +284,46 @@ model VerificationCase {
 
   shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
 
+  @@schema("shops")
+}
+
+/// Участник команды бренда (этап 3.4, `STU-29`): владелец — `Shop.ownerUserId`,
+/// остальные участники хранятся здесь. Один участник — одна роль в бренде.
+model ShopMember {
+  shopId          String
+  accountId       String
+  role            ShopRole
+  /// Кто пригласил участника: владелец или администратор бренда.
+  invitedByUserId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@id([shopId, accountId])
+  @@index([accountId])
+  @@schema("shops")
+}
+
+/// Приглашение в команду бренда (этап 3.4, `AUTH-07`): в БД только sha256 токена,
+/// сам токен уходит письмом. Живёт 7 дней; повторное приглашение обновляет срок.
+model ShopInvitation {
+  id               String           @id @default(uuid(7))
+  shopId           String
+  email            String
+  role             ShopRole
+  tokenHash        String           @unique
+  status           InvitationStatus @default(PENDING)
+  invitedByUserId  String
+  expiresAt        DateTime
+  acceptedAt       DateTime?
+  acceptedByUserId String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([shopId, status])
+  @@index([email])
   @@schema("shops")
 }

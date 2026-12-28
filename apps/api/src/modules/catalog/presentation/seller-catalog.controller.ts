@@ -4,6 +4,10 @@ import { CurrentPrincipal } from '../../../shared/kernel/web/auth/current-princi
 import type { AuthenticatedPrincipal } from '../../../shared/kernel/web/auth/principal.js';
 import { Roles } from '../../../shared/kernel/web/auth/roles.decorator.js';
 import { RolesGuard } from '../../../shared/kernel/web/auth/roles.guard.js';
+import {
+  ShopPermission,
+  ShopPermissionGuard,
+} from '../../../shared/kernel/web/auth/shop-permission.guard.js';
 import { ZodValidationPipe } from '../../../shared/kernel/web/zod-validation.pipe.js';
 import { SellerCatalogService, type BulkProductResult, type SellerProductView } from '../application/seller-catalog.service.js';
 import { ProductReviewService, type ProductReviewResult } from '../application/product-review.service.js';
@@ -30,7 +34,7 @@ import {
 import type { ProductVariant } from '../domain/product.entity.js';
 
 @Controller('seller/products')
-@UseGuards(AuthGuard, RolesGuard)
+@UseGuards(AuthGuard, RolesGuard, ShopPermissionGuard)
 @Roles('SELLER')
 export class SellerCatalogController {
   constructor(
@@ -39,6 +43,7 @@ export class SellerCatalogController {
   ) {}
 
   @Get()
+  @ShopPermission('CATALOG', 'READ')
   list(@CurrentPrincipal() principal: AuthenticatedPrincipal): Promise<SellerProductView[]> {
     return this.seller.listProducts(principal.userId);
   }
@@ -46,6 +51,7 @@ export class SellerCatalogController {
   /** Массовые действия (этап 6): пачка до 50 товаров, частичные ошибки — в `failed`. */
   @Post('bulk')
   @HttpCode(200)
+  @ShopPermission('CATALOG', 'FULL')
   bulk(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Body(new ZodValidationPipe(bulkProductsSchema)) body: BulkProductsBody,
@@ -55,6 +61,7 @@ export class SellerCatalogController {
 
   /** Копия товара (этап 6): новый черновик без остатка и истории. */
   @Post(':id/duplicate')
+  @ShopPermission('CATALOG', 'FULL')
   duplicate(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Param('id') id: string,
@@ -64,6 +71,7 @@ export class SellerCatalogController {
 
   /** Расписание публикации (этап 7): только черновик, будущее в пределах 90 дней. */
   @Post(':id/schedule')
+  @ShopPermission('CATALOG', 'FULL')
   schedule(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Param('id') id: string,
@@ -75,6 +83,7 @@ export class SellerCatalogController {
   /** Снятие расписания: `204`, отсутствие даты — не ошибка. */
   @Delete(':id/schedule')
   @HttpCode(204)
+  @ShopPermission('CATALOG', 'FULL')
   async cancelSchedule(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Param('id') id: string,
@@ -83,6 +92,7 @@ export class SellerCatalogController {
   }
 
   @Post()
+  @ShopPermission('CATALOG', 'FULL')
   create(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Body(new ZodValidationPipe(createProductSchema)) body: CreateProductBody,
@@ -91,6 +101,7 @@ export class SellerCatalogController {
   }
 
   @Patch(':id')
+  @ShopPermission('CATALOG', 'FULL')
   update(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Param('id') id: string,
@@ -101,6 +112,7 @@ export class SellerCatalogController {
 
   /** Автопроверка карточки (этап 2.2): `AUTO_REVIEW` или `CHANGES_REQUESTED`, статус не меняется. */
   @Post(':id/submit')
+  @ShopPermission('CATALOG', 'FULL')
   submit(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Param('id') id: string,
@@ -109,6 +121,7 @@ export class SellerCatalogController {
   }
 
   @Post(':id/publish')
+  @ShopPermission('CATALOG', 'FULL')
   publish(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Param('id') id: string,
@@ -117,6 +130,7 @@ export class SellerCatalogController {
   }
 
   @Post(':id/unpublish')
+  @ShopPermission('CATALOG', 'FULL')
   unpublish(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Param('id') id: string,
@@ -125,6 +139,7 @@ export class SellerCatalogController {
   }
 
   @Post(':id/archive')
+  @ShopPermission('CATALOG', 'FULL')
   archive(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Param('id') id: string,
@@ -133,6 +148,7 @@ export class SellerCatalogController {
   }
 
   @Post(':id/restore')
+  @ShopPermission('CATALOG', 'FULL')
   restore(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Param('id') id: string,
@@ -143,6 +159,7 @@ export class SellerCatalogController {
   /** Удаление черновика (этап 2.5): `204`; товар с заказами — `409 PRODUCT_HAS_ORDERS`. */
   @Delete(':id')
   @HttpCode(204)
+  @ShopPermission('CATALOG', 'FULL')
   async remove(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Param('id') id: string,
@@ -151,6 +168,7 @@ export class SellerCatalogController {
   }
 
   @Patch(':id/visibility')
+  @ShopPermission('CATALOG', 'FULL')
   visibility(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Param('id') id: string,
@@ -160,6 +178,7 @@ export class SellerCatalogController {
   }
 
   @Patch(':id/variants/:variantId/stock')
+  @ShopPermission('CATALOG', 'FULL')
   adjustStock(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Param('id') id: string,

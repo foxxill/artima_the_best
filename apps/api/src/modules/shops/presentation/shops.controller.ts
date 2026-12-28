@@ -15,6 +15,10 @@ import { CurrentPrincipal } from '../../../shared/kernel/web/auth/current-princi
 import type { AuthenticatedPrincipal } from '../../../shared/kernel/web/auth/principal.js';
 import { Roles } from '../../../shared/kernel/web/auth/roles.decorator.js';
 import { RolesGuard } from '../../../shared/kernel/web/auth/roles.guard.js';
+import {
+  ShopPermission,
+  ShopPermissionGuard,
+} from '../../../shared/kernel/web/auth/shop-permission.guard.js';
 import type { HttpResponseLike } from '../../../shared/kernel/web/http-types.js';
 import { ZodValidationPipe } from '../../../shared/kernel/web/zod-validation.pipe.js';
 import { setAuthCookie, type AuthUser } from '../../identity/index.js';
@@ -65,8 +69,9 @@ export class ShopsController {
   }
 
   @Patch('me')
-  @UseGuards(AuthGuard, RolesGuard)
+  @UseGuards(AuthGuard, RolesGuard, ShopPermissionGuard)
   @Roles('SELLER')
+  @ShopPermission('BRAND_SPACE', 'FULL')
   update(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Body(new ZodValidationPipe(updateShopSchema)) body: UpdateShopBody,

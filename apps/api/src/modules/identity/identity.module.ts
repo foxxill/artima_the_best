@@ -43,6 +43,6 @@ import { AuthController } from './presentation/auth.controller.js';
     { provide: TokenIssuer, useExisting: JoseTokenIssuer },
     { provide: AccessTokenVerifier, useClass: IdentityAccessTokenVerifier },
   ],
-  exports: [AuthService, AccessTokenVerifier],
+  exports: [AuthService, SessionService, AccessTokenVerifier],
 })
 export class IdentityModule {}

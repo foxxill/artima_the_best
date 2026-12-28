@@ -464,6 +464,89 @@ export interface OnboardingView {
   readonly documents: readonly AgreementDocumentView[];
 }
 
+/** Роль в команде бренда (этап 3.4, PRODUCT_MAP §4.10). */
+export type ShopRole =
+  | 'SHOP_OWNER'
+  | 'SHOP_ADMIN'
+  | 'SHOP_CATALOG'
+  | 'SHOP_ORDERS'
+  | 'SHOP_FINANCE'
+  | 'SHOP_VIEWER';
+
+/** Роли, которые выдаются приглашением: владелец один и назначается брендом. */
+export type InvitableShopRole = Exclude<ShopRole, 'SHOP_OWNER'>;
+
+/** Действия кабинета бренда: строки матрицы PRODUCT_MAP §4.10. */
+export type ShopAction =
+  | 'BRAND_SPACE'
+  | 'CATALOG'
+  | 'ORDERS'
+  | 'RETURNS'
+  | 'PAYOUTS'
+  | 'REQUISITES'
+  | 'ANALYTICS'
+  | 'TEAM'
+  | 'AGREEMENT';
+
+export type ShopAccess = 'FULL' | 'READ' | 'NONE';
+
+export interface ShopAccessView {
+  readonly shopId: string;
+  readonly role: ShopRole;
+  readonly roleLabel: string;
+  readonly permissions: Readonly<Record<ShopAction, ShopAccess>>;
+}
+
+export interface TeamMember {
+  readonly accountId: string;
+  readonly email: string;
+  readonly role: ShopRole;
+  readonly roleLabel: string;
+  readonly isOwner: boolean;
+  readonly invitedByUserId: string | null;
+  readonly joinedAt: string;
+}
+
+export type InvitationStatus = 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'REVOKED' | 'EXPIRED';
+
+export interface TeamInvitation {
+  readonly id: string;
+  readonly email: string;
+  readonly role: InvitableShopRole;
+  readonly roleLabel: string;
+  readonly status: InvitationStatus;
+  readonly expiresAt: string;
+  readonly expired: boolean;
+  readonly invitedByUserId: string;
+  readonly createdAt: string;
+}
+
+export interface TeamView {
+  readonly shopId: string;
+  readonly myRole: ShopRole;
+  readonly limit: number;
+  readonly members: readonly TeamMember[];
+  readonly invitations: readonly TeamInvitation[];
+}
+
+export interface PublicInvitation {
+  readonly shopName: string;
+  readonly shopSlug: string;
+  readonly email: string;
+  readonly role: InvitableShopRole;
+  readonly roleLabel: string;
+  readonly expiresAt: string;
+  readonly status: InvitationStatus;
+  readonly accountExists: boolean;
+}
+
+export interface AcceptInvitationResponse {
+  readonly shopId: string;
+  readonly shopName: string;
+  readonly role: InvitableShopRole;
+  readonly user: AuthUser;
+}
+
 export interface BrandProductStats {
   readonly total: number;
   readonly published: number;

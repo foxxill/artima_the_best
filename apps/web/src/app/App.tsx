@@ -30,6 +30,7 @@ import { ReviewsPage } from '../features/admin/ReviewsPage';
 import { StaffPage } from '../features/admin/StaffPage';
 import { TaxonomyPage } from '../features/admin/TaxonomyPage';
 import { LoginPage } from '../features/auth/LoginPage';
+import { InvitationPage } from '../features/auth/InvitationPage';
 import { RegisterPage } from '../features/auth/RegisterPage';
 import { CartPage } from '../features/cart/CartPage';
 import { CatalogPage } from '../features/catalog/CatalogPage';
@@ -44,6 +45,7 @@ import { DocumentsPage } from '../features/seller/DocumentsPage';
 import { OnboardingPage } from '../features/seller/OnboardingPage';
 import { SellerChangesPage } from '../features/seller/SellerChangesPage';
 import { SellerReviewsPage } from '../features/seller/SellerReviewsPage';
+import { TeamPage } from '../features/seller/TeamPage';
 import { VerificationPage } from '../features/seller/VerificationPage';
 import { ProductPage } from '../features/product/ProductPage';
 import { ArchivePage } from '../features/archive/ArchivePage';
@@ -80,6 +82,7 @@ function AppRoutes() {
         <Route path="shops/:shopSlug/products/:productSlug" element={<ProductPage />} />
         <Route path="archive/:slugAndId" element={<ArchivePage />} />
         <Route path="for-brands/application/:token" element={<PublicApplicationPage />} />
+        <Route path="invite/:token" element={<InvitationPage />} />
         <Route path="login" element={<LoginPage />} />
         <Route path="register" element={<RegisterPage />} />
         <Route
@@ -171,6 +174,14 @@ function AppRoutes() {
           element={
             <RequireAuth>
               <DocumentsPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="seller/team"
+          element={
+            <RequireAuth>
+              <TeamPage />
             </RequireAuth>
           }
         />

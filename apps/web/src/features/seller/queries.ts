@@ -30,17 +30,29 @@ import {
 import type { BulkProductsInput, SellerProduct, UpdateProductInput } from '../../api/types';
 import {
   acceptAgreement,
+  cancelInvitation,
   getOnboarding,
+  getShopAccess,
+  getTeam,
+  inviteMember,
   refreshVerification,
+  removeMember,
   requestGoLive,
   startVerification,
+  updateMemberRole,
 } from '../../api/studio';
-import type { OnboardingView } from '../../api/types';
+import type {
+  InvitableShopRole,
+  OnboardingView,
+  TeamView,
+} from '../../api/types';
 
 export const myShopKey = ['my-shop'] as const;
 export const myApplicationKey = ['my-application'] as const;
 export const sellerProductsKey = ['seller-products'] as const;
 export const onboardingKey = ['studio-onboarding'] as const;
+export const shopAccessKey = ['shop-access'] as const;
+export const teamKey = ['studio-team'] as const;
 
 export function useMyShop() {
   return useQuery({
@@ -149,6 +161,62 @@ export function useRefreshVerification() {
 
 export function useRequestGoLive() {
   return useOnboardingCommand<void>(() => requestGoLive());
+}
+
+/**
+ * Права участника команды (этап 3.4): по ним кабинет скрывает недоступные разделы.
+ * Пока ответа нет или запрос не удался, UI показывает всё — API всё равно проверит.
+ */
+export function useShopAccess(enabled = true) {
+  return useQuery({
+    queryKey: shopAccessKey,
+    // Стрелка, а не ссылка: в тестах модуль `api/studio` подменяется целиком, и
+    // отсутствующая функция должна дать ошибку запроса, а не падение рендера.
+    queryFn: () => getShopAccess(),
+    enabled,
+    retry: false,
+  });
+}
+
+/** Команда бренда (`STU-29`): владелец, участники и приглашения. */
+export function useTeam(enabled = true) {
+  return useQuery({
+    queryKey: teamKey,
+    queryFn: getTeam,
+    enabled,
+    retry: false,
+  });
+}
+
+/** Команды команды возвращают весь снимок `TeamView`: кладём его в кэш сразу. */
+function useTeamCommand<TArg>(command: (arg: TArg) => Promise<TeamView>) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (arg: TArg) => command(arg),
+    onSuccess: (view) => {
+      client.setQueryData(teamKey, view);
+    },
+  });
+}
+
+export function useInviteMember() {
+  return useTeamCommand<{ readonly email: string; readonly role: InvitableShopRole }>(
+    (input) => inviteMember(input),
+  );
+}
+
+export function useUpdateMemberRole() {
+  return useTeamCommand<{ readonly accountId: string; readonly role: InvitableShopRole }>((input) =>
+    updateMemberRole(input.accountId, input.role),
+  );
+}
+
+export function useRemoveMember() {
+  return useTeamCommand<string>((accountId) => removeMember(accountId));
+}
+
+export function useCancelInvitation() {
+  return useTeamCommand<string>((invitationId) => cancelInvitation(invitationId));
 }
 
 export function useCreateShop() {

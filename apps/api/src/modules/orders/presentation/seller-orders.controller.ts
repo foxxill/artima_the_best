@@ -4,6 +4,10 @@ import { CurrentPrincipal } from '../../../shared/kernel/web/auth/current-princi
 import type { AuthenticatedPrincipal } from '../../../shared/kernel/web/auth/principal.js';
 import { Roles } from '../../../shared/kernel/web/auth/roles.decorator.js';
 import { RolesGuard } from '../../../shared/kernel/web/auth/roles.guard.js';
+import {
+  ShopPermission,
+  ShopPermissionGuard,
+} from '../../../shared/kernel/web/auth/shop-permission.guard.js';
 import { ZodValidationPipe } from '../../../shared/kernel/web/zod-validation.pipe.js';
 import { OrderService } from '../application/order.service.js';
 import {
@@ -15,17 +19,19 @@ import {
 import type { OrderDetails } from '../domain/order.entity.js';
 
 @Controller('seller/orders')
-@UseGuards(AuthGuard, RolesGuard)
+@UseGuards(AuthGuard, RolesGuard, ShopPermissionGuard)
 @Roles('SELLER')
 export class SellerOrdersController {
   constructor(private readonly orders: OrderService) {}
 
   @Get()
+  @ShopPermission('ORDERS', 'READ')
   list(@CurrentPrincipal() principal: AuthenticatedPrincipal): Promise<OrderDetails[]> {
     return this.orders.listMyShop(principal.userId);
   }
 
   @Get(':id')
+  @ShopPermission('ORDERS', 'READ')
   get(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Param('id') id: string,
@@ -34,6 +40,7 @@ export class SellerOrdersController {
   }
 
   @Post(':id/ship')
+  @ShopPermission('ORDERS', 'FULL')
   ship(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Param('id') id: string,
@@ -43,6 +50,7 @@ export class SellerOrdersController {
   }
 
   @Post(':id/cancel')
+  @ShopPermission('ORDERS', 'FULL')
   cancel(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Param('id') id: string,

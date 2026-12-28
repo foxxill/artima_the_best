@@ -4,31 +4,48 @@ import { CurrentPrincipal } from '../../../shared/kernel/web/auth/current-princi
 import type { AuthenticatedPrincipal } from '../../../shared/kernel/web/auth/principal.js';
 import { Roles } from '../../../shared/kernel/web/auth/roles.decorator.js';
 import { RolesGuard } from '../../../shared/kernel/web/auth/roles.guard.js';
+import {
+  ShopPermission,
+  ShopPermissionGuard,
+} from '../../../shared/kernel/web/auth/shop-permission.guard.js';
 import { ZodValidationPipe } from '../../../shared/kernel/web/zod-validation.pipe.js';
 import {
   verificationRefreshSchema,
   type VerificationRefreshBody,
 } from '../application/dto/onboarding.dto.js';
 import { OnboardingService, type OnboardingView } from '../application/onboarding.service.js';
+import { TeamService, type ShopAccessView } from '../application/team.service.js';
 
 /**
- * Кабинет бренда: онбординг до первой продажи (этап 3.3, `STU-02/03/33`).
- * Доступен владельцу бренда с ролью `SELLER`.
+ * Кабинет бренда: онбординг до первой продажи (этап 3.3, `STU-02/03/33`) и права
+ * команды (этап 3.4). Доступен участникам бренда с ролью `SELLER`; что именно можно
+ * делать — решает матрица PRODUCT_MAP §4.10 через `ShopPermissionGuard`.
  */
 @Controller('studio')
-@UseGuards(AuthGuard, RolesGuard)
+@UseGuards(AuthGuard, RolesGuard, ShopPermissionGuard)
 @Roles('SELLER')
 export class StudioController {
-  constructor(private readonly onboarding: OnboardingService) {}
+  constructor(
+    private readonly onboarding: OnboardingService,
+    private readonly team: TeamService,
+  ) {}
+
+  /** Роль и карта прав текущего участника: по ним UI скрывает недоступные разделы. */
+  @Get('access')
+  access(@CurrentPrincipal() principal: AuthenticatedPrincipal): Promise<ShopAccessView> {
+    return this.team.getAccess(principal.userId);
+  }
 
   /** Чек-лист с прогрессом, блокерами, договором и статусом верификации. */
   @Get('onboarding')
+  @ShopPermission('BRAND_SPACE', 'READ')
   get(@CurrentPrincipal() principal: AuthenticatedPrincipal): Promise<OnboardingView> {
     return this.onboarding.getOnboarding(principal.userId);
   }
 
-  /** Принятие версии договора продавца (`STF-05`): повтор идемпотентен. */
+  /** Принятие версии договора продавца (`STF-05`): повтор идемпотентен, только владелец. */
   @Post('documents/:version/accept')
+  @ShopPermission('AGREEMENT', 'FULL')
   acceptDocument(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Param('version') version: string,
@@ -38,6 +55,7 @@ export class StudioController {
 
   /** Старт KYC/KYB (`STF-04`): провайдер — заглушка `ST-03` до решения `D-09`. */
   @Post('verification/start')
+  @ShopPermission('BRAND_SPACE', 'FULL')
   startVerification(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
   ): Promise<OnboardingView> {
@@ -46,6 +64,7 @@ export class StudioController {
 
   /** Опрос статуса KYC/KYB: в fake-режиме `manual` действие имитирует решение провайдера. */
   @Post('verification/refresh')
+  @ShopPermission('BRAND_SPACE', 'FULL')
   refreshVerification(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Body(new ZodValidationPipe(verificationRefreshSchema)) body: VerificationRefreshBody,
@@ -55,6 +74,7 @@ export class StudioController {
 
   /** Отправка на go-live review (`STF-06`): без договора и верификации — `409 ONBOARDING_INCOMPLETE`. */
   @Post('go-live')
+  @ShopPermission('AGREEMENT', 'FULL')
   goLive(@CurrentPrincipal() principal: AuthenticatedPrincipal): Promise<OnboardingView> {
     return this.onboarding.goLive(principal.userId);
   }

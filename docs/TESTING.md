@@ -117,6 +117,16 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ??
   самовосстановление чек-листа у бренда, одобренного до 3.2; web —
   `features/seller/OnboardingPage.test.tsx`, `VerificationPage.test.tsx`,
   `DocumentsPage.test.tsx`;
+- команда бренда и права (этап 3.4): unit `shops/domain/shop-permissions.spec.ts` — все пары
+  «роль × действие» (6 × 9) по PRODUCT_MAP §4.10, `403 ROLE_REQUIRED` с `details`,
+  `shop-team.spec.ts` — срок 7 дней, `410 INVITATION_EXPIRED`, `409 INVITATION_ALREADY_USED`,
+  лимит P0, `409 CANNOT_REMOVE_OWNER`; e2e `studio-team.e2e-spec.ts` — карта прав владельца,
+  приглашение существующего аккаунта (письмо `team.invitation`, карточка, принятие, роль
+  `SELLER`), матрица на API (`CATALOG`/`ORDERS`/`TEAM`/`AGREEMENT`/`BRAND_SPACE`), повторное
+  приглашение и отказ, `410 INVITATION_EXPIRED`, регистрация по приглашению, лимит
+  `TEAM_LIMIT_REACHED`, `CANNOT_REMOVE_OWNER`, смена роли и удаление участника, `SELLER` без
+  бренда, `INVITATION_EMAIL_MISMATCH`; web — `features/seller/TeamPage.test.tsx`,
+  `features/auth/InvitationPage.test.tsx`;
 - реальные внешние запросы в тестах запрещены.
 
 ## Что обязательно проверять перед демо

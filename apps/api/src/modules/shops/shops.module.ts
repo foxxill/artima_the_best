@@ -5,8 +5,10 @@ import { ApplicationReviewService } from './application/application-review.servi
 import { Brand360Service } from './application/brand-360.service.js';
 import { BrandApplicationService } from './application/brand-application.service.js';
 import { OnboardingService } from './application/onboarding.service.js';
+import { ShopAccessService } from './application/shop-access.service.js';
 import { ShopModerationService } from './application/shop-moderation.service.js';
 import { ShopsService } from './application/shops.service.js';
+import { TeamService } from './application/team.service.js';
 import { AgreementRepository } from './domain/agreement.repository.js';
 import { ApplicationReasonRepository } from './domain/application-reason.repository.js';
 import { ApplicationRepository } from './domain/application.repository.js';
@@ -14,6 +16,7 @@ import { BrandNoteRepository } from './domain/brand-note.repository.js';
 import { OnboardingChecklistRepository } from './domain/onboarding-checklist.repository.js';
 import { VerificationProvider } from './domain/ports/verification-provider.port.js';
 import { ShopRepository } from './domain/shop.repository.js';
+import { TeamRepository } from './domain/team.repository.js';
 import { VerificationCaseRepository } from './domain/verification.repository.js';
 import { FakeVerificationProvider } from './infrastructure/fake-verification.provider.js';
 import { PrismaAgreementRepository } from './infrastructure/prisma-agreement.repository.js';
@@ -22,13 +25,16 @@ import { PrismaApplicationRepository } from './infrastructure/prisma-application
 import { PrismaBrandNoteRepository } from './infrastructure/prisma-brand-note.repository.js';
 import { PrismaOnboardingChecklistRepository } from './infrastructure/prisma-onboarding-checklist.repository.js';
 import { PrismaShopRepository } from './infrastructure/prisma-shop.repository.js';
+import { PrismaTeamRepository } from './infrastructure/prisma-team.repository.js';
 import { PrismaVerificationCaseRepository } from './infrastructure/prisma-verification-case.repository.js';
 import { AdminApplicationsController } from './presentation/admin-applications.controller.js';
 import { AdminBrandsController } from './presentation/admin-brands.controller.js';
 import { AdminShopsController } from './presentation/admin-shops.controller.js';
 import { BrandApplicationController } from './presentation/brand-application.controller.js';
+import { InvitationsController } from './presentation/invitations.controller.js';
 import { PublicApplicationsController } from './presentation/public-applications.controller.js';
 import { ShopsController } from './presentation/shops.controller.js';
+import { StudioTeamController } from './presentation/studio-team.controller.js';
 import { StudioController } from './presentation/studio.controller.js';
 
 @Module({
@@ -38,6 +44,8 @@ import { StudioController } from './presentation/studio.controller.js';
     BrandApplicationController,
     PublicApplicationsController,
     StudioController,
+    StudioTeamController,
+    InvitationsController,
     AdminShopsController,
     AdminApplicationsController,
     AdminBrandsController,
@@ -49,6 +57,8 @@ import { StudioController } from './presentation/studio.controller.js';
     ApplicationReviewService,
     Brand360Service,
     OnboardingService,
+    ShopAccessService,
+    TeamService,
     PrismaShopRepository,
     PrismaApplicationRepository,
     PrismaApplicationReasonRepository,
@@ -56,6 +66,7 @@ import { StudioController } from './presentation/studio.controller.js';
     PrismaOnboardingChecklistRepository,
     PrismaAgreementRepository,
     PrismaVerificationCaseRepository,
+    PrismaTeamRepository,
     FakeVerificationProvider,
     { provide: ShopRepository, useExisting: PrismaShopRepository },
     { provide: ApplicationRepository, useExisting: PrismaApplicationRepository },
@@ -64,8 +75,9 @@ import { StudioController } from './presentation/studio.controller.js';
     { provide: OnboardingChecklistRepository, useExisting: PrismaOnboardingChecklistRepository },
     { provide: AgreementRepository, useExisting: PrismaAgreementRepository },
     { provide: VerificationCaseRepository, useExisting: PrismaVerificationCaseRepository },
+    { provide: TeamRepository, useExisting: PrismaTeamRepository },
     { provide: VerificationProvider, useExisting: FakeVerificationProvider },
   ],
-  exports: [ShopsService],
+  exports: [ShopsService, ShopAccessService],
 })
 export class ShopsModule {}

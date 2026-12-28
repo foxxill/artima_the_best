@@ -1,9 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
+import type { Result } from '../../../shared/kernel/result.js';
 import { AccountRepository } from '../domain/account.repository.js';
 import type { Account, Role, StaffRole } from '../domain/account.entity.js';
 import type { AuthUser } from '../domain/auth-user.js';
 import { TokenIssuer } from '../domain/ports/token-issuer.js';
+import type { AuthResult } from './auth-result.js';
+import { RegisterUseCase } from './register.use-case.js';
 
 /** Публичный API модуля `identity` для остальных модулей (MVP §4). */
 @Injectable()
@@ -11,10 +14,24 @@ export class AuthService {
   constructor(
     private readonly accounts: AccountRepository,
     private readonly tokens: TokenIssuer,
+    private readonly registration: RegisterUseCase,
   ) {}
 
   getAccount(accountId: string): Promise<Account | null> {
     return this.accounts.findById(accountId);
+  }
+
+  /** Поиск аккаунта по email: нужен приглашению в команду бренда (этап 3.4). */
+  findAccountByEmail(email: string): Promise<Account | null> {
+    return this.accounts.findByEmail(email);
+  }
+
+  /**
+   * Регистрация по приглашению (этап 3.4, `AUTH-07`): тот же поток, что `POST /auth/register`
+   * — покупатель, приветственное письмо и профиль. Роль `SELLER` выдаёт приглашение.
+   */
+  registerAccount(email: string, password: string): Promise<Result<AuthResult>> {
+    return this.registration.execute({ email, password });
   }
 
   async grantRole(accountId: string, role: Role): Promise<void> {

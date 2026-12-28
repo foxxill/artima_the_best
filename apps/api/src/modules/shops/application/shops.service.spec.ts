@@ -10,6 +10,7 @@ import type {
   UpdateShopPatch,
 } from '../domain/shop.entity.js';
 import { ShopRepository } from '../domain/shop.repository.js';
+import { TeamRepository } from '../domain/team.repository.js';
 import { ShopsService } from './shops.service.js';
 
 const NOW = new Date('2026-01-01T00:00:00.000Z');
@@ -150,7 +151,14 @@ function makeService(
   log: string[] = [],
   media: MediaService = mediaStub(),
 ): ShopsService {
-  return new ShopsService(repository, identityStub(log), media);
+  return new ShopsService(repository, identityStub(log), media, teamStub());
+}
+
+/** Команда бренда в unit-тестах `ShopsService`: участников нет, владелец — по `ownerUserId`. */
+function teamStub(): TeamRepository {
+  return {
+    findMembershipByAccount: vi.fn(async () => null),
+  } as unknown as TeamRepository;
 }
 
 const shopBody = {

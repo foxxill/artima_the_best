@@ -4,6 +4,10 @@ import { CurrentPrincipal } from '../../../shared/kernel/web/auth/current-princi
 import type { AuthenticatedPrincipal } from '../../../shared/kernel/web/auth/principal.js';
 import { Roles } from '../../../shared/kernel/web/auth/roles.decorator.js';
 import { RolesGuard } from '../../../shared/kernel/web/auth/roles.guard.js';
+import {
+  ShopPermission,
+  ShopPermissionGuard,
+} from '../../../shared/kernel/web/auth/shop-permission.guard.js';
 import { ZodValidationPipe } from '../../../shared/kernel/web/zod-validation.pipe.js';
 import {
   replyToReviewSchema,
@@ -22,12 +26,13 @@ import {
  * своего бренда в любом статусе и отвечает на них. Чужой отзыв — `404 REVIEW_NOT_FOUND`.
  */
 @Controller('seller/reviews')
-@UseGuards(AuthGuard, RolesGuard)
+@UseGuards(AuthGuard, RolesGuard, ShopPermissionGuard)
 @Roles('SELLER')
 export class SellerReviewsController {
   constructor(private readonly reviews: ReviewService) {}
 
   @Get()
+  @ShopPermission('ORDERS', 'READ')
   list(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Query(new ZodValidationPipe(sellerReviewListQuerySchema)) query: SellerReviewListQueryBody,
@@ -36,6 +41,7 @@ export class SellerReviewsController {
   }
 
   @Put(':id/reply')
+  @ShopPermission('ORDERS', 'FULL')
   reply(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Param('id') id: string,

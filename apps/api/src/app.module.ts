@@ -11,7 +11,7 @@ import { OrdersModule, OrdersPortsModule } from './modules/orders/index.js';
 import { PaymentsModule } from './modules/payments/index.js';
 import { ReviewsModule } from './modules/reviews/index.js';
 import { SearchModule } from './modules/search/index.js';
-import { ShopsModule } from './modules/shops/index.js';
+import { ShopsModule, ShopsPortsModule } from './modules/shops/index.js';
 import { UsersModule } from './modules/users/index.js';
 import { PrismaModule } from './shared/database/prisma.module.js';
 import { AppConfigModule } from './shared/kernel/config/index.js';
@@ -24,6 +24,7 @@ import { AppConfigModule } from './shared/kernel/config/index.js';
     UsersModule,
     IdentityModule,
     ShopsModule,
+    ShopsPortsModule,
     MediaModule,
     SearchModule,
     CatalogModule,

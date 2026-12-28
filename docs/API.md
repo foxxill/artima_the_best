@@ -371,7 +371,7 @@ null`. Порядок — `updatedAt DESC, id DESC`, курсор keyset (`nextC
 | `POST` | `/api/shops/me/application/submit` | вошедший | `{ payload? }` — подача: без `payload` берётся сохранённый черновик; ответ `{ status: 'PENDING_REVIEW', application }` |
 | `POST` | `/api/shops/me/application/withdraw` | вошедший | отзыв заявки → `WITHDRAWN`, бренд возвращается в `DRAFT` |
 | `POST` | `/api/shops/me/application/messages` | вошедший | `{ body (1–2000) }` — сообщение заявителя куратору; доступно в `SUBMITTED`, `IN_REVIEW`, `CHANGES_REQUESTED` |
-| `PATCH` | `/api/shops/me` | `SELLER` | название, город, контакты, доставка |
+| `PATCH` | `/api/shops/me` | `SELLER` + `BRAND_SPACE` | название, город, контакты, доставка (этап 3.4: право команды) |
 | `GET` | `/api/shops` | — | публичный список брендов: только `ACTIVE` и не скрытые, по имени (`PublicShop[]`) |
 | `GET` | `/api/shops/:slug` | — | только `ACTIVE` и не скрытая |
 
@@ -411,8 +411,9 @@ WITHDRAWN`. Активная заявка у бренда одна (частич
 
 Чек-лист до первой продажи (PRODUCT_MAP §4.2, `STU-02/03/33`): девять шагов, прогресс и
 блокеры считаются из фактов бренда и сохраняются в `shops.OnboardingChecklist` — прогресс
-виден и в Brand 360. Доступно владельцу бренда с ролью `SELLER`; у бренда без одобрения
-чек-листа ещё нет (`404 ONBOARDING_NOT_STARTED`).
+виден и в Brand 360. Доступно участникам бренда с ролью `SELLER`: чтение — право
+`BRAND_SPACE`, принятие договора и go-live — `AGREEMENT` (только владелец, этап 3.4); у
+бренда без одобрения чек-листа ещё нет (`404 ONBOARDING_NOT_STARTED`).
 
 | Метод | Путь | Примечание |
 |---|---|---|
@@ -433,6 +434,47 @@ WITHDRAWN`. Активная заявка у бренда одна (частич
 юридического утверждения (`D-03`, `isDraft: true`). Верификация идёт через порт
 `VerificationProvider`: заглушка `ST-03` (`provider: 'fake'`, `mode: 'auto' | 'manual'`,
 `VERIFICATION_FAKE_MODE`) в `auto` подтверждает сразу, в `manual` ждёт `action` в `refresh`.
+
+## Команда бренда и права (этап 3.4)
+
+Матрица «роль × действие» (PRODUCT_MAP §4.10) — один источник правды для API и UI. Роли:
+`SHOP_OWNER` (владелец, `Shop.ownerUserId`), `SHOP_ADMIN`, `SHOP_CATALOG`, `SHOP_ORDERS`,
+`SHOP_FINANCE`, `SHOP_VIEWER`. Уровни доступа: `FULL` — действие и чтение, `READ` — только
+чтение, `NONE` — доступа нет. Действия: `BRAND_SPACE`, `CATALOG`, `ORDERS`, `RETURNS`,
+`PAYOUTS`, `REQUISITES`, `ANALYTICS`, `TEAM`, `AGREEMENT`.
+
+| Действие | Владелец | Админ | Каталог | Заказы | Финансы | Наблюдатель |
+|---|---|---|---|---|---|---|
+| `BRAND_SPACE` (Brand Space, политики, онбординг) | FULL | FULL | — | — | — | READ |
+| `CATALOG` (товары, остатки, исправления) | FULL | FULL | FULL | READ | — | READ |
+| `ORDERS` (заказы, отправки, отзывы) | FULL | FULL | READ | FULL | READ | READ |
+| `RETURNS` (возвраты и споры) | FULL | FULL | — | FULL | READ | READ |
+| `PAYOUTS` (выплаты) | FULL | READ | — | — | FULL | — |
+| `REQUISITES` (реквизиты) | FULL | — | — | — | — | — |
+| `ANALYTICS` | FULL | FULL | FULL | FULL | FULL | FULL |
+| `TEAM` (команда) | FULL | FULL | — | — | — | — |
+| `AGREEMENT` (договор, go-live, закрытие) | FULL | — | — | — | — | — |
+
+Право проверяет `ShopPermissionGuard` до входа в use-case: `403 ROLE_REQUIRED` с
+`details: { action, role, required }`; бренда у пользователя нет — `404 SHOP_NOT_FOUND`.
+Участник команды получает глобальную роль `SELLER` при принятии приглашения — без неё
+кабинет закрыт `403 ROLE_REQUIRED` от `RolesGuard`.
+
+| Метод | Путь | Право | Примечание |
+|---|---|---|---|
+| `GET` | `/api/studio/access` | любой участник | `{ shopId, role, roleLabel, permissions }` — карта прав для скрытия разделов в UI |
+| `GET` | `/api/studio/team` | `TEAM` | `{ shopId, myRole, limit, members, invitations }`; владелец первым, `limit = 2` (P0: владелец + два участника) |
+| `POST` | `/api/studio/team` | `TEAM` | `{ email, role }`; письмо `team.invitation` со ссылкой `/invite/{token}`; повторное приглашение того же email обновляет срок и роль; лимит — `409 TEAM_LIMIT_REACHED` (`details.limit/members/pendingInvitations`), уже в команде — `409 TEAM_MEMBER_EXISTS` |
+| `PATCH` | `/api/studio/team/:accountId` | `TEAM` | `{ role }`; владелец — `409 CANNOT_REMOVE_OWNER`, неизвестный участник — `404 TEAM_MEMBER_NOT_FOUND` |
+| `DELETE` | `/api/studio/team/:accountId` | `TEAM` | владелец — `409 CANNOT_REMOVE_OWNER`; доступ пропадает сразу (`404 SHOP_NOT_FOUND` на следующих запросах) |
+| `DELETE` | `/api/studio/team/invitations/:id` | `TEAM` | отзыв ожидающего приглашения → `REVOKED`; закрытое — `409 INVITATION_ALREADY_USED`, чужое — `404 INVITATION_NOT_FOUND` |
+| `GET` | `/api/auth/invitations/:token` | — | без входа: `{ shopName, shopSlug, email, role, roleLabel, expiresAt, status, accountExists }` |
+| `POST` | `/api/auth/invitations/:token/accept` | — | `{ password? }`; вошедшему пароль не нужен (email аккаунта обязан совпасть — `403 INVITATION_EMAIL_MISMATCH`), новый аккаунт регистрируется паролем (`422 VALIDATION_ERROR` без него); ответ `{ shopId, shopName, role, user }` + cookie входа |
+| `POST` | `/api/auth/invitations/:token/decline` | — | `204`; работает без входа |
+
+Приглашение живёт 7 дней: просроченное — `410 INVITATION_EXPIRED`, использованное или
+отозванное — `409 INVITATION_ALREADY_USED`, неизвестный токен — `404 INVITATION_INVALID`.
+В БД хранится только sha256 токена.
 
 ## Системные поверхности (этап 0.3 программы)
 
@@ -458,6 +500,10 @@ WITHDRAWN`. Активная заявка у бренда одна (частич
 результат кэшируется на 5 секунд, админские изменения сбрасывают кэш.
 
 ## Товары продавца (роль `SELLER`)
+
+С этапа 3.4 чтение требует права команды `CATALOG` (`READ`), изменения — `CATALOG` (`FULL`);
+`GET` доступен и ролям с `READ` (`SHOP_ORDERS`, `SHOP_VIEWER`), `SHOP_FINANCE` получает
+`403 ROLE_REQUIRED`. То же для `/api/seller/orders` и `/api/seller/reviews` — право `ORDERS`.
 
 | Метод | Путь | Примечание |
 |---|---|---|
@@ -860,6 +906,9 @@ ATTRIBUTE_DEFINITION_NOT_FOUND` / `ATTRIBUTE_OPTION_NOT_FOUND`.
 `CHECKLIST_INCOMPLETE`, `CHECKLIST_BLOCKED`, `APPLICATION_REASON_UNKNOWN`, `ASSIGNEE_NOT_STAFF`,
 `ONBOARDING_INCOMPLETE`, `ONBOARDING_NOT_STARTED`, `AGREEMENT_VERSION_NOT_FOUND`,
 `VERIFICATION_NOT_STARTED`, `VERIFICATION_NOT_REQUIRED`,
+`INVITATION_INVALID`, `INVITATION_EXPIRED`, `INVITATION_ALREADY_USED`, `INVITATION_NOT_FOUND`,
+`INVITATION_EMAIL_MISMATCH`, `CANNOT_REMOVE_OWNER`, `TEAM_LIMIT_REACHED`, `TEAM_MEMBER_EXISTS`,
+`TEAM_MEMBER_NOT_FOUND`,
 `COLLECTION_NOT_FOUND`, `COLLECTION_SLUG_TAKEN`, `COLLECTION_ITEMS_LIMIT`,
 `COLLECTION_PRODUCT_UNAVAILABLE`,
 `USER_COLLECTION_NOT_FOUND`, `USER_COLLECTION_LIMIT`, `USER_COLLECTION_ITEMS_LIMIT`,
@@ -910,6 +959,16 @@ ATTRIBUTE_DEFINITION_NOT_FOUND` / `ATTRIBUTE_OPTION_NOT_FOUND`.
   `404 ONBOARDING_NOT_STARTED` — бренд ещё не одобрен; `404 AGREEMENT_VERSION_NOT_FOUND` —
   неизвестная или неактивная версия договора; `404 VERIFICATION_NOT_STARTED` — `refresh` до
   старта проверки; `409 VERIFICATION_NOT_REQUIRED` — `action` в auto-режиме заглушки KYC;
+- `403 ROLE_REQUIRED` в кабинете бренда (этап 3.4) — роль команды не даёт права на действие
+  (`details.action`, `details.role`, `details.required`); `404 SHOP_NOT_FOUND` — у аккаунта
+  нет бренда (не владелец и не участник); `409 CANNOT_REMOVE_OWNER` — удаление или смена роли
+  владельца; `409 TEAM_LIMIT_REACHED` — лимит P0 (владелец + два участника, ожидающие
+  приглашения считаются); `409 TEAM_MEMBER_EXISTS` — email уже в команде; `404
+  TEAM_MEMBER_NOT_FOUND` — участника нет; `404 INVITATION_INVALID` — неизвестный токен
+  приглашения; `410 INVITATION_EXPIRED` — срок 7 дней вышел; `409 INVITATION_ALREADY_USED` —
+  приглашение уже принято, отклонено или отозвано (`details.status`); `404
+  INVITATION_NOT_FOUND` — чужое или несуществующее приглашение; `403
+  INVITATION_EMAIL_MISMATCH` — приглашение выдано на другой email;
 - `409 EMAIL_TAKEN` — занятый email при регистрации; `401 INVALID_CREDENTIALS` — неверная
   пара email/пароль; `403 OWN_SHOP_CHECKOUT` — попытка купить у своей мастерской;
   `422 TOO_MANY_IMAGES` — больше 10 фото; `404 PAYMENT_NOT_FOUND` — платёж не найден;

@@ -18,6 +18,11 @@
 - проверка подписи и статуса аккаунта на каждом запросе; `BLOCKED`/`DELETED` не работают
   до истечения токена;
 - роли `BUYER`/`SELLER` проверяются гардами, владение ресурсом — use-case;
+- права команды бренда (этап 3.4) — матрица PRODUCT_MAP §4.10 в `ShopPermissionGuard`:
+  `403 ROLE_REQUIRED` с `details.action/role/required`, бренда нет — `404 SHOP_NOT_FOUND`;
+  владелец один (`Shop.ownerUserId`), его нельзя удалить или понизить (`CANNOT_REMOVE_OWNER`);
+  приглашение — токен в письме, в БД только sha256, срок 7 дней, email аккаунта обязан
+  совпасть с приглашением (`INVITATION_EMAIL_MISMATCH`);
 - роли команды `ADMIN`/`MODERATOR`/`EDITOR` проверяются `RolesGuard`; снять `ADMIN` с самого
   себя нельзя (`CANNOT_REVOKE_OWN_ADMIN`); выдача ролей доступна только `ADMIN`;
 - модерация брендов, товаров и отзывов требует внутренней причины (кроме одобрения бренда;

@@ -48,6 +48,16 @@ export const APPLICATION_EVENT_TYPES = [
 export type ApplicationEventType = (typeof APPLICATION_EVENT_TYPES)[number];
 
 /**
+ * Письма команды бренда (этап 3.4, `AUTH-07`): приглашение в команду ставит `shops`
+ * через kernel-порт. В настройках пользователя не показываются — это служебное письмо.
+ */
+export const TEAM_INVITATION_EVENT = 'team.invitation';
+
+export const TEAM_EVENT_TYPES = [TEAM_INVITATION_EVENT] as const;
+
+export type TeamEventType = (typeof TEAM_EVENT_TYPES)[number];
+
+/**
  * Маркетинговые события: ставятся в outbox только при согласии (`D-03`). Пока модели
  * согласий нет, любая постановка отклоняется `MARKETING_CONSENT_REQUIRED`.
  */
@@ -59,6 +69,7 @@ export type NotificationEventType =
   | TransactionalEventType
   | ModerationEventType
   | ApplicationEventType
+  | TeamEventType
   | MarketingEventType;
 
 /** Полный список известных типов: `code` шаблона совпадает с типом события. */
@@ -66,6 +77,7 @@ export const KNOWN_EVENT_TYPES = [
   ...TRANSACTIONAL_EVENT_TYPES,
   ...MODERATION_EVENT_TYPES,
   ...APPLICATION_EVENT_TYPES,
+  ...TEAM_EVENT_TYPES,
   ...MARKETING_EVENT_TYPES,
 ] as const;
 
@@ -91,11 +103,16 @@ export function isApplicationEventType(type: string): type is ApplicationEventTy
   return (APPLICATION_EVENT_TYPES as readonly string[]).includes(type);
 }
 
+export function isTeamEventType(type: string): type is TeamEventType {
+  return (TEAM_EVENT_TYPES as readonly string[]).includes(type);
+}
+
 export function isKnownEventType(type: string): type is NotificationEventType {
   return (
     isTransactionalEventType(type) ||
     isModerationEventType(type) ||
     isApplicationEventType(type) ||
+    isTeamEventType(type) ||
     isMarketingEventType(type)
   );
 }

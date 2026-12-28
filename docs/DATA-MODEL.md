@@ -9,7 +9,7 @@
 | `identity` | `Account`, `AccountRole` | аккаунт по email, argon2id-хеш пароля, роли `BUYER`/`SELLER`/`ADMIN`/`MODERATOR`/`EDITOR` |
 | `users` | `Profile`, `Address` | имя, телефон, аватар; адресная книга покупателя |
 | `media` | `MediaAsset`, `MediaDerivative` | исходник и webp-производные `full/card/thumb` |
-| `shops` | `Shop`, `BrandApplication`, `ApplicationMessage`, `ShopModerationEvent`, `ApplicationReason`, `BrandNote`, `OnboardingChecklist`, `AgreementDocument`, `SellerAgreement`, `VerificationCase` | мастерская, доставка/самовывоз, контакты; заявка бренда и её решения; онбординг, договор продавца и KYC/KYB |
+| `shops` | `Shop`, `BrandApplication`, `ApplicationMessage`, `ShopModerationEvent`, `ApplicationReason`, `BrandNote`, `OnboardingChecklist`, `AgreementDocument`, `SellerAgreement`, `VerificationCase`, `ShopMember`, `ShopInvitation` | мастерская, доставка/самовывоз, контакты; заявка бренда и её решения; онбординг, договор продавца и KYC/KYB; команда бренда и приглашения |
 | `catalog` | `Category`, `AttributeDefinition`, `AttributeOption`, `Product`, `ProductVariant`, `ProductAttribute`, `ProductImage`, `StockReservation`, `StockMovement` | каталог, словарь характеристик, остатки, резервы, галерея |
 | `cart` | `Cart`, `CartItem` | корзина и снимки для рендера |
 | `orders` | `Checkout`, `Order`, `OrderItem`, `OrderStatusHistory` | checkout, заказы по мастерским, история |
@@ -157,6 +157,20 @@
   `documents` — JSON-массив `{ code, title, status }` (CHECK `_documents_chk`), `startedAt`,
   `reviewedAt` (только у решённой проверки); `OnboardingChecklist.goLiveRequestedAt` — отметка
   отправки на go-live review (`STF-06`), повтор её не переписывает;
+- `shops.ShopMember` (этап 3.4) — участники команды бренда: `@@id([shopId, accountId])`, одна
+  роль на бренд (`ShopRole`: `SHOP_OWNER|SHOP_ADMIN|SHOP_CATALOG|SHOP_ORDERS|SHOP_FINANCE|
+  SHOP_VIEWER`), `invitedByUserId` без FK, `accountId` — `identity.Account` без FK. Владелец в
+  таблицу не пишется: он `Shop.ownerUserId` (`@unique`), поэтому роль `SHOP_OWNER` в
+  `ShopMember` запрещена CHECK `ShopMember_role_chk`; индекс `(accountId)` — поиск бренда
+  участника в `getMyShop`;
+- `shops.ShopInvitation` (этап 3.4) — приглашения в команду: `tokenHash @unique` (sha256, сам
+  токен уходит письмом `team.invitation`), `status` — `InvitationStatus`
+  (`PENDING|ACCEPTED|DECLINED|REVOKED|EXPIRED`), `role` без `SHOP_OWNER` (CHECK
+  `ShopInvitation_role_chk`), `email` формата `a@b.c` (CHECK `_email_chk`), `expiresAt >
+  createdAt` (CHECK `_expires_chk`, срок — 7 дней, повторное приглашение обновляет срок и
+  роль той же записи), `acceptedAt`/`acceptedByUserId` — кто принял. Одно ожидающее
+  приглашение на email в бренде — частичный уникальный индекс `ShopInvitation_pending_uq`
+  по `(shopId, email) WHERE status = 'PENDING'`;
 - переходы статусов — условный `UPDATE` + `OrderStatusHistory`;
 - `ProductEmbedding.embedding` — `vector(1024)`, размерность сверяется с конфигом на старте;
 - `IdempotencyRecord` уникален по `(scope, key)`, TTL 24 часа, «выполняется» — `statusCode = 0`.

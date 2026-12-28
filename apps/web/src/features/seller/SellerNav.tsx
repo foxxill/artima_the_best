@@ -1,4 +1,6 @@
 import { Link, NavLink } from 'react-router';
+import type { ShopAction } from '../../api/types';
+import { useShopAccess } from './queries';
 
 const linkClass = ({ isActive }: { isActive: boolean }): string =>
   [
@@ -13,8 +15,17 @@ interface SellerNavProps {
   readonly showOrders?: boolean;
 }
 
-/** Рабочие разделы кабинета бренда. Витрина открывается отдельно: это публичная страница. */
+/**
+ * Рабочие разделы кабинета бренда. Витрина открывается отдельно: это публичная страница.
+ * Недоступные роли разделы скрыты (этап 3.4): права приходят из `GET /api/studio/access`,
+ * пока ответа нет — показываем всё, API всё равно проверит.
+ */
 export function SellerNav({ shopSlug, showOrders = true }: SellerNavProps) {
+  const access = useShopAccess();
+  const permissions = access.data?.permissions;
+  const canView = (action: ShopAction): boolean =>
+    permissions === undefined || permissions[action] !== 'NONE';
+
   return (
     <nav
       aria-label="Кабинет бренда"
@@ -24,23 +35,36 @@ export function SellerNav({ shopSlug, showOrders = true }: SellerNavProps) {
         <NavLink to="/seller" end className={linkClass}>
           Обзор
         </NavLink>
-        <NavLink to="/seller/onboarding" className={linkClass}>
-          Запуск
-        </NavLink>
-        {showOrders ? (
+        {canView('BRAND_SPACE') ? (
+          <NavLink to="/seller/onboarding" className={linkClass}>
+            Запуск
+          </NavLink>
+        ) : null}
+        {showOrders && canView('ORDERS') ? (
           <NavLink to="/seller/orders" className={linkClass}>
             Заказы
           </NavLink>
         ) : null}
-        <NavLink to="/seller/changes" className={linkClass}>
-          Исправления
-        </NavLink>
-        <NavLink to="/seller/reviews" className={linkClass}>
-          Отзывы
-        </NavLink>
-        <NavLink to="/seller/documents" className={linkClass}>
-          Документы
-        </NavLink>
+        {canView('CATALOG') ? (
+          <NavLink to="/seller/changes" className={linkClass}>
+            Исправления
+          </NavLink>
+        ) : null}
+        {canView('ORDERS') ? (
+          <NavLink to="/seller/reviews" className={linkClass}>
+            Отзывы
+          </NavLink>
+        ) : null}
+        {canView('AGREEMENT') ? (
+          <NavLink to="/seller/documents" className={linkClass}>
+            Документы
+          </NavLink>
+        ) : null}
+        {canView('TEAM') ? (
+          <NavLink to="/seller/team" className={linkClass}>
+            Команда
+          </NavLink>
+        ) : null}
       </div>
       {shopSlug ? (
         <Link to={`/shops/${shopSlug}`} className="text-sm font-medium">

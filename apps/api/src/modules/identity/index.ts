@@ -1,6 +1,9 @@
 export { IdentityModule } from './identity.module.js';
 export { AuthService } from './application/auth.service.js';
+export { SessionService } from './application/session.service.js';
+export type { AuthResult } from './application/auth-result.js';
 export { isStaffRole, STAFF_ROLES } from './domain/account.entity.js';
+export { isValidEmail, normalizeEmail } from './domain/email.js';
 export {
   clearAuthCookie,
   clearAuthCookies,
