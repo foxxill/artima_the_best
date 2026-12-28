@@ -53,6 +53,8 @@ export interface Shop {
   readonly returnPolicy: string | null;
   readonly status: ShopStatus;
   readonly isHidden: boolean;
+  /** Дата допуска бренда (этап 4.5, `CAT-14`): «новые бренды» — одобренные за 90 дней. */
+  readonly approvedAt: Date | null;
   /** Отпуск бренда (этап 3.6, `STF-59`): окно, режим и сообщение покупателям. */
   readonly vacationFrom: Date | null;
   readonly vacationTo: Date | null;
@@ -118,6 +120,8 @@ export interface UpdateShopPatch {
   readonly vacationMessage?: string | null;
   readonly closeRequestedAt?: Date | null;
   readonly closedAt?: Date | null;
+  /** Дата допуска бренда (этап 4.5): ставится решением `APPROVE`. */
+  readonly approvedAt?: Date | null;
 }
 
 export interface ShopModerationEvent {
@@ -146,6 +150,8 @@ export interface ShopModerationTransitionInput {
   readonly reasonCode?: string | null;
   readonly checklist?: ApplicationChecklist | null;
   readonly actorUserId: string;
+  /** Поля, которые меняются вместе со статусом (этап 4.5: `approvedAt` на `APPROVE`). */
+  readonly patch?: UpdateShopPatch;
 }
 
 /**

@@ -31,6 +31,7 @@ function product(overrides: Partial<ProductListItem> = {}): ProductListItem {
     productionDaysMax: null,
     tags: [],
     category: { slug: 'dom', name: 'Дом' },
+    editorialLabel: null,
     ...overrides,
   };
 }

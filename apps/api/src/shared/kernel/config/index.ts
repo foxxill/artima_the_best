@@ -143,6 +143,13 @@ const schema = z.object({
   ORDER_MAINTENANCE_WORKER_ENABLED: z.enum(['true', 'false']).default('true'),
   /** Платформенный воркер (обслуживание и housekeeping окон), этап 0.3 программы. */
   PLATFORM_WORKER_ENABLED: z.enum(['true', 'false']).default('true'),
+  /**
+   * Срок метки «Выбор редакции» в днях (этап 4.5, `CAT-08`, гипотеза до решения `D-17`):
+   * по истечении срока метку снимает воркер редакции.
+   */
+  EDITORIAL_SELECTION_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(60),
+  /** Воркер редакции (этап 4.5): автоснятие меток по сроку и автоскрытие товаров из подборок. */
+  EDITORIAL_WORKER_ENABLED: z.enum(['true', 'false']).default('true'),
 
   // Транзакционные письма (этап 0.4, ADR-0010). Провайдер ещё не выбран (`D-09`),
   // поэтому транспорт один — файловый: `.mail/*.eml` в dev и тестах (`ST-01`).
@@ -183,6 +190,7 @@ export interface AppConfig
     | 'ORDER_MAINTENANCE_WORKER_ENABLED'
     | 'PRODUCT_PUBLISH_WORKER_ENABLED'
     | 'PLATFORM_WORKER_ENABLED'
+    | 'EDITORIAL_WORKER_ENABLED'
     | 'NOTIFICATION_WORKER_ENABLED'
     | 'JWT_ACCESS_SECRET'
     | 'JWT_ACCESS_TTL'
@@ -202,6 +210,7 @@ export interface AppConfig
   readonly ORDER_MAINTENANCE_WORKER_ENABLED: boolean;
   readonly PRODUCT_PUBLISH_WORKER_ENABLED: boolean;
   readonly PLATFORM_WORKER_ENABLED: boolean;
+  readonly EDITORIAL_WORKER_ENABLED: boolean;
   readonly NOTIFICATION_WORKER_ENABLED: boolean;
   /** Какое хранилище выбрано: `s3`, `local` или `null` (медиа выключено, эндпоинты дают `503`). */
   readonly mediaStorage: 's3' | 'local' | null;
@@ -255,6 +264,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     ORDER_MAINTENANCE_WORKER_ENABLED: config.ORDER_MAINTENANCE_WORKER_ENABLED === 'true',
     PRODUCT_PUBLISH_WORKER_ENABLED: config.PRODUCT_PUBLISH_WORKER_ENABLED === 'true',
     PLATFORM_WORKER_ENABLED: config.PLATFORM_WORKER_ENABLED === 'true',
+    EDITORIAL_WORKER_ENABLED: config.EDITORIAL_WORKER_ENABLED === 'true',
     NOTIFICATION_WORKER_ENABLED: config.NOTIFICATION_WORKER_ENABLED === 'true',
     mediaStorage,
     isMediaConfigured: mediaStorage !== null,

@@ -15,6 +15,32 @@ export interface BrandProductStats {
   readonly hidden: number;
 }
 
+/** Товар мини-витрины бренда (`PUB-07`, `PUB-14`, этап 4.5). */
+export interface BrandShowcaseProduct {
+  readonly id: string;
+  readonly slug: string;
+  readonly title: string;
+  readonly priceFromMinor: number;
+  readonly imageUrl: string | null;
+}
+
+/** Категория, в которой у бренда есть опубликованные товары (фильтр директории). */
+export interface BrandCategoryRef {
+  readonly slug: string;
+  readonly name: string;
+}
+
 export abstract class BrandCatalogPort {
   abstract productStats(shopId: string): Promise<BrandProductStats>;
+
+  /** Мини-витрины брендов: последние опубликованные товары, до `limit` на бренд. */
+  abstract brandShowcase(
+    shopIds: readonly string[],
+    limit: number,
+  ): Promise<ReadonlyMap<string, readonly BrandShowcaseProduct[]>>;
+
+  /** Категории опубликованных товаров брендов: фильтр директории по категории (`CAT-15`). */
+  abstract brandCategories(
+    shopIds: readonly string[],
+  ): Promise<ReadonlyMap<string, readonly BrandCategoryRef[]>>;
 }

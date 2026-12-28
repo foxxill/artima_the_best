@@ -32,6 +32,8 @@ export interface Collection {
   readonly isSponsored: boolean;
   readonly position: number;
   readonly publishedAt: Date | null;
+  /** Автор-куратор подборки (`PUB-16`, этап 4.5): подпись на странице подборки. */
+  readonly curatorName: string | null;
   readonly createdByUserId: string;
   readonly createdAt: Date;
   readonly updatedAt: Date;
@@ -49,6 +51,9 @@ export interface CollectionSummary {
   readonly isSponsored: boolean;
   readonly position: number;
   readonly publishedAt: Date | null;
+  readonly curatorName: string | null;
+  /** Обложка подборки (`PUB-15`): фото первого видимого товара, `null` — товаров нет. */
+  readonly coverUrl: string | null;
   readonly itemCount: number;
 }
 
@@ -58,6 +63,7 @@ export interface CreateCollectionData {
   readonly description: string;
   readonly isSponsored: boolean;
   readonly position: number;
+  readonly curatorName: string | null;
   readonly createdByUserId: string;
 }
 
@@ -67,6 +73,7 @@ export interface UpdateCollectionData {
   readonly description?: string;
   readonly isSponsored?: boolean;
   readonly position?: number;
+  readonly curatorName?: string | null;
 }
 
 export function toCollectionSummary(collection: CollectionWithItems): CollectionSummary {
@@ -77,6 +84,8 @@ export function toCollectionSummary(collection: CollectionWithItems): Collection
     isSponsored: collection.isSponsored,
     position: collection.position,
     publishedAt: collection.publishedAt,
+    curatorName: collection.curatorName,
+    coverUrl: null,
     itemCount: collection.items.length,
   };
 }

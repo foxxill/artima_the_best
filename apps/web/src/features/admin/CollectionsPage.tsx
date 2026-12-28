@@ -41,6 +41,7 @@ export function CollectionsPage() {
 
   const [newTitle, setNewTitle] = useState('');
   const [newDescription, setNewDescription] = useState('');
+  const [newCurator, setNewCurator] = useState('');
   const [newSponsored, setNewSponsored] = useState(false);
   const [createError, setCreateError] = useState<unknown>(null);
 
@@ -57,12 +58,14 @@ export function CollectionsPage() {
       createCollection({
         title: newTitle.trim(),
         description: newDescription.trim(),
+        curatorName: newCurator.trim() || null,
         isSponsored: newSponsored,
       }),
     onSuccess: async (created) => {
       toast.success('Черновик подборки создан');
       setNewTitle('');
       setNewDescription('');
+      setNewCurator('');
       setNewSponsored(false);
       setSelectedId(created.id);
       await refresh();
@@ -121,6 +124,15 @@ export function CollectionsPage() {
               value={newDescription}
               onChange={(event) => setNewDescription(event.target.value)}
               placeholder="Лимитированные серии и ручная работа"
+              className="mt-1 w-full rounded-card border border-line px-3 py-2"
+            />
+          </label>
+          <label className="block text-sm">
+            Автор-куратор
+            <input
+              value={newCurator}
+              onChange={(event) => setNewCurator(event.target.value)}
+              placeholder="Анна, редактор"
               className="mt-1 w-full rounded-card border border-line px-3 py-2"
             />
           </label>
@@ -200,6 +212,7 @@ interface CollectionEditorProps {
 function CollectionEditor({ collection, onChanged }: CollectionEditorProps) {
   const [title, setTitle] = useState(collection.title);
   const [description, setDescription] = useState(collection.description);
+  const [curator, setCurator] = useState(collection.curatorName ?? '');
   const [sponsored, setSponsored] = useState(collection.isSponsored);
   const [savedIds, setSavedIds] = useState<string[]>(() => [...collection.itemIds]);
   const [draftItems, setDraftItems] = useState<DraftItem[]>(() => toDraftItems(collection));
@@ -224,6 +237,7 @@ function CollectionEditor({ collection, onChanged }: CollectionEditorProps) {
       updateCollection(collection.id, {
         title: title.trim(),
         description: description.trim(),
+        curatorName: curator.trim() || null,
         isSponsored: sponsored,
       }),
     onSuccess: async () => {
@@ -348,6 +362,15 @@ function CollectionEditor({ collection, onChanged }: CollectionEditorProps) {
           <input
             value={description}
             onChange={(event) => setDescription(event.target.value)}
+            className="mt-1 w-full rounded-card border border-line px-3 py-2"
+          />
+        </label>
+        <label className="block text-sm">
+          Автор-куратор
+          <input
+            value={curator}
+            onChange={(event) => setCurator(event.target.value)}
+            placeholder="Анна, редактор"
             className="mt-1 w-full rounded-card border border-line px-3 py-2"
           />
         </label>

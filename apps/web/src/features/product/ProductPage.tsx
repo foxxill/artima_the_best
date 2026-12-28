@@ -190,8 +190,28 @@ function ProductView({ productId, shopSlug, productSlug }: ProductViewProps) {
                   to={collectionPath(editorialLabel.data.collection.slug)}
                   className="inline-flex items-center gap-1 rounded-full bg-line/40 px-2 py-0.5 text-xs font-medium text-ink no-underline"
                 >
-                  Выбор редакции · {editorialLabel.data.collection.title} →
+                  ARTIMA SELECTS · {editorialLabel.data.collection.title} →
                 </Link>
+              </p>
+            ) : null}
+            {/* Метка «Выбор редакции» (`CAT-08`, этап 4.5): срок и подборка, куда она ведёт. */}
+            {editorialLabel.data?.selection ? (
+              <p className="text-sm">
+                {editorialLabel.data.selection.collection ? (
+                  <Link
+                    to={collectionPath(editorialLabel.data.selection.collection.slug)}
+                    className="inline-flex items-center gap-1 rounded-full bg-ink px-2 py-0.5 text-xs font-medium text-paper no-underline"
+                  >
+                    Выбор редакции · {editorialLabel.data.selection.collection.title} →
+                  </Link>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-ink px-2 py-0.5 text-xs font-medium text-paper">
+                    Выбор редакции
+                  </span>
+                )}
+                <span className="ml-2 text-xs text-muted">
+                  до {new Date(editorialLabel.data.selection.expiresAt).toLocaleDateString('ru-RU')}
+                </span>
               </p>
             ) : null}
             <p className="font-display text-3xl font-extrabold tabular-nums">

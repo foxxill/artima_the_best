@@ -142,6 +142,9 @@ model Shop {
   returnPolicy       String?
   status             ShopStatus @default(DRAFT)
   isHidden           Boolean    @default(false)
+  /// Дата допуска бренда (этап 4.5, `CAT-14`, `PUB-14`): «новые бренды» — одобренные
+  /// за последние 90 дней. Ставится решением `APPROVE`, не сбрасывается при отпуске.
+  approvedAt         DateTime?
   /// Отпуск бренда (этап 3.6, `STF-59`): окно `vacationFrom…vacationTo`, режим и
   /// сообщение покупателям. Даты, сроки и SLA считаются по окну, а не по статусу.
   vacationFrom       DateTime?

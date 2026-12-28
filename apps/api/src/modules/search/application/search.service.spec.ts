@@ -30,6 +30,7 @@ const shop: Shop = {
   socialLinks: [],
   status: 'ACTIVE',
   isHidden: false,
+  approvedAt: null,
   vacationFrom: null,
   vacationTo: null,
   vacationMode: null,

@@ -29,6 +29,7 @@ function shop(id: string, overrides: Partial<Shop> = {}): Shop {
     returnPolicy: null,
     status: 'ACTIVE',
     isHidden: false,
+    approvedAt: null,
     vacationFrom: null,
     vacationTo: null,
     vacationMode: null,
@@ -61,6 +62,7 @@ function listItem(id: string, shopId = 'shop-1'): ProductListItem {
     productionDaysMax: null,
     tags: [],
     category: { slug: 'limit', name: 'Лимит' },
+    editorialLabel: null,
   };
 }
 

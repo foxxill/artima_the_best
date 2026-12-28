@@ -11,7 +11,7 @@ import { ArrowRightIcon } from '../../ui/icons';
  * `public/design/` (см. `CREDITS.md`).
  */
 export function PromoBanners() {
-  const collections = useQuery({ queryKey: ['collections'], queryFn: listCollections });
+  const collections = useQuery({ queryKey: ['collections'], queryFn: () => listCollections() });
   const published = collections.data ?? [];
   const hasSelects = published.length > 0;
 

@@ -1,6 +1,7 @@
 import type { ListingCursor, ListingSort } from './listing-cursor.js';
 import type { AttributeFilter } from './attribute-filter.js';
 import type { QualityIssue } from './listing-quality.js';
+import type { ProductEditorialBadge } from '../../../shared/kernel/editorial/editorial-label.port.js';
 
 export type ProductStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
 
@@ -156,6 +157,8 @@ export interface ProductListItem {
   /** Теги товара: по ним строятся коллекции («лимит», «кастом», «ручная работа»). */
   readonly tags: readonly string[];
   readonly category: { readonly slug: string; readonly name: string };
+  /** Метка «Выбор редакции» (`CAT-08`, этап 4.5): активная метка со сроком и подборкой. */
+  readonly editorialLabel: ProductEditorialBadge | null;
 }
 
 /**
@@ -186,6 +189,13 @@ export interface ProductListPage {
   readonly nextCursor: string | null;
 }
 
+/** Категория, в которой у бренда есть опубликованные товары (директория, этап 4.5). */
+export interface BrandCategoryRow {
+  readonly shopId: string;
+  readonly slug: string;
+  readonly name: string;
+}
+
 export interface ProductPage {
   readonly items: readonly ProductListItem[];
   readonly nextCursor: string | null;
@@ -207,6 +217,8 @@ export interface ProductListQuery {
   readonly maxLeadDays?: number;
   /** Фильтры характеристик (этап 1.3): `AND` между кодами, `OR` внутри кода; пусто — без фильтра. */
   readonly attributes: readonly AttributeFilter[];
+  /** «Новинки» (`PUB-13`, этап 4.5): только опубликованные не раньше этой даты. */
+  readonly publishedSince?: Date;
   readonly cursor?: ListingCursor;
   readonly limit: number;
 }

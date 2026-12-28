@@ -29,6 +29,7 @@ function listItem(id: string): ProductListItem {
     productionDaysMax: null,
     tags: [],
     category: { slug: 'limit', name: 'Лимит' },
+    editorialLabel: null,
   };
 }
 

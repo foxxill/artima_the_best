@@ -15,6 +15,8 @@ export const createCollectionSchema = z.object({
   description: z.string().trim().max(2000).default(''),
   isSponsored: z.boolean().optional(),
   position: z.number().int().min(0).max(10_000).optional(),
+  /** Автор-куратор подборки (`PUB-16`): подпись на странице подборки. */
+  curatorName: z.string().trim().max(120).nullable().optional(),
 });
 
 export type CreateCollectionBody = z.infer<typeof createCollectionSchema>;
@@ -26,6 +28,7 @@ export const updateCollectionSchema = z
     description: z.string().trim().max(2000).optional(),
     isSponsored: z.boolean().optional(),
     position: z.number().int().min(0).max(10_000).optional(),
+    curatorName: z.string().trim().max(120).nullable().optional(),
   })
   .refine((body) => Object.keys(body).length > 0, { message: 'Нет полей для изменения' });
 

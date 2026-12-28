@@ -25,6 +25,7 @@ interface CollectionRow {
   isSponsored: boolean;
   position: number;
   publishedAt: Date | null;
+  curatorName: string | null;
   createdByUserId: string;
   createdAt: Date;
   updatedAt: Date;
@@ -95,6 +96,7 @@ export class PrismaCollectionRepository extends CollectionRepository {
           description: data.description,
           isSponsored: data.isSponsored,
           position: data.position,
+          curatorName: data.curatorName,
           createdByUserId: data.createdByUserId,
         },
         include: ITEMS_INCLUDE,
@@ -117,6 +119,7 @@ export class PrismaCollectionRepository extends CollectionRepository {
           ...(data.description !== undefined ? { description: data.description } : {}),
           ...(data.isSponsored !== undefined ? { isSponsored: data.isSponsored } : {}),
           ...(data.position !== undefined ? { position: data.position } : {}),
+          ...(data.curatorName !== undefined ? { curatorName: data.curatorName } : {}),
         },
         include: ITEMS_INCLUDE,
       });
@@ -187,6 +190,7 @@ function toCollection(row: CollectionRow): CollectionWithItems {
     isSponsored: row.isSponsored,
     position: row.position,
     publishedAt: row.publishedAt,
+    curatorName: row.curatorName,
     createdByUserId: row.createdByUserId,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,

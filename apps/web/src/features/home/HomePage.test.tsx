@@ -51,6 +51,8 @@ const selects: CollectionSummary = {
   isSponsored: false,
   position: 0,
   publishedAt: '2026-01-01T00:00:00.000Z',
+  curatorName: null,
+  coverUrl: null,
   itemCount: 12,
 };
 

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { listCollections } from '../../api/collections';
@@ -7,6 +7,11 @@ import type { CollectionSummary } from '../../api/types';
 import { SelectsPage } from './SelectsPage';
 
 vi.mock('../../api/collections', () => ({ listCollections: vi.fn() }));
+vi.mock('../catalog/queries', () => ({
+  useCategories: () => ({
+    data: [{ slug: 'dom', name: 'Дом и интерьер', children: [] }],
+  }),
+}));
 
 const listMock = vi.mocked(listCollections);
 
@@ -17,6 +22,8 @@ const summary: CollectionSummary = {
   isSponsored: true,
   position: 0,
   publishedAt: '2026-01-01T00:00:00.000Z',
+  curatorName: null,
+  coverUrl: null,
   itemCount: 12,
 };
 
@@ -51,5 +58,14 @@ describe('SelectsPage', () => {
     renderPage();
 
     expect(await screen.findByText('Подборок пока нет.')).toBeInTheDocument();
+  });
+
+  it('фильтр по категории уходит в запрос (PUB-15)', async () => {
+    renderPage();
+    await screen.findByRole('heading', { name: 'Лимит' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Дом и интерьер' }));
+
+    await waitFor(() => expect(listMock).toHaveBeenCalledWith('dom'));
   });
 });

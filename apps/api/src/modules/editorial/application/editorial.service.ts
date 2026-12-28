@@ -18,6 +18,8 @@ import {
   type CollectionWithItems,
 } from '../domain/collection.entity.js';
 import { CollectionRepository } from '../domain/collection.repository.js';
+import { isSelectionActive } from '../domain/selection.entity.js';
+import { SelectionRepository } from '../domain/selection.repository.js';
 import type { CreateCollectionBody, UpdateCollectionBody } from './dto/collection.dto.js';
 
 /** Сколько суффиксов `-2`, `-3`… перебрать, прежде чем добавить случайный хвост. */
@@ -30,13 +32,20 @@ export interface CollectionView extends CollectionSummary {
   readonly items: readonly ProductListItem[];
 }
 
+/** Метка «Выбор редакции» на PDP (`CAT-08`, этап 4.5): срок и подборка, куда она ведёт. */
+export interface ProductSelectionLabel {
+  readonly expiresAt: Date;
+  readonly collection: { readonly slug: string; readonly title: string } | null;
+}
+
 /**
- * Метка редакции на карточке товара (`PDP-22`, этап 4.3): товар входит в
- * опубликованную подборку ARTIMA SELECTS. Срок и ротация метки — этап 4.5.
- * `collection: null` — товара нет в опубликованных подборках.
+ * Метки редакции на карточке товара: `collection` — товар входит в опубликованную
+ * подборку ARTIMA SELECTS (`PDP-22`), `selection` — активная метка «Выбор редакции»
+ * (`CAT-08`). Скрытый товар меток не получает.
  */
 export interface ProductEditorialLabel {
   readonly collection: { readonly slug: string; readonly title: string } | null;
+  readonly selection: ProductSelectionLabel | null;
 }
 
 /** Подборка в админке: все статусы, полный список id и превью видимых товаров. */
@@ -49,6 +58,7 @@ export interface AdminCollectionView {
   readonly isSponsored: boolean;
   readonly position: number;
   readonly publishedAt: Date | null;
+  readonly curatorName: string | null;
   readonly itemIds: readonly string[];
   readonly items: readonly ProductListItem[];
 }
@@ -61,12 +71,62 @@ export interface AdminCollectionView {
 export class EditorialService {
   constructor(
     private readonly collections: CollectionRepository,
+    private readonly selections: SelectionRepository,
     private readonly catalog: CatalogService,
   ) {}
 
-  async listPublished(): Promise<CollectionSummary[]> {
+  /**
+   * Опубликованные подборки (`PUB-15`): обложка — фото первого видимого товара,
+   * фильтр `category` оставляет подборки с товарами раздела (корень или подкатегория).
+   */
+  async listPublished(category?: string): Promise<CollectionSummary[]> {
     const rows = await this.collections.listPublished();
-    return rows.map(toCollectionSummary);
+    if (rows.length === 0) {
+      return [];
+    }
+
+    const allIds = rows.flatMap((row) => row.items.map((item) => item.productId));
+    const items = await this.catalog.getListItemsByIds(allIds);
+    const itemsById = new Map(items.map((item) => [item.id, item]));
+
+    const categorySlugs = category ? await this.categorySlugs(category) : null;
+    const summaries: CollectionSummary[] = [];
+    for (const row of rows) {
+      const visible = row.items
+        .map((item) => itemsById.get(item.productId))
+        .filter((item): item is ProductListItem => item !== undefined);
+      if (categorySlugs && !visible.some((item) => categorySlugs.has(item.category.slug))) {
+        continue;
+      }
+      summaries.push({
+        ...toCollectionSummary(row),
+        coverUrl: visible[0]?.imageUrls[0] ?? null,
+      });
+    }
+    return summaries;
+  }
+
+  /** Слаги раздела и его подкатегорий: фильтр подборок по категории (`PUB-15`). */
+  private async categorySlugs(category: string): Promise<Set<string>> {
+    const tree = await this.catalog.listCategories();
+    const slugs = new Set<string>();
+    const collect = (node: (typeof tree)[number]): void => {
+      slugs.add(node.slug);
+      for (const child of node.children) {
+        collect(child);
+      }
+    };
+    const find = (nodes: readonly (typeof tree)[number][]): void => {
+      for (const node of nodes) {
+        if (node.slug === category) {
+          collect(node);
+          return;
+        }
+        find(node.children);
+      }
+    };
+    find(tree);
+    return slugs;
   }
 
   async getPublished(slug: string): Promise<CollectionView> {
@@ -77,23 +137,47 @@ export class EditorialService {
     const items = await this.catalog.getListItemsByIds(
       collection.items.map((item) => item.productId),
     );
-    return { ...toCollectionSummary(collection), items };
+    return {
+      ...toCollectionSummary(collection),
+      coverUrl: items[0]?.imageUrls[0] ?? null,
+      items,
+    };
   }
 
   /**
-   * Метка редакции для PDP (`PDP-22`): первая опубликованная подборка с товаром.
-   * Скрытый товар в подборке не показывается публике, поэтому метка не ставится.
+   * Метки редакции для PDP: первая опубликованная подборка с товаром (`PDP-22`) и
+   * активная метка «Выбор редакции» (`CAT-08`). Скрытый товар меток не получает.
    */
   async getProductLabel(productId: string): Promise<ProductEditorialLabel> {
-    const collection = await this.collections.findPublishedByProduct(productId);
-    if (!collection) {
-      return { collection: null };
+    const [collection, selection] = await Promise.all([
+      this.collections.findPublishedByProduct(productId),
+      this.selections.findActiveByTarget('PRODUCT', productId),
+    ]);
+    if (!collection && !selection) {
+      return { collection: null, selection: null };
     }
     const visible = await this.catalog.getListItemsByIds([productId]);
     if (visible.length === 0) {
-      return { collection: null };
+      return { collection: null, selection: null };
     }
-    return { collection: { slug: collection.slug, title: collection.title } };
+
+    const selectionCollection =
+      selection?.collectionId ? await this.collections.findById(selection.collectionId) : null;
+    const activeSelection =
+      selection && isSelectionActive(selection, new Date())
+        ? {
+            expiresAt: selection.expiresAt,
+            collection:
+              selectionCollection && selectionCollection.status === 'PUBLISHED'
+                ? { slug: selectionCollection.slug, title: selectionCollection.title }
+                : null,
+          }
+        : null;
+
+    return {
+      collection: collection ? { slug: collection.slug, title: collection.title } : null,
+      selection: activeSelection,
+    };
   }
 
   async listAll(): Promise<AdminCollectionView[]> {
@@ -126,6 +210,7 @@ export class EditorialService {
           description: body.description,
           isSponsored: body.isSponsored ?? false,
           position: body.position ?? 0,
+          curatorName: body.curatorName ?? null,
           createdByUserId: actorUserId,
         });
       } catch (error) {
@@ -232,6 +317,7 @@ export class EditorialService {
       isSponsored: row.isSponsored,
       position: row.position,
       publishedAt: row.publishedAt,
+      curatorName: row.curatorName,
       itemIds,
       items,
     };

@@ -58,6 +58,21 @@ export const TEAM_EVENT_TYPES = [TEAM_INVITATION_EVENT] as const;
 export type TeamEventType = (typeof TEAM_EVENT_TYPES)[number];
 
 /**
+ * Письма редакции (этап 4.5): автоснятие метки «Выбор редакции» по сроку (`D-17`) и
+ * автоскрытие товара из подборки (`CAT-16`). Ставит `editorial` через kernel-порт;
+ * в настройках пользователя не показываются — это служебное письмо куратору.
+ */
+export const EDITORIAL_SELECTION_EXPIRED_EVENT = 'editorial.selection_expired';
+export const EDITORIAL_COLLECTION_ITEM_HIDDEN_EVENT = 'editorial.collection_item_hidden';
+
+export const EDITORIAL_EVENT_TYPES = [
+  EDITORIAL_SELECTION_EXPIRED_EVENT,
+  EDITORIAL_COLLECTION_ITEM_HIDDEN_EVENT,
+] as const;
+
+export type EditorialEventType = (typeof EDITORIAL_EVENT_TYPES)[number];
+
+/**
  * Маркетинговые события: ставятся в outbox только при согласии (`D-03`). Пока модели
  * согласий нет, любая постановка отклоняется `MARKETING_CONSENT_REQUIRED`.
  */
@@ -70,6 +85,7 @@ export type NotificationEventType =
   | ModerationEventType
   | ApplicationEventType
   | TeamEventType
+  | EditorialEventType
   | MarketingEventType;
 
 /** Полный список известных типов: `code` шаблона совпадает с типом события. */
@@ -78,6 +94,7 @@ export const KNOWN_EVENT_TYPES = [
   ...MODERATION_EVENT_TYPES,
   ...APPLICATION_EVENT_TYPES,
   ...TEAM_EVENT_TYPES,
+  ...EDITORIAL_EVENT_TYPES,
   ...MARKETING_EVENT_TYPES,
 ] as const;
 
@@ -107,12 +124,17 @@ export function isTeamEventType(type: string): type is TeamEventType {
   return (TEAM_EVENT_TYPES as readonly string[]).includes(type);
 }
 
+export function isEditorialEventType(type: string): type is EditorialEventType {
+  return (EDITORIAL_EVENT_TYPES as readonly string[]).includes(type);
+}
+
 export function isKnownEventType(type: string): type is NotificationEventType {
   return (
     isTransactionalEventType(type) ||
     isModerationEventType(type) ||
     isApplicationEventType(type) ||
     isTeamEventType(type) ||
+    isEditorialEventType(type) ||
     isMarketingEventType(type)
   );
 }

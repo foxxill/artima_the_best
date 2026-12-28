@@ -1,14 +1,25 @@
 export { EditorialModule } from './editorial.module.js';
+export { EditorialPortsModule } from './editorial-ports.module.js';
 export { EditorialService } from './application/editorial.service.js';
 export type {
   AdminCollectionView,
   CollectionView,
   ProductEditorialLabel,
+  ProductSelectionLabel,
 } from './application/editorial.service.js';
+export { SelectionService } from './application/selection.service.js';
+export type {
+  AdminSelectionView,
+  EditorialMaintenanceResult,
+} from './application/selection.service.js';
 export type {
   CreateCollectionBody,
   UpdateCollectionBody,
 } from './application/dto/collection.dto.js';
+export type {
+  CreateSelectionBody,
+  UpdateSelectionBody,
+} from './application/dto/selection.dto.js';
 export type {
   CollectionAction,
   CollectionItemLink,
@@ -17,3 +28,13 @@ export type {
   CollectionWithItems,
 } from './domain/collection.entity.js';
 export { MAX_COLLECTION_ITEMS } from './domain/collection.entity.js';
+export type {
+  EditorialSelection,
+  EditorialSelectionStatus,
+  EditorialSelectionTarget,
+} from './domain/selection.entity.js';
+export {
+  DEFAULT_SELECTION_TTL_DAYS,
+  MAX_SELECTION_TTL_DAYS,
+  isSelectionActive,
+} from './domain/selection.entity.js';

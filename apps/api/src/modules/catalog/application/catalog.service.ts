@@ -1,4 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import {
+  EditorialLabelPort,
+  type ProductEditorialBadge,
+} from '../../../shared/kernel/editorial/editorial-label.port.js';
 import { DomainError, isDomainError } from '../../../shared/kernel/errors/domain-error.js';
 import {
   DeliveryEstimator,
@@ -144,6 +148,17 @@ const EMPTY_LISTING_FACETS: ListingFacets = {
 /** Во сколько раз больше движений остатка читаем, чтобы после схлопывания по товару хватило. */
 const RESTOCK_SCAN_FACTOR = 4;
 
+/** Окно «Новинок» (`PUB-13`, `CAT-13`, этап 4.5): товары, опубликованные за 30 дней. */
+export const NEW_PRODUCTS_WINDOW_DAYS = 30;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Дополнительные условия листинга, не приходящие из query. */
+export interface ListingOptions {
+  /** Окно публикации: «Новинки» передают дату `now - 30 дней`. */
+  readonly publishedSince?: Date;
+}
+
 /** Публичный API модуля `catalog` (MVP §4). */
 @Injectable()
 export class CatalogService {
@@ -156,6 +171,7 @@ export class CatalogService {
     private readonly projection: SearchProjection,
     private readonly brandPublic: BrandPublicService,
     private readonly delivery: DeliveryEstimator,
+    private readonly editorialLabels: EditorialLabelPort,
   ) {}
 
   async listCategories(): Promise<CategoryNode[]> {
@@ -231,7 +247,7 @@ export class CatalogService {
    * наличия, срока отправки, цены и характеристик; сортировки `CAT-04`; счётчик
    * «N товаров» и фасеты для панели фильтров. Любая комбинация воспроизводится по ссылке.
    */
-  async listListings(query: ListingsQueryBody): Promise<ListingPage> {
+  async listListings(query: ListingsQueryBody, options: ListingOptions = {}): Promise<ListingPage> {
     const categoryPath = await this.resolveListingCategory(query.category, query.sub);
 
     const cursor = query.cursor ? decodeListingCursor(query.cursor) : undefined;
@@ -262,6 +278,7 @@ export class CatalogService {
         : {}),
       ...(query.maxLeadDays !== undefined ? { maxLeadDays: query.maxLeadDays } : {}),
       attributes,
+      ...(options.publishedSince ? { publishedSince: options.publishedSince } : {}),
       ...(cursor ? { cursor } : {}),
       limit: query.limit,
     };
@@ -277,6 +294,16 @@ export class CatalogService {
     const items = await this.toListItems(page.rows);
     const facets = await this.buildListingFacets(rawFacets, brandFacets);
     return { items, nextCursor: page.nextCursor, total, facets };
+  }
+
+  /**
+   * «Новинки» (`PUB-13`, `CAT-13`, этап 4.5): листинг с окном публикации 30 дней и
+   * сортировкой «Свежее» по умолчанию. Фильтры, счётчик и фасеты — как у листинга.
+   */
+  async listNewProducts(query: ListingsQueryBody, now: Date = new Date()): Promise<ListingPage> {
+    const publishedSince = new Date(now.getTime() - NEW_PRODUCTS_WINDOW_DAYS * DAY_MS);
+    const sort = query.sort === 'recommended' ? 'new' : query.sort;
+    return this.listListings({ ...query, sort }, { publishedSince });
   }
 
   /** Раздел листинга: `sub` уточняет `category`; неизвестная ветка — `404 CATEGORY_NOT_FOUND`. */
@@ -521,10 +548,29 @@ export class CatalogService {
         shopSlug: shop.slug,
         shopName: shop.name,
         category: { slug: categorySlug, name: categoryName },
+        editorialLabel: null,
       });
     }
 
-    return items;
+    // Метка «Выбор редакции» (`CAT-08`, этап 4.5): один запрос на всю страницу листинга.
+    const labels = await this.editorialBadges(items.map((item) => item.id));
+    return labels.size === 0
+      ? items
+      : items.map((item) => ({ ...item, editorialLabel: labels.get(item.id) ?? null }));
+  }
+
+  /** Метки редакции через kernel-порт: сбой порта не должен ломать листинг. */
+  private async editorialBadges(
+    productIds: readonly string[],
+  ): Promise<ReadonlyMap<string, ProductEditorialBadge>> {
+    if (productIds.length === 0) {
+      return new Map();
+    }
+    try {
+      return await this.editorialLabels.productBadges(productIds, new Date());
+    } catch {
+      return new Map();
+    }
   }
 
   /** Карточка витрины: магазин проверяется тем же правилом, что и `GET /api/shops/:slug`. */

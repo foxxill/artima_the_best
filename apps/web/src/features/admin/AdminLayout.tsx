@@ -22,6 +22,7 @@ export const ADMIN_TABS: readonly AdminTab[] = [
   { to: '/admin/categories', label: 'Категории', roles: ['ADMIN'] },
   { to: '/admin/taxonomy', label: 'Характеристики', roles: ['ADMIN'] },
   { to: '/admin/collections', label: 'Подборки', roles: ['ADMIN', 'EDITOR'] },
+  { to: '/admin/selections', label: 'Метки редакции', roles: ['ADMIN', 'EDITOR'] },
   { to: '/admin/staff', label: 'Команда', roles: ['ADMIN'] },
 ];
 

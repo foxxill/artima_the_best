@@ -172,7 +172,26 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 - `leadDays`: корзины `≤1/3/7/14/30` дней и `maxDays: null` — дольше 30 дней;
 - `attributes` — только активные фильтруемые определения и опции со счётчиком > 0;
 - фасеты считает `catalog` по своим таблицам (проекция `search` — для текстового и векторного
-  поиска); имена брендов и города добавляются через публичный API `shops`.
+  поиска); имена брендов и города добавляются через публичный API `shops`;
+- `editorialLabel` в элементе выдачи (этап 4.5, `CAT-08`): `{ collectionSlug, collectionTitle,
+  expiresAt }` активной метки «Выбор редакции» или `null`; метка не влияет на сортировку.
+
+### Новинки, новые бренды, директория (этап 4.5)
+
+| Метод | Путь | Примечание |
+|---|---|---|
+| `GET` | `/api/new` | «Новинки» (`PUB-13`, `CAT-13`): товары, опубликованные за 30 дней; параметры, счётчик и фасеты — как у `/api/listings`, сортировка по умолчанию — `new` |
+| `GET` | `/api/new-brands` | «Новые бренды» (`PUB-14`, `CAT-14`): витринные бренды с `approvedAt` за 90 дней, свежие первыми; `{ items: BrandDirectoryItem[] }` |
+| `GET` | `/api/brands` | директория брендов (`PUB-07`, `CAT-15`): A–Z, фильтры `category`, `city`, `new=true`, `q`; `{ items, total, facets { cities, categories } }` |
+
+- `BrandDirectoryItem`: `{ shop: PublicShop, verified, categories: [{ slug, name }], showcase:
+  [{ id, slug, title, priceFromMinor, imageUrl }], isNew, approvedAt }`; `verified` — значок
+  «Бренд проверен ARTIMA» (`BRD-12`), `showcase` — до 3 свежих опубликованных товаров бренда.
+- Фильтр `category` директории — категория, в которой у бренда есть опубликованные товары;
+  `city` — город бренда без учёта регистра; `q` — поиск по названию, специализации и городу.
+  Фасеты считаются по всем витринным брендам, а не по отфильтрованным.
+- Скрытые, приостановленные и не прошедшие допуск бренды в директорию и «новые бренды» не
+  попадают; `approvedAt` ставится решением `APPROVE` и не сбрасывается отпуском.
 
 ### Характеристики в карточке товара (этап 1.4)
 
@@ -330,12 +349,12 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 
 | Метод | Путь | Роль | Примечание |
 |---|---|---|---|
-| `GET` | `/api/collections` | гость | только опубликованные, порядок `position` → `createdAt`; сводка `{ slug, title, description, isSponsored, position, publishedAt, itemCount }` |
+| `GET` | `/api/collections` | гость | только опубликованные, порядок `position` → `createdAt`; сводка `{ slug, title, description, isSponsored, position, publishedAt, curatorName, coverUrl, itemCount }`; `?category=<slug>` — подборки с товарами раздела (`PUB-15`) |
 | `GET` | `/api/collections/:slug` | гость | опубликованная подборка с `items` (`ProductListItem[]` в заданном порядке); черновик — `404 COLLECTION_NOT_FOUND` |
-| `GET` | `/api/collections/product/:productId` | гость | метка редакции на PDP (`PDP-22`, этап 4.3): `{ collection: { slug, title } }` первой опубликованной подборки с товаром или `{ collection: null }`; скрытый товар метку не получает |
-| `GET` | `/api/admin/collections` | `ADMIN`, `EDITOR` | все подборки: `id`, `slug`, `status`, `itemIds`, превью видимых `items` |
-| `POST` | `/api/admin/collections` | `ADMIN`, `EDITOR` | `{ slug?, title, description?, isSponsored?, position? }` → `201`, черновик; без `slug` он строится из `title` (транслит, 3–120, при занятости суффикс `-2`, `-3`…); явный занятый `slug` — `409 COLLECTION_SLUG_TAKEN` |
-| `PATCH` | `/api/admin/collections/:id` | `ADMIN`, `EDITOR` | `title`, `description`, `isSponsored`, `position`; `slug` не меняется |
+| `GET` | `/api/collections/product/:productId` | гость | метки редакции на PDP: `{ collection: { slug, title } \| null, selection: { expiresAt, collection: { slug, title } \| null } \| null }`; `collection` — первая опубликованная подборка с товаром (`PDP-22`), `selection` — активная метка «Выбор редакции» (`CAT-08`); скрытый товар меток не получает |
+| `GET` | `/api/admin/collections` | `ADMIN`, `EDITOR` | все подборки: `id`, `slug`, `status`, `curatorName`, `itemIds`, превью видимых `items` |
+| `POST` | `/api/admin/collections` | `ADMIN`, `EDITOR` | `{ slug?, title, description?, isSponsored?, position?, curatorName? }` → `201`, черновик; без `slug` он строится из `title` (транслит, 3–120, при занятости суффикс `-2`, `-3`…); явный занятый `slug` — `409 COLLECTION_SLUG_TAKEN` |
+| `PATCH` | `/api/admin/collections/:id` | `ADMIN`, `EDITOR` | `title`, `description`, `isSponsored`, `position`, `curatorName`; `slug` не меняется |
 | `PUT` | `/api/admin/collections/:id/items` | `ADMIN`, `EDITOR` | `{ productIds }` — полная замена состава, до 24, порядок массива = порядок на витрине |
 | `POST` | `/api/admin/collections/:id/publish` | `ADMIN`, `EDITOR` | `DRAFT → PUBLISHED`, ставит `publishedAt`; повтор — `412 INVALID_STATUS_TRANSITION` |
 | `POST` | `/api/admin/collections/:id/unpublish` | `ADMIN`, `EDITOR` | `PUBLISHED → DRAFT`, очищает `publishedAt` |
@@ -345,6 +364,34 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 добавить новый скрытый товар нельзя — `422 COLLECTION_PRODUCT_UNAVAILABLE`. Больше 24 товаров —
 `422 COLLECTION_ITEMS_LIMIT` (или `422 VALIDATION_ERROR` на уровне схемы). `isSponsored: true` —
 метка «Партнёрский материал» на витрине. Модератор получает `403 ROLE_REQUIRED`.
+
+- `coverUrl` (этап 4.5) — фото первого видимого товара подборки, `null` — видимых товаров нет;
+  `curatorName` — автор-куратор (`PUB-16`), подпись на странице подборки.
+- Недоступный товар (скрыт модератором, снят с публикации, бренд скрыт) автоматически убирается
+  из состава подборки воркером редакции (`CAT-16`), куратор получает письмо
+  `editorial.collection_item_hidden`.
+
+### Метки «Выбор редакции» (этап 4.5)
+
+`CAT-08`, `ADM-26`, §7.3: метка ставится только из админки, имеет срок (`D-17`, по умолчанию
+60 дней — `EDITORIAL_SELECTION_TTL_DAYS`), ведёт на подборку и не влияет на органическое
+ранжирование. Метка не продаётся: платного источника у неё нет.
+
+| Метод | Путь | Роль | Примечание |
+|---|---|---|---|
+| `GET` | `/api/admin/selections` | `ADMIN`, `EDITOR` | все метки: `id`, `targetType`, `targetId`, `targetTitle`, `collection`, `status`, `expiresAt`, `createdByUserId`, `revokedAt`, `createdAt` |
+| `POST` | `/api/admin/selections` | `ADMIN`, `EDITOR` | `{ targetType: 'PRODUCT' \| 'BRAND', targetId, collectionId?, expiresAt? }` → `201`; без `expiresAt` срок = `now + EDITORIAL_SELECTION_TTL_DAYS` |
+| `PATCH` | `/api/admin/selections/:id` | `ADMIN`, `EDITOR` | `{ expiresAt?, collectionId? }` — продление срока и ссылка на подборку; объект метки не меняется |
+| `DELETE` | `/api/admin/selections/:id` | `ADMIN`, `EDITOR` | снятие метки: `ACTIVE → REVOKED` с `revokedAt`, запись остаётся в истории; ответ `200` с меткой |
+
+- Активная метка на объект одна (частичный уникальный индекс `EditorialSelection_active_uq`):
+  повтор — `409 SELECTION_ALREADY_ACTIVE`; неизвестная метка — `404 SELECTION_NOT_FOUND`.
+- Метка ставится только на доступный объект: скрытый товар или бренд —
+  `422 SELECTION_TARGET_UNAVAILABLE`; неизвестная подборка — `404 COLLECTION_NOT_FOUND`.
+- Просроченные метки снимает воркер редакции (`ACTIVE → EXPIRED`) и пишет автору письмо
+  `editorial.selection_expired`; до тика воркера истёкшая метка уже не показывается на витрине.
+- Правка и снятие неактивной метки — `412 INVALID_STATUS_TRANSITION`. Модератор получает
+  `403 ROLE_REQUIRED`.
 
 ## Избранное и подписки (нужен вход)
 
@@ -1109,6 +1156,7 @@ ATTRIBUTE_DEFINITION_NOT_FOUND` / `ATTRIBUTE_OPTION_NOT_FOUND`.
 `MFA_NOT_STARTED`, `MFA_NOT_ENABLED`, `MFA_DISABLE_FORBIDDEN`,
 `COLLECTION_NOT_FOUND`, `COLLECTION_SLUG_TAKEN`, `COLLECTION_ITEMS_LIMIT`,
 `COLLECTION_PRODUCT_UNAVAILABLE`,
+`SELECTION_NOT_FOUND`, `SELECTION_ALREADY_ACTIVE`, `SELECTION_TARGET_UNAVAILABLE`,
 `USER_COLLECTION_NOT_FOUND`, `USER_COLLECTION_LIMIT`, `USER_COLLECTION_ITEMS_LIMIT`,
 `PURCHASE_REQUIRED`, `REVIEW_NOT_FOUND`,
 `MEDIA_NOT_FOUND`, `MEDIA_IN_USE`, `MEDIA_UNAVAILABLE`, `MEDIA_TOO_LARGE`,
@@ -1184,6 +1232,10 @@ ATTRIBUTE_DEFINITION_NOT_FOUND` / `ATTRIBUTE_OPTION_NOT_FOUND`.
   остаётся в `warnings`; `422 EXTERNAL_PURCHASE_CALL` — призыв покупать вне ARTIMA в блоке
   Brand Space (`details`: `blockType`, `phrase`); `404 SPACE_REVISION_NOT_FOUND` — правка не
   найдена у бренда; `412 INVALID_STATUS_TRANSITION` — правка уже рассмотрена;
+- `409 SELECTION_ALREADY_ACTIVE` (этап 4.5) — у объекта уже есть активная метка «Выбор
+  редакции» (`details`: `selectionId`, `expiresAt`); `404 SELECTION_NOT_FOUND` — метки нет;
+  `422 SELECTION_TARGET_UNAVAILABLE` — метка на скрытый товар или бренд (`details`:
+  `targetType`, `targetId`);
 - `409 EMAIL_TAKEN` — занятый email при регистрации; `401 INVALID_CREDENTIALS` — неверная
   пара email/пароль; `403 OWN_SHOP_CHECKOUT` — попытка купить у своей мастерской;
   `422 TOO_MANY_IMAGES` — больше 10 фото; `404 PAYMENT_NOT_FOUND` — платёж не найден;

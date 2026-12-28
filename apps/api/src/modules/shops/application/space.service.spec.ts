@@ -39,6 +39,7 @@ function makeShop(overrides: Partial<Shop> = {}): Shop {
     returnPolicy: null,
     status: 'ACTIVE',
     isHidden: false,
+    approvedAt: null,
     vacationFrom: null,
     vacationTo: null,
     vacationMode: null,

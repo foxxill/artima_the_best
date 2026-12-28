@@ -27,6 +27,7 @@ import type {
   ProductListPage,
   ProductListQuery,
   ProductListRow,
+  BrandCategoryRow,
   ProductModerationEvent,
   ProductReviewState,
   ProductStatus,
@@ -397,6 +398,85 @@ export class PrismaProductRepository extends ProductRepository {
     `);
 
     return rows.map(toListRow);
+  }
+
+  async listShowcaseByShopIds(
+    shopIds: readonly string[],
+    perShopLimit: number,
+  ): Promise<ProductListRow[]> {
+    if (shopIds.length === 0 || perShopLimit <= 0) {
+      return [];
+    }
+
+    // Мини-витрины брендов (`PUB-07`, `PUB-14`): по `perShopLimit` свежих товаров на бренд.
+    const rows = await this.prisma.$queryRaw<ListingRow[]>(Prisma.sql`
+      SELECT ranked."id"             AS "id",
+             ranked."shopId"         AS "shopId",
+             ranked."slug"           AS "slug",
+             ranked."title"          AS "title",
+             ranked."priceFromMinor" AS "priceFromMinor",
+             ranked."imageUrls"      AS "imageUrls",
+             ranked."imageThumbUrls" AS "imageThumbUrls",
+             ranked."publishedAt"    AS "publishedAt",
+             ranked."leadTimeDays"   AS "leadTimeDays",
+             ranked."availabilityMode" AS "availabilityMode",
+             ranked."productionDaysMin" AS "productionDaysMin",
+             ranked."productionDaysMax" AS "productionDaysMax",
+             ranked."tags"           AS "tags",
+             ranked."categorySlug"   AS "categorySlug",
+             ranked."categoryName"   AS "categoryName"
+      FROM (
+        SELECT p."id"             AS "id",
+               p."shopId"         AS "shopId",
+               p."slug"           AS "slug",
+               p."title"          AS "title",
+               p."priceFromMinor" AS "priceFromMinor",
+               p."imageCardUrls"  AS "imageUrls",
+               p."imageThumbUrls" AS "imageThumbUrls",
+               p."publishedAt"    AS "publishedAt",
+               p."leadTimeDays"   AS "leadTimeDays",
+               p."availabilityMode" AS "availabilityMode",
+               p."productionDaysMin" AS "productionDaysMin",
+               p."productionDaysMax" AS "productionDaysMax",
+               p."tags"           AS "tags",
+               c."slug"           AS "categorySlug",
+               c."name"           AS "categoryName",
+               ROW_NUMBER() OVER (
+                 PARTITION BY p."shopId" ORDER BY p."publishedAt" DESC, p."id" DESC
+               ) AS "rank"
+        FROM "catalog"."Product" p
+        JOIN "catalog"."Category" c ON c."id" = p."categoryId"
+        WHERE p."status" = 'PUBLISHED'::"catalog"."ProductStatus"
+          AND p."isHidden" = false
+          AND p."moderationHiddenAt" IS NULL
+          AND p."publishedAt" IS NOT NULL
+          ${VISIBLE_CATEGORY_FILTER}
+          AND p."shopId" IN (${Prisma.join(shopIds)})
+      ) ranked
+      WHERE ranked."rank" <= ${perShopLimit}::int
+      ORDER BY ranked."shopId" ASC, ranked."rank" ASC
+    `);
+
+    return rows.map(toListRow);
+  }
+
+  async listCategoryRefsByShopIds(shopIds: readonly string[]): Promise<BrandCategoryRow[]> {
+    if (shopIds.length === 0) {
+      return [];
+    }
+
+    return this.prisma.$queryRaw<BrandCategoryRow[]>(Prisma.sql`
+      SELECT DISTINCT p."shopId" AS "shopId", c."slug" AS "slug", c."name" AS "name"
+      FROM "catalog"."Product" p
+      JOIN "catalog"."Category" c ON c."id" = p."categoryId"
+      WHERE p."status" = 'PUBLISHED'::"catalog"."ProductStatus"
+        AND p."isHidden" = false
+        AND p."moderationHiddenAt" IS NULL
+        AND p."publishedAt" IS NOT NULL
+        ${VISIBLE_CATEGORY_FILTER}
+        AND p."shopId" IN (${Prisma.join(shopIds)})
+      ORDER BY c."name" ASC
+    `);
   }
 
   async findByShopAndSlug(shopId: string, slug: string): Promise<ProductWithVariants | null> {
@@ -1359,6 +1439,8 @@ function listingWhere(query: ProductListQuery, options: ListingWhereOptions = {}
     !options.skipLeadDays && query.maxLeadDays !== undefined
       ? Prisma.sql`AND ${EFFECTIVE_LEAD_DAYS} <= ${query.maxLeadDays}::int`
       : Prisma.empty;
+  // «Новинки» (`PUB-13`, этап 4.5): окно публикации задаёт сервис, здесь только сравнение.
+  const publishedSince = query.publishedSince ?? null;
 
   return Prisma.sql`WHERE p."status" = 'PUBLISHED'::"catalog"."ProductStatus"
         AND p."isHidden" = false
@@ -1369,6 +1451,7 @@ function listingWhere(query: ProductListQuery, options: ListingWhereOptions = {}
         AND (${categoryPath}::text IS NULL OR c."path" LIKE ${categoryPath}::text || '%')
         AND (${minPriceMinor}::int IS NULL OR p."priceFromMinor" >= ${minPriceMinor}::int)
         AND (${maxPriceMinor}::int IS NULL OR p."priceFromMinor" <= ${maxPriceMinor}::int)
+        AND (${publishedSince}::timestamp(3) IS NULL OR p."publishedAt" >= ${publishedSince}::timestamp(3))
         AND (${!query.inStock}::boolean OR EXISTS (
               SELECT 1
               FROM "catalog"."ProductVariant" v

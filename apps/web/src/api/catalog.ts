@@ -112,6 +112,19 @@ export interface ListingQuery {
  * Любая комбинация фильтров воспроизводится по ссылке (`CAT-01`).
  */
 export function listListings(query: ListingQuery = {}): Promise<ListingPage> {
+  return apiRequest<ListingPage>(`/listings${listingSearch(query)}`);
+}
+
+/**
+ * «Новинки» (`PUB-13`, `CAT-13`, этап 4.5): товары, опубликованные за 30 дней.
+ * Фильтры и фасеты те же, что у листинга; сортировка по умолчанию — «Свежее».
+ */
+export function listNewProducts(query: ListingQuery = {}): Promise<ListingPage> {
+  return apiRequest<ListingPage>(`/new${listingSearch(query)}`);
+}
+
+/** Query-строка листинга: одна сборка для `/listings` и `/new`. */
+function listingSearch(query: ListingQuery): string {
   const params = new URLSearchParams();
   if (query.category) params.set('category', query.category);
   if (query.sub) params.set('sub', query.sub);
@@ -139,7 +152,7 @@ export function listListings(query: ListingQuery = {}): Promise<ListingPage> {
   if (query.limit !== undefined) params.set('limit', String(query.limit));
 
   const search = params.toString();
-  return apiRequest<ListingPage>(`/listings${search ? `?${search}` : ''}`);
+  return search ? `?${search}` : '';
 }
 
 export function getProductCard(shopSlug: string, productSlug: string): Promise<ProductCard> {

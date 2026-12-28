@@ -25,6 +25,7 @@ import { ApplicationQueuePage } from '../features/admin/ApplicationQueuePage';
 import { Brand360Page } from '../features/admin/Brand360Page';
 import { BrandReviewPage } from '../features/admin/BrandReviewPage';
 import { CollectionsPage } from '../features/admin/CollectionsPage';
+import { SelectionsPage } from '../features/admin/SelectionsPage';
 import { CategoriesPage } from '../features/admin/CategoriesPage';
 import { BuyersPage } from '../features/admin/BuyersPage';
 import { AdminOrdersPage } from '../features/admin/AdminOrdersPage';
@@ -55,7 +56,6 @@ import {
   HelpPage,
   HowWeCuratePage,
   LegalPage,
-  NewBrandsPage,
   ReportIpPage,
   ReportPage,
   TrackPage,
@@ -82,6 +82,7 @@ import { CollectionPage } from '../features/selects/CollectionPage';
 import { MaintenancePage } from '../features/system/MaintenancePage';
 import { SelectsPage } from '../features/selects/SelectsPage';
 import { BrandsPage } from '../features/shop/BrandsPage';
+import { NewBrandsPage } from '../features/shop/NewBrandsPage';
 import { PublicApplicationPage } from '../features/shop/PublicApplicationPage';
 import { STAFF_ROLES } from '../features/profile/roles';
 
@@ -108,7 +109,13 @@ function AppRoutes() {
         <Route path="search" element={<SearchPage />} />
         <Route
           path="new"
-          element={<CatalogPage title="Новинки" subtitle="Последние работы брендов на витрине." />}
+          element={
+            <CatalogPage
+              newOnly
+              title="Новинки"
+              subtitle="Опубликовано за последние 30 дней."
+            />
+          }
         />
         <Route path="new-brands" element={<NewBrandsPage />} />
         <Route path="p/:slugAndId" element={<ProductPage />} />
@@ -397,6 +404,14 @@ function AppRoutes() {
             element={
               <RequireRole roles={['ADMIN', 'EDITOR']}>
                 <CollectionsPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="selections"
+            element={
+              <RequireRole roles={['ADMIN', 'EDITOR']}>
+                <SelectionsPage />
               </RequireRole>
             }
           />

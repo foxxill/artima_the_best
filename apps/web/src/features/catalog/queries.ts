@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { listCategories, listListings, listProducts } from '../../api/catalog';
+import { listCategories, listListings, listNewProducts, listProducts } from '../../api/catalog';
 import type { AvailabilityMode, ListingSort } from '../../api/types';
 
 export const categoriesKey = ['categories'] as const;
@@ -61,6 +61,21 @@ export function useListing(filters: ListingFilters, enabled = true) {
     queryKey: ['listings', filters] as const,
     queryFn: ({ pageParam }) =>
       listListings({ ...filters, cursor: pageParam, limit: PAGE_SIZE }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    enabled,
+  });
+}
+
+/**
+ * «Новинки» (`PUB-13`, `CAT-13`, этап 4.5): тот же листинг с окном публикации 30 дней.
+ * Отдельный ключ кеша: выдача `/new` не совпадает с общим листингом.
+ */
+export function useNewProducts(filters: ListingFilters, enabled = true) {
+  return useInfiniteQuery({
+    queryKey: ['new-products', filters] as const,
+    queryFn: ({ pageParam }) =>
+      listNewProducts({ ...filters, cursor: pageParam, limit: PAGE_SIZE }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     enabled,

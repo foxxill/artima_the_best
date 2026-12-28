@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { EditorialLabelPort } from '../../../shared/kernel/editorial/editorial-label.port.js';
 import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
 import { StubDeliveryEstimator } from '../../../shared/kernel/logistics/delivery-estimate.js';
 import type { SearchProjection } from '../../search/index.js';
@@ -56,6 +57,7 @@ function shop(id: string, overrides: Partial<Shop> = {}): Shop {
     socialLinks: [],
     status: 'ACTIVE',
     isHidden: false,
+    approvedAt: null,
     vacationFrom: null,
     vacationTo: null,
     vacationMode: null,
@@ -234,6 +236,9 @@ function build(stubs: Stubs = {}) {
     ...stubs.brandPublic,
   };
   const delivery = new StubDeliveryEstimator();
+  const editorialLabels = {
+    productBadges: vi.fn(async () => new Map()),
+  };
   const service = new CatalogService(
     products as unknown as ProductRepository,
     categories as unknown as CategoryRepository,
@@ -243,6 +248,7 @@ function build(stubs: Stubs = {}) {
     projection as unknown as SearchProjection,
     brandPublic as unknown as BrandPublicService,
     delivery,
+    editorialLabels as unknown as EditorialLabelPort,
   );
 
   return { service, products, categories, taxonomy, shops, projection, stock, brandPublic };

@@ -4,6 +4,7 @@ import { MediaModule } from '../media/index.js';
 import { ApplicationReviewService } from './application/application-review.service.js';
 import { Brand360Service } from './application/brand-360.service.js';
 import { BrandApplicationService } from './application/brand-application.service.js';
+import { BrandDirectoryService } from './application/brand-directory.service.js';
 import { BrandPublicService } from './application/brand-public.service.js';
 import { OnboardingService } from './application/onboarding.service.js';
 import { ShopAccessService } from './application/shop-access.service.js';
@@ -38,6 +39,7 @@ import { AdminShopsController } from './presentation/admin-shops.controller.js';
 import { BrandApplicationController } from './presentation/brand-application.controller.js';
 import { BrandsController } from './presentation/brands.controller.js';
 import { InvitationsController } from './presentation/invitations.controller.js';
+import { NewBrandsController } from './presentation/new-brands.controller.js';
 import { PublicApplicationsController } from './presentation/public-applications.controller.js';
 import { ShopsController } from './presentation/shops.controller.js';
 import { StudioTeamController } from './presentation/studio-team.controller.js';
@@ -48,6 +50,7 @@ import { StudioController } from './presentation/studio.controller.js';
   controllers: [
     ShopsController,
     BrandsController,
+    NewBrandsController,
     BrandApplicationController,
     PublicApplicationsController,
     StudioController,
@@ -60,6 +63,7 @@ import { StudioController } from './presentation/studio.controller.js';
   providers: [
     ShopsService,
     BrandPublicService,
+    BrandDirectoryService,
     BrandApplicationService,
     ShopModerationService,
     ApplicationReviewService,

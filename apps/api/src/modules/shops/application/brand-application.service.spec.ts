@@ -57,6 +57,7 @@ function makeShop(overrides: Partial<Shop> = {}): Shop {
     returnPolicy: null,
     status: 'DRAFT',
     isHidden: false,
+    approvedAt: null,
     vacationFrom: null,
     vacationTo: null,
     vacationMode: null,
@@ -289,6 +290,10 @@ class StubShopRepository extends ShopRepository {
   }
 
   override async findPublic(): Promise<Shop[]> {
+    return [];
+  }
+
+  override async findPublicApprovedSince(): Promise<Shop[]> {
     return [];
   }
 

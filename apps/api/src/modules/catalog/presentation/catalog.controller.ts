@@ -154,6 +154,17 @@ export class CatalogController {
     return this.catalog.listListings(query);
   }
 
+  /**
+   * «Новинки» (`PUB-13`, `CAT-13`, этап 4.5): товары, опубликованные за 30 дней.
+   * Фильтры, счётчик и фасеты — как у листинга; сортировка по умолчанию — «Свежее».
+   */
+  @Get('new')
+  newProducts(
+    @Query(new ZodValidationPipe(listingsQuerySchema)) query: ListingsQueryBody,
+  ): Promise<ListingPage> {
+    return this.catalog.listNewProducts(query);
+  }
+
   /** Архивная страница (`PUB-30`, этап 2.5): публичная, просмотр не записывается. */
   @Get('archive/:id')
   async archive(@Param('id') id: string): Promise<ArchiveCardResponse> {

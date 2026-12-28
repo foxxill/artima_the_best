@@ -18,12 +18,15 @@ model Collection {
   isSponsored     Boolean          @default(false)
   position        Int              @default(0)
   publishedAt     DateTime?
+  /// Автор-куратор подборки (`PUB-16`, этап 4.5): подпись на странице подборки.
+  curatorName     String?
   /// Межмодульная ссылка без `@relation`: владелец — `identity` (MVP §4).
   createdByUserId String
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
 
-  items CollectionItem[]
+  items      CollectionItem[]
+  selections EditorialSelection[]
 
   @@index([status, position])
   @@schema("editorial")
@@ -40,5 +43,48 @@ model CollectionItem {
 
   @@id([collectionId, productId])
   @@index([collectionId, position])
+  @@schema("editorial")
+}
+
+/// Объект метки редакции (этап 4.5, `CAT-08`, `ADM-26`): товар или бренд.
+enum EditorialSelectionTarget {
+  PRODUCT
+  BRAND
+
+  @@schema("editorial")
+}
+
+/// Статус метки редакции: активная, снята по сроку (`D-17`) или отозвана редактором.
+enum EditorialSelectionStatus {
+  ACTIVE
+  EXPIRED
+  REVOKED
+
+  @@schema("editorial")
+}
+
+/// Метка «Выбор редакции» (этап 4.5, `CAT-08`, `ADM-26`, §7.3): ставится только из админки,
+/// имеет срок (`D-17`), ведёт на подборку и не влияет на органическое ранжирование.
+/// Активная метка на объект одна — частичный уникальный индекс `EditorialSelection_active_uq`.
+model EditorialSelection {
+  id              String                   @id @default(uuid(7))
+  targetType      EditorialSelectionTarget
+  /// Межмодульная ссылка без `@relation`: владелец — `catalog` (PRODUCT) или `shops` (BRAND).
+  targetId        String
+  /// Подборка, на которую ведёт метка (`CAT-08`); `null` — метка без ссылки.
+  collectionId    String?
+  status          EditorialSelectionStatus @default(ACTIVE)
+  /// Срок действия метки (`D-17`: 60 дней по умолчанию).
+  expiresAt       DateTime
+  /// Автор метки — редактор, поставивший её (`ADM-26`).
+  createdByUserId String
+  revokedAt       DateTime?
+  createdAt       DateTime                 @default(now())
+  updatedAt       DateTime                 @updatedAt
+
+  collection Collection? @relation(fields: [collectionId], references: [id], onDelete: SetNull)
+
+  @@index([targetType, targetId, status])
+  @@index([status, expiresAt])
   @@schema("editorial")
 }

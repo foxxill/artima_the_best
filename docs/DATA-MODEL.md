@@ -256,12 +256,30 @@
 ## Редакционные подборки
 
 Схема `editorial` (этап 7 «Демо v1»): `Collection` (`slug @unique`, `title`, `description`,
-`status DRAFT|PUBLISHED`, `isSponsored`, `position`, `publishedAt?`, `createdByUserId` — id без FK
+`status DRAFT|PUBLISHED`, `isSponsored`, `position`, `publishedAt?`, `curatorName?` — автор-куратор
+`PUB-16`, CHECK `Collection_curator_chk` ≤ 120 символов, `createdByUserId` — id без FK
 на `identity`) и `CollectionItem` (`@@id([collectionId, productId])`, `position`; `productId` — id
 без FK на `catalog`). Состав проверяет и обогащает `CatalogService.getListItemsByIds`: в подборке
 до 24 видимых опубликованных товаров, скрытый товар остаётся в `itemIds`, но не показывается
 публике. `publishedAt` ставится при публикации и очищается при снятии. Демо-наполнение —
 `seed-demo.mjs`: `limit`, `custom`, `handmade` по тегам товаров.
+
+### Метки «Выбор редакции» (этап 4.5)
+
+`EditorialSelection` (`CAT-08`, `ADM-26`, §7.3): `targetType PRODUCT|BRAND`, `targetId` (id без
+FK: владелец — `catalog` или `shops`), `collectionId?` (FK на `Collection`, `ON DELETE SET NULL`),
+`status ACTIVE|EXPIRED|REVOKED`, `expiresAt`, `createdByUserId`, `revokedAt?`. Инварианты:
+активная метка на объект одна — частичный уникальный индекс `EditorialSelection_active_uq` по
+`(targetType, targetId) WHERE status = 'ACTIVE'`; CHECK `EditorialSelection_target_chk`
+(`length(targetId) > 0`) и `EditorialSelection_revoked_chk` (`status = 'REVOKED'` ⇔
+`revokedAt IS NOT NULL`). Срок по умолчанию — `EDITORIAL_SELECTION_TTL_DAYS` (60 дней, `D-17`);
+просроченные снимает `EditorialMaintenanceWorker` (`ACTIVE → EXPIRED`), недоступный товар он же
+убирает из состава подборки (`CAT-16`). Метка не продаётся и на органическое ранжирование не
+влияет: сортировки листинга её не читают.
+
+`shops.Shop.approvedAt` (этап 4.5, `CAT-14`) — дата допуска бренда: ставится решением `APPROVE`
+в той же транзакции, что и смена статуса; «новые бренды» — `approvedAt` за 90 дней. Отпуск и
+приостановка поле не сбрасывают.
 
 ## Избранное и подписки
 

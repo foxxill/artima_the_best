@@ -8,6 +8,7 @@ import type {
 } from './listing-facets.js';
 import type { ModerationAction, ModerationFieldReasons } from './moderation-queue.js';
 import type {
+  BrandCategoryRow,
   ProductAvailabilityMode,
   ProductListPage,
   ProductListQuery,
@@ -228,6 +229,18 @@ export abstract class ProductRepository {
     shopIds: readonly string[],
     limit: number,
   ): Promise<ProductListRow[]>;
+
+  /**
+   * Мини-витрины брендов (`PUB-07`, `PUB-14`, этап 4.5): последние опубликованные
+   * товары каждой мастерской, до `perShopLimit` на бренд.
+   */
+  abstract listShowcaseByShopIds(
+    shopIds: readonly string[],
+    perShopLimit: number,
+  ): Promise<ProductListRow[]>;
+
+  /** Категории опубликованных товаров брендов: фильтр директории по категории (`CAT-15`). */
+  abstract listCategoryRefsByShopIds(shopIds: readonly string[]): Promise<BrandCategoryRow[]>;
 
   abstract findByShopAndSlug(shopId: string, slug: string): Promise<ProductWithVariants | null>;
   abstract findByShopAndId(shopId: string, productId: string): Promise<ProductWithVariants | null>;

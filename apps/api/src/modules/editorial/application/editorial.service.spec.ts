@@ -8,6 +8,7 @@ import type {
   UpdateCollectionData,
 } from '../domain/collection.entity.js';
 import type { CollectionRepository } from '../domain/collection.repository.js';
+import type { SelectionRepository } from '../domain/selection.repository.js';
 import { EditorialService } from './editorial.service.js';
 
 const NOW = new Date('2026-01-01T00:00:00.000Z');
@@ -22,6 +23,7 @@ function collection(overrides: Partial<CollectionWithItems> = {}): CollectionWit
     isSponsored: false,
     position: 0,
     publishedAt: NOW,
+    curatorName: null,
     createdByUserId: 'user-editor',
     createdAt: NOW,
     updatedAt: NOW,
@@ -51,11 +53,13 @@ function listItem(id: string): ProductListItem {
     productionDaysMax: null,
     tags: [],
     category: { slug: 'limit', name: 'Лимит' },
+    editorialLabel: null,
   };
 }
 
 interface Stubs {
   collections?: Partial<CollectionRepository>;
+  selections?: Partial<SelectionRepository>;
   catalog?: Partial<CatalogService>;
 }
 
@@ -82,16 +86,22 @@ function build(stubs: Stubs = {}) {
     ),
     ...stubs.collections,
   };
+  const selections = {
+    findActiveByTarget: vi.fn(async () => null),
+    ...stubs.selections,
+  };
   const catalog = {
     getListItemsByIds: vi.fn(async (ids: readonly string[]) => ids.map(listItem)),
+    listCategories: vi.fn(async () => []),
     ...stubs.catalog,
   };
 
   const service = new EditorialService(
     collections as unknown as CollectionRepository,
+    selections as unknown as SelectionRepository,
     catalog as unknown as CatalogService,
   );
-  return { service, collections, catalog };
+  return { service, collections, selections, catalog };
 }
 
 describe('EditorialService.listPublished', () => {
@@ -108,9 +118,58 @@ describe('EditorialService.listPublished', () => {
         isSponsored: false,
         position: 0,
         publishedAt: NOW,
+        curatorName: null,
+        coverUrl: null,
         itemCount: 2,
       },
     ]);
+  });
+
+  it('фильтр по категории оставляет подборки с товарами раздела и его подкатегорий', async () => {
+    const { service } = build({
+      catalog: {
+        listCategories: vi.fn(async () => [
+          {
+            id: 'c1',
+            parentId: null,
+            slug: 'dom',
+            name: 'Дом',
+            path: '/dom/',
+            depth: 0,
+            position: 0,
+            isActive: true,
+            seoTitle: null,
+            seoDescription: null,
+            heroText: null,
+            children: [
+              {
+                id: 'c2',
+                parentId: 'c1',
+                slug: 'svet',
+                name: 'Свет',
+                path: '/dom/svet/',
+                depth: 1,
+                position: 0,
+                isActive: true,
+                seoTitle: null,
+                seoDescription: null,
+                heroText: null,
+                children: [],
+              },
+            ],
+          },
+        ]),
+        getListItemsByIds: vi.fn(async (ids: readonly string[]) =>
+          ids.map((id) => ({ ...listItem(id), category: { slug: 'svet', name: 'Свет' } })),
+        ),
+      },
+    });
+
+    const matched = await service.listPublished('dom');
+    expect(matched).toHaveLength(1);
+
+    const other = await service.listPublished('odezhda');
+    expect(other).toEqual([]);
   });
 });
 
@@ -152,6 +211,7 @@ describe('EditorialService.create', () => {
       description: '',
       isSponsored: false,
       position: 0,
+      curatorName: null,
       createdByUserId: 'user-editor',
     });
     expect(view.status).toBe('DRAFT');
@@ -328,12 +388,13 @@ describe('EditorialService.publish и unpublish', () => {
     });
   });
 
-describe('EditorialService.getProductLabel (этап 4.3, PDP-22)', () => {
+describe('EditorialService.getProductLabel (этап 4.3, PDP-22; этап 4.5, CAT-08)', () => {
   it('товар в опубликованной подборке получает метку со ссылкой на подборку', async () => {
     const { service, collections } = build();
 
     await expect(service.getProductLabel('p1')).resolves.toEqual({
       collection: { slug: 'limit', title: 'Лимит' },
+      selection: null,
     });
     expect(collections.findPublishedByProduct).toHaveBeenCalledWith('p1');
   });
@@ -343,13 +404,70 @@ describe('EditorialService.getProductLabel (этап 4.3, PDP-22)', () => {
       collections: { findPublishedByProduct: vi.fn(async () => null) },
     });
 
-    await expect(service.getProductLabel('p1')).resolves.toEqual({ collection: null });
+    await expect(service.getProductLabel('p1')).resolves.toEqual({
+      collection: null,
+      selection: null,
+    });
   });
 
   it('скрытый товар метку не получает', async () => {
     const { service } = build({ catalog: { getListItemsByIds: vi.fn(async () => []) } });
 
-    await expect(service.getProductLabel('p1')).resolves.toEqual({ collection: null });
+    await expect(service.getProductLabel('p1')).resolves.toEqual({
+      collection: null,
+      selection: null,
+    });
+  });
+
+  it('активная метка «Выбор редакции» отдаёт срок и подборку, куда ведёт', async () => {
+    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    const { service } = build({
+      collections: { findPublishedByProduct: vi.fn(async () => null) },
+      selections: {
+        findActiveByTarget: vi.fn(async () => ({
+          id: 'sel-1',
+          targetType: 'PRODUCT' as const,
+          targetId: 'p1',
+          collectionId: 'col-1',
+          status: 'ACTIVE' as const,
+          expiresAt,
+          createdByUserId: 'user-editor',
+          revokedAt: null,
+          createdAt: NOW,
+          updatedAt: NOW,
+        })),
+      },
+    });
+
+    await expect(service.getProductLabel('p1')).resolves.toEqual({
+      collection: null,
+      selection: { expiresAt, collection: { slug: 'limit', title: 'Лимит' } },
+    });
+  });
+
+  it('истёкшая метка не показывается, даже если воркер ещё не снял её', async () => {
+    const { service } = build({
+      collections: { findPublishedByProduct: vi.fn(async () => null) },
+      selections: {
+        findActiveByTarget: vi.fn(async () => ({
+          id: 'sel-1',
+          targetType: 'PRODUCT' as const,
+          targetId: 'p1',
+          collectionId: null,
+          status: 'ACTIVE' as const,
+          expiresAt: new Date('2025-12-01T00:00:00.000Z'),
+          createdByUserId: 'user-editor',
+          revokedAt: null,
+          createdAt: NOW,
+          updatedAt: NOW,
+        })),
+      },
+    });
+
+    await expect(service.getProductLabel('p1')).resolves.toEqual({
+      collection: null,
+      selection: null,
+    });
   });
 });
 

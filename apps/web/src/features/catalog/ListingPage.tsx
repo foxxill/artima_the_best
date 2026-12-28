@@ -21,7 +21,7 @@ import {
   productsCountLabel,
   readSort,
 } from './listing-filters';
-import { useCategories, useListing } from './queries';
+import { useCategories, useListing, useNewProducts } from './queries';
 
 export interface ListingPageProps {
   /** Корень раздела из адреса `/c/{category}[/{sub}]`: уходит в запрос как `category`. */
@@ -35,6 +35,8 @@ export interface ListingPageProps {
   readonly subtitle?: string;
   /** На странице метки чипы скрываются: метка уже в заголовке. */
   readonly showTagChips?: boolean;
+  /** «Новинки» (`PUB-13`, этап 4.5): выдача `/api/new` — товары за 30 дней. */
+  readonly newOnly?: boolean;
 }
 
 const DEFAULT_SUBTITLE = 'Отобрано вручную: то, что цепляет.';
@@ -53,6 +55,7 @@ export function ListingPage({
   title,
   subtitle = DEFAULT_SUBTITLE,
   showTagChips = true,
+  newOnly = false,
 }: ListingPageProps) {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
@@ -97,7 +100,7 @@ export function ListingPage({
     Number(inStock) +
     Number(sort !== 'recommended');
 
-  const products = useListing({
+  const listingFilters = {
     ...(category ? { category } : {}),
     ...(sub ? { sub } : {}),
     ...(tags.length > 0 ? { tags } : {}),
@@ -110,7 +113,11 @@ export function ListingPage({
     ...(minPriceMinor !== undefined ? { minPriceMinor } : {}),
     ...(maxPriceMinor !== undefined ? { maxPriceMinor } : {}),
     ...(inStock ? { inStock: true } : {}),
-  });
+  };
+  // «Новинки» (`PUB-13`, этап 4.5) — тот же листинг с окном публикации 30 дней.
+  const listing = useListing(listingFilters, !newOnly);
+  const fresh = useNewProducts(listingFilters, newOnly);
+  const products = newOnly ? fresh : listing;
 
   const items = products.data?.pages.flatMap((page) => page.items) ?? [];
   const total = products.data?.pages[0]?.total ?? 0;

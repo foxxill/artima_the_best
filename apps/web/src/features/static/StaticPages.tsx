@@ -27,10 +27,6 @@ export function ForBrandsTermsPage() {
   return <SectionPage content={SECTIONS.forBrandsTerms} />;
 }
 
-export function NewBrandsPage() {
-  return <SectionPage content={SECTIONS.newBrands} />;
-}
-
 export function HelpPage() {
   return <SectionPage content={SECTIONS.help} />;
 }

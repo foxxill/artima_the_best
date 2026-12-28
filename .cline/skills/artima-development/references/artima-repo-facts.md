@@ -1,12 +1,12 @@
 # ARTIMA — проверенные факты репозитория
 
-Снимок: 2026-12-27, HEAD `e64df50`. Если сомнение — сверяйся с `package.json`, структурой и `docs/STATUS.md`.
+Снимок: 2026-12-29, HEAD `b1b5a62` (этап 4.5 — в рабочем дереве). Если сомнение — сверяйся с `package.json`, структурой и `docs/STATUS.md`.
 
 ## Структура
 - `apps/api` — NestJS 12.6, ESM (`"type": "module"`), Prisma 7.10.1 (`@prisma/adapter-pg`), TS 6.0.3, Vitest 5.1.1, dependency-cruiser 18.9, ESLint 9, zod 4.6.
   - `src/modules/<name>/{domain,application,infrastructure,presentation}` + `index.ts` + `<name>.module.ts`;
   - `src/shared/{database,kernel,storage}`; `src/generated/prisma` (генерируется, в git не входит);
-  - `prisma/schema/*.prisma` (14 схем + `base.prisma`), `prisma/migrations/*` (46 миграций), `scripts/*.mjs`;
+  - `prisma/schema/*.prisma` (14 схем + `base.prisma`), `prisma/migrations/*` (48 миграций), `scripts/*.mjs`;
   - `test/{e2e,integration,support}` + `test/env.ts`, `global-setup.ts`, `setup.ts`.
 - `apps/web` — React 19.3, Vite 8, Tailwind 4, TanStack Query 5, react-hook-form + zod, react-router 8, Vitest 5 + Testing Library.
   - `src/{api,app,features,ui,lib,test}`.
@@ -20,7 +20,7 @@
 ## Схемы БД (14)
 `identity`, `users`, `media`, `shops`, `catalog`, `cart`, `orders`, `payments`, `search`, `platform`, `editorial`, `community`, `reviews`, `notifications`.
 
-## Воркеры (8) и флаги
+## Воркеры (9) и флаги
 | Воркер | Модуль | Env |
 |---|---|---|
 | `EmbeddingWorker` | `search` | `EMBEDDING_WORKER_ENABLED` |
@@ -31,6 +31,7 @@
 | `ProductPublishWorker` | `catalog` | `PRODUCT_PUBLISH_WORKER_ENABLED` |
 | `PlatformMaintenanceWorker` | `platform` | `PLATFORM_WORKER_ENABLED` |
 | `NotificationOutboxWorker` | `notifications` | `NOTIFICATION_WORKER_ENABLED` |
+| `EditorialMaintenanceWorker` | `editorial` | `EDITORIAL_WORKER_ENABLED` |
 
 ## Команды (из корня)
 | Команда | Что делает | Нужна БД |

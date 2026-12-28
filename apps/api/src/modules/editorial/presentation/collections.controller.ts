@@ -1,4 +1,4 @@
-import { Controller, Get, Param } from '@nestjs/common';
+import { Controller, Get, Param, Query } from '@nestjs/common';
 import type { CollectionSummary } from '../domain/collection.entity.js';
 import {
   EditorialService,
@@ -11,9 +11,11 @@ import {
 export class CollectionsController {
   constructor(private readonly editorial: EditorialService) {}
 
+  /** `category` — фильтр подборок по разделу (`PUB-15`): корень или подкатегория. */
   @Get()
-  list(): Promise<CollectionSummary[]> {
-    return this.editorial.listPublished();
+  list(@Query('category') category?: string): Promise<CollectionSummary[]> {
+    const slug = category?.trim();
+    return this.editorial.listPublished(slug && slug.length > 0 ? slug : undefined);
   }
 
   /**

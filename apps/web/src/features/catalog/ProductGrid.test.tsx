@@ -102,4 +102,19 @@ describe('ProductGrid', () => {
       '/p/hudi-tishe-p1',
     );
   });
+
+  it('показывает метку «Выбор редакции» (CAT-08, этап 4.5)', () => {
+    renderGrid([
+      item({
+        publishedAt: new Date(Date.now() - 40 * DAY_MS).toISOString(),
+        editorialLabel: {
+          collectionSlug: 'limit',
+          collectionTitle: 'Лимит',
+          expiresAt: new Date(Date.now() + DAY_MS).toISOString(),
+        },
+      }),
+    ]);
+
+    expect(screen.getByText('Выбор редакции')).toBeInTheDocument();
+  });
 });

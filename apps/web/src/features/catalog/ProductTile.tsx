@@ -1,5 +1,9 @@
 import { Link } from 'react-router';
-import type { AvailabilityMode, ProductCategoryRef } from '../../api/types';
+import type {
+  AvailabilityMode,
+  ProductCategoryRef,
+  ProductEditorialBadge,
+} from '../../api/types';
 import { productPath } from '../../app/paths';
 import { isNewProduct } from '../../lib/date';
 import { formatMinor } from '../../lib/money';
@@ -28,6 +32,8 @@ export interface ProductGridItem {
   readonly availabilityMode?: AvailabilityMode;
   readonly productionDaysMin?: number | null;
   readonly productionDaysMax?: number | null;
+  /** Метка «Выбор редакции» (`CAT-08`, этап 4.5): у поиска и рекомендаций поля нет. */
+  readonly editorialLabel?: ProductEditorialBadge | null;
 }
 
 /** Плитка товара по макету: фото на подложке `card`, название, бренд, цена, «В корзину». */
@@ -37,6 +43,8 @@ export function ProductTile({ item }: { readonly item: ProductGridItem }) {
   const custom = tags.has('кастом') || tags.has('custom');
   const availability = listingAvailabilityBadge(item);
   const fresh = isNewProduct(item.publishedAt ?? null);
+  // Метка «Выбор редакции» (`CAT-08`, этап 4.5): не продаётся и на ранжирование не влияет.
+  const editorsChoice = Boolean(item.editorialLabel);
   const [cover, second] = item.imageUrls;
 
   return (
@@ -73,8 +81,9 @@ export function ProductTile({ item }: { readonly item: ProductGridItem }) {
             <div className="flex h-full items-center justify-center label-micro">без фото</div>
           )}
 
-          {fresh || limited || custom ? (
+          {fresh || limited || custom || editorsChoice ? (
             <div className="absolute left-2 top-2 flex max-w-[calc(100%-1rem)] flex-wrap gap-1">
+              {editorsChoice ? <Badge tone="ink">Выбор редакции</Badge> : null}
               {fresh ? <Badge tone="signal">NEW</Badge> : null}
               {limited ? <Badge>лимит</Badge> : null}
               {custom ? <Badge>кастом</Badge> : null}

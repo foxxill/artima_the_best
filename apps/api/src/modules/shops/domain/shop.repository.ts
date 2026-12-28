@@ -24,6 +24,9 @@ export abstract class ShopRepository {
   /** Витринные бренды для `/brands`: `ACTIVE`, не скрытые, сортировка по имени. */
   abstract findPublic(): Promise<Shop[]>;
 
+  /** «Новые бренды» (`PUB-14`, этап 4.5): витринные, одобренные не раньше `since`. */
+  abstract findPublicApprovedSince(since: Date): Promise<Shop[]>;
+
   /** Конфликт уникальности приходит доменной ошибкой: `SLUG_TAKEN` или `SHOP_ALREADY_EXISTS`. */
   abstract create(data: CreateShopData): Promise<Shop>;
 

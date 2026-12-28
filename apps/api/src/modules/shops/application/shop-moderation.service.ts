@@ -115,6 +115,8 @@ export class ShopModerationService {
           reasonCode,
           checklist: body.checklist ?? null,
           actorUserId: adminUserId,
+          // Дата допуска (`CAT-14`, этап 4.5): «новые бренды» — одобренные за 90 дней.
+          patch: body.action === 'APPROVE' ? { approvedAt: decidedAt } : {},
         },
         tx,
       );

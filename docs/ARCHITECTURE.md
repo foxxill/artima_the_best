@@ -50,7 +50,7 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 | `catalog` | `catalog` | категории (дерево и CRUD из админки, витринные поля), словарь характеристик (`AttributeDefinition`/`AttributeOption`/`ProductAttribute`, этапы 1.1–1.2: публичная таксономия, админ-CRUD, валидация значений товара), фильтры листинга `attr[...]` (1.3), товары, варианты, остатки и резервы, жизненный цикл товара | `CatalogService` (карточка, листинг, `refreshSearch`), `AdminCategoryService`, `TaxonomyService`, `AdminTaxonomyService`, DTO, типы |
 | `media` | `media` | presigned-загрузка, `sharp` → webp, производные `full/card/thumb`, `MediaUsage`, очистка сирот | `MediaService` (в т.ч. `syncProductMedia`) |
 | `cart` | `cart` | корзина в БД, снимки для рендера, пересчёт доступности | `CartService`, типы `CartView`/`CheckoutCart` |
-| `editorial` | `editorial` | редакционные подборки ARTIMA SELECTS: ручной состав, черновик и публикация; метка редакции на PDP (этап 4.3) | `EditorialService`, типы `CollectionSummary`/`CollectionView`/`AdminCollectionView`/`ProductEditorialLabel` |
+| `editorial` | `editorial` | редакционные подборки ARTIMA SELECTS: ручной состав, черновик и публикация; метки редакции на PDP (этап 4.3); метки «Выбор редакции» со сроком, воркер автоснятия и автоскрытия товаров из подборок (этап 4.5) | `EditorialService`, `SelectionService`, `EditorialLabelService`, `EditorialMaintenanceWorker`, типы `CollectionSummary`/`CollectionView`/`AdminCollectionView`/`ProductEditorialLabel`/`AdminSelectionView` |
 | `community` | `community` | избранное, подписки и персональные подборки покупателя | `CommunityService`, `UserCollectionService`, `USER_COLLECTION_LIMITS`, типы `FollowsFeed`/`UserCollectionSummary`/`UserCollectionView` |
 | `reviews` | `reviews` | отзывы покупателей: только после получения заказа, скрытие модератором, список для возврата и ответ бренда | `ReviewService`, типы `ReviewView`/`ReviewReplyView`/`ReviewList`/`ReviewEligibility`/`AdminReviewList`/`SellerReviewList` |
 | `notifications` | `notifications` | лента событий на чтении (подписки, статусы заказов, пополнение остатка, оплата заказа бренда), настройки; транзакционные письма через outbox (ADR-0010) | `NotificationService`, `NotificationOutboxWorker`, kernel-порт `NotificationQueue`, типы `NotificationItem`/`NotificationFeed`/`NotificationPreferencesView` |
@@ -62,7 +62,7 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 
 Зависимости между модулями (только через `index.ts`):
 `cart` → `catalog`, `search`, `shops`; `catalog` → `search`, `shops`, `media`;
-`editorial` → `catalog`; `community` → `catalog`, `shops`;
+`editorial` → `catalog`, `shops`, `identity`; `community` → `catalog`, `shops`;
 `reviews` → `orders`, `users`, `catalog`, `shops`;
 `notifications` → `catalog`, `community`, `orders` (только публичные порты, ADR-0004);
 `orders` → `cart`, `catalog`, `platform`, `search`, `shops` (+ `PaymentProvider` из глобального
@@ -105,6 +105,14 @@ Brand 360 (этап 3.2) читает чужие схемы так же — че
 через публичный `shops/index.ts`. Метка редакции на PDP (`PDP-22`) — публичный
 `GET /api/collections/product/:productId` модуля `editorial`: `catalog` не импортирует
 `editorial`, иначе получился бы цикл `editorial → catalog`.
+
+Метка «Выбор редакции» в плитке листинга (этап 4.5, `CAT-08`) идёт обратным путём — через
+kernel-порт `shared/kernel/editorial` (`EditorialLabelPort`): реализация
+`editorial.EditorialLabelService` зарегистрирована глобальным `EditorialPortsModule` (по образцу
+`CatalogPortsModule`), поэтому `catalog` не импортирует `editorial`. Сбой порта листинг не ломает:
+метка просто не показывается. Директория брендов и «новые бренды» (`PUB-07`, `PUB-14`) получают
+категории и мини-витрины через `BrandCatalogPort` (`brandCategories`, `brandShowcase`), а значок
+проверки — из `VerificationCaseRepository.listVerifiedShopIds`.
 
 ## 4. Владение данными
 
@@ -224,6 +232,7 @@ Brand 360 (этап 3.2) читает чужие схемы так же — че
 | `ProductPublishWorker` | `catalog` | публикует черновики с наступившим `Product.scheduledPublishAt` (пачка 50, интервал 60 с); неактивный бренд оставляет дату до следующего тика | `PRODUCT_PUBLISH_WORKER_ENABLED` |
 | `PlatformMaintenanceWorker` | `platform` | логирует переходы режима обслуживания и удаляет окна, закончившиеся более 30 дней назад (состояние задаётся временем окна, а не записью) | `PLATFORM_WORKER_ENABLED` |
 | `NotificationOutboxWorker` | `notifications` | забирает `PENDING`-письма (`SKIP LOCKED`, пачка `NOTIFICATION_BATCH_SIZE`, интервал 60 с), рендерит шаблон и отдаёт в `MailSender`; ошибки транспорта — экспоненциальный повтор, после лимита — `FAILED` + `NotificationLog` | `NOTIFICATION_WORKER_ENABLED`, `NOTIFICATION_MAX_ATTEMPTS`, `NOTIFICATION_RETRY_BASE_SECONDS` |
+| `EditorialMaintenanceWorker` | `editorial` | снимает просроченные метки «Выбор редакции» (`ACTIVE → EXPIRED`, `D-17`) и убирает из подборок недоступные товары (`CAT-16`); автору метки и куратору подборки ставится письмо через outbox | `EDITORIAL_WORKER_ENABLED`, `EDITORIAL_SELECTION_TTL_DAYS` |
 
 Ретеншены: `USER_INTERACTION_RETENTION_DAYS`, `EMBEDDING_JOB_RETENTION_DAYS`,
 `CHECKOUT_RETENTION_DAYS`, `MEDIA_PENDING_RETENTION_MINUTES`, `MEDIA_READY_ORPHAN_RETENTION_HOURS`.

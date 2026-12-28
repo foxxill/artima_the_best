@@ -21,6 +21,18 @@ export class PrismaVerificationCaseRepository extends VerificationCaseRepository
     return row ? toCase(row) : null;
   }
 
+  async listVerifiedShopIds(shopIds: readonly string[]): Promise<string[]> {
+    const unique = [...new Set(shopIds)];
+    if (unique.length === 0) {
+      return [];
+    }
+    const rows = await this.prisma.verificationCase.findMany({
+      where: { shopId: { in: unique }, status: 'VERIFIED' },
+      select: { shopId: true },
+    });
+    return rows.map((row) => row.shopId);
+  }
+
   async save(input: SaveVerificationCaseInput): Promise<VerificationCase> {
     const data = {
       status: input.status,

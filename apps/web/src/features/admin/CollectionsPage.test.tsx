@@ -40,6 +40,7 @@ const draft: AdminCollection = {
   isSponsored: false,
   position: 0,
   publishedAt: null,
+  curatorName: null,
   itemIds: [],
   items: [],
 };
@@ -110,6 +111,7 @@ describe('CollectionsPage', () => {
       expect(createMock).toHaveBeenCalledWith({
         title: 'Лимит',
         description: 'Лимитированные серии',
+        curatorName: null,
         isSponsored: false,
       }),
     );

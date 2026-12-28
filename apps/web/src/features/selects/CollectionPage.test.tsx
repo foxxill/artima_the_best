@@ -18,6 +18,8 @@ const detail: CollectionDetail = {
   isSponsored: true,
   position: 0,
   publishedAt: '2026-01-01T00:00:00.000Z',
+  curatorName: 'Анна, редактор',
+  coverUrl: null,
   itemCount: 2,
   items: [
     {
@@ -91,5 +93,16 @@ describe('CollectionPage', () => {
     renderPage();
 
     expect(await screen.findByText('Подборка не найдена.')).toBeInTheDocument();
+  });
+
+  it('показывает куратора, дату и связанные бренды (PUB-16)', async () => {
+    renderPage();
+
+    expect(await screen.findByText(/Куратор: Анна, редактор/)).toBeInTheDocument();
+    expect(screen.getByText(/01\.01\.2026/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Бренд Анны' })).toHaveAttribute(
+      'href',
+      '/b/anna',
+    );
   });
 });

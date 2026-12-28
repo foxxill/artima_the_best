@@ -184,7 +184,7 @@ beforeEach(() => {
   getProductCardByIdMock.mockResolvedValue(card);
   getSimilarProductsMock.mockResolvedValue({ items: [] });
   listProductsMock.mockResolvedValue({ items: [], nextCursor: null });
-  getProductEditorialLabelMock.mockResolvedValue({ collection: null });
+  getProductEditorialLabelMock.mockResolvedValue({ collection: null, selection: null });
   getMeMock.mockResolvedValue(null);
 });
 
@@ -502,11 +502,27 @@ describe('ProductPage', () => {
   it('метка редакции ведёт на подборку (PDP-22)', async () => {
     getProductEditorialLabelMock.mockResolvedValue({
       collection: { slug: 'limit', title: 'Лимит' },
+      selection: null,
+    });
+    renderPage();
+
+    const link = await screen.findByRole('link', { name: /ARTIMA SELECTS · Лимит/ });
+    expect(link).toHaveAttribute('href', '/selects/limit');
+  });
+
+  it('метка «Выбор редакции» показывает срок и ведёт на подборку (CAT-08)', async () => {
+    getProductEditorialLabelMock.mockResolvedValue({
+      collection: null,
+      selection: {
+        expiresAt: '2026-03-01T00:00:00.000Z',
+        collection: { slug: 'limit', title: 'Лимит' },
+      },
     });
     renderPage();
 
     const link = await screen.findByRole('link', { name: /Выбор редакции · Лимит/ });
     expect(link).toHaveAttribute('href', '/selects/limit');
+    expect(screen.getByText(/до 01\.03\.2026/)).toBeInTheDocument();
   });
 
   it('показывает пометку о налогах и предупреждение о единственном экземпляре (PDP-04, PDP-12)', async () => {

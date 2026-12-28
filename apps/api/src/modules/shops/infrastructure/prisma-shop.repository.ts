@@ -42,6 +42,7 @@ interface ShopRow {
   returnPolicy: string | null;
   status: string;
   isHidden: boolean;
+  approvedAt: Date | null;
   vacationFrom: Date | null;
   vacationTo: Date | null;
   vacationMode: string | null;
@@ -113,6 +114,18 @@ export class PrismaShopRepository extends ShopRepository {
     return rows.map(toShop);
   }
 
+  async findPublicApprovedSince(since: Date): Promise<Shop[]> {
+    const rows = await this.prisma.shop.findMany({
+      where: {
+        status: { in: [...STOREFRONT_STATUSES] },
+        isHidden: false,
+        approvedAt: { gte: since },
+      },
+      orderBy: [{ approvedAt: 'desc' }, { name: 'asc' }],
+    });
+    return rows.map(toShop);
+  }
+
   async create(data: CreateShopData): Promise<Shop> {
     try {
       const row = await this.prisma.shop.create({
@@ -167,6 +180,7 @@ export class PrismaShopRepository extends ShopRepository {
         vacationMessage: patch.vacationMessage,
         closeRequestedAt: patch.closeRequestedAt,
         closedAt: patch.closedAt,
+        approvedAt: patch.approvedAt,
       },
     });
     return toShop(row);
@@ -188,7 +202,7 @@ export class PrismaShopRepository extends ShopRepository {
     const write = async (db: Prisma.TransactionClient): Promise<void> => {
       const result = await db.shop.updateMany({
         where: { id: input.shopId, status: input.from },
-        data: { status: input.to },
+        data: { status: input.to, ...lifecyclePatchData(input.patch ?? {}) },
       });
       if (result.count === 0) {
         throw DomainError.precondition(
@@ -292,6 +306,7 @@ function lifecyclePatchData(patch: UpdateShopPatch): Prisma.ShopUpdateManyMutati
     ...(patch.vacationMessage !== undefined ? { vacationMessage: patch.vacationMessage } : {}),
     ...(patch.closeRequestedAt !== undefined ? { closeRequestedAt: patch.closeRequestedAt } : {}),
     ...(patch.closedAt !== undefined ? { closedAt: patch.closedAt } : {}),
+    ...(patch.approvedAt !== undefined ? { approvedAt: patch.approvedAt } : {}),
   };
 }
 
@@ -322,6 +337,7 @@ function toShop(row: ShopRow): Shop {
     returnPolicy: row.returnPolicy,
     status: row.status as ShopStatus,
     isHidden: row.isHidden,
+    approvedAt: row.approvedAt,
     vacationFrom: row.vacationFrom,
     vacationTo: row.vacationTo,
     vacationMode: row.vacationMode as VacationMode | null,

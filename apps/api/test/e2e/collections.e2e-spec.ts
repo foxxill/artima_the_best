@@ -192,6 +192,8 @@ describe('Этап 7: редакционные подборки', () => {
         isSponsored: true,
         position: 0,
         publishedAt: expect.any(String),
+        curatorName: null,
+        coverUrl: `https://example.com/${productSlugs[2]}.webp`,
         itemCount: 3,
       },
     ]);
@@ -212,12 +214,13 @@ describe('Этап 7: редакционные подборки', () => {
       .expect(200);
     expect(label.body).toEqual({
       collection: { slug: collectionSlug, title: 'Лимит' },
+      selection: null,
     });
 
     const none = await request(server)
       .get('/api/collections/product/00000000-0000-4000-8000-000000000000')
       .expect(200);
-    expect(none.body).toEqual({ collection: null });
+    expect(none.body).toEqual({ collection: null, selection: null });
   });
 
   it('скрытый модератором товар выпадает из подборки, новый скрытый добавить нельзя', async () => {

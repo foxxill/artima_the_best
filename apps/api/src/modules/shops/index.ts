@@ -7,6 +7,14 @@ export type {
   BrandPublicInfo,
   SellerLegalInfo,
 } from './application/brand-public.service.js';
+export { BrandDirectoryService } from './application/brand-directory.service.js';
+export type {
+  BrandDirectoryFacets,
+  BrandDirectoryItem,
+  BrandDirectoryQuery,
+  BrandDirectoryView,
+} from './application/brand-directory.service.js';
+export type { BrandDirectoryQueryBody } from './application/dto/brand-directory.dto.js';
 export { SpaceService } from './application/space.service.js';
 export type {
   BrandSpaceData,

@@ -868,6 +868,16 @@ export interface ProductListItem {
   readonly availabilityMode?: AvailabilityMode;
   readonly productionDaysMin?: number | null;
   readonly productionDaysMax?: number | null;
+  /** Метка «Выбор редакции» (`CAT-08`, этап 4.5): у поиска и рекомендаций поля нет. */
+  readonly editorialLabel?: ProductEditorialBadge | null;
+}
+
+/** Метка «Выбор редакции» в плитке листинга (`CAT-08`, этап 4.5). */
+export interface ProductEditorialBadge {
+  /** Подборка, на которую ведёт метка; `null` — метка без ссылки. */
+  readonly collectionSlug: string | null;
+  readonly collectionTitle: string | null;
+  readonly expiresAt: string;
 }
 
 export interface ProductPage {
@@ -954,10 +964,15 @@ export interface BrandPublicInfo {
   readonly seller: SellerLegalInfo | null;
 }
 
-/** Метка редакции на PDP (`PDP-22`, этап 4.3): опубликованная подборка с товаром. */
+/** Метка редакции на PDP (`PDP-22`, этап 4.3; `CAT-08`, этап 4.5). */
 export interface ProductEditorialLabel {
   /** `null` — товара нет в опубликованных подборках. */
   readonly collection: { readonly slug: string; readonly title: string } | null;
+  /** Активная метка «Выбор редакции»: срок и подборка, куда она ведёт. */
+  readonly selection: {
+    readonly expiresAt: string;
+    readonly collection: { readonly slug: string; readonly title: string } | null;
+  } | null;
 }
 
 /** Типы блоков Brand Space (этап 4.4, `STU-04`): один блок каждого типа на бренд. */
@@ -1367,7 +1382,7 @@ export interface UpdateShopInput {
 
 export type CollectionStatus = 'DRAFT' | 'PUBLISHED';
 
-/** Публичная сводка подборки для списка `/selects` (этап 7 «Демо v1»). */
+/** Публичная сводка подборки для списка `/selects` (этап 7 «Демо v1»; этап 4.5). */
 export interface CollectionSummary {
   readonly slug: string;
   readonly title: string;
@@ -1375,6 +1390,10 @@ export interface CollectionSummary {
   readonly isSponsored: boolean;
   readonly position: number;
   readonly publishedAt: string | null;
+  /** Автор-куратор подборки (`PUB-16`). */
+  readonly curatorName: string | null;
+  /** Обложка подборки (`PUB-15`): фото первого видимого товара. */
+  readonly coverUrl: string | null;
   readonly itemCount: number;
 }
 
@@ -1393,6 +1412,7 @@ export interface AdminCollection {
   readonly isSponsored: boolean;
   readonly position: number;
   readonly publishedAt: string | null;
+  readonly curatorName: string | null;
   readonly itemIds: readonly string[];
   readonly items: readonly ProductListItem[];
 }
@@ -1428,6 +1448,7 @@ export interface CreateCollectionInput {
   readonly description?: string;
   readonly isSponsored?: boolean;
   readonly position?: number;
+  readonly curatorName?: string | null;
 }
 
 export interface UpdateCollectionInput {
@@ -1435,6 +1456,83 @@ export interface UpdateCollectionInput {
   readonly description?: string;
   readonly isSponsored?: boolean;
   readonly position?: number;
+  readonly curatorName?: string | null;
+}
+
+/** Объект метки «Выбор редакции» (`CAT-08`, `ADM-26`, этап 4.5). */
+export type EditorialSelectionTarget = 'PRODUCT' | 'BRAND';
+
+/** Статус метки: активная, снята по сроку (`D-17`) или отозвана редактором. */
+export type EditorialSelectionStatus = 'ACTIVE' | 'EXPIRED' | 'REVOKED';
+
+/** Метка «Выбор редакции» в админке (`ADM-26`). */
+export interface AdminSelection {
+  readonly id: string;
+  readonly targetType: EditorialSelectionTarget;
+  readonly targetId: string;
+  /** Название объекта; `null` — объект недоступен на витрине. */
+  readonly targetTitle: string | null;
+  readonly collection: {
+    readonly id: string;
+    readonly slug: string;
+    readonly title: string;
+  } | null;
+  readonly status: EditorialSelectionStatus;
+  readonly expiresAt: string;
+  readonly createdByUserId: string;
+  readonly revokedAt: string | null;
+  readonly createdAt: string;
+}
+
+export interface CreateSelectionInput {
+  readonly targetType: EditorialSelectionTarget;
+  readonly targetId: string;
+  readonly collectionId?: string | null;
+  /** Без срока сервер берёт `EDITORIAL_SELECTION_TTL_DAYS` (`D-17`). */
+  readonly expiresAt?: string;
+}
+
+export interface UpdateSelectionInput {
+  readonly expiresAt?: string;
+  readonly collectionId?: string | null;
+}
+
+/** Товар мини-витрины бренда (`PUB-07`, `PUB-14`, этап 4.5). */
+export interface BrandShowcaseProduct {
+  readonly id: string;
+  readonly slug: string;
+  readonly title: string;
+  readonly priceFromMinor: number;
+  readonly imageUrl: string | null;
+}
+
+/** Карточка директории брендов (`PUB-07`, `CAT-15`, этап 4.5). */
+export interface BrandDirectoryItem {
+  readonly shop: PublicShop;
+  readonly verified: boolean;
+  readonly categories: readonly ProductCategoryRef[];
+  readonly showcase: readonly BrandShowcaseProduct[];
+  readonly isNew: boolean;
+  readonly approvedAt: string | null;
+}
+
+/** Ответ `GET /api/brands`: A–Z, фильтры и фасеты директории. */
+export interface BrandDirectoryResponse {
+  readonly items: readonly BrandDirectoryItem[];
+  readonly total: number;
+  readonly facets: {
+    readonly cities: readonly { readonly city: string; readonly count: number }[];
+    readonly categories: readonly {
+      readonly slug: string;
+      readonly name: string;
+      readonly count: number;
+    }[];
+  };
+}
+
+/** Ответ `GET /api/new-brands` (`PUB-14`): бренды, допущенные за 90 дней. */
+export interface NewBrandsResponse {
+  readonly items: readonly BrandDirectoryItem[];
 }
 
 /** Ответ `GET /api/me/follows`: бренды подписки и их новинки (этап 8 «Демо v1»). */

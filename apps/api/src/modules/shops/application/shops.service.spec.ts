@@ -40,6 +40,7 @@ function makeShop(overrides: Partial<Shop> = {}): Shop {
     socialLinks: [],
     status: 'ACTIVE',
     isHidden: false,
+    approvedAt: null,
     vacationFrom: null,
     vacationTo: null,
     vacationMode: null,
@@ -84,6 +85,18 @@ class InMemoryShopRepository extends ShopRepository {
   override async findPublic(): Promise<Shop[]> {
     return [...this.shops.values()]
       .filter((shop) => STOREFRONT_STATUSES.includes(shop.status) && !shop.isHidden)
+      .sort((left, right) => left.name.localeCompare(right.name));
+  }
+
+  override async findPublicApprovedSince(since: Date): Promise<Shop[]> {
+    return [...this.shops.values()]
+      .filter(
+        (shop) =>
+          STOREFRONT_STATUSES.includes(shop.status) &&
+          !shop.isHidden &&
+          shop.approvedAt !== null &&
+          shop.approvedAt.getTime() >= since.getTime(),
+      )
       .sort((left, right) => left.name.localeCompare(right.name));
   }
 
