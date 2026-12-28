@@ -12,6 +12,15 @@ import {
 import type { ProductAttributeRow } from '../domain/product-attributes.js';
 import type { AttributeFilter } from '../domain/attribute-filter.js';
 import type { QualityIssue } from '../domain/listing-quality.js';
+import {
+  EMPTY_LISTING_FACETS,
+  type ListingAttributeFacetRow,
+  type ListingAvailabilityFacet,
+  type ListingBrandFacet,
+  type ListingCategoryFacet,
+  type ListingFacetsRaw,
+  type ListingLeadDaysFacet,
+} from '../domain/listing-facets.js';
 import type { ModerationFieldReasons } from '../domain/moderation-queue.js';
 import type {
   ProductAvailabilityMode,
@@ -141,6 +150,10 @@ interface ListingRow {
   tags: string[] | null;
   categorySlug: string;
   categoryName: string;
+  /** Продажи: ключ сортировки «Рекомендуем» (этап 4.2). */
+  salesCount: number;
+  /** Срок отправки: ключ сортировки «Быстрая отправка» (этап 4.2). */
+  leadDays: number;
 }
 
 @Injectable()
@@ -154,27 +167,6 @@ export class PrismaProductRepository extends ProductRepository {
       // Витринных мастерских нет: в SQL с `IN ()` идти незачем.
       return { rows: [], nextCursor: null };
     }
-
-    const categoryPath = query.categoryPath ?? null;
-    const minPriceMinor = query.minPriceMinor ?? null;
-    const maxPriceMinor = query.maxPriceMinor ?? null;
-    // Теги — скалярные параметры через `Prisma.join`: массивы в raw-запросах Prisma
-    // требуют явной типизации, а `IN` со строками работает предсказуемо.
-    const tagsFilter =
-      query.tags && query.tags.length > 0
-        ? Prisma.sql`AND EXISTS (
-              SELECT 1
-              FROM unnest(p."tags") AS tag(value)
-              WHERE lower(tag.value) IN (${Prisma.join(query.tags)})
-            )`
-        : Prisma.empty;
-
-    // Характеристики (этап 1.3): каждый код — свой `EXISTS` (`AND` между кодами),
-    // значения внутри кода объединены `OR`. Джойна к `ProductAttribute` в выборке нет.
-    const attributesFilter =
-      query.attributes.length > 0
-        ? Prisma.join(query.attributes.map(attributeFilterCondition), '\n        ')
-        : Prisma.empty;
 
     const { cursorCondition, orderBy } = listingOrder(query.sort, query.cursor);
     const limit = query.limit;
@@ -197,48 +189,133 @@ export class PrismaProductRepository extends ProductRepository {
              p."productionDaysMin" AS "productionDaysMin",
              p."productionDaysMax" AS "productionDaysMax",
              p."tags"           AS "tags",
+             p."salesCount"     AS "salesCount",
+             ${EFFECTIVE_LEAD_DAYS} AS "leadDays",
              c."slug"           AS "categorySlug",
              c."name"           AS "categoryName"
       FROM "catalog"."Product" p
       JOIN "catalog"."Category" c ON c."id" = p."categoryId"
-      WHERE p."status" = 'PUBLISHED'::"catalog"."ProductStatus"
-        AND p."isHidden" = false
-        AND p."moderationHiddenAt" IS NULL
-        AND p."publishedAt" IS NOT NULL
-        ${VISIBLE_CATEGORY_FILTER}
-        AND p."shopId" IN (${Prisma.join(query.shopIds)})
-        AND (${categoryPath}::text IS NULL OR c."path" LIKE ${categoryPath}::text || '%')
-        AND (${minPriceMinor}::int IS NULL OR p."priceFromMinor" >= ${minPriceMinor}::int)
-        AND (${maxPriceMinor}::int IS NULL OR p."priceFromMinor" <= ${maxPriceMinor}::int)
-        AND (${!query.inStock}::boolean OR EXISTS (
-              SELECT 1
-              FROM "catalog"."ProductVariant" v
-              WHERE v."productId" = p."id"
-                AND v."isActive"
-                AND (v."stockQty" IS NULL OR v."stockQty" - v."reservedQty" > 0)
-            ))
-        ${tagsFilter}
-        ${attributesFilter}
-        ${cursorCondition}
+      ${listingWhere(query)}
+      ${cursorCondition}
       ${orderBy}
       LIMIT ${limit + 1}
     `);
 
     const page = rows.slice(0, limit).map(toListRow);
-    const last = page.at(-1);
+    const lastRaw = rows.length > limit ? rows[limit - 1] : undefined;
     const hasMore = rows.length > query.limit;
 
     return {
       rows: page,
       nextCursor:
-        hasMore && last
-          ? encodeListingCursor(
-              query.sort === 'new'
-                ? { sort: 'new', publishedAt: last.publishedAt, id: last.id }
-                : { sort: query.sort, priceMinor: last.priceFromMinor, id: last.id },
-            )
-          : null,
+        hasMore && lastRaw ? encodeListingCursor(cursorOf(query.sort, lastRaw)) : null,
     };
+  }
+
+  async countPublished(query: ProductListQuery): Promise<number> {
+    if (query.shopIds.length === 0) {
+      return 0;
+    }
+    const rows = await this.prisma.$queryRaw<{ count: number }[]>(Prisma.sql`
+      SELECT COUNT(*)::int AS "count"
+      FROM "catalog"."Product" p
+      JOIN "catalog"."Category" c ON c."id" = p."categoryId"
+      ${listingWhere(query)}
+    `);
+    return rows[0]?.count ?? 0;
+  }
+
+  async facetPublished(query: ProductListQuery): Promise<ListingFacetsRaw> {
+    if (query.shopIds.length === 0) {
+      return EMPTY_LISTING_FACETS;
+    }
+    const [categories, availability, leadDays, attributes] = await Promise.all([
+      this.facetCategories(query),
+      this.facetAvailability(query),
+      this.facetLeadDays(query),
+      this.facetAttributes(query),
+    ]);
+    return { categories, availability, leadDays, attributes };
+  }
+
+  async facetBrands(query: ProductListQuery): Promise<readonly ListingBrandFacet[]> {
+    if (query.shopIds.length === 0) {
+      return [];
+    }
+    return this.prisma.$queryRaw<ListingBrandFacet[]>(Prisma.sql`
+      SELECT p."shopId" AS "shopId", COUNT(*)::int AS "count"
+      FROM "catalog"."Product" p
+      JOIN "catalog"."Category" c ON c."id" = p."categoryId"
+      ${listingWhere(query)}
+      GROUP BY p."shopId"
+      ORDER BY "count" DESC, p."shopId" ASC
+    `);
+  }
+
+  /** Счётчики по категориям: в пределах выбранного раздела. */
+  private facetCategories(query: ProductListQuery): Promise<ListingCategoryFacet[]> {
+    return this.prisma.$queryRaw<ListingCategoryFacet[]>(Prisma.sql`
+      SELECT c."slug" AS "slug", c."name" AS "name", COUNT(*)::int AS "count"
+      FROM "catalog"."Product" p
+      JOIN "catalog"."Category" c ON c."id" = p."categoryId"
+      ${listingWhere(query)}
+      GROUP BY c."slug", c."name"
+      ORDER BY "count" DESC, c."name" ASC
+    `);
+  }
+
+  /** Режимы наличия: без собственного фильтра, чтобы витрина показывала соседние режимы. */
+  private async facetAvailability(
+    query: ProductListQuery,
+  ): Promise<ListingAvailabilityFacet[]> {
+    const rows = await this.prisma.$queryRaw<{ mode: string; count: number }[]>(Prisma.sql`
+      SELECT p."availabilityMode"::text AS "mode", COUNT(*)::int AS "count"
+      FROM "catalog"."Product" p
+      JOIN "catalog"."Category" c ON c."id" = p."categoryId"
+      ${listingWhere(query, { skipAvailability: true })}
+      GROUP BY p."availabilityMode"
+      ORDER BY "count" DESC, "mode" ASC
+    `);
+    return rows.map((row) => ({
+      mode: row.mode as ProductAvailabilityMode,
+      count: row.count,
+    }));
+  }
+
+  /** Срок отправки: корзины `≤1/3/7/14/30` и `>30` (`maxDays: null`). */
+  private facetLeadDays(query: ProductListQuery): Promise<ListingLeadDaysFacet[]> {
+    return this.prisma.$queryRaw<ListingLeadDaysFacet[]>(Prisma.sql`
+      SELECT CASE
+               WHEN ${EFFECTIVE_LEAD_DAYS} <= 1 THEN 1
+               WHEN ${EFFECTIVE_LEAD_DAYS} <= 3 THEN 3
+               WHEN ${EFFECTIVE_LEAD_DAYS} <= 7 THEN 7
+               WHEN ${EFFECTIVE_LEAD_DAYS} <= 14 THEN 14
+               WHEN ${EFFECTIVE_LEAD_DAYS} <= 30 THEN 30
+               ELSE NULL
+             END AS "maxDays",
+             COUNT(*)::int AS "count"
+      FROM "catalog"."Product" p
+      JOIN "catalog"."Category" c ON c."id" = p."categoryId"
+      ${listingWhere(query, { skipLeadDays: true })}
+      GROUP BY 1
+      ORDER BY 1 NULLS LAST
+    `);
+  }
+
+  /** Опции характеристик: без фильтров по характеристикам, чтобы видеть все варианты. */
+  private facetAttributes(query: ProductListQuery): Promise<ListingAttributeFacetRow[]> {
+    return this.prisma.$queryRaw<ListingAttributeFacetRow[]>(Prisma.sql`
+      SELECT pa."definitionId" AS "definitionId",
+             pa."optionId"     AS "optionId",
+             COUNT(DISTINCT p."id")::int AS "count"
+      FROM "catalog"."Product" p
+      JOIN "catalog"."Category" c ON c."id" = p."categoryId"
+      JOIN "catalog"."ProductAttribute" pa
+        ON pa."productId" = p."id" AND pa."optionId" IS NOT NULL
+      ${listingWhere(query, { skipAttributes: true })}
+      GROUP BY pa."definitionId", pa."optionId"
+      ORDER BY "count" DESC
+    `);
   }
 
   async listPublishedByIds(
@@ -1237,6 +1314,89 @@ function toListRow(row: ListingRow): ProductListRow {
   };
 }
 
+/** Срок отправки товара в SQL: `leadTimeDays`, затем максимум изготовления, иначе 0. */
+const EFFECTIVE_LEAD_DAYS = Prisma.sql`COALESCE(p."leadTimeDays", p."productionDaysMax", 0)`;
+
+interface ListingWhereOptions {
+  /** Фасет режима наличия считается без собственного фильтра. */
+  readonly skipAvailability?: boolean;
+  /** Фасет срока отправки считается без собственного фильтра. */
+  readonly skipLeadDays?: boolean;
+  /** Фасет характеристик считается без фильтров по характеристикам. */
+  readonly skipAttributes?: boolean;
+}
+
+/**
+ * Условия видимости и фильтры листинга — один источник для выдачи, счётчика и фасетов
+ * (этап 4.2): цифры фасетов всегда сходятся с сеткой. `shops."Shop"` не джойнится:
+ * id витринных мастерских приходят из `shops` (MVP §4).
+ */
+function listingWhere(query: ProductListQuery, options: ListingWhereOptions = {}): Prisma.Sql {
+  const categoryPath = query.categoryPath ?? null;
+  const minPriceMinor = query.minPriceMinor ?? null;
+  const maxPriceMinor = query.maxPriceMinor ?? null;
+  // Теги — скалярные параметры через `Prisma.join`: массивы в raw-запросах Prisma
+  // требуют явной типизации, а `IN` со строками работает предсказуемо.
+  const tagsFilter =
+    query.tags && query.tags.length > 0
+      ? Prisma.sql`AND EXISTS (
+            SELECT 1
+            FROM unnest(p."tags") AS tag(value)
+            WHERE lower(tag.value) IN (${Prisma.join(query.tags)})
+          )`
+      : Prisma.empty;
+  // Характеристики (этап 1.3): каждый код — свой `EXISTS` (`AND` между кодами),
+  // значения внутри кода объединены `OR`. Джойна к `ProductAttribute` в выборке нет.
+  const attributesFilter =
+    !options.skipAttributes && query.attributes.length > 0
+      ? Prisma.join(query.attributes.map(attributeFilterCondition), '\n        ')
+      : Prisma.empty;
+  const availabilityFilter =
+    !options.skipAvailability && query.availabilityModes && query.availabilityModes.length > 0
+      ? Prisma.sql`AND p."availabilityMode"::text IN (${Prisma.join([...query.availabilityModes])})`
+      : Prisma.empty;
+  const leadDaysFilter =
+    !options.skipLeadDays && query.maxLeadDays !== undefined
+      ? Prisma.sql`AND ${EFFECTIVE_LEAD_DAYS} <= ${query.maxLeadDays}::int`
+      : Prisma.empty;
+
+  return Prisma.sql`WHERE p."status" = 'PUBLISHED'::"catalog"."ProductStatus"
+        AND p."isHidden" = false
+        AND p."moderationHiddenAt" IS NULL
+        AND p."publishedAt" IS NOT NULL
+        ${VISIBLE_CATEGORY_FILTER}
+        AND p."shopId" IN (${Prisma.join(query.shopIds)})
+        AND (${categoryPath}::text IS NULL OR c."path" LIKE ${categoryPath}::text || '%')
+        AND (${minPriceMinor}::int IS NULL OR p."priceFromMinor" >= ${minPriceMinor}::int)
+        AND (${maxPriceMinor}::int IS NULL OR p."priceFromMinor" <= ${maxPriceMinor}::int)
+        AND (${!query.inStock}::boolean OR EXISTS (
+              SELECT 1
+              FROM "catalog"."ProductVariant" v
+              WHERE v."productId" = p."id"
+                AND v."isActive"
+                AND (v."stockQty" IS NULL OR v."stockQty" - v."reservedQty" > 0)
+            ))
+        ${tagsFilter}
+        ${availabilityFilter}
+        ${leadDaysFilter}
+        ${attributesFilter}`;
+}
+
+/** Курсор следующей страницы: ключ обязан совпадать с сортировкой. */
+function cursorOf(sort: ListingSort, row: ListingRow): ListingCursor {
+  switch (sort) {
+    case 'price_asc':
+    case 'price_desc':
+      return { sort, priceMinor: row.priceFromMinor, id: row.id };
+    case 'recommended':
+      return { sort, salesCount: row.salesCount, publishedAt: row.publishedAt, id: row.id };
+    case 'fast_shipping':
+      return { sort, leadDays: row.leadDays, publishedAt: row.publishedAt, id: row.id };
+    default:
+      return { sort: 'new', publishedAt: row.publishedAt, id: row.id };
+  }
+}
+
 /**
  * Курсор и `ORDER BY` обязаны совпадать: курсор хранит ключ своей сортировки,
  * иначе страницы могли бы пересекаться.
@@ -1261,6 +1421,30 @@ function listingOrder(
       cursorCondition:
         cursor?.sort === 'price_desc'
           ? Prisma.sql`AND (p."priceFromMinor", p."id") < (${cursor.priceMinor}::int, ${cursor.id}::text)`
+          : Prisma.empty,
+    };
+  }
+
+  if (sort === 'recommended') {
+    return {
+      orderBy: Prisma.sql`ORDER BY p."salesCount" DESC, p."publishedAt" DESC, p."id" DESC`,
+      cursorCondition:
+        cursor?.sort === 'recommended'
+          ? Prisma.sql`AND (p."salesCount", p."publishedAt", p."id") < (${cursor.salesCount}::int, ${cursor.publishedAt}::timestamp(3), ${cursor.id}::text)`
+          : Prisma.empty,
+    };
+  }
+
+  if (sort === 'fast_shipping') {
+    return {
+      orderBy: Prisma.sql`ORDER BY ${EFFECTIVE_LEAD_DAYS} ASC, p."publishedAt" DESC, p."id" DESC`,
+      // Срок — по возрастанию, свежесть — по убыванию: составное сравнение строк
+      // не подходит, условие расписано по частям.
+      cursorCondition:
+        cursor?.sort === 'fast_shipping'
+          ? Prisma.sql`AND (${EFFECTIVE_LEAD_DAYS} > ${cursor.leadDays}::int
+              OR (${EFFECTIVE_LEAD_DAYS} = ${cursor.leadDays}::int
+                AND (p."publishedAt", p."id") < (${cursor.publishedAt}::timestamp(3), ${cursor.id}::text)))`
           : Prisma.empty,
     };
   }

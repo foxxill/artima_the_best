@@ -81,6 +81,7 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 |---|---|---|
 | `GET` | `/api/categories` | дерево активных категорий; скрытые разделы (`isActive = false`) и их поддерево не отдаются |
 | `GET` | `/api/products` | `category`, `shop`, `tags` (CSV, ≤5, OR), `attr[<код>]` (этап 1.3), `sort=new\|price_asc\|price_desc`, `minPriceMinor`, `maxPriceMinor`, `inStock`, `cursor`, `limit ≤ 48` |
+| `GET` | `/api/listings` | листинг витрины (этап 4.2): `category`, `sub`, `tags`, `attr[<код>]`, `brand`, `city`, `availability`, `maxLeadDays`, `minPriceMinor`, `maxPriceMinor`, `inStock`, `sort=recommended\|new\|price_asc\|price_desc\|fast_shipping`, `cursor`, `limit ≤ 48`; ответ `{ items, nextCursor, total, facets }` |
 | `GET` | `/api/shops/:shopSlug/products/:slug` | карточка; публичная, `OptionalAuthGuard` пишет `VIEW`; `attributes[]` — разрешённые характеристики (этап 1.4); `variants[]` — оси, SKU и фото варианта (этап 2.4); недоступный товар — `410 PRODUCT_GONE` (этап 2.5) |
 | `GET` | `/api/products/:id` | карточка по id (этап 4.1): публичный адрес `/p/{slug}-{id}` не несёт slug бренда; ответ тот же, что у карточки по slug бренда; правила витрины те же — `404 PRODUCT_NOT_FOUND`, `410 PRODUCT_GONE`, `410 SHOP_SUSPENDED` |
 | `GET` | `/api/archive/:id` | архивная страница `PUB-30` (этап 2.5): проданный или снятый с продажи товар; публичная |
@@ -122,6 +123,56 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 (`GET /api/taxonomy`), поэтому новое определение из админки работает без деплоя.
 Скрытая ветка категорий (`isActive` предка) не попадает ни в листинг, ни в карточку товара,
 ни в поиск и рекомендации.
+
+### Листинг витрины (этап 4.2)
+
+`GET /api/listings` — листинг витрины (`CAT-01…CAT-06`): фильтры, сортировки, счётчик
+«N товаров» и фасеты панели фильтров одним запросом. Любая комбинация фильтров
+воспроизводится по ссылке; `GET /api/products` остаётся для витрины бренда и блоков главной.
+
+| Параметр | Примечание |
+|---|---|
+| `category`, `sub` | корень раздела и подкатегория; `sub` уточняет `category`, чужая ветка — `404 CATEGORY_NOT_FOUND` |
+| `tags` | CSV, ≤5, OR-семантика (как у `/api/products`) |
+| `attr[<код>]` | фильтры по характеристикам (этап 1.3): `AND` между кодами, `OR` внутри кода |
+| `brand` | slug бренда; неизвестный или скрытый — `404 SHOP_NOT_FOUND`, приостановленный — `410 SHOP_SUSPENDED` |
+| `city` | город бренда без учёта регистра; несовпадение с `brand` — пустая выдача |
+| `availability` | режимы наличия через запятую: `IN_STOCK,MADE_TO_ORDER,PREORDER,ONE_OF_A_KIND,LIMITED_EDITION` |
+| `maxLeadDays` | «отправка в течение N дней»: `COALESCE(leadTimeDays, productionDaysMax, 0) ≤ N` |
+| `minPriceMinor`, `maxPriceMinor` | цена в копейках; `min > max` — `422 VALIDATION_ERROR` |
+| `inStock` | `true` — «можно купить сейчас» (совместимость с `/api/products`) |
+| `sort` | `recommended` (по умолчанию), `new`, `price_asc`, `price_desc`, `fast_shipping` |
+| `cursor`, `limit` | keyset-курсор и размер страницы (`≤ 48`, по умолчанию 24) |
+
+Сортировки (`CAT-04`): `recommended` — `salesCount DESC, publishedAt DESC, id DESC`
+(«Рекомендуем»: сначала товары с продажами, затем свежие публикации; метки редакции и оплата
+на позицию не влияют); `fast_shipping` — срок отправки по возрастанию, затем свежесть.
+Курсор версии `v3` хранит составной ключ (`v3|sort|key|publishedAt|id`); курсор другой
+сортировки и мусор — `422 INVALID_CURSOR`.
+
+Ответ:
+
+```json
+{ "items": [ /* как у /api/products */ ], "nextCursor": "…", "total": 42,
+  "facets": {
+    "categories": [{ "slug": "pledy", "name": "Пледы", "count": 12 }],
+    "brands": [{ "slug": "anna-shop", "name": "Мастерская Анны", "city": "Пермь", "count": 7 }],
+    "cities": [{ "city": "Пермь", "count": 7 }],
+    "availability": [{ "mode": "IN_STOCK", "count": 30 }],
+    "leadDays": [{ "maxDays": 1, "count": 18 }, { "maxDays": null, "count": 2 }],
+    "attributes": [{ "code": "material", "name": "Материал", "type": "MULTISELECT",
+                     "options": [{ "slug": "hlopok", "name": "Хлопок", "count": 5 }] }]
+  } }
+```
+
+- `total` — число товаров под всеми фильтрами (счётчик «N товаров»);
+- фасеты считаются по тому же набору фильтров, но каждый — без собственного фильтра
+  (бренд и город — без `brand`/`city`, наличие — без `availability`, срок — без `maxLeadDays`,
+  характеристики — без `attr[...]`), поэтому витрина показывает соседние варианты выбора;
+- `leadDays`: корзины `≤1/3/7/14/30` дней и `maxDays: null` — дольше 30 дней;
+- `attributes` — только активные фильтруемые определения и опции со счётчиком > 0;
+- фасеты считает `catalog` по своим таблицам (проекция `search` — для текстового и векторного
+  поиска); имена брендов и города добавляются через публичный API `shops`.
 
 ### Характеристики в карточке товара (этап 1.4)
 

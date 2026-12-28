@@ -130,6 +130,47 @@ function productWithVariants(overrides: Partial<ProductWithVariants> = {}): Prod
   };
 }
 
+function definition(
+  overrides: Partial<TaxonomyDefinitionRecord> = {},
+): TaxonomyDefinitionRecord {
+  return {
+    id: 'def-1',
+    code: 'material',
+    name: 'Материал',
+    help: null,
+    type: 'MULTISELECT',
+    unit: null,
+    isRequired: false,
+    isActive: true,
+    isFilterable: true,
+    categoryId: 'cat-1',
+    categoryPath: '/dom-i-interer/tekstil/pledy/',
+    includeDescendants: true,
+    position: 0,
+    options: [
+      {
+        id: 'opt-1',
+        definitionId: 'def-1',
+        slug: 'hlopok',
+        value: 'Хлопок',
+        synonyms: [],
+        position: 0,
+        isActive: true,
+      },
+      {
+        id: 'opt-2',
+        definitionId: 'def-1',
+        slug: 'len',
+        value: 'Лён',
+        synonyms: [],
+        position: 1,
+        isActive: true,
+      },
+    ],
+    ...overrides,
+  };
+}
+
 function callArgs<Args extends unknown[]>(fn: unknown, index: number): Args | undefined {
   return (fn as { mock: { calls: Args[] } }).mock.calls[index];
 }
@@ -145,6 +186,14 @@ interface Stubs {
 function build(stubs: Stubs = {}) {
   const products = {
     listPublished: vi.fn(async () => ({ rows: [], nextCursor: null })),
+    countPublished: vi.fn(async () => 0),
+    facetPublished: vi.fn(async () => ({
+      categories: [],
+      availability: [],
+      leadDays: [],
+      attributes: [],
+    })),
+    facetBrands: vi.fn(async () => []),
     listPublishedByIds: vi.fn(async () => []),
     listNewestPublishedByShopIds: vi.fn(async () => []),
     findByShopAndSlug: vi.fn(async () => productWithVariants()),
@@ -163,6 +212,7 @@ function build(stubs: Stubs = {}) {
     getShopBySlug: vi.fn(async () => shop('shop-1')),
     getShopsByIds: vi.fn(async (ids: readonly string[]) => ids.map((id) => shop(id))),
     listActiveShopIds: vi.fn(async () => ['shop-1']),
+    listPublicShops: vi.fn(async () => [shop('shop-1')]),
     ...stubs.shops,
   };
 
@@ -305,6 +355,177 @@ describe('CatalogService.listProducts', () => {
     await expect(
       service.listProducts({ cursor, sort: 'new', inStock: 'false', limit: 24, attributes: {} }),
     ).rejects.toMatchObject({ code: 'INVALID_CURSOR', httpStatus: 422 });
+  });
+});
+
+describe('CatalogService.listListings', () => {
+  const baseQuery = {
+    sort: 'recommended' as const,
+    inStock: 'false' as const,
+    limit: 24,
+    attributes: {},
+  };
+
+  it('возвращает выдачу, счётчик и фасеты; фильтры уходят в репозиторий', async () => {
+    const rows = [listRow('p1', 'shop-1')];
+    const { service, products } = build({
+      products: {
+        listPublished: vi.fn(async () => ({ rows, nextCursor: 'cursor-1' })),
+        countPublished: vi.fn(async () => 5),
+      },
+    });
+
+    const page = await service.listListings({
+      ...baseQuery,
+      availability: ['IN_STOCK', 'MADE_TO_ORDER'],
+      maxLeadDays: 7,
+      minPriceMinor: 1000,
+      maxPriceMinor: 5000,
+    });
+
+    expect(page.items).toHaveLength(1);
+    expect(page.nextCursor).toBe('cursor-1');
+    expect(page.total).toBe(5);
+
+    const query = callArgs<[ProductListQuery]>(products.listPublished, 0)?.[0];
+    expect(query?.availabilityModes).toEqual(['IN_STOCK', 'MADE_TO_ORDER']);
+    expect(query?.maxLeadDays).toBe(7);
+    expect(query?.minPriceMinor).toBe(1000);
+    expect(query?.maxPriceMinor).toBe(5000);
+    expect(query?.sort).toBe('recommended');
+  });
+
+  it('бренд и город сужают мастерские; несовпадение города — пустая выдача без SQL', async () => {
+    const { service, products } = build({
+      shops: { getShopBySlug: vi.fn(async () => shop('shop-7', { city: 'Пермь' })) },
+    });
+
+    const empty = await service.listListings({
+      ...baseQuery,
+      brand: 'shop-7-slug',
+      city: 'Москва',
+    });
+    expect(empty).toEqual({
+      items: [],
+      nextCursor: null,
+      total: 0,
+      facets: {
+        categories: [],
+        brands: [],
+        cities: [],
+        availability: [],
+        leadDays: [],
+        attributes: [],
+      },
+    });
+    expect(products.listPublished).not.toHaveBeenCalled();
+
+    await service.listListings({ ...baseQuery, brand: 'shop-7-slug', city: 'пермь' });
+    const query = callArgs<[ProductListQuery]>(products.listPublished, 0)?.[0];
+    expect(query?.shopIds).toEqual(['shop-7']);
+  });
+
+  it('город без бренда берёт мастерские из публичного списка', async () => {
+    const { service, products, shops } = build({
+      shops: {
+        listPublicShops: vi.fn(async () => [
+          shop('shop-1', { city: 'Пермь' }),
+          shop('shop-2', { city: 'Москва' }),
+        ]),
+      },
+    });
+
+    await service.listListings({ ...baseQuery, city: 'Пермь' });
+
+    expect(shops.listPublicShops).toHaveBeenCalled();
+    const query = callArgs<[ProductListQuery]>(products.listPublished, 0)?.[0];
+    expect(query?.shopIds).toEqual(['shop-1']);
+  });
+
+  it('подкатегория уточняет раздел; чужая ветка и неизвестный раздел — 404', async () => {
+    const root = { ...category, id: 'cat-root', slug: 'dom', path: '/dom/', depth: 0 };
+    const child = { ...category, id: 'cat-child', slug: 'pledy', path: '/dom/pledy/', depth: 1 };
+    const other = { ...category, id: 'cat-other', slug: 'odezhda', path: '/odezhda/', depth: 0 };
+    const bySlug = new Map([
+      ['dom', root],
+      ['pledy', child],
+      ['odezhda', other],
+    ]);
+    const { service, products } = build({
+      categories: { findBySlug: vi.fn(async (slug: string) => bySlug.get(slug) ?? null) },
+    });
+
+    await service.listListings({ ...baseQuery, category: 'dom', sub: 'pledy' });
+    const query = callArgs<[ProductListQuery]>(products.listPublished, 0)?.[0];
+    expect(query?.categoryPath).toBe('/dom/pledy/');
+
+    await expect(
+      service.listListings({ ...baseQuery, category: 'odezhda', sub: 'pledy' }),
+    ).rejects.toMatchObject({ code: 'CATEGORY_NOT_FOUND', httpStatus: 404 });
+    await expect(
+      service.listListings({ ...baseQuery, category: 'nope' }),
+    ).rejects.toMatchObject({ code: 'CATEGORY_NOT_FOUND', httpStatus: 404 });
+  });
+
+  it('фасеты: бренды с городом, города и опции характеристик из словаря', async () => {
+    const { service } = build({
+      products: {
+        facetPublished: vi.fn(async () => ({
+          categories: [{ slug: 'pledy', name: 'Пледы', count: 2 }],
+          availability: [{ mode: 'IN_STOCK' as const, count: 2 }],
+          leadDays: [{ maxDays: 1, count: 2 }],
+          attributes: [
+            { definitionId: 'def-1', optionId: 'opt-1', count: 2 },
+            { definitionId: 'def-1', optionId: 'opt-2', count: 1 },
+          ],
+        })),
+        facetBrands: vi.fn(async () => [
+          { shopId: 'shop-1', count: 2 },
+          { shopId: 'shop-2', count: 1 },
+        ]),
+      },
+      shops: {
+        getShopsByIds: vi.fn(async () => [
+          shop('shop-1', { city: 'Пермь' }),
+          shop('shop-2', { city: 'Пермь' }),
+        ]),
+      },
+      taxonomy: { listDefinitions: vi.fn(async () => [definition()]) },
+    });
+
+    const page = await service.listListings(baseQuery);
+
+    expect(page.facets.categories).toEqual([{ slug: 'pledy', name: 'Пледы', count: 2 }]);
+    expect(page.facets.brands).toEqual([
+      { slug: 'shop-1-slug', name: 'shop-1-name', city: 'Пермь', count: 2 },
+      { slug: 'shop-2-slug', name: 'shop-2-name', city: 'Пермь', count: 1 },
+    ]);
+    expect(page.facets.cities).toEqual([{ city: 'Пермь', count: 3 }]);
+    expect(page.facets.attributes).toEqual([
+      {
+        code: 'material',
+        name: 'Материал',
+        type: 'MULTISELECT',
+        options: [
+          { slug: 'hlopok', name: 'Хлопок', count: 2 },
+          { slug: 'len', name: 'Лён', count: 1 },
+        ],
+      },
+    ]);
+  });
+
+  it('курсор другой сортировки — 422', async () => {
+    const { service } = build();
+    const cursor = encodeListingCursor({
+      sort: 'new',
+      publishedAt: NOW,
+      id: '0199a0b1-c2d3-7456',
+    });
+
+    await expect(service.listListings({ ...baseQuery, cursor })).rejects.toMatchObject({
+      code: 'INVALID_CURSOR',
+      httpStatus: 422,
+    });
   });
 });
 

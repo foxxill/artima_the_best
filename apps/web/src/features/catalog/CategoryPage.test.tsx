@@ -2,13 +2,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { listCategories, listProducts } from '../../api/catalog';
+import { listCategories, listListings } from '../../api/catalog';
 import type { Category } from '../../api/types';
 import { CategoryPage } from './CategoryPage';
 
 vi.mock('../../api/catalog', () => ({
   listCategories: vi.fn(),
-  listProducts: vi.fn(),
+  listListings: vi.fn(),
 }));
 
 vi.mock('../../api/auth', () => ({
@@ -28,7 +28,7 @@ vi.mock('../../api/community', () => ({
 }));
 
 const listCategoriesMock = vi.mocked(listCategories);
-const listProductsMock = vi.mocked(listProducts);
+const listListingsMock = vi.mocked(listListings);
 
 const tree: Category[] = [
   {
@@ -79,7 +79,19 @@ function renderAt(path: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   listCategoriesMock.mockResolvedValue(tree);
-  listProductsMock.mockResolvedValue({ items: [], nextCursor: null });
+  listListingsMock.mockResolvedValue({
+    items: [],
+    nextCursor: null,
+    total: 0,
+    facets: {
+      categories: [],
+      brands: [],
+      cities: [],
+      availability: [],
+      leadDays: [],
+      attributes: [],
+    },
+  });
 });
 
 describe('CategoryPage', () => {
@@ -90,7 +102,7 @@ describe('CategoryPage', () => {
       await screen.findByRole('heading', { level: 1, name: 'Одежда и аксессуары' }),
     ).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Хлебные крошки' })).toBeInTheDocument();
-    expect(listProductsMock).toHaveBeenCalledWith(
+    expect(listListingsMock).toHaveBeenCalledWith(
       expect.objectContaining({ category: 'odezhda' }),
     );
   });
@@ -101,8 +113,8 @@ describe('CategoryPage', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Футболки и худи' }),
     ).toBeInTheDocument();
-    expect(listProductsMock).toHaveBeenCalledWith(
-      expect.objectContaining({ category: 'futbolki-i-hudi' }),
+    expect(listListingsMock).toHaveBeenCalledWith(
+      expect.objectContaining({ category: 'odezhda', sub: 'futbolki-i-hudi' }),
     );
   });
 
@@ -112,8 +124,8 @@ describe('CategoryPage', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Футболки и худи' }),
     ).toBeInTheDocument();
-    expect(listProductsMock).toHaveBeenCalledWith(
-      expect.objectContaining({ category: 'futbolki-i-hudi' }),
+    expect(listListingsMock).toHaveBeenCalledWith(
+      expect.objectContaining({ category: 'odezhda', sub: 'futbolki-i-hudi' }),
     );
   });
 
@@ -127,6 +139,6 @@ describe('CategoryPage', () => {
       'href',
       '/categories',
     );
-    expect(listProductsMock).not.toHaveBeenCalled();
+    expect(listListingsMock).not.toHaveBeenCalled();
   });
 });

@@ -2,8 +2,10 @@ import { apiRequest } from './client';
 import type {
   AdminCategory,
   ArchiveCard,
+  AvailabilityMode,
   Category,
   CreateCategoryInput,
+  ListingPage,
   ListingSort,
   ProductCard,
   ProductPage,
@@ -83,6 +85,61 @@ export function listProducts(query: CatalogQuery = {}): Promise<ProductPage> {
 
   const search = params.toString();
   return apiRequest<ProductPage>(`/products${search ? `?${search}` : ''}`);
+}
+
+/** Фильтры листинга витрины (этап 4.2, `CAT-01…CAT-06`). */
+export interface ListingQuery {
+  readonly category?: string;
+  readonly sub?: string;
+  /** OR-семантика: товар подходит, если есть хотя бы один тег. */
+  readonly tags?: readonly string[];
+  /** Характеристики: код определения → значения (`attr[<код>]`). */
+  readonly attributes?: Readonly<Record<string, readonly string[]>>;
+  readonly brand?: string;
+  readonly city?: string;
+  readonly availability?: readonly AvailabilityMode[];
+  readonly maxLeadDays?: number;
+  readonly sort?: ListingSort;
+  readonly minPriceMinor?: number;
+  readonly maxPriceMinor?: number;
+  readonly inStock?: boolean;
+  readonly cursor?: string;
+  readonly limit?: number;
+}
+
+/**
+ * Листинг витрины (этап 4.2): выдача, счётчик «N товаров» и фасеты одним запросом.
+ * Любая комбинация фильтров воспроизводится по ссылке (`CAT-01`).
+ */
+export function listListings(query: ListingQuery = {}): Promise<ListingPage> {
+  const params = new URLSearchParams();
+  if (query.category) params.set('category', query.category);
+  if (query.sub) params.set('sub', query.sub);
+  if (query.tags && query.tags.length > 0) params.set('tags', query.tags.join(','));
+  if (query.attributes) {
+    for (const [code, values] of Object.entries(query.attributes)) {
+      for (const value of values) {
+        if (value.length > 0) {
+          params.append(`attr[${code}]`, value);
+        }
+      }
+    }
+  }
+  if (query.brand) params.set('brand', query.brand);
+  if (query.city) params.set('city', query.city);
+  if (query.availability && query.availability.length > 0) {
+    params.set('availability', query.availability.join(','));
+  }
+  if (query.maxLeadDays !== undefined) params.set('maxLeadDays', String(query.maxLeadDays));
+  if (query.sort && query.sort !== 'recommended') params.set('sort', query.sort);
+  if (query.minPriceMinor !== undefined) params.set('minPriceMinor', String(query.minPriceMinor));
+  if (query.maxPriceMinor !== undefined) params.set('maxPriceMinor', String(query.maxPriceMinor));
+  if (query.inStock) params.set('inStock', 'true');
+  if (query.cursor) params.set('cursor', query.cursor);
+  if (query.limit !== undefined) params.set('limit', String(query.limit));
+
+  const search = params.toString();
+  return apiRequest<ListingPage>(`/listings${search ? `?${search}` : ''}`);
 }
 
 export function getProductCard(shopSlug: string, productSlug: string): Promise<ProductCard> {

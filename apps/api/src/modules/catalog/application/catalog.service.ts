@@ -17,12 +17,18 @@ import {
   type AttributeFilter,
 } from '../domain/attribute-filter.js';
 import { decodeListingCursor } from '../domain/listing-cursor.js';
+import type {
+  ListingAttributeFacetRow,
+  ListingBrandFacet,
+  ListingFacetsRaw,
+} from '../domain/listing-facets.js';
 import {
   describeAvailability,
   type ProductAvailabilityView,
 } from '../domain/availability.js';
 import {
   describeProductAttributes,
+  type AttributeValueType,
   type DescribedAttribute,
 } from '../domain/product-attributes.js';
 import {
@@ -32,7 +38,9 @@ import {
   isProductSold,
 } from '../domain/product-lifecycle.js';
 import type {
+  ProductAvailabilityMode,
   ProductListItem,
+  ProductListQuery,
   ProductListRow,
   ProductPage,
   ProductWithVariants,
@@ -44,6 +52,7 @@ import { MAX_VARIANTS_PER_ORDER_ITEM } from '../domain/slug.js';
 import type { ReserveItem } from '../domain/stock.entity.js';
 import { StockRepository } from '../domain/stock.repository.js';
 import type { ListProductsQueryBody } from './dto/list-products.query.js';
+import type { ListingsQueryBody } from './dto/listings.query.js';
 import { toSearchSnapshot } from './product-search-snapshot.js';
 
 export interface ProductCard {
@@ -71,6 +80,57 @@ export interface ArchiveCard {
   readonly sold: boolean;
   readonly archivePath: string;
 }
+
+/** Опции характеристики со счётчиками: панель фильтров листинга (этап 4.2). */
+export interface ListingAttributeFacet {
+  readonly code: string;
+  readonly name: string;
+  readonly type: AttributeValueType;
+  readonly options: readonly {
+    readonly slug: string;
+    readonly name: string;
+    readonly count: number;
+  }[];
+}
+
+/** Фасеты листинга (этап 4.2): подписи и города уже разрешены сервером. */
+export interface ListingFacets {
+  readonly categories: readonly {
+    readonly slug: string;
+    readonly name: string;
+    readonly count: number;
+  }[];
+  readonly brands: readonly {
+    readonly slug: string;
+    readonly name: string;
+    readonly city: string | null;
+    readonly count: number;
+  }[];
+  readonly cities: readonly { readonly city: string; readonly count: number }[];
+  readonly availability: readonly {
+    readonly mode: ProductAvailabilityMode;
+    readonly count: number;
+  }[];
+  readonly leadDays: readonly { readonly maxDays: number | null; readonly count: number }[];
+  readonly attributes: readonly ListingAttributeFacet[];
+}
+
+/** Ответ `GET /api/listings` (этап 4.2): выдача, счётчик и фасеты одним запросом. */
+export interface ListingPage {
+  readonly items: readonly ProductListItem[];
+  readonly nextCursor: string | null;
+  readonly total: number;
+  readonly facets: ListingFacets;
+}
+
+const EMPTY_LISTING_FACETS: ListingFacets = {
+  categories: [],
+  brands: [],
+  cities: [],
+  availability: [],
+  leadDays: [],
+  attributes: [],
+};
 
 /** Во сколько раз больше движений остатка читаем, чтобы после схлопывания по товару хватило. */
 const RESTOCK_SCAN_FACTOR = 4;
@@ -153,6 +213,190 @@ export class CatalogService {
 
     const items = await this.toListItems(page.rows);
     return { items, nextCursor: page.nextCursor };
+  }
+
+  /**
+   * Листинг витрины (этап 4.2, `CAT-01…CAT-06`): фильтры раздела, бренда, города,
+   * наличия, срока отправки, цены и характеристик; сортировки `CAT-04`; счётчик
+   * «N товаров» и фасеты для панели фильтров. Любая комбинация воспроизводится по ссылке.
+   */
+  async listListings(query: ListingsQueryBody): Promise<ListingPage> {
+    const categoryPath = await this.resolveListingCategory(query.category, query.sub);
+
+    const cursor = query.cursor ? decodeListingCursor(query.cursor) : undefined;
+    if (query.cursor && !cursor) {
+      throw DomainError.validation('INVALID_CURSOR', 'Некорректный курсор страницы');
+    }
+    if (cursor && cursor.sort !== query.sort) {
+      throw DomainError.validation('INVALID_CURSOR', 'Курсор не соответствует сортировке');
+    }
+
+    const allShopIds = await this.shops.listActiveShopIds();
+    const shopIds = await this.resolveListingShopIds(query, allShopIds);
+    if (shopIds.length === 0) {
+      return { items: [], nextCursor: null, total: 0, facets: EMPTY_LISTING_FACETS };
+    }
+
+    const attributes = await this.resolveAttributeFilters(query.attributes);
+    const listQuery: ProductListQuery = {
+      ...(categoryPath ? { categoryPath } : {}),
+      ...(query.tags && query.tags.length > 0 ? { tags: query.tags } : {}),
+      sort: query.sort,
+      shopIds,
+      ...(query.minPriceMinor !== undefined ? { minPriceMinor: query.minPriceMinor } : {}),
+      ...(query.maxPriceMinor !== undefined ? { maxPriceMinor: query.maxPriceMinor } : {}),
+      inStock: query.inStock === 'true',
+      ...(query.availability && query.availability.length > 0
+        ? { availabilityModes: query.availability }
+        : {}),
+      ...(query.maxLeadDays !== undefined ? { maxLeadDays: query.maxLeadDays } : {}),
+      attributes,
+      ...(cursor ? { cursor } : {}),
+      limit: query.limit,
+    };
+
+    const [page, total, rawFacets, brandFacets] = await Promise.all([
+      this.products.listPublished(listQuery),
+      this.products.countPublished(listQuery),
+      this.products.facetPublished(listQuery),
+      // Фасет бренда считается без фильтра бренда и города: витрина показывает соседние варианты.
+      this.products.facetBrands({ ...listQuery, shopIds: allShopIds }),
+    ]);
+
+    const items = await this.toListItems(page.rows);
+    const facets = await this.buildListingFacets(rawFacets, brandFacets);
+    return { items, nextCursor: page.nextCursor, total, facets };
+  }
+
+  /** Раздел листинга: `sub` уточняет `category`; неизвестная ветка — `404 CATEGORY_NOT_FOUND`. */
+  private async resolveListingCategory(
+    category: string | undefined,
+    sub: string | undefined,
+  ): Promise<string | undefined> {
+    if (sub) {
+      const node = await this.categories.findBySlug(sub);
+      if (!node) {
+        throw DomainError.notFound('CATEGORY_NOT_FOUND', 'Категория не найдена');
+      }
+      if (category) {
+        const root = await this.categories.findBySlug(category);
+        if (!root || !node.path.startsWith(root.path)) {
+          throw DomainError.notFound('CATEGORY_NOT_FOUND', 'Категория не найдена');
+        }
+      }
+      return node.path;
+    }
+    if (category) {
+      const root = await this.categories.findBySlug(category);
+      if (!root) {
+        throw DomainError.notFound('CATEGORY_NOT_FOUND', 'Категория не найдена');
+      }
+      return root.path;
+    }
+    return undefined;
+  }
+
+  /**
+   * Мастерские листинга: бренд (`brand`) и город (`city`) сужают набор витринных
+   * мастерских. Город сравнивается без учёта регистра; несовпадение — пустая выдача.
+   */
+  private async resolveListingShopIds(
+    query: ListingsQueryBody,
+    allShopIds: readonly string[],
+  ): Promise<readonly string[]> {
+    if (query.brand) {
+      const shop = await this.shops.getShopBySlug(query.brand);
+      if (query.city && !sameCity(shop.city, query.city)) {
+        return [];
+      }
+      return [shop.id];
+    }
+    if (query.city) {
+      const city = query.city;
+      const shops = await this.shops.listPublicShops();
+      return shops.filter((shop) => sameCity(shop.city, city)).map((shop) => shop.id);
+    }
+    return allShopIds;
+  }
+
+  /** Фасеты: подписи брендов и города — из `shops`, опции характеристик — из словаря. */
+  private async buildListingFacets(
+    raw: ListingFacetsRaw,
+    brandFacets: readonly ListingBrandFacet[],
+  ): Promise<ListingFacets> {
+    const shopIds = brandFacets.map((facet) => facet.shopId);
+    const shops = shopIds.length > 0 ? await this.shops.getShopsByIds(shopIds) : [];
+    const shopsById = new Map(shops.map((shop) => [shop.id, shop]));
+
+    const brands = brandFacets.flatMap((facet) => {
+      const shop = shopsById.get(facet.shopId);
+      return shop && isShopStorefrontVisible(shop)
+        ? [{ slug: shop.slug, name: shop.name, city: shop.city, count: facet.count }]
+        : [];
+    });
+
+    const cityCounts = new Map<string, number>();
+    for (const brand of brands) {
+      if (brand.city) {
+        cityCounts.set(brand.city, (cityCounts.get(brand.city) ?? 0) + brand.count);
+      }
+    }
+    const cities = [...cityCounts.entries()]
+      .map(([city, count]) => ({ city, count }))
+      .sort((left, right) => right.count - left.count || left.city.localeCompare(right.city));
+
+    return {
+      categories: raw.categories,
+      brands,
+      cities,
+      availability: raw.availability,
+      leadDays: raw.leadDays,
+      attributes: await this.buildAttributeFacets(raw.attributes),
+    };
+  }
+
+  /** Опции характеристик: только активные фильтруемые определения и опции со счётчиком. */
+  private async buildAttributeFacets(
+    rows: readonly ListingAttributeFacetRow[],
+  ): Promise<readonly ListingAttributeFacet[]> {
+    if (rows.length === 0) {
+      return [];
+    }
+    const definitions = await this.taxonomy.listDefinitions();
+    const counts = new Map<string, Map<string, number>>();
+    for (const row of rows) {
+      const options = counts.get(row.definitionId) ?? new Map<string, number>();
+      options.set(row.optionId, row.count);
+      counts.set(row.definitionId, options);
+    }
+
+    const facets: ListingAttributeFacet[] = [];
+    for (const definition of definitions) {
+      if (!definition.isActive || !definition.isFilterable) {
+        continue;
+      }
+      const optionCounts = counts.get(definition.id);
+      if (!optionCounts) {
+        continue;
+      }
+      const options = definition.options
+        .filter((option) => option.isActive && optionCounts.has(option.id))
+        .map((option) => ({
+          slug: option.slug,
+          name: option.value,
+          count: optionCounts.get(option.id) ?? 0,
+        }));
+      if (options.length === 0) {
+        continue;
+      }
+      facets.push({
+        code: definition.code,
+        name: definition.name,
+        type: definition.type,
+        options,
+      });
+    }
+    return facets;
   }
 
   /** `attr[...]` проверяются по живому словарю: новое определение работает без деплоя. */
@@ -476,4 +720,12 @@ export class CatalogService {
       }
     }
   }
+}
+
+/** Город бренда без учёта регистра и лишних пробелов: `Пермь` = `пермь `. */
+function sameCity(shopCity: string | null, requested: string): boolean {
+  if (shopCity === null) {
+    return false;
+  }
+  return shopCity.trim().toLowerCase() === requested.trim().toLowerCase();
 }

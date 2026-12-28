@@ -201,6 +201,10 @@ export interface ProductListQuery {
   readonly minPriceMinor?: number;
   readonly maxPriceMinor?: number;
   readonly inStock: boolean;
+  /** Режимы наличия (этап 4.2, `CAT-03`): OR-семантика, пусто — без фильтра. */
+  readonly availabilityModes?: readonly ProductAvailabilityMode[];
+  /** «Отправка в течение N дней» (этап 4.2, `CAT-03`): срок отправки не больше N. */
+  readonly maxLeadDays?: number;
   /** Фильтры характеристик (этап 1.3): `AND` между кодами, `OR` внутри кода; пусто — без фильтра. */
   readonly attributes: readonly AttributeFilter[];
   readonly cursor?: ListingCursor;

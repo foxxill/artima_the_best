@@ -4,6 +4,7 @@ import {
   createCategory,
   deleteCategory,
   listAdminCategories,
+  listListings,
   listProducts,
   updateCategory,
 } from './catalog';
@@ -59,6 +60,53 @@ describe('listProducts', () => {
     await listProducts({ attributes: { material: [] } });
 
     expect(apiRequestMock).toHaveBeenCalledWith('/products');
+  });
+});
+
+describe('listListings', () => {
+  it('передаёт фильтры листинга в query string', async () => {
+    apiRequestMock.mockResolvedValue({ items: [], nextCursor: null, total: 0, facets: {} });
+
+    await listListings({
+      category: 'odezhda',
+      sub: 'futbolki',
+      brand: 'anna',
+      city: 'Пермь',
+      availability: ['IN_STOCK', 'MADE_TO_ORDER'],
+      maxLeadDays: 7,
+      minPriceMinor: 100_000,
+      maxPriceMinor: 500_000,
+      sort: 'fast_shipping',
+      tags: ['лимит'],
+      attributes: { material: ['hlopok'] },
+      cursor: 'cursor-1',
+      limit: 16,
+    });
+
+    const expected = new URLSearchParams([
+      ['category', 'odezhda'],
+      ['sub', 'futbolki'],
+      ['tags', 'лимит'],
+      ['attr[material]', 'hlopok'],
+      ['brand', 'anna'],
+      ['city', 'Пермь'],
+      ['availability', 'IN_STOCK,MADE_TO_ORDER'],
+      ['maxLeadDays', '7'],
+      ['sort', 'fast_shipping'],
+      ['minPriceMinor', '100000'],
+      ['maxPriceMinor', '500000'],
+      ['cursor', 'cursor-1'],
+      ['limit', '16'],
+    ]).toString();
+    expect(apiRequestMock).toHaveBeenCalledWith(`/listings?${expected}`);
+  });
+
+  it('не тащит в URL сортировку по умолчанию и пустые фильтры', async () => {
+    apiRequestMock.mockResolvedValue({ items: [], nextCursor: null, total: 0, facets: {} });
+
+    await listListings({ sort: 'recommended', tags: [], availability: [], attributes: {} });
+
+    expect(apiRequestMock).toHaveBeenCalledWith('/listings');
   });
 });
 

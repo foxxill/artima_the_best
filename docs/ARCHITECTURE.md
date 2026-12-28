@@ -172,6 +172,15 @@ Brand 360 (этап 3.2) читает чужие схемы так же — че
   и идут первыми, затем выдача обрезается по `limit`;
   при недоступном AI — FTS `to_tsvector('russian', document)` и `degraded: true`;
   «похожие» считаются по сохранённому вектору, порог — `platform.PlatformSetting.similar_threshold`.
+- **Листинг витрины** (этап 4.2, `CAT-01…CAT-06`) — `GET /api/listings` в `catalog`:
+  фильтры раздела (`category`/`sub`), бренда и города (через публичный API `shops`),
+  наличия, срока отправки (`COALESCE(leadTimeDays, productionDaysMax, 0)`), цены, тегов и
+  характеристик; сортировки `recommended` (продажи, затем свежесть), `new`, `price_asc`,
+  `price_desc`, `fast_shipping`; keyset-курсор `v3` для составных ключей. Выдача, счётчик
+  `total` и фасеты (категории, бренды, города, режимы наличия, корзины срока, опции
+  характеристик) считаются одним набором условий `listingWhere`; каждый фасет — без
+  собственного фильтра. Фасеты считает `catalog` по своим таблицам, проекция `search`
+  остаётся для текстового и векторного поиска.
 - **Рекомендации** — сигналы `search.UserInteraction` (`VIEW`/`CART`/`ORDER` = 1/2/3, окно 50
   товаров за 30 дней) и `search.UserProductSignal`; холодный старт — популярное по
   `salesCount`/`publishedAt` с `degraded: true`.

@@ -60,4 +60,54 @@ describe('listing cursor', () => {
     expect(decodeListingCursor(negativePrice)).toBeNull();
     expect(decodeListingCursor(badPrice)).toBeNull();
   });
+
+  it('кодирует составной курсор «Рекомендуем»: продажи, дата, id', () => {
+    const cursor = {
+      sort: 'recommended' as const,
+      salesCount: 7,
+      publishedAt: new Date('2026-02-03T10:20:30.400Z'),
+      id: ID,
+    };
+
+    const decoded = decodeListingCursor(encodeListingCursor(cursor));
+
+    expect(decoded).toEqual(cursor);
+  });
+
+  it('кодирует составной курсор «Быстрая отправка»: срок, дата, id', () => {
+    const cursor = {
+      sort: 'fast_shipping' as const,
+      leadDays: 3,
+      publishedAt: new Date('2026-02-03T10:20:30.400Z'),
+      id: ID,
+    };
+
+    const decoded = decodeListingCursor(encodeListingCursor(cursor));
+
+    expect(decoded).toEqual(cursor);
+  });
+
+  it('не принимает составной курсор с мусором и чужой версией', () => {
+    const badKey = Buffer.from(
+      `v3|recommended|abc|2026-02-03T10:20:30.400Z|${ID}`,
+      'utf8',
+    ).toString('base64url');
+    const badDate = Buffer.from(`v3|fast_shipping|3|не-дата|${ID}`, 'utf8').toString('base64url');
+    const badSort = Buffer.from(
+      `v3|new|3|2026-02-03T10:20:30.400Z|${ID}`,
+      'utf8',
+    ).toString('base64url');
+    const shortParts = Buffer.from(`v3|recommended|3|${ID}`, 'utf8').toString('base64url');
+
+    expect(decodeListingCursor(badKey)).toBeNull();
+    expect(decodeListingCursor(badDate)).toBeNull();
+    expect(decodeListingCursor(badSort)).toBeNull();
+    expect(decodeListingCursor(shortParts)).toBeNull();
+  });
+
+  it('не принимает составную сортировку в формате v2', () => {
+    const raw = Buffer.from(`v2|recommended|3|${ID}`, 'utf8').toString('base64url');
+
+    expect(decodeListingCursor(raw)).toBeNull();
+  });
 });

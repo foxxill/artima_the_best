@@ -20,7 +20,7 @@ export type {
   QualityIssueField,
   QualityIssueSeverity,
 } from './domain/listing-quality.js';
-export type { ArchiveCard, ProductCard, RestockedProduct } from './application/catalog.service.js';
+export type { ArchiveCard, ListingFacets, ListingPage, ProductCard, RestockedProduct } from './application/catalog.service.js';
 export { TaxonomyService } from './application/taxonomy.service.js';
 export type {
   PublicTaxonomyDefinition,
@@ -64,6 +64,7 @@ export type {
   ProductModerationQuery,
 } from './application/dto/product-moderation.dto.js';
 export type { ListProductsQueryBody } from './application/dto/list-products.query.js';
+export type { ListingsQueryBody } from './application/dto/listings.query.js';
 export type {
   CreateProductBody,
   ProductVisibilityBody,

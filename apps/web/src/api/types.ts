@@ -836,7 +836,12 @@ export interface ProductCardAttribute {
   readonly value: AttributeValue;
 }
 
-export type ListingSort = 'new' | 'price_asc' | 'price_desc';
+export type ListingSort =
+  | 'recommended'
+  | 'new'
+  | 'price_asc'
+  | 'price_desc'
+  | 'fast_shipping';
 
 export interface ProductCategoryRef {
   readonly slug: string;
@@ -868,6 +873,45 @@ export interface ProductListItem {
 export interface ProductPage {
   readonly items: readonly ProductListItem[];
   readonly nextCursor: string | null;
+}
+
+/** Опции характеристики со счётчиками: панель фильтров листинга (этап 4.2). */
+export interface ListingAttributeFacet {
+  readonly code: string;
+  readonly name: string;
+  readonly type: AttributeValueType;
+  readonly options: readonly {
+    readonly slug: string;
+    readonly name: string;
+    readonly count: number;
+  }[];
+}
+
+/** Фасеты листинга (этап 4.2): подписи и города уже разрешены сервером. */
+export interface ListingFacets {
+  readonly categories: readonly {
+    readonly slug: string;
+    readonly name: string;
+    readonly count: number;
+  }[];
+  readonly brands: readonly {
+    readonly slug: string;
+    readonly name: string;
+    readonly city: string | null;
+    readonly count: number;
+  }[];
+  readonly cities: readonly { readonly city: string; readonly count: number }[];
+  readonly availability: readonly { readonly mode: AvailabilityMode; readonly count: number }[];
+  readonly leadDays: readonly { readonly maxDays: number | null; readonly count: number }[];
+  readonly attributes: readonly ListingAttributeFacet[];
+}
+
+/** Ответ `GET /api/listings` (этап 4.2): выдача, счётчик и фасеты одним запросом. */
+export interface ListingPage {
+  readonly items: readonly ProductListItem[];
+  readonly nextCursor: string | null;
+  readonly total: number;
+  readonly facets: ListingFacets;
 }
 
 export interface ProductCardVariant {

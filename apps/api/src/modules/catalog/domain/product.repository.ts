@@ -2,6 +2,10 @@ import type { DbTransaction } from '../../../shared/kernel/persistence/transacti
 import type { BrandProductStats } from '../../../shared/kernel/catalog/brand-catalog.port.js';
 import type { ProductAttributeRow } from './product-attributes.js';
 import type { QualityIssue } from './listing-quality.js';
+import type {
+  ListingBrandFacet,
+  ListingFacetsRaw,
+} from './listing-facets.js';
 import type { ModerationAction, ModerationFieldReasons } from './moderation-queue.js';
 import type {
   ProductAvailabilityMode,
@@ -192,6 +196,19 @@ export abstract class ProductRepository {
    * Чужие таблицы не читаются: `shopIds` приходят из публичного API `shops` (MVP §4).
    */
   abstract listPublished(query: ProductListQuery): Promise<ProductListPage>;
+
+  /** Сколько товаров подходит под фильтры листинга (этап 4.2): счётчик «N товаров». */
+  abstract countPublished(query: ProductListQuery): Promise<number>;
+
+  /**
+   * Фасеты листинга (этап 4.2): категории, режим наличия, срок отправки и опции
+   * характеристик. Каждый фасет считается без своего собственного фильтра, чтобы
+   * витрина показывала соседние варианты выбора.
+   */
+  abstract facetPublished(query: ProductListQuery): Promise<ListingFacetsRaw>;
+
+  /** Счётчики по брендам (этап 4.2): сервис добавляет имя и город через `shops`. */
+  abstract facetBrands(query: ProductListQuery): Promise<readonly ListingBrandFacet[]>;
 
   /**
    * Видимые опубликованные товары по списку id: для редакционных подборок

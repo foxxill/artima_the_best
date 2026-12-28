@@ -57,7 +57,12 @@ export function CategoryPage() {
   return (
     <div className="space-y-6">
       <Breadcrumbs items={crumbs} />
-      <CatalogPage key={node.slug} category={node.slug} title={node.name} />
+      <CatalogPage
+        key={node.slug}
+        category={top.slug}
+        sub={node.depth > 0 ? node.slug : undefined}
+        title={node.name}
+      />
     </div>
   );
 }

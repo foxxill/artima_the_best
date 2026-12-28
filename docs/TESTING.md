@@ -163,6 +163,17 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ??
   рейл, сбой и пустое состояние), `features/search/SearchPage.test.tsx`,
   `features/shop/BrandTermsPage.test.tsx`; обновлены ожидания ссылок в тестах каталога, PDP,
   витрины бренда, архива, коллекций и кабинета;
+- листинги: фильтры, сортировки, чипы, счётчик (этап 4.2): unit `catalog/domain/listing-cursor.spec.ts`
+  (курсоры `v3` для «Рекомендуем» и «Быстрой отправки», мусор и чужая версия),
+  `catalog/domain/listing-facets.spec.ts` (срок отправки и корзины), `catalog/application/catalog.service.spec.ts`
+  (`listListings`: фильтры в репозиторий, бренд и город, подкатегория и чужая ветка, фасеты с
+  подписями и городами, курсор чужой сортировки); e2e `listings.e2e-spec.ts` — «Рекомендуем» по
+  умолчанию, все сортировки, комбинации фильтров, фасеты и счётчик, keyset-курсор для составных
+  сортировок, `422 INVALID_CURSOR`/`VALIDATION_ERROR`, `404 CATEGORY_NOT_FOUND`; web —
+  `features/catalog/CatalogPage.test.tsx` (синхронизация URL и фильтров, чипы, счётчик `aria-live`,
+  панель фильтров, подсказки `CAT-06`, сбой), `features/catalog/CategoryPage.test.tsx`
+  (`category`/`sub`), `features/catalog/MegaMenu.test.tsx` (дерево, скрытие пустых подкатегорий,
+  Escape и фокус), `features/catalog/listing-filters.test.ts`, `api/catalog.test.ts` (`listListings`);
 - реальные внешние запросы в тестах запрещены.
 
 ## Что обязательно проверять перед демо

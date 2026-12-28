@@ -3,7 +3,7 @@ import { z } from 'zod';
 const moneyMinor = z.coerce.number().int().min(0).max(1_000_000_000);
 
 /** Теги приходят строкой `лимит,кастом`: нормализуем регистр и отсекаем пустые. */
-const tagsParam = z
+export const tagsParam = z
   .string()
   .trim()
   .max(200)

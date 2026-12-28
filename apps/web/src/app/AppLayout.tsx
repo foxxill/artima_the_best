@@ -5,6 +5,7 @@ import { MAINTENANCE_EVENT } from '../api/client';
 import { categoriesPath, categoryPath, searchPath } from './paths';
 import { useCart } from '../features/cart/queries';
 import { shortCategoryName } from '../features/catalog/categories';
+import { MegaMenu } from '../features/catalog/MegaMenu';
 import { useCategories } from '../features/catalog/queries';
 import { useUnseenNotifications } from '../features/notifications/queries';
 import { Container } from '../ui/Container';
@@ -77,9 +78,7 @@ export function AppLayout() {
             aria-label="Основная навигация"
             className="hidden items-center gap-6 text-sm font-bold lg:flex"
           >
-            <NavLink to={categoriesPath()} className={navLinkClass}>
-              Каталог
-            </NavLink>
+            <MegaMenu />
             <NavLink to="/brands" className={navLinkClass}>
               Бренды
             </NavLink>

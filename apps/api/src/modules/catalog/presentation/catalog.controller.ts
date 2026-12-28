@@ -9,11 +9,15 @@ import {
   shopAcceptsOrders,
   type ShopVacationView,
 } from '../../shops/index.js';
-import { CatalogService, type ProductCard } from '../application/catalog.service.js';
+import { CatalogService, type ListingPage, type ProductCard } from '../application/catalog.service.js';
 import {
   listProductsQuerySchema,
   type ListProductsQueryBody,
 } from '../application/dto/list-products.query.js';
+import {
+  listingsQuerySchema,
+  type ListingsQueryBody,
+} from '../application/dto/listings.query.js';
 import type { DescribedAttribute } from '../domain/product-attributes.js';
 import type { ProductAvailabilityView } from '../domain/availability.js';
 import type { ProductPage } from '../domain/product.entity.js';
@@ -103,6 +107,19 @@ export class CatalogController {
     @Query(new ZodValidationPipe(listProductsQuerySchema)) query: ListProductsQueryBody,
   ): Promise<ProductPage> {
     return this.catalog.listProducts(query);
+  }
+
+  /**
+   * Листинг витрины (этап 4.2, `CAT-01…CAT-06`): фильтры раздела, бренда, города,
+   * наличия, срока отправки, цены и характеристик; сортировки `CAT-04`; счётчик
+   * «N товаров» и фасеты панели фильтров. `422 INVALID_CURSOR` — курсор не от этой
+   * сортировки, `422 VALIDATION_ERROR` — неизвестный фильтр или значение.
+   */
+  @Get('listings')
+  listings(
+    @Query(new ZodValidationPipe(listingsQuerySchema)) query: ListingsQueryBody,
+  ): Promise<ListingPage> {
+    return this.catalog.listListings(query);
   }
 
   /** Архивная страница (`PUB-30`, этап 2.5): публичная, просмотр не записывается. */
