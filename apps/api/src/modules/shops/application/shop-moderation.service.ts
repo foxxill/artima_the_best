@@ -2,27 +2,15 @@ import { Injectable } from '@nestjs/common';
 import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
 import { UnitOfWork } from '../../../shared/kernel/persistence/unit-of-work.js';
 import { AuthService } from '../../identity/index.js';
-import type { BrandApplicationBody, ShopDecisionBody } from './dto/brand-application.dto.js';
+import {
+  APPLICATION_DECISION_ACTIONS,
+  BrandApplicationService,
+  type ApplicationDecisionAction,
+} from './brand-application.service.js';
+import type { ShopDecisionBody } from './dto/brand-application.dto.js';
 import { assertModerationNotes, nextShopStatus } from '../domain/shop-moderation.js';
-import type {
-  BrandApplication,
-  Shop,
-  ShopReview,
-  ShopStatus,
-  ShopWithApplication,
-} from '../domain/shop.entity.js';
+import type { Shop, ShopReview, ShopStatus, ShopWithApplication } from '../domain/shop.entity.js';
 import { ShopRepository } from '../domain/shop.repository.js';
-import { ShopsService } from './shops.service.js';
-
-export interface MyApplicationView {
-  readonly status: ShopStatus;
-  readonly application: BrandApplication | null;
-}
-
-export interface SubmitApplicationResult {
-  readonly status: ShopStatus;
-  readonly application: BrandApplication;
-}
 
 /** Владелец бренда в очереди модерации: email подтягивается из `identity`. */
 export interface BrandOwnerSummary {
@@ -34,65 +22,15 @@ export interface ModerationQueueItem extends ShopWithApplication {
   readonly owner: BrandOwnerSummary;
 }
 
-/** Допуск брендов: заявка со стороны бренда и решения модератора. */
+/** Допуск брендов: очередь заявок и решения куратора (этап 3.1 — машина заявки). */
 @Injectable()
 export class ShopModerationService {
   constructor(
     private readonly shops: ShopRepository,
-    private readonly shopService: ShopsService,
+    private readonly applications: BrandApplicationService,
     private readonly identity: AuthService,
     private readonly uow: UnitOfWork,
   ) {}
-
-  /** Заявка бренда обёрнута в объект: `null` в корне Nest отдал бы пустое тело. */
-  async getMyApplication(ownerUserId: string): Promise<MyApplicationView> {
-    const shop = await this.shopService.getMyShop(ownerUserId);
-    return { status: shop.status, application: await this.shops.getApplication(shop.id) };
-  }
-
-  /** Подача заявки: заявка, `returnPolicy` и переход статуса — одной транзакцией. */
-  async submit(ownerUserId: string, body: BrandApplicationBody): Promise<SubmitApplicationResult> {
-    const shop = await this.shopService.getMyShop(ownerUserId);
-    const next = nextShopStatus(shop.status, 'SUBMIT');
-    const now = new Date();
-
-    const application = await this.uow.run(async (tx) => {
-      const saved = await this.shops.submitApplication(
-        {
-          shopId: shop.id,
-          legalName: body.legalName,
-          inn: body.inn,
-          contactPerson: body.contactPerson,
-          contactEmail: body.contactEmail,
-          portfolioUrls: body.portfolioUrls,
-          productionDescription: body.productionDescription,
-          rightsConfirmedAt: now,
-          reviewMessage: null,
-          submittedAt: now,
-        },
-        tx,
-      );
-      const updated = await this.shops.update(shop.id, { returnPolicy: body.returnPolicy }, tx);
-      if (!updated) {
-        throw DomainError.notFound('SHOP_NOT_FOUND', 'Бренд не создан');
-      }
-      await this.shops.transition(
-        {
-          shopId: shop.id,
-          from: shop.status,
-          to: next,
-          action: 'SUBMIT',
-          internalReason: null,
-          publicMessage: null,
-          actorUserId: ownerUserId,
-        },
-        tx,
-      );
-      return saved;
-    });
-
-    return { status: next, application };
-  }
 
   /** Очередь модерации: по умолчанию бренды, ожидающие решения. */
   async queue(status: ShopStatus = 'PENDING_REVIEW'): Promise<ModerationQueueItem[]> {
@@ -113,11 +51,15 @@ export class ShopModerationService {
   async getForReview(adminUserId: string, shopId: string): Promise<ShopReview> {
     const shop = await this.findShop(shopId);
     this.assertNotOwnShop(adminUserId, shop);
-    const application = await this.shops.getApplication(shopId);
+    const application = await this.applications.getForShop(shopId);
     const events = await this.shops.listModerationEvents(shopId);
     return { shop, application, events };
   }
 
+  /**
+   * Решение куратора: статус бренда и стадия заявки меняются одной транзакцией.
+   * `SUSPEND`/`REINSTATE`/`RECHECK` относятся только к жизненному циклу бренда.
+   */
   async decide(adminUserId: string, shopId: string, body: ShopDecisionBody): Promise<ShopReview> {
     const shop = await this.findShop(shopId);
     this.assertNotOwnShop(adminUserId, shop);
@@ -127,19 +69,33 @@ export class ShopModerationService {
     const publicMessage = body.publicMessage ?? null;
     assertModerationNotes(body.action, { internalReason, publicMessage });
 
-    // Бренд видит текст отказа в кабинете; для остальных решений `reviewMessage` не меняется.
-    const reviewMessage =
-      body.action === 'REQUEST_CHANGES' || body.action === 'REJECT' ? publicMessage : undefined;
+    const decisionAction = toApplicationDecision(body.action);
 
-    await this.shops.transition({
-      shopId: shop.id,
-      from: shop.status,
-      to: next,
-      action: body.action,
-      internalReason,
-      publicMessage,
-      actorUserId: adminUserId,
-      ...(reviewMessage !== undefined ? { reviewMessage } : {}),
+    await this.uow.run(async (tx) => {
+      await this.shops.transition(
+        {
+          shopId: shop.id,
+          from: shop.status,
+          to: next,
+          action: body.action,
+          internalReason,
+          publicMessage,
+          actorUserId: adminUserId,
+        },
+        tx,
+      );
+      if (decisionAction) {
+        await this.applications.applyDecision(
+          shop,
+          {
+            action: decisionAction,
+            publicMessage,
+            reapplyAfterDays: body.reapplyAfterDays,
+            actorUserId: adminUserId,
+          },
+          tx,
+        );
+      }
     });
 
     return this.getForReview(adminUserId, shopId);
@@ -158,4 +114,12 @@ export class ShopModerationService {
       throw DomainError.forbidden('OWN_SHOP_MODERATION', 'Нельзя модерировать свой бренд');
     }
   }
+}
+
+function toApplicationDecision(
+  action: ShopDecisionBody['action'],
+): ApplicationDecisionAction | null {
+  return (APPLICATION_DECISION_ACTIONS as readonly string[]).includes(action)
+    ? (action as ApplicationDecisionAction)
+    : null;
 }

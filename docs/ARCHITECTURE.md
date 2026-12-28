@@ -46,7 +46,7 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 |---|---|---|---|
 | `identity` | `identity` | аккаунты, argon2id-пароли, JWT (`jose`), сессии и refresh-ротация, register/login/refresh/logout/me, выпуск cookie, админ-аккаунты (список, карточка, блокировка/разблокировка) | `AuthService`, `AdminAccountService`, `setAuthCookie`/`setAuthCookies`/`clearAuthCookies`, типы `Account`, `AdminAccount`, `AccountStatus`, `AuthUser` |
 | `users` | `users` | профиль покупателя (имя, телефон, аватар) и адресная книга | `UsersService`, `AddressService`, `Profile`, `Address` |
-| `shops` | `shops` | мастерская: создание, настройки, витринные мастерские, роли `SELLER` | `ShopsService`, `Shop` |
+| `shops` | `shops` | мастерская: создание, настройки, витринные мастерские, роли `SELLER`; заявка бренда v2 (мастер, машина стадий, переписка, публичный статус по токену) и решения куратора | `ShopsService`, `BrandApplicationService`, `ShopModerationService`, `Shop` |
 | `catalog` | `catalog` | категории (дерево и CRUD из админки, витринные поля), словарь характеристик (`AttributeDefinition`/`AttributeOption`/`ProductAttribute`, этапы 1.1–1.2: публичная таксономия, админ-CRUD, валидация значений товара), фильтры листинга `attr[...]` (1.3), товары, варианты, остатки и резервы, жизненный цикл товара | `CatalogService` (карточка, листинг, `refreshSearch`), `AdminCategoryService`, `TaxonomyService`, `AdminTaxonomyService`, DTO, типы |
 | `media` | `media` | presigned-загрузка, `sharp` → webp, производные `full/card/thumb`, `MediaUsage`, очистка сирот | `MediaService` (в т.ч. `syncProductMedia`) |
 | `cart` | `cart` | корзина в БД, снимки для рендера, пересчёт доступности | `CartService`, типы `CartView`/`CheckoutCart` |
@@ -66,7 +66,7 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 `reviews` → `orders`, `users`, `catalog`, `shops`;
 `notifications` → `catalog`, `community`, `orders` (только публичные порты, ADR-0004);
 `orders` → `cart`, `catalog`, `platform`, `search`, `shops` (+ `PaymentProvider` из глобального
-`payments`); `search` → `platform`, `shops`; `shops` → `identity`; `identity` → `users`.
+`payments`); `search` → `platform`, `shops`; `shops` → `identity`, `media`; `identity` → `users`.
 Постановка писем идёт через kernel-порт `shared/kernel/notifications` (`NotificationQueue`):
 модуль `notifications` реализует его и помечен `@Global()`, поэтому `identity` (и позже
 `orders`) не импортируют `notifications` — иначе получился бы цикл

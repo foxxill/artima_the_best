@@ -134,6 +134,6 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ??
 - `smoke:stage1/2` — ручные скрипты, не часть `npm run check`;
 - компонентные тесты web подменяют модули `src/api` через `vi.mock`, MSW не используется;
 - `global-setup.ts` перед прогоном очищает в том числе таблицы `reviews`, `community`,
-  `editorial`, `shops.BrandApplication`/`ShopModerationEvent`,
+  `editorial`, `shops.ApplicationMessage`/`BrandApplication`/`ShopModerationEvent`,
   `catalog.ProductModerationEvent`, `identity.RoleChangeEvent`, чтобы хвосты прошлых
   запусков не влияли; каждый e2e-файл по-прежнему убирает свои данные в `afterAll`.

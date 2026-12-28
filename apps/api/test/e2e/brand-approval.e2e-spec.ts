@@ -33,15 +33,53 @@ let brandId = '';
 let adminId = '';
 const accountIds: string[] = [];
 
-const applicationBody = {
-  legalName: 'ООО «Мастерская свечей»',
-  inn: '7700000000',
-  contactPerson: 'Анна Мастерова',
-  contactEmail: 'brand@example.com',
-  portfolioUrls: ['https://example.com/portfolio'],
-  productionDescription: 'Свечи ручной работы из натурального воска, небольшие партии.',
-  returnPolicy: 'Возврат в течение 14 дней при сохранении товарного вида и упаковки.',
-  rightsConfirmed: true,
+const returnPolicy = 'Возврат в течение 14 дней при сохранении товарного вида и упаковки.';
+
+/** Полный payload заявки (этап 3.1): 5 работ портфолио — минимум по PRODUCT_MAP §4.1. */
+const applicationPayload = {
+  contact: {
+    name: 'Анна Мастерова',
+    role: 'Основатель',
+    email: 'brand@example.com',
+    phone: '+7 900 333-44-55',
+  },
+  brand: {
+    name: 'Мастерская свечей',
+    year: 2020,
+    country: 'Россия',
+    socialLinks: [],
+    description: 'Свечи ручной работы из натурального воска, небольшие партии.',
+    aesthetics: 'Тёплый минимализм, натуральные материалы',
+  },
+  legal: { entityType: 'LLC', registrationData: 'ИНН 7700000000', country: 'Россия' },
+  categories: {
+    primary: ['cat-1'],
+    additional: [],
+    priceFromMinor: 120_000,
+    priceToMinor: 600_000,
+  },
+  portfolio: {
+    works: Array.from({ length: 5 }, (_, index) => ({
+      title: `Свеча ${index + 1}`,
+      materials: 'Воск, фитиль',
+      technique: 'Ручная заливка',
+      maker: 'Анна',
+      mediaIds: [`media-${index + 1}`],
+    })),
+  },
+  authorship: {
+    statement: 'Все работы выполнены мной, права на фото принадлежат мне.',
+    imageRightsConfirmed: true,
+  },
+  production: { where: 'Своя мастерская в Твери', kind: 'HANDMADE', capacityPerMonth: 60 },
+  logistics: {
+    shipFromCity: 'Тверь',
+    deliveryZones: ['РФ'],
+    carriers: ['СДЭК'],
+    handlingDays: 2,
+  },
+  policies: { returnsStandard: true, sla: true },
+  consents: { marketplaceRules: true, personalData: true },
 };
 
 function decide(shopIdValue: string, body: Record<string, unknown>) {
@@ -137,28 +175,31 @@ describe('Этап 3: допуск брендов', () => {
   });
 
   it('подача заявки переводит бренд на проверку и сохраняет условия возврата', async () => {
+    await brand.patch('/api/shops/me').send({ returnPolicy }).expect(200);
+
     const submitted = await brand
-      .post('/api/shops/me/application')
-      .send(applicationBody)
+      .post('/api/shops/me/application/submit')
+      .send({ payload: applicationPayload })
       .expect(201);
     expect(submitted.body).toMatchObject({
       status: 'PENDING_REVIEW',
       application: {
         shopId,
-        legalName: applicationBody.legalName,
-        inn: applicationBody.inn,
+        stage: 'SUBMITTED',
+        brandName: applicationPayload.brand.name,
+        contactEmail: applicationPayload.contact.email,
         reviewMessage: null,
       },
     });
 
     const mine = await brand.get('/api/shops/me').expect(200);
-    expect(mine.body).toMatchObject({
-      status: 'PENDING_REVIEW',
-      returnPolicy: applicationBody.returnPolicy,
-    });
+    expect(mine.body).toMatchObject({ status: 'PENDING_REVIEW', returnPolicy });
 
-    const again = await brand.post('/api/shops/me/application').send(applicationBody).expect(412);
-    expect(again.body.code).toBe('INVALID_STATUS_TRANSITION');
+    const again = await brand
+      .post('/api/shops/me/application/submit')
+      .send({ payload: applicationPayload })
+      .expect(409);
+    expect(again.body.code).toBe('APPLICATION_ALREADY_SUBMITTED');
   });
 
   it('очередь и карточка бренда доступны только команде', async () => {
@@ -168,7 +209,7 @@ describe('Этап 3: допуск брендов', () => {
     );
     expect(item).toMatchObject({
       shop: { id: shopId, status: 'PENDING_REVIEW' },
-      application: { legalName: applicationBody.legalName },
+      application: { brandName: applicationPayload.brand.name, stage: 'SUBMITTED' },
       owner: { userId: brandId, email: brandEmail },
     });
 
@@ -209,16 +250,16 @@ describe('Этап 3: допуск брендов', () => {
     const visible = await brand.get('/api/shops/me/application').expect(200);
     expect(visible.body).toMatchObject({
       status: 'CHANGES_REQUESTED',
-      application: { reviewMessage: 'Добавьте, пожалуйста, ссылки на работы.' },
+      application: {
+        stage: 'CHANGES_REQUESTED',
+        reviewMessage: 'Добавьте, пожалуйста, ссылки на работы.',
+      },
     });
 
-    const resubmitted = await brand
-      .post('/api/shops/me/application')
-      .send(applicationBody)
-      .expect(201);
+    const resubmitted = await brand.post('/api/shops/me/application/submit').expect(201);
     expect(resubmitted.body).toMatchObject({
       status: 'PENDING_REVIEW',
-      application: { reviewMessage: null },
+      application: { stage: 'IN_REVIEW', reviewMessage: null },
     });
 
     const rejected = await decide(shopId, {
@@ -227,11 +268,27 @@ describe('Этап 3: допуск брендов', () => {
       publicMessage: 'К сожалению, не можем принять бренд сейчас.',
     }).expect(201);
     expect(rejected.body.shop.status).toBe('REJECTED');
-    expect(rejected.body.application.reviewMessage).toBe(
-      'К сожалению, не можем принять бренд сейчас.',
-    );
+    expect(rejected.body.application).toMatchObject({
+      stage: 'REJECTED',
+      reviewMessage: 'К сожалению, не можем принять бренд сейчас.',
+    });
 
-    const again = await brand.post('/api/shops/me/application').send(applicationBody).expect(201);
+    // Повторная подача после отказа — только по истечении срока (по умолчанию 90 дней).
+    const early = await brand
+      .post('/api/shops/me/application/submit')
+      .send({ payload: applicationPayload })
+      .expect(409);
+    expect(early.body.code).toBe('REAPPLY_TOO_EARLY');
+
+    await prisma.brandApplication.update({
+      where: { id: rejected.body.application.id as string },
+      data: { reapplyAfter: new Date(Date.now() - 60_000) },
+    });
+
+    const again = await brand
+      .post('/api/shops/me/application/submit')
+      .send({ payload: applicationPayload })
+      .expect(201);
     expect(again.body.status).toBe('PENDING_REVIEW');
   });
 
@@ -267,7 +324,7 @@ describe('Этап 3: допуск брендов', () => {
     expect(vitrina.body).toMatchObject({
       slug: shopSlug,
       name: 'Мастерская свечей',
-      returnPolicy: applicationBody.returnPolicy,
+      returnPolicy,
     });
     expect(vitrina.body).not.toHaveProperty('ownerUserId');
     expect(vitrina.body).not.toHaveProperty('contactPhone');

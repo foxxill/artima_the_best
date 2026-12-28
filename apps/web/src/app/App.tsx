@@ -48,6 +48,7 @@ import { CollectionPage } from '../features/selects/CollectionPage';
 import { MaintenancePage } from '../features/system/MaintenancePage';
 import { SelectsPage } from '../features/selects/SelectsPage';
 import { BrandsPage } from '../features/shop/BrandsPage';
+import { PublicApplicationPage } from '../features/shop/PublicApplicationPage';
 import { ShopPage } from '../features/shop/ShopPage';
 import { STAFF_ROLES } from '../features/profile/roles';
 
@@ -74,6 +75,7 @@ function AppRoutes() {
         <Route path="shops/:shopSlug" element={<ShopPage />} />
         <Route path="shops/:shopSlug/products/:productSlug" element={<ProductPage />} />
         <Route path="archive/:slugAndId" element={<ArchivePage />} />
+        <Route path="for-brands/application/:token" element={<PublicApplicationPage />} />
         <Route path="login" element={<LoginPage />} />
         <Route path="register" element={<RegisterPage />} />
         <Route

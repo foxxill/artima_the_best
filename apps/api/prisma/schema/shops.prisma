@@ -6,6 +6,30 @@ enum ShopStatus {
   PENDING_REVIEW
   CHANGES_REQUESTED
   REJECTED
+  WAITLISTED
+
+  @@schema("shops")
+}
+
+/// Стадия заявки бренда (этап 3.1, PRODUCT_MAP §5.1): от черновика до решения.
+enum ApplicationStage {
+  DRAFT
+  SUBMITTED
+  IN_REVIEW
+  CHANGES_REQUESTED
+  APPROVED
+  REJECTED
+  WAITLISTED
+  WITHDRAWN
+
+  @@schema("shops")
+}
+
+/// Автор сообщения в переписке по заявке: заявитель, куратор или система.
+enum ApplicationMessageAuthor {
+  APPLICANT
+  CURATOR
+  SYSTEM
 
   @@schema("shops")
 }
@@ -42,30 +66,59 @@ model Shop {
   createdAt          DateTime   @default(now())
   updatedAt          DateTime   @updatedAt
 
-  application      BrandApplication?
+  applications     BrandApplication[]
   moderationEvents ShopModerationEvent[]
 
   @@index([status, isHidden])
   @@schema("shops")
 }
 
-/// Заявка бренда на допуск: заполняется через `POST /shops/me/application`.
+/// Заявка бренда на допуск (этап 3.1): история сохраняется, активная — одна на бренд
+/// (частичный уникальный индекс `BrandApplication_active_shop_uq`).
 model BrandApplication {
-  shopId                String   @id
-  legalName             String
-  inn                   String
-  contactPerson         String
-  contactEmail          String
-  portfolioUrls         String[] @default([])
-  productionDescription String
-  rightsConfirmedAt     DateTime
+  id               String           @id @default(uuid(7))
+  shopId           String
+  stage            ApplicationStage @default(DRAFT)
+  /// Автосохранение мастера: частичный payload, полностью не валидируется.
+  draftPayload     Json?
+  /// Снимок поданной заявки: полный состав блоков (PRODUCT_MAP §4.1).
+  submittedPayload Json?
+  brandName        String?
+  contactEmail     String?
+  categoryIds      String[]         @default([])
+  priceFromMinor   Int?
+  priceToMinor     Int?
+  /// sha256 токена публичной ссылки `/for-brands/application/{token}` (PUB-26).
+  publicTokenHash  String?          @unique
+  submittedAt      DateTime?
+  decisionAt       DateTime?
+  reapplyAfter     DateTime?
+  waitlistReason   String?
   /// Публичный текст последнего решения: его бренд видит в кабинете.
-  reviewMessage         String?
-  submittedAt           DateTime
-  updatedAt             DateTime @updatedAt
+  reviewMessage    String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
 
-  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  shop     Shop                 @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  messages ApplicationMessage[]
 
+  @@index([shopId, createdAt])
+  @@index([stage, submittedAt])
+  @@schema("shops")
+}
+
+/// Переписка по заявке: сообщения заявителя, куратора и системные отметки.
+model ApplicationMessage {
+  id            String                   @id @default(uuid(7))
+  applicationId String
+  authorRole    ApplicationMessageAuthor
+  authorUserId  String?
+  body          String
+  createdAt     DateTime                 @default(now())
+
+  application BrandApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId, createdAt])
   @@schema("shops")
 }
 

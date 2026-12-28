@@ -1,12 +1,14 @@
 import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
 import type { ShopStatus } from './shop.entity.js';
 
-/** Действия допуска бренда: `SUBMIT` делает сам бренд, остальные — модератор. */
+/** Действия допуска бренда: `SUBMIT`/`WITHDRAW` делает сам бренд, остальные — модератор. */
 export type ShopModerationAction =
   | 'SUBMIT'
+  | 'WITHDRAW'
   | 'APPROVE'
   | 'REQUEST_CHANGES'
   | 'REJECT'
+  | 'WAITLIST'
   | 'SUSPEND'
   | 'REINSTATE'
   | 'RECHECK';
@@ -16,12 +18,14 @@ interface ShopTransition {
   readonly to: ShopStatus;
 }
 
-/** Матрица переходов из плана «Демо v1» (этап 3.2). */
+/** Матрица переходов из плана «Демо v1» (этап 3.2) + лист ожидания и отзыв заявки (этап 3.1). */
 const TRANSITIONS: Readonly<Record<ShopModerationAction, ShopTransition>> = {
   SUBMIT: { from: ['DRAFT', 'CHANGES_REQUESTED', 'REJECTED'], to: 'PENDING_REVIEW' },
+  WITHDRAW: { from: ['PENDING_REVIEW', 'CHANGES_REQUESTED'], to: 'DRAFT' },
   APPROVE: { from: ['PENDING_REVIEW'], to: 'ACTIVE' },
   REQUEST_CHANGES: { from: ['PENDING_REVIEW'], to: 'CHANGES_REQUESTED' },
   REJECT: { from: ['PENDING_REVIEW'], to: 'REJECTED' },
+  WAITLIST: { from: ['PENDING_REVIEW'], to: 'WAITLISTED' },
   SUSPEND: { from: ['ACTIVE'], to: 'SUSPENDED' },
   REINSTATE: { from: ['SUSPENDED'], to: 'ACTIVE' },
   RECHECK: { from: ['ACTIVE', 'SUSPENDED'], to: 'PENDING_REVIEW' },
@@ -31,6 +35,7 @@ const TRANSITIONS: Readonly<Record<ShopModerationAction, ShopTransition>> = {
 const PUBLIC_MESSAGE_ACTIONS: readonly ShopModerationAction[] = [
   'REQUEST_CHANGES',
   'REJECT',
+  'WAITLIST',
   'SUSPEND',
   'RECHECK',
 ];

@@ -34,6 +34,16 @@ export const MODERATION_EVENT_TYPES = [
 export type ModerationEventType = (typeof MODERATION_EVENT_TYPES)[number];
 
 /**
+ * Письма по заявке бренда (этап 3.1): их ставит `shops` через kernel-порт. В настройках
+ * пользователя они не показываются — это служебное письмо заявителю.
+ */
+export const APPLICATION_SUBMITTED_EVENT = 'application.submitted';
+
+export const APPLICATION_EVENT_TYPES = [APPLICATION_SUBMITTED_EVENT] as const;
+
+export type ApplicationEventType = (typeof APPLICATION_EVENT_TYPES)[number];
+
+/**
  * Маркетинговые события: ставятся в outbox только при согласии (`D-03`). Пока модели
  * согласий нет, любая постановка отклоняется `MARKETING_CONSENT_REQUIRED`.
  */
@@ -44,12 +54,14 @@ export type MarketingEventType = (typeof MARKETING_EVENT_TYPES)[number];
 export type NotificationEventType =
   | TransactionalEventType
   | ModerationEventType
+  | ApplicationEventType
   | MarketingEventType;
 
 /** Полный список известных типов: `code` шаблона совпадает с типом события. */
 export const KNOWN_EVENT_TYPES = [
   ...TRANSACTIONAL_EVENT_TYPES,
   ...MODERATION_EVENT_TYPES,
+  ...APPLICATION_EVENT_TYPES,
   ...MARKETING_EVENT_TYPES,
 ] as const;
 
@@ -71,8 +83,17 @@ export function isMarketingEventType(type: string): type is MarketingEventType {
   return (MARKETING_EVENT_TYPES as readonly string[]).includes(type);
 }
 
+export function isApplicationEventType(type: string): type is ApplicationEventType {
+  return (APPLICATION_EVENT_TYPES as readonly string[]).includes(type);
+}
+
 export function isKnownEventType(type: string): type is NotificationEventType {
-  return isTransactionalEventType(type) || isModerationEventType(type) || isMarketingEventType(type);
+  return (
+    isTransactionalEventType(type) ||
+    isModerationEventType(type) ||
+    isApplicationEventType(type) ||
+    isMarketingEventType(type)
+  );
 }
 
 /** Значение по умолчанию: транзакционные письма нужны всегда, маркетинг — только по согласию. */

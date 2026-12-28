@@ -6,23 +6,23 @@ import { Button, buttonClass } from '../../ui/Button';
 import { ErrorBox, PageLoading, SectionTitle } from '../../ui/PageState';
 import { useSellerOrders } from '../orders/queries';
 import { useUnseenNotifications } from '../notifications/queries';
+import { ApplicationStatus } from './ApplicationStatus';
 import { BrandApplicationForm } from './BrandApplicationForm';
 import { ProductForm } from './ProductForm';
 import { SellerNav } from './SellerNav';
 import { SellerProducts } from './SellerProducts';
 import { ShopCreateForm } from './ShopCreateForm';
 import { ShopSettingsForm } from './ShopSettingsForm';
+import { canEditApplication } from './applicationPayload';
 import { SHOP_STATUS_LABEL } from './labels';
 import { useMyApplication, useMyShop, useSellerProducts } from './queries';
-
-/** Статусы, в которых бренд может подать или исправить заявку. */
-const APPLICABLE_STATUSES: readonly ShopStatus[] = ['DRAFT', 'CHANGES_REQUESTED', 'REJECTED'];
 
 const STATUS_HINT: Readonly<Partial<Record<ShopStatus, string>>> = {
   DRAFT: 'Заявка не отправлена: заполните данные бренда, чтобы модератор открыл витрину.',
   PENDING_REVIEW: 'Заявка на проверке. Статус обновится здесь, когда модератор примет решение.',
   CHANGES_REQUESTED: 'Нужны уточнения: исправьте заявку и отправьте её снова.',
-  REJECTED: 'Заявка отклонена: можно исправить данные и подать заново.',
+  REJECTED: 'Заявка отклонена: можно исправить данные и подать заново после срока повторной подачи.',
+  WAITLISTED: 'Бренд в листе ожидания: заявка отложена до открытия категории или региона.',
   SUSPENDED: 'Бренд приостановлен: витрина и товары скрыты до решения модератора.',
   CLOSED: 'Бренд закрыт.',
 };
@@ -125,9 +125,7 @@ export function SellerPage() {
 
       <BrandStatusSection
         status={data.status}
-        reviewMessage={application.data?.application?.reviewMessage ?? null}
         application={application.data?.application ?? null}
-        returnPolicy={data.returnPolicy}
       />
       {application.error ? <ErrorBox error={application.error} /> : null}
 
@@ -166,19 +164,15 @@ export function SellerPage() {
 
 function BrandStatusSection({
   status,
-  reviewMessage,
   application,
-  returnPolicy,
 }: {
   readonly status: ShopStatus;
-  readonly reviewMessage: string | null;
   readonly application: BrandApplication | null;
-  readonly returnPolicy: string | null;
 }) {
   if (status === 'ACTIVE') {
     return null;
   }
-  const canApply = APPLICABLE_STATUSES.includes(status);
+  const editable = canEditApplication(application);
 
   return (
     <section className="space-y-4">
@@ -187,13 +181,9 @@ function BrandStatusSection({
         className="rounded-card border border-line bg-card px-4 py-3 text-sm text-ink"
       >
         <p className="font-bold">{STATUS_HINT[status] ?? SHOP_STATUS_LABEL[status]}</p>
-        {reviewMessage ? (
-          <p className="mt-1">Сообщение модератора: {reviewMessage}</p>
-        ) : null}
       </div>
-      {canApply ? (
-        <BrandApplicationForm application={application} returnPolicy={returnPolicy} />
-      ) : null}
+      {application ? <ApplicationStatus application={application} /> : null}
+      {editable ? <BrandApplicationForm application={application} /> : null}
     </section>
   );
 }

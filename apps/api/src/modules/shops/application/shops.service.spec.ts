@@ -3,7 +3,6 @@ import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
 import type { AuthService } from '../../identity/index.js';
 import type { MediaService } from '../../media/index.js';
 import type {
-  BrandApplication,
   CreateShopData,
   Shop,
   ShopModerationEvent,
@@ -100,14 +99,6 @@ class InMemoryShopRepository extends ShopRepository {
   }
 
   // Модерация брендов проверяется в `ShopModerationService` и e2e; здесь — заглушки.
-
-  override async getApplication(): Promise<BrandApplication | null> {
-    return null;
-  }
-
-  override async submitApplication(): Promise<BrandApplication> {
-    throw new Error('submitApplication не используется в тестах ShopsService');
-  }
 
   override async listByStatus(): Promise<ShopWithApplication[]> {
     return [];

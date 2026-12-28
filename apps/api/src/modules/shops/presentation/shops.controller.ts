@@ -19,20 +19,11 @@ import type { HttpResponseLike } from '../../../shared/kernel/web/http-types.js'
 import { ZodValidationPipe } from '../../../shared/kernel/web/zod-validation.pipe.js';
 import { setAuthCookie, type AuthUser } from '../../identity/index.js';
 import {
-  brandApplicationSchema,
-  type BrandApplicationBody,
-} from '../application/dto/brand-application.dto.js';
-import {
   createShopSchema,
   updateShopSchema,
   type CreateShopBody,
   type UpdateShopBody,
 } from '../application/dto/shop.dto.js';
-import {
-  ShopModerationService,
-  type MyApplicationView,
-  type SubmitApplicationResult,
-} from '../application/shop-moderation.service.js';
 import { ShopsService } from '../application/shops.service.js';
 import type { Shop } from '../domain/shop.entity.js';
 import { toPublicShop, type PublicShop } from './public-shop.js';
@@ -46,7 +37,6 @@ export interface CreateShopResponse {
 export class ShopsController {
   constructor(
     private readonly shops: ShopsService,
-    private readonly moderation: ShopModerationService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -72,21 +62,6 @@ export class ShopsController {
     // Само-чтение, роль не требуется: `404` означает «мастерской ещё нет» (MVP §7.8).
     // Иначе каждый клиент обязан сам сверять роли, чтобы отличить это от `403`.
     return this.shops.getMyShop(principal.userId);
-  }
-
-  @Get('me/application')
-  @UseGuards(AuthGuard)
-  myApplication(@CurrentPrincipal() principal: AuthenticatedPrincipal): Promise<MyApplicationView> {
-    return this.moderation.getMyApplication(principal.userId);
-  }
-
-  @Post('me/application')
-  @UseGuards(AuthGuard)
-  submitApplication(
-    @CurrentPrincipal() principal: AuthenticatedPrincipal,
-    @Body(new ZodValidationPipe(brandApplicationSchema)) body: BrandApplicationBody,
-  ): Promise<SubmitApplicationResult> {
-    return this.moderation.submit(principal.userId, body);
   }
 
   @Patch('me')

@@ -3,19 +3,22 @@ import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import { decideBrand, getBrandReview, listAdminProducts } from '../../api/admin';
 import type {
+  BrandApplication,
   BrandDecisionInput,
   BrandModerationAction,
   ShopModerationEvent,
 } from '../../api/types';
+import { formatMinor } from '../../lib/money';
 import { Button } from '../../ui/Button';
 import { ErrorBox, PageLoading } from '../../ui/PageState';
-import { SHOP_STATUS_LABEL } from '../seller/labels';
+import { APPLICATION_STAGE_LABEL, SHOP_STATUS_LABEL } from '../seller/labels';
 import { ProductModerationItem } from './ProductModerationItem';
 
 const ACTIONS: readonly { readonly action: BrandModerationAction; readonly label: string }[] = [
   { action: 'APPROVE', label: 'Одобрить' },
   { action: 'REQUEST_CHANGES', label: 'Нужны уточнения' },
   { action: 'REJECT', label: 'Отклонить' },
+  { action: 'WAITLIST', label: 'В лист ожидания' },
   { action: 'SUSPEND', label: 'Приостановить' },
   { action: 'REINSTATE', label: 'Восстановить' },
   { action: 'RECHECK', label: 'Вернуть на проверку' },
@@ -38,6 +41,7 @@ export function BrandReviewPage() {
   const [action, setAction] = useState<BrandModerationAction>('APPROVE');
   const [internalReason, setInternalReason] = useState('');
   const [publicMessage, setPublicMessage] = useState('');
+  const [reapplyAfterDays, setReapplyAfterDays] = useState('');
   const [error, setError] = useState<unknown>(null);
 
   const mutation = useMutation({
@@ -45,6 +49,7 @@ export function BrandReviewPage() {
     onSuccess: async () => {
       setInternalReason('');
       setPublicMessage('');
+      setReapplyAfterDays('');
       await Promise.all([
         client.invalidateQueries({ queryKey: ['admin-brand-review', id] }),
         client.invalidateQueries({ queryKey: ['admin-brand-queue'] }),
@@ -69,6 +74,9 @@ export function BrandReviewPage() {
         action,
         ...(internalReason.trim() ? { internalReason: internalReason.trim() } : {}),
         ...(publicMessage.trim() ? { publicMessage: publicMessage.trim() } : {}),
+        ...(action === 'REJECT' && reapplyAfterDays.trim()
+          ? { reapplyAfterDays: Number(reapplyAfterDays) }
+          : {}),
       });
     } catch (submitError) {
       setError(submitError);
@@ -95,17 +103,7 @@ export function BrandReviewPage() {
       <section className="rounded-card border border-line bg-paper p-5 text-sm">
         <h3 className="label-micro">Заявка</h3>
         {application ? (
-          <dl className="mt-3 grid gap-x-6 gap-y-2 sm:grid-cols-2">
-            <Row label="Юрлицо" value={application.legalName} />
-            <Row label="ИНН" value={application.inn} />
-            <Row
-              label="Контакт"
-              value={`${application.contactPerson}, ${application.contactEmail}`}
-            />
-            <Row label="Портфолио" value={application.portfolioUrls.join('\n') || '—'} />
-            <Row label="Производство" value={application.productionDescription} wide />
-            <Row label="Условия возврата" value={shop.returnPolicy ?? '—'} wide />
-          </dl>
+          <ApplicationDetails application={application} returnPolicy={shop.returnPolicy} />
         ) : (
           <p className="mt-2 text-muted">Заявки нет — бренд создан до введения проверки.</p>
         )}
@@ -161,9 +159,22 @@ export function BrandReviewPage() {
               value={publicMessage}
               onChange={(event) => setPublicMessage(event.target.value)}
               className="mt-1 w-full rounded-card border border-line px-3 py-2"
-              placeholder="Обязательно для уточнений, отказа, приостановки и повторной проверки"
+              placeholder="Обязательно для уточнений, отказа, листа ожидания, приостановки и повторной проверки"
             />
           </label>
+          {action === 'REJECT' ? (
+            <label className="block text-sm sm:col-span-2">
+              Срок повторной подачи, дней (по умолчанию 90)
+              <input
+                type="number"
+                min={1}
+                max={365}
+                value={reapplyAfterDays}
+                onChange={(event) => setReapplyAfterDays(event.target.value)}
+                className="mt-1 w-full rounded-card border border-line px-3 py-2"
+              />
+            </label>
+          ) : null}
         </div>
         {error ? <ErrorBox error={error} /> : null}
         <Button type="submit" disabled={mutation.isPending}>
@@ -184,6 +195,96 @@ export function BrandReviewPage() {
         )}
       </section>
     </div>
+  );
+}
+
+/** Блоки заявки v2 (этап 3.1): снимок поданной заявки, иначе черновик. */
+function ApplicationDetails({
+  application,
+  returnPolicy,
+}: {
+  readonly application: BrandApplication;
+  readonly returnPolicy: string | null;
+}) {
+  const payload = application.submittedPayload ?? application.draftPayload ?? {};
+  const contact = payload.contact ?? {};
+  const brand = payload.brand ?? {};
+  const legal = payload.legal ?? {};
+  const production = payload.production ?? {};
+  const logistics = payload.logistics ?? {};
+  const works = payload.portfolio?.works ?? [];
+  const priceRange =
+    application.priceFromMinor !== null && application.priceToMinor !== null
+      ? `${formatMinor(application.priceFromMinor)} — ${formatMinor(application.priceToMinor)}`
+      : '—';
+
+  return (
+    <dl className="mt-3 grid gap-x-6 gap-y-2 sm:grid-cols-2">
+      <Row label="Стадия" value={APPLICATION_STAGE_LABEL[application.stage]} />
+      <Row
+        label="Контакт"
+        value={
+          [contact.name, contact.role, contact.email, contact.phone].filter(Boolean).join(', ') ||
+          '—'
+        }
+      />
+      <Row
+        label="Бренд"
+        value={[brand.name, brand.country, brand.year].filter(Boolean).join(', ') || '—'}
+      />
+      <Row
+        label="Юрданные"
+        value={
+          [legal.entityType, legal.registrationData, legal.country].filter(Boolean).join(', ') ||
+          '—'
+        }
+      />
+      <Row label="Категории" value={application.categoryIds.join(', ') || '—'} />
+      <Row label="Цены" value={priceRange} />
+      <Row
+        label="Производство"
+        value={
+          [
+            production.where,
+            production.kind,
+            production.capacityPerMonth ? `${production.capacityPerMonth} в месяц` : null,
+          ]
+            .filter(Boolean)
+            .join(' · ') || '—'
+        }
+        wide
+      />
+      <Row
+        label="Логистика"
+        value={
+          [
+            logistics.shipFromCity,
+            (logistics.deliveryZones ?? []).join(', '),
+            (logistics.carriers ?? []).join(', '),
+          ]
+            .filter(Boolean)
+            .join(' · ') || '—'
+        }
+        wide
+      />
+      <Row
+        label="Портфолио"
+        value={
+          works.length > 0
+            ? works
+                .map(
+                  (work, index) =>
+                    `${index + 1}. ${work.title ?? '—'} (${work.materials ?? '—'}, ${
+                      work.technique ?? '—'
+                    })`,
+                )
+                .join('\n')
+            : '—'
+        }
+        wide
+      />
+      <Row label="Условия возврата" value={returnPolicy ?? '—'} wide />
+    </dl>
   );
 }
 

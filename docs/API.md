@@ -366,17 +366,46 @@ null`. Порядок — `updatedAt DESC, id DESC`, курсор keyset (`nextC
 |---|---|---|---|
 | `POST` | `/api/shops` | вошедший | `{ name, slug?, description?, city?, contactPhone?, pickupAddress?, shippingPriceMinor?, pickupAvailable? }`; без `slug` адрес строится из `name` (транслит, 3–60, при занятости суффикс `-2`, `-3`…), явный занятый `slug` — `409 SLUG_TAKEN`; выдаёт `SELLER`, повтор → `409 SHOP_ALREADY_EXISTS` |
 | `GET` | `/api/shops/me` | вошедший | `404 SHOP_NOT_FOUND` = мастерской ещё нет |
-| `GET` | `/api/shops/me/application` | вошедший | `{ status, application }`: текущий статус бренда и последняя заявка (или `null`) |
-| `POST` | `/api/shops/me/application` | вошедший | заявка на допуск → `{ status: 'PENDING_REVIEW', application }`; см. ниже |
+| `GET` | `/api/shops/me/application` | вошедший | `{ status, application }`: статус бренда и текущая заявка (активная, иначе последняя) с перепиской; `application: null` — заявок ещё не было |
+| `PUT` | `/api/shops/me/application/draft` | вошедший | `{ payload }` — автосохранение черновика мастера (частичный payload, до 64 КБ); создаёт `DRAFT`, если активной заявки нет |
+| `POST` | `/api/shops/me/application/submit` | вошедший | `{ payload? }` — подача: без `payload` берётся сохранённый черновик; ответ `{ status: 'PENDING_REVIEW', application }` |
+| `POST` | `/api/shops/me/application/withdraw` | вошедший | отзыв заявки → `WITHDRAWN`, бренд возвращается в `DRAFT` |
+| `POST` | `/api/shops/me/application/messages` | вошедший | `{ body (1–2000) }` — сообщение заявителя куратору; доступно в `SUBMITTED`, `IN_REVIEW`, `CHANGES_REQUESTED` |
 | `PATCH` | `/api/shops/me` | `SELLER` | название, город, контакты, доставка |
 | `GET` | `/api/shops` | — | публичный список брендов: только `ACTIVE` и не скрытые, по имени (`PublicShop[]`) |
 | `GET` | `/api/shops/:slug` | — | только `ACTIVE` и не скрытая |
 
-Заявка на допуск (`POST /api/shops/me/application`): `{ legalName, inn, contactPerson, contactEmail,
-portfolioUrls, productionDescription, returnPolicy, rightsConfirmed: true }`; ИНН — 10 или 12 цифр,
-портфолио — до 10 http(s)-ссылок, описание и условия возврата — 20–2000 символов. Подать заявку
-можно из `DRAFT`, `CHANGES_REQUESTED` и `REJECTED`; после подачи бренд получает `PENDING_REVIEW`.
-Решение модератора — в разделе «Админка».
+### Заявка бренда v2 (этап 3.1)
+
+Мастер из десяти блоков (PRODUCT_MAP §4.1): `contact` (имя, роль, email, телефон), `brand`
+(название, год, страна, сайт, соцсети, описание, эстетика), `legal` (тип лица, регистрационные
+данные, страна), `categories` (основные и дополнительные категории, диапазон цен в копейках),
+`portfolio` (5–15 работ: название, материалы, техника, кто изготавливает, 1–5 файлов `media`),
+`authorship` (заявление об авторстве, права на изображения, торговая марка, коллаборации),
+`production` (где и как производится, тип, ёмкость в месяц), `logistics` (город отправки, зоны,
+перевозчики, время обработки), `policies` (стандарт возвратов и SLA), `consents` (правила
+маркетплейса, обработка данных), `extra` (пресса, выставки, рекомендации — необязательный).
+
+Стадии: `DRAFT → SUBMITTED → IN_REVIEW ↔ CHANGES_REQUESTED → APPROVED | REJECTED | WAITLISTED |
+WITHDRAWN`. Активная заявка у бренда одна (частичный уникальный индекс), история сохраняется:
+после `REJECTED` новая заявка доступна только по истечении `reapplyAfter` (по умолчанию 90 дней),
+после `WITHDRAWN` — сразу. `Shop.status` зеркалит стадию: `SUBMITTED`/`IN_REVIEW` →
+`PENDING_REVIEW`, `CHANGES_REQUESTED` → `CHANGES_REQUESTED`, `APPROVED` → `ACTIVE`, `REJECTED` →
+`REJECTED`, `WAITLISTED` → `WAITLISTED`, `WITHDRAWN` → `DRAFT`.
+
+Ошибки: `422 APPLICATION_INCOMPLETE` (`details.missing` — пути незаполненных полей),
+`409 APPLICATION_ALREADY_SUBMITTED` (`details.stage`), `409 REAPPLY_TOO_EARLY`
+(`details.reapplyAfter`), `404 APPLICATION_NOT_FOUND` (нет активной заявки),
+`412 INVALID_STATUS_TRANSITION` (действие недопустимо для стадии).
+
+Письмо о приёме заявки (`application.submitted`) уходит через outbox и содержит ссылку
+`/for-brands/application/{token}`; в БД хранится только sha256 токена.
+
+### Публичный статус заявки (PUB-26, без входа)
+
+| Метод | Путь | Примечание |
+|---|---|---|
+| `GET` | `/api/applications/:token` | `{ stage, brandName, submittedAt, decisionAt, reapplyAfter, waitlistReason, reviewMessage, messages }`; неизвестный токен — `404 APPLICATION_TOKEN_INVALID` |
 
 ## Системные поверхности (этап 0.3 программы)
 
@@ -590,7 +619,7 @@ slug опции строкой, `MULTISELECT` — массив slug'ов, `NUMBE
 |---|---|---|---|
 | `GET` | `/api/admin/shops?status=` | `ADMIN`, `MODERATOR` | очередь модерации, по умолчанию `PENDING_REVIEW`; элемент — бренд с заявкой и `owner { userId, email }` |
 | `GET` | `/api/admin/shops/:id` | `ADMIN`, `MODERATOR` | бренд, заявка и история решений (`events`); свой бренд — `403 OWN_SHOP_MODERATION` |
-| `POST` | `/api/admin/shops/:id/decision` | `ADMIN`, `MODERATOR` | `{ action, internalReason?, publicMessage? }`: `APPROVE`, `REQUEST_CHANGES`, `REJECT`, `SUSPEND`, `REINSTATE`, `RECHECK`; недопустимый переход — `412 INVALID_STATUS_TRANSITION`; внутренняя причина обязательна для всех действий, кроме `APPROVE` (`422 MODERATION_REASON_REQUIRED`), публичное сообщение — для `REQUEST_CHANGES`, `REJECT`, `SUSPEND`, `RECHECK` (`422 MODERATION_MESSAGE_REQUIRED`) |
+| `POST` | `/api/admin/shops/:id/decision` | `ADMIN`, `MODERATOR` | `{ action, internalReason?, publicMessage?, reapplyAfterDays? }`: `APPROVE`, `REQUEST_CHANGES`, `REJECT`, `WAITLIST`, `SUSPEND`, `REINSTATE`, `RECHECK`; недопустимый переход — `412 INVALID_STATUS_TRANSITION`; внутренняя причина обязательна для всех действий, кроме `APPROVE` (`422 MODERATION_REASON_REQUIRED`), публичное сообщение — для `REQUEST_CHANGES`, `REJECT`, `WAITLIST`, `SUSPEND`, `RECHECK` (`422 MODERATION_MESSAGE_REQUIRED`). `APPROVE`/`REQUEST_CHANGES`/`REJECT`/`WAITLIST` в той же транзакции двигают стадию заявки, пишут сообщение куратора в переписку и ставят `decisionAt`; `REJECT` — ещё и `reapplyAfter` (срок `reapplyAfterDays`, по умолчанию 90 дней), `WAITLIST` — `waitlistReason` из публичного сообщения |
 
 ### Товары
 
@@ -749,6 +778,8 @@ ATTRIBUTE_DEFINITION_NOT_FOUND` / `ATTRIBUTE_OPTION_NOT_FOUND`.
 `ACCOUNT_DELETED`,
 `EMAIL_TAKEN`, `INVALID_CREDENTIALS`,
 `SHOP_NOT_FOUND`, `SHOP_NOT_ACTIVE`, `SHOP_ALREADY_EXISTS`, `SLUG_TAKEN`,
+`APPLICATION_INCOMPLETE`, `APPLICATION_ALREADY_SUBMITTED`, `REAPPLY_TOO_EARLY`,
+`APPLICATION_TOKEN_INVALID`, `APPLICATION_NOT_FOUND`,
 `PRODUCT_NOT_FOUND`, `PRODUCT_SLUG_TAKEN`, `PRODUCT_GONE`, `PRODUCT_HAS_ORDERS`,
 `VARIANT_NOT_FOUND`, `VARIANT_CONFLICT`,
 `VARIANT_SKU_TAKEN`, `VARIANT_IMAGE_INVALID`,

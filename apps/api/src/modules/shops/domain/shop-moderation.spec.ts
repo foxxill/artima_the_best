@@ -7,6 +7,7 @@ const ALL_STATUSES: readonly ShopStatus[] = [
   'PENDING_REVIEW',
   'CHANGES_REQUESTED',
   'REJECTED',
+  'WAITLISTED',
   'ACTIVE',
   'SUSPENDED',
   'CLOSED',
@@ -17,9 +18,12 @@ describe('nextShopStatus', () => {
     ['DRAFT', 'SUBMIT', 'PENDING_REVIEW'],
     ['CHANGES_REQUESTED', 'SUBMIT', 'PENDING_REVIEW'],
     ['REJECTED', 'SUBMIT', 'PENDING_REVIEW'],
+    ['PENDING_REVIEW', 'WITHDRAW', 'DRAFT'],
+    ['CHANGES_REQUESTED', 'WITHDRAW', 'DRAFT'],
     ['PENDING_REVIEW', 'APPROVE', 'ACTIVE'],
     ['PENDING_REVIEW', 'REQUEST_CHANGES', 'CHANGES_REQUESTED'],
     ['PENDING_REVIEW', 'REJECT', 'REJECTED'],
+    ['PENDING_REVIEW', 'WAITLIST', 'WAITLISTED'],
     ['ACTIVE', 'SUSPEND', 'SUSPENDED'],
     ['SUSPENDED', 'REINSTATE', 'ACTIVE'],
     ['ACTIVE', 'RECHECK', 'PENDING_REVIEW'],
@@ -33,9 +37,11 @@ describe('nextShopStatus', () => {
   const allowedSet = new Set(allowed.map(([from, action]) => `${from}:${action}`));
   const actions = [
     'SUBMIT',
+    'WITHDRAW',
     'APPROVE',
     'REQUEST_CHANGES',
     'REJECT',
+    'WAITLIST',
     'SUSPEND',
     'REINSTATE',
     'RECHECK',
@@ -66,8 +72,8 @@ describe('assertModerationNotes', () => {
     );
   });
 
-  it('REQUEST_CHANGES/REJECT/SUSPEND/RECHECK требуют публичное сообщение', () => {
-    for (const action of ['REQUEST_CHANGES', 'REJECT', 'SUSPEND', 'RECHECK'] as const) {
+  it('REQUEST_CHANGES/REJECT/WAITLIST/SUSPEND/RECHECK требуют публичное сообщение', () => {
+    for (const action of ['REQUEST_CHANGES', 'REJECT', 'WAITLIST', 'SUSPEND', 'RECHECK'] as const) {
       expect(() =>
         assertModerationNotes(action, { internalReason: 'причина' }),
       ).toThrowError(

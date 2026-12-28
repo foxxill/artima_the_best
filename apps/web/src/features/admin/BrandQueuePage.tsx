@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { listBrandQueue } from '../../api/admin';
 import { EmptyState, ErrorBox, PageLoading } from '../../ui/PageState';
-import { SHOP_STATUS_LABEL } from '../seller/labels';
+import { APPLICATION_STAGE_LABEL, SHOP_STATUS_LABEL } from '../seller/labels';
 
 /** Очередь брендов, ожидающих решения модератора. */
 export function BrandQueuePage() {
@@ -38,11 +38,13 @@ export function BrandQueuePage() {
             >
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium">
-                  {item.application?.legalName ?? item.shop.name}
+                  {item.application?.brandName ?? item.shop.name}
                 </p>
                 <p className="text-xs text-muted">
                   {item.shop.name} · {item.owner.email ?? 'email скрыт'} ·{' '}
-                  {SHOP_STATUS_LABEL[item.shop.status]}
+                  {item.application
+                    ? APPLICATION_STAGE_LABEL[item.application.stage]
+                    : SHOP_STATUS_LABEL[item.shop.status]}
                 </p>
               </div>
               <Link
