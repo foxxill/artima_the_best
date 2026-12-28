@@ -46,7 +46,7 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 |---|---|---|---|
 | `identity` | `identity` | аккаунты, argon2id-пароли, JWT (`jose`), сессии и refresh-ротация, register/login/refresh/logout/me, выпуск cookie, админ-аккаунты (список, карточка, блокировка/разблокировка), двухфакторная проверка TOTP и резервные коды (этап 3.5) | `AuthService`, `AdminAccountService`, `MfaService`, `setAuthCookie`/`setAuthCookies`/`clearAuthCookies`, типы `Account`, `AdminAccount`, `AccountStatus`, `AuthUser`, `MfaStatusView` |
 | `users` | `users` | профиль покупателя (имя, телефон, аватар) и адресная книга | `UsersService`, `AddressService`, `Profile`, `Address` |
-| `shops` | `shops` | мастерская: создание, настройки, витринные мастерские, роли `SELLER`; заявка бренда v2 (мастер, машина стадий, переписка, публичный статус по токену), очередь заявок с чек-листом и Brand 360 (этап 3.2), решения куратора, онбординг-чек-лист и внутренние заметки staff; онбординг до первой продажи (этап 3.3): договор продавца, KYC/KYB через порт `VerificationProvider`, go-live review; команда бренда и права (этап 3.4): участники, приглашения, матрица «роль × действие» | `ShopsService`, `BrandApplicationService`, `ShopModerationService`, `ApplicationReviewService`, `Brand360Service`, `OnboardingService`, `ShopAccessService`, `TeamService`, `Shop` |
+| `shops` | `shops` | мастерская: создание, настройки, витринные мастерские, роли `SELLER`; заявка бренда v2 (мастер, машина стадий, переписка, публичный статус по токену), очередь заявок с чек-листом и Brand 360 (этап 3.2), решения куратора, онбординг-чек-лист и внутренние заметки staff; онбординг до первой продажи (этап 3.3): договор продавца, KYC/KYB через порт `VerificationProvider`, go-live review; команда бренда и права (этап 3.4): участники, приглашения, матрица «роль × действие»; отпуск, приостановка и закрытие бренда (этап 3.6) | `ShopsService`, `BrandApplicationService`, `ShopModerationService`, `ApplicationReviewService`, `Brand360Service`, `OnboardingService`, `ShopAccessService`, `TeamService`, `VacationService`, `Shop`, `ShopVacationView` |
 | `catalog` | `catalog` | категории (дерево и CRUD из админки, витринные поля), словарь характеристик (`AttributeDefinition`/`AttributeOption`/`ProductAttribute`, этапы 1.1–1.2: публичная таксономия, админ-CRUD, валидация значений товара), фильтры листинга `attr[...]` (1.3), товары, варианты, остатки и резервы, жизненный цикл товара | `CatalogService` (карточка, листинг, `refreshSearch`), `AdminCategoryService`, `TaxonomyService`, `AdminTaxonomyService`, DTO, типы |
 | `media` | `media` | presigned-загрузка, `sharp` → webp, производные `full/card/thumb`, `MediaUsage`, очистка сирот | `MediaService` (в т.ч. `syncProductMedia`) |
 | `cart` | `cart` | корзина в БД, снимки для рендера, пересчёт доступности | `CartService`, типы `CartView`/`CheckoutCart` |
@@ -87,6 +87,15 @@ Brand 360 (этап 3.2) читает чужие схемы так же — че
 получился бы цикл `shops → catalog → shops`. Матрица «роль × действие» живёт в домене
 `shops/domain/shop-permissions.ts`; владелец — `Shop.ownerUserId`, остальные роли — в
 `shops.ShopMember`. `ShopsService.getMyShop` находит бренд и владельцу, и участнику.
+
+Отпуск и закрытие бренда (этап 3.6) — правила в домене `shops/domain/vacation.ts`, наружу из
+`shops/index.ts` отдаются `isShopStorefrontVisible`, `describeShopVacation`, `shopAcceptsOrders`,
+`assertShopAcceptsOrders`, `shopShiftShipDate`, `shopExtraLeadDays`: ими пользуются `catalog`,
+`cart`, `orders`, `community` и `search`, не читая `shops.Shop`. Расчёты сроков и SLA
+(сдвиг на окно отпуска) вынесены в kernel `shared/kernel/schedule/vacation.ts`, чтобы домены
+модулей не импортировали друг друга. Проверка «остались ли открытые заказы» для закрытия идёт
+через kernel-порт `BrandOrdersPort` (`openOrdersCount`). Приостановленный бренд на витрине —
+`410 SHOP_SUSPENDED` (`SYS-10`), в каталоге, поиске и подписках он исключён.
 
 ## 4. Владение данными
 

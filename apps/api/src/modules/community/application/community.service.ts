@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
 import { CatalogService, type ProductListItem } from '../../catalog/index.js';
-import { ShopsService, type Shop } from '../../shops/index.js';
+import { ShopsService, isShopStorefrontVisible, type Shop } from '../../shops/index.js';
 import { CommunityRepository } from '../domain/community.repository.js';
 
 /** Сколько новинок брендов возвращает лента подписок. */
@@ -67,7 +67,7 @@ export class CommunityService {
     const byId = new Map(followed.map((shop) => [shop.id, shop]));
     const shops = followedIds.flatMap((shopId) => {
       const shop = byId.get(shopId);
-      return shop && shop.status === 'ACTIVE' && !shop.isHidden ? [shop] : [];
+      return shop && isShopStorefrontVisible(shop) ? [shop] : [];
     });
     if (shops.length === 0) {
       return { shops, newProducts: [] };
@@ -92,9 +92,7 @@ export class CommunityService {
 
     const shops = await this.shops.getShopsByIds([...new Set(follows.map((item) => item.shopId))]);
     const visible = new Set(
-      shops
-        .filter((shop) => shop.status === 'ACTIVE' && !shop.isHidden)
-        .map((shop) => shop.id),
+      shops.filter((shop) => isShopStorefrontVisible(shop)).map((shop) => shop.id),
     );
     return follows.filter((item) => visible.has(item.shopId));
   }
@@ -102,7 +100,7 @@ export class CommunityService {
   /** Невидимый или несуществующий бренд — `404`, повторная подписка идемпотентна. */
   async addFollow(userId: string, shopId: string): Promise<void> {
     const [shop] = await this.shops.getShopsByIds([shopId]);
-    if (!shop || shop.status !== 'ACTIVE' || shop.isHidden) {
+    if (!shop || !isShopStorefrontVisible(shop)) {
       throw DomainError.notFound('SHOP_NOT_FOUND', 'Бренд не найден');
     }
     await this.community.addFollow(userId, shopId);

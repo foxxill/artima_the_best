@@ -3,12 +3,19 @@ import { Inject, Injectable } from '@nestjs/common';
 import { APP_CONFIG, type AppConfig } from '../../../shared/kernel/config/index.js';
 import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
 import { splitOrderAmounts } from '../../../shared/kernel/money.js';
+import { DAY_MS } from '../../../shared/kernel/schedule/vacation.js';
 import { UnitOfWork } from '../../../shared/kernel/persistence/unit-of-work.js';
 import { CartService, type CheckoutCart, type CheckoutCartItem } from '../../cart/index.js';
 import { CatalogService, type SellableVariant } from '../../catalog/index.js';
 import { IdempotencyService, PlatformSettingsService } from '../../platform/index.js';
 import { RecommendationService } from '../../search/index.js';
-import { ShopsService, type Shop } from '../../shops/index.js';
+import {
+  ShopsService,
+  assertShopAcceptsOrders,
+  isShopStorefrontVisible,
+  shopExtraLeadDays,
+  type Shop,
+} from '../../shops/index.js';
 import type { CreateOrderData, CreateOrderItemData, SellerContacts } from '../domain/order.entity.js';
 import { OrderRepository } from '../domain/order.repository.js';
 import { PaymentProvider, type PaymentInitResult } from '../domain/ports/payment-provider.port.js';
@@ -216,6 +223,7 @@ export class CheckoutService {
       const checkoutId = randomUUID();
       const expiresAt = new Date(Date.now() + this.config.PAYMENT_TTL_MINUTES * 60_000);
       const orderDrafts: CreateOrderData[] = [];
+      const now = new Date();
 
       for (const shop of prepared) {
         const orderId = randomUUID();
@@ -239,7 +247,7 @@ export class CheckoutService {
           shippingNotes: body.notes ?? null,
           buyerContacts: { name: body.contactName, phone: body.contactPhone },
           sellerContacts: sellerContacts(shop.shop),
-          items: shop.items.map((entry) => toOrderItem(orderId, entry)),
+          items: shop.items.map((entry) => toOrderItem(orderId, entry, shop.shop, now)),
         });
       }
 
@@ -330,12 +338,15 @@ export class CheckoutService {
     );
     const priceChanges: { variantId: string; expected: number; actual: number }[] = [];
     const prepared: PreparedShop[] = [];
+    const now = new Date();
 
     for (const [shopId, items] of groups) {
       const shop = shopsById.get(shopId);
-      if (!shop || shop.status !== 'ACTIVE' || shop.isHidden) {
+      if (!shop || !isShopStorefrontVisible(shop)) {
         throw DomainError.precondition('SHOP_NOT_ACTIVE', 'Бренд недоступен', { shopId });
       }
+      // Отпуск `HIDE_BUY` — `409 SHOP_ON_VACATION`, запрос закрытия — `409 SHOP_CLOSING`.
+      assertShopAcceptsOrders(shop, now);
       if (shop.ownerUserId === buyerUserId) {
         throw DomainError.forbidden('OWN_SHOP_CHECKOUT', 'Нельзя купить у своего бренда');
       }
@@ -488,8 +499,20 @@ function sellerContacts(shop: Shop): SellerContacts {
   };
 }
 
-function toOrderItem(orderId: string, entry: PreparedItem): CreateOrderItemData {
+function toOrderItem(
+  orderId: string,
+  entry: PreparedItem,
+  shop: Shop,
+  now: Date,
+): CreateOrderItemData {
   const { item, variant, lineTotalMinor } = entry;
+  const baseLeadDays = variant.leadTimeDays ?? variant.productLeadTimeDays ?? 0;
+  // Отпуск бренда `EXTEND_LEAD_TIME` удлиняет срок изготовления позиции (этап 3.6).
+  const vacationDays = shopExtraLeadDays(
+    shop,
+    new Date(now.getTime() + baseLeadDays * DAY_MS),
+    now,
+  );
   return {
     id: randomUUID(),
     productId: item.productId,
@@ -502,7 +525,7 @@ function toOrderItem(orderId: string, entry: PreparedItem): CreateOrderItemData 
     unitPriceMinor: variant.priceMinor,
     qty: item.qty,
     lineTotalMinor,
-    leadTimeDays: variant.leadTimeDays ?? variant.productLeadTimeDays ?? 0,
+    leadTimeDays: baseLeadDays + vacationDays,
   };
 }
 

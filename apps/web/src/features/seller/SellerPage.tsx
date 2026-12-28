@@ -26,6 +26,8 @@ const STATUS_HINT: Readonly<Partial<Record<ShopStatus, string>>> = {
   WAITLISTED: 'Бренд в листе ожидания: заявка отложена до открытия категории или региона.',
   SUSPENDED: 'Бренд приостановлен: витрина и товары скрыты до решения модератора.',
   CLOSED: 'Бренд закрыт.',
+  ON_VACATION: 'Бренд в отпуске: витрина открыта, новые заказы — по режиму отпуска.',
+  RESTRICTED: 'Бренд ограничен: часть возможностей кабинета может быть недоступна.',
 };
 
 export function SellerPage() {
@@ -60,7 +62,9 @@ export function SellerPage() {
   ).length;
   const draftCount = productList.filter((product) => product.status === 'DRAFT').length;
   const toShipCount = (orders.data ?? []).filter((order) => order.status === 'PAID').length;
-  const storefrontVisible = data.status === 'ACTIVE' && !data.isHidden;
+  const storefrontVisible =
+    (data.status === 'ACTIVE' || data.status === 'ON_VACATION' || data.status === 'RESTRICTED') &&
+    !data.isHidden;
 
   return (
     <div className="space-y-8">

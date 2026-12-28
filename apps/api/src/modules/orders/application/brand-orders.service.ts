@@ -3,7 +3,11 @@ import {
   BrandOrdersPort,
   type BrandOrderStats,
 } from '../../../shared/kernel/orders/brand-orders.port.js';
+import type { OrderStatus } from '../domain/order.entity.js';
 import { OrderRepository } from '../domain/order.repository.js';
+
+/** Статусы открытого заказа: ещё не исполнен и не отменён (этап 3.6, `E-08`). */
+const OPEN_ORDER_STATUSES: readonly OrderStatus[] = ['PENDING_PAYMENT', 'PAID', 'SHIPPED'];
 
 /**
  * Адаптер kernel-порта `BrandOrdersPort` (этап 3.2): `shops` получает сводку заказов
@@ -30,5 +34,10 @@ export class BrandOrdersService extends BrandOrdersPort {
       }
     }
     return { total: orders.length, paid, gmvMinor, lastOrderAt };
+  }
+
+  async openOrdersCount(shopId: string): Promise<number> {
+    const orders = await this.orders.listByShop(shopId);
+    return orders.filter((order) => OPEN_ORDER_STATUSES.includes(order.status)).length;
   }
 }

@@ -83,7 +83,37 @@ export type ShopStatus =
   | 'PENDING_REVIEW'
   | 'CHANGES_REQUESTED'
   | 'REJECTED'
-  | 'WAITLISTED';
+  | 'WAITLISTED'
+  | 'ON_VACATION'
+  | 'RESTRICTED';
+
+/** Режим отпуска бренда (этап 3.6, `STF-59`): скрыть покупку или принимать с сроком. */
+export type VacationMode = 'HIDE_BUY' | 'EXTEND_LEAD_TIME';
+
+/** Статус отпуска бренда (`BRD-13`): его отдают витрина и карточка товара. */
+export interface PublicVacation {
+  readonly state: 'SCHEDULED' | 'ACTIVE';
+  readonly from: string;
+  readonly to: string;
+  readonly mode: VacationMode;
+  readonly message: string | null;
+  /** Покупка скрыта: активный отпуск в режиме `HIDE_BUY`. */
+  readonly hidesBuy: boolean;
+}
+
+/** Ответ `POST /api/studio/vacation`: статус бренда и его отпуск. */
+export interface VacationStateView {
+  readonly status: ShopStatus;
+  readonly vacation: PublicVacation | null;
+}
+
+/** Ответ `POST /api/studio/close-request`: сколько заказов держат бренд открытым. */
+export interface CloseRequestView {
+  readonly status: ShopStatus;
+  readonly closeRequestedAt: string | null;
+  readonly closedAt: string | null;
+  readonly openOrders: number;
+}
 
 export interface Shop {
   readonly id: string;
@@ -108,6 +138,14 @@ export interface Shop {
   readonly returnPolicy: string | null;
   readonly status: ShopStatus;
   readonly isHidden: boolean;
+  /** Отпуск бренда (этап 3.6): окно, режим и сообщение покупателям. */
+  readonly vacationFrom: string | null;
+  readonly vacationTo: string | null;
+  readonly vacationMode: VacationMode | null;
+  readonly vacationMessage: string | null;
+  /** Запрос закрытия бренда (`STF-66`): новые заказы блокируются сразу. */
+  readonly closeRequestedAt: string | null;
+  readonly closedAt: string | null;
   readonly shippingPriceMinor: number;
   readonly pickupAvailable: boolean;
   readonly createdAt: string;
@@ -137,6 +175,10 @@ export interface PublicShop {
   readonly returnPolicy: string | null;
   readonly shippingPriceMinor: number;
   readonly pickupAvailable: boolean;
+  /** Статус отпуска (`BRD-13`, этап 3.6): `null` — бренд не в отпуске. */
+  readonly vacation: PublicVacation | null;
+  /** Принимает ли бренд новые заказы: `false` — отпуск `HIDE_BUY` или запрошено закрытие. */
+  readonly acceptingOrders: boolean;
 }
 
 /** Стадии заявки бренда (этап 3.1, PRODUCT_MAP §5.1). */
@@ -871,6 +913,10 @@ export interface ProductCard {
     readonly productionTerms: string | null;
     readonly shippingPriceMinor: number;
     readonly pickupAvailable: boolean;
+    /** Статус отпуска бренда (`BRD-13`, этап 3.6): `null` — не в отпуске. */
+    readonly vacation: PublicVacation | null;
+    /** Принимает ли бренд заказы: `false` — отпуск `HIDE_BUY` или запрошено закрытие. */
+    readonly acceptingOrders: boolean;
   };
   readonly variants: readonly ProductCardVariant[];
 }

@@ -1,8 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { CatalogService, type SellableVariant } from '../../catalog/index.js';
 import { RecommendationService } from '../../search/index.js';
-import { ShopsService, type Shop } from '../../shops/index.js';
 import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
+import {
+  ShopsService,
+  assertShopAcceptsOrders,
+  isShopStorefrontVisible,
+  vacationPurchaseBlock,
+  type Shop,
+} from '../../shops/index.js';
 import type {
   AddCartItemData,
   CartAvailabilityPatch,
@@ -42,23 +48,24 @@ export class CartService {
     const patches: CartAvailabilityPatch[] = [];
     let itemsTotalMinor = 0;
 
+    const now = new Date();
     for (const item of cart.items) {
       const variant = variantsById.get(item.variantId);
       const shop = shopsById.get(item.shopId);
-      const isAvailable = availability(variant, shop, item.qty);
+      const isAvailable = availability(variant, shop, item.qty, now);
 
       if (item.isAvailable !== isAvailable) {
         patches.push({ itemId: item.id, isAvailable });
       }
 
-      const shopVisible = shop?.status === 'ACTIVE' && !shop.isHidden;
+      const shopVisible = shop !== undefined && isShopStorefrontVisible(shop);
       items.push({
         id: item.id,
         productId: item.productId,
         variantId: item.variantId,
         shopId: item.shopId,
         productSlug: variant?.productSlug ?? null,
-        shopSlug: shopVisible ? shop.slug : null,
+        shopSlug: shop && shopVisible ? shop.slug : null,
         shopName: shop?.name ?? null,
         shopShippingPriceMinor: shop?.shippingPriceMinor ?? null,
         shopPickupAvailable: shop?.pickupAvailable ?? null,
@@ -98,9 +105,11 @@ export class CartService {
     }
 
     const [shop] = await this.shops.getShopsByIds([variant.shopId]);
-    if (!shop || shop.status !== 'ACTIVE' || shop.isHidden) {
+    if (!shop || !isShopStorefrontVisible(shop)) {
       throw DomainError.notFound('VARIANT_NOT_FOUND', 'Товар недоступен');
     }
+    // Отпуск `HIDE_BUY` и запрос закрытия блокируют покупку (этап 3.6).
+    assertShopAcceptsOrders(shop, new Date());
 
     const cart = await this.carts.findByUserId(userId);
     const existing = cart?.items.find((item) => item.variantId === variantId);
@@ -255,6 +264,7 @@ function availability(
   variant: SellableVariant | undefined,
   shop: Shop | undefined,
   qty: number,
+  now: Date,
 ): boolean {
   if (!variant || !shop) {
     return false;
@@ -262,7 +272,7 @@ function availability(
   if (!variant.isActive || !variant.isProductAvailable) {
     return false;
   }
-  if (shop.status !== 'ACTIVE' || shop.isHidden) {
+  if (!isShopStorefrontVisible(shop) || vacationPurchaseBlock(shop, now) !== null) {
     return false;
   }
   return variant.availableQty === null || variant.availableQty >= qty;

@@ -91,7 +91,9 @@ const card: ProductCard = {
     returnPolicy: 'Возврат в течение 14 дней после получения.',
     productionTerms: 'Изготовление на заказ — 5 дней.',
     shippingPriceMinor: 50_000,
-    pickupAvailable: true,
+    pickupAvailable: true,
+    vacation: null,
+    acceptingOrders: true,
   },
   variants: [
     {
@@ -360,5 +362,46 @@ describe('ProductPage', () => {
     expect(await screen.findByText('Товар больше не продаётся')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Архивная страница/ })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /В каталог/ })).toHaveAttribute('href', '/catalog');
+  });
+
+  it('отпуск бренда HIDE_BUY (этап 3.6): плашка и недоступная покупка', async () => {
+    getProductCardMock.mockResolvedValue({
+      ...card,
+      availability: { ...card.availability, canBuyNow: false },
+      shop: {
+        ...card.shop,
+        vacation: {
+          state: 'ACTIVE',
+          from: '2026-06-10T00:00:00.000Z',
+          to: '2026-06-20T00:00:00.000Z',
+          mode: 'HIDE_BUY',
+          message: 'Вернёмся 20 июня',
+          hidesBuy: true,
+        },
+        acceptingOrders: false,
+      },
+    });
+    renderPage();
+
+    expect(await screen.findByText(/Бренд в отпуске/)).toBeInTheDocument();
+    expect(screen.getByText('Оформление заказов временно недоступно.')).toBeInTheDocument();
+    expect(screen.getByText('Вернёмся 20 июня')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'В корзину' })).toBeDisabled();
+  });
+
+  it('приостановленный бренд: карточка показывает SYS-10', async () => {
+    getProductCardMock.mockRejectedValue(
+      new ApiError(410, 'SHOP_SUSPENDED', 'Бренд временно не принимает заказы', {
+        shopId: 'shop-1',
+        slug: 'anna',
+        name: 'Мастерская Анны',
+      }),
+    );
+    renderPage();
+
+    expect(
+      await screen.findByRole('heading', { name: 'Бренд временно не принимает заказы' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/«Мастерская Анны»/)).toBeInTheDocument();
   });
 });

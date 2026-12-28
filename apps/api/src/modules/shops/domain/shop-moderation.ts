@@ -26,9 +26,9 @@ const TRANSITIONS: Readonly<Record<ShopModerationAction, ShopTransition>> = {
   REQUEST_CHANGES: { from: ['PENDING_REVIEW'], to: 'CHANGES_REQUESTED' },
   REJECT: { from: ['PENDING_REVIEW'], to: 'REJECTED' },
   WAITLIST: { from: ['PENDING_REVIEW'], to: 'WAITLISTED' },
-  SUSPEND: { from: ['ACTIVE'], to: 'SUSPENDED' },
+  SUSPEND: { from: ['ACTIVE', 'ON_VACATION', 'RESTRICTED'], to: 'SUSPENDED' },
   REINSTATE: { from: ['SUSPENDED'], to: 'ACTIVE' },
-  RECHECK: { from: ['ACTIVE', 'SUSPENDED'], to: 'PENDING_REVIEW' },
+  RECHECK: { from: ['ACTIVE', 'SUSPENDED', 'ON_VACATION', 'RESTRICTED'], to: 'PENDING_REVIEW' },
 };
 
 /** Действия, при которых бренд должен увидеть публичное сообщение модератора. */

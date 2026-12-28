@@ -8,13 +8,16 @@ import { parseChecklist } from '../domain/application-checklist.js';
 import type {
   CreateShopData,
   Shop,
+  ShopLifecycleInput,
   ShopModerationEvent,
   ShopModerationTransitionInput,
   ShopStatus,
   ShopWithApplication,
   UpdateShopPatch,
+  VacationMode,
 } from '../domain/shop.entity.js';
 import { ShopRepository } from '../domain/shop.repository.js';
+import { STOREFRONT_STATUSES } from '../domain/vacation.js';
 import { toApplication } from './prisma-application.repository.js';
 
 interface ShopRow {
@@ -39,6 +42,12 @@ interface ShopRow {
   returnPolicy: string | null;
   status: string;
   isHidden: boolean;
+  vacationFrom: Date | null;
+  vacationTo: Date | null;
+  vacationMode: string | null;
+  vacationMessage: string | null;
+  closeRequestedAt: Date | null;
+  closedAt: Date | null;
   shippingPriceMinor: number;
   pickupAvailable: boolean;
   createdAt: Date;
@@ -85,7 +94,7 @@ export class PrismaShopRepository extends ShopRepository {
 
   async findActiveIds(): Promise<string[]> {
     const rows = await this.prisma.shop.findMany({
-      where: { status: 'ACTIVE', isHidden: false },
+      where: { status: { in: [...STOREFRONT_STATUSES] }, isHidden: false },
       select: { id: true },
     });
     return rows.map((row) => row.id);
@@ -98,7 +107,7 @@ export class PrismaShopRepository extends ShopRepository {
 
   async findPublic(): Promise<Shop[]> {
     const rows = await this.prisma.shop.findMany({
-      where: { status: 'ACTIVE', isHidden: false },
+      where: { status: { in: [...STOREFRONT_STATUSES] }, isHidden: false },
       orderBy: { name: 'asc' },
     });
     return rows.map(toShop);
@@ -152,6 +161,12 @@ export class PrismaShopRepository extends ShopRepository {
         returnPolicy: patch.returnPolicy,
         shippingPriceMinor: patch.shippingPriceMinor,
         pickupAvailable: patch.pickupAvailable,
+        vacationFrom: patch.vacationFrom,
+        vacationTo: patch.vacationTo,
+        vacationMode: patch.vacationMode,
+        vacationMessage: patch.vacationMessage,
+        closeRequestedAt: patch.closeRequestedAt,
+        closedAt: patch.closedAt,
       },
     });
     return toShop(row);
@@ -212,6 +227,72 @@ export class PrismaShopRepository extends ShopRepository {
     });
     return rows.map(toModerationEvent);
   }
+
+  async applyLifecycle(input: ShopLifecycleInput): Promise<Shop> {
+    return this.prisma.$transaction(async (tx) => {
+      // Условный update по прежнему статусу: гонка двух действий даёт `412`.
+      const result = await tx.shop.updateMany({
+        where: { id: input.shopId, status: input.from },
+        data: { status: input.to, ...lifecyclePatchData(input.patch) },
+      });
+      if (result.count === 0) {
+        throw DomainError.precondition(
+          'INVALID_STATUS_TRANSITION',
+          'Статус бренда уже изменился',
+          { shopId: input.shopId, from: input.from, action: input.action },
+        );
+      }
+
+      await tx.shopModerationEvent.create({
+        data: {
+          shopId: input.shopId,
+          fromStatus: input.from,
+          toStatus: input.to,
+          action: input.action,
+          internalReason: null,
+          publicMessage: null,
+          reasonCode: null,
+          actorUserId: input.actorUserId,
+        },
+      });
+
+      const row = await tx.shop.findUnique({ where: { id: input.shopId } });
+      if (!row) {
+        throw DomainError.notFound('SHOP_NOT_FOUND', 'Бренд не найден');
+      }
+      return toShop(row);
+    });
+  }
+
+  async finishVacation(shopId: string): Promise<Shop | null> {
+    const result = await this.prisma.shop.updateMany({
+      where: { id: shopId, status: 'ON_VACATION' },
+      data: {
+        status: 'ACTIVE',
+        vacationFrom: null,
+        vacationTo: null,
+        vacationMode: null,
+        vacationMessage: null,
+      },
+    });
+    if (result.count === 0) {
+      return null;
+    }
+    const row = await this.prisma.shop.findUnique({ where: { id: shopId } });
+    return row ? toShop(row) : null;
+  }
+}
+
+/** Поля жизненного цикла для `updateMany`: `undefined` — не менять, `null` — очистить. */
+function lifecyclePatchData(patch: UpdateShopPatch): Prisma.ShopUpdateManyMutationInput {
+  return {
+    ...(patch.vacationFrom !== undefined ? { vacationFrom: patch.vacationFrom } : {}),
+    ...(patch.vacationTo !== undefined ? { vacationTo: patch.vacationTo } : {}),
+    ...(patch.vacationMode !== undefined ? { vacationMode: patch.vacationMode } : {}),
+    ...(patch.vacationMessage !== undefined ? { vacationMessage: patch.vacationMessage } : {}),
+    ...(patch.closeRequestedAt !== undefined ? { closeRequestedAt: patch.closeRequestedAt } : {}),
+    ...(patch.closedAt !== undefined ? { closedAt: patch.closedAt } : {}),
+  };
 }
 
 function asTransaction(tx: DbTransaction): Prisma.TransactionClient {
@@ -241,6 +322,12 @@ function toShop(row: ShopRow): Shop {
     returnPolicy: row.returnPolicy,
     status: row.status as ShopStatus,
     isHidden: row.isHidden,
+    vacationFrom: row.vacationFrom,
+    vacationTo: row.vacationTo,
+    vacationMode: row.vacationMode as VacationMode | null,
+    vacationMessage: row.vacationMessage,
+    closeRequestedAt: row.closeRequestedAt,
+    closedAt: row.closedAt,
     shippingPriceMinor: row.shippingPriceMinor,
     pickupAvailable: row.pickupAvailable,
     createdAt: row.createdAt,

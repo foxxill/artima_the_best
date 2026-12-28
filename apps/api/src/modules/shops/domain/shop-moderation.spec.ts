@@ -11,6 +11,8 @@ const ALL_STATUSES: readonly ShopStatus[] = [
   'ACTIVE',
   'SUSPENDED',
   'CLOSED',
+  'ON_VACATION',
+  'RESTRICTED',
 ];
 
 describe('nextShopStatus', () => {
@@ -25,9 +27,13 @@ describe('nextShopStatus', () => {
     ['PENDING_REVIEW', 'REJECT', 'REJECTED'],
     ['PENDING_REVIEW', 'WAITLIST', 'WAITLISTED'],
     ['ACTIVE', 'SUSPEND', 'SUSPENDED'],
+    ['ON_VACATION', 'SUSPEND', 'SUSPENDED'],
+    ['RESTRICTED', 'SUSPEND', 'SUSPENDED'],
     ['SUSPENDED', 'REINSTATE', 'ACTIVE'],
     ['ACTIVE', 'RECHECK', 'PENDING_REVIEW'],
     ['SUSPENDED', 'RECHECK', 'PENDING_REVIEW'],
+    ['ON_VACATION', 'RECHECK', 'PENDING_REVIEW'],
+    ['RESTRICTED', 'RECHECK', 'PENDING_REVIEW'],
   ];
 
   it.each(allowed)('%s + %s → %s', (from, action, to) => {

@@ -9,6 +9,7 @@ import { ShopAccessService } from './application/shop-access.service.js';
 import { ShopModerationService } from './application/shop-moderation.service.js';
 import { ShopsService } from './application/shops.service.js';
 import { TeamService } from './application/team.service.js';
+import { VacationService } from './application/vacation.service.js';
 import { AgreementRepository } from './domain/agreement.repository.js';
 import { ApplicationReasonRepository } from './domain/application-reason.repository.js';
 import { ApplicationRepository } from './domain/application.repository.js';
@@ -59,6 +60,7 @@ import { StudioController } from './presentation/studio.controller.js';
     OnboardingService,
     ShopAccessService,
     TeamService,
+    VacationService,
     PrismaShopRepository,
     PrismaApplicationRepository,
     PrismaApplicationReasonRepository,

@@ -9,7 +9,7 @@
 | `identity` | `Account`, `AccountRole` | аккаунт по email, argon2id-хеш пароля, роли `BUYER`/`SELLER`/`ADMIN`/`MODERATOR`/`EDITOR` |
 | `users` | `Profile`, `Address` | имя, телефон, аватар; адресная книга покупателя |
 | `media` | `MediaAsset`, `MediaDerivative` | исходник и webp-производные `full/card/thumb` |
-| `shops` | `Shop`, `BrandApplication`, `ApplicationMessage`, `ShopModerationEvent`, `ApplicationReason`, `BrandNote`, `OnboardingChecklist`, `AgreementDocument`, `SellerAgreement`, `VerificationCase`, `ShopMember`, `ShopInvitation` | мастерская, доставка/самовывоз, контакты; заявка бренда и её решения; онбординг, договор продавца и KYC/KYB; команда бренда и приглашения |
+| `shops` | `Shop`, `BrandApplication`, `ApplicationMessage`, `ShopModerationEvent`, `ApplicationReason`, `BrandNote`, `OnboardingChecklist`, `AgreementDocument`, `SellerAgreement`, `VerificationCase`, `ShopMember`, `ShopInvitation` | мастерская, доставка/самовывоз, контакты; заявка бренда и её решения; онбординг, договор продавца и KYC/KYB; команда бренда и приглашения; отпуск и закрытие бренда |
 | `catalog` | `Category`, `AttributeDefinition`, `AttributeOption`, `Product`, `ProductVariant`, `ProductAttribute`, `ProductImage`, `StockReservation`, `StockMovement` | каталог, словарь характеристик, остатки, резервы, галерея |
 | `cart` | `Cart`, `CartItem` | корзина и снимки для рендера |
 | `orders` | `Checkout`, `Order`, `OrderItem`, `OrderStatusHistory` | checkout, заказы по мастерским, история |
@@ -172,6 +172,16 @@
   таблицу не пишется: он `Shop.ownerUserId` (`@unique`), поэтому роль `SHOP_OWNER` в
   `ShopMember` запрещена CHECK `ShopMember_role_chk`; индекс `(accountId)` — поиск бренда
   участника в `getMyShop`;
+- `shops.Shop` — отпуск и закрытие бренда (этап 3.6, миграции `shop_vacation_close` и
+  `shop_status_vacation_restricted`): `vacationFrom`/`vacationTo` — окно отпуска (пара дат,
+  `vacationTo > vacationFrom` — CHECK `Shop_vacation_range_chk`), `vacationMode` — `VacationMode`
+  (`HIDE_BUY|EXTEND_LEAD_TIME`, без окна не задаётся — `_vacation_mode_chk`), `vacationMessage`
+  ≤ 300 символов (`_vacation_message_chk`); статус `ON_VACATION` без окна невозможен
+  (`_on_vacation_chk`). `closeRequestedAt` — запрос закрытия, `closedAt` — фактическое закрытие:
+  только после запроса и не раньше него (`_closed_at_chk`), только в статусе `CLOSED`
+  (`_closed_status_chk`). Частичный индекс `Shop_vacation_end_idx` по `vacationTo WHERE
+  vacationMode IS NOT NULL`. Статусы `ON_VACATION` и `RESTRICTED` добавлены отдельной миграцией
+  (`ALTER TYPE … ADD VALUE`). Даты и фазы окна считаются от `now`, а не от статуса;
 - `shops.ShopInvitation` (этап 3.4) — приглашения в команду: `tokenHash @unique` (sha256, сам
   токен уходит письмом `team.invitation`), `status` — `InvitationStatus`
   (`PENDING|ACCEPTED|DECLINED|REVOKED|EXPIRED`), `role` без `SHOP_OWNER` (CHECK
@@ -275,7 +285,8 @@ keyset-курсором `(updatedAt, id)` и последним событием
 | Где | Значения |
 |---|---|
 | `AccountStatus` | `ACTIVE`, `BLOCKED`, `DELETED` |
-| `ShopStatus` | `DRAFT`, `ACTIVE`, `SUSPENDED`, `CLOSED` |
+| `ShopStatus` | `DRAFT`, `ACTIVE`, `SUSPENDED`, `CLOSED`, `PENDING_REVIEW`, `CHANGES_REQUESTED`, `REJECTED`, `WAITLISTED`, `ON_VACATION`, `RESTRICTED` |
+| `VacationMode` | `HIDE_BUY`, `EXTEND_LEAD_TIME` |
 | `ProductStatus` | `DRAFT`, `PUBLISHED`, `ARCHIVED` |
 | `AvailabilityMode` | `IN_STOCK`, `MADE_TO_ORDER`, `PREORDER`, `ONE_OF_A_KIND`, `LIMITED_EDITION` |
 | `ProductReviewState` | `NONE`, `AUTO_REVIEW`, `PENDING`, `IN_REVIEW`, `CHANGES_REQUESTED` |

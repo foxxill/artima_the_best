@@ -1,4 +1,4 @@
-import type { ShopsService } from '../../shops/index.js';
+import { isShopStorefrontVisible, type ShopsService } from '../../shops/index.js';
 import type { SearchItem, SearchRow } from '../domain/search-result.entity.js';
 
 /**
@@ -20,7 +20,7 @@ export async function toSearchItems(
   const items: SearchItem[] = [];
   for (const row of rows) {
     const shop = shopsById.get(row.shopId);
-    if (!shop || shop.status !== 'ACTIVE' || shop.isHidden) {
+    if (!shop || !isShopStorefrontVisible(shop)) {
       continue;
     }
     items.push({

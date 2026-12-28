@@ -15,6 +15,8 @@ import { EmptyState, ErrorBox, PageLoading, ProductGridLoading } from '../../ui/
 import { useAddToCart } from '../cart/queries';
 import { ProductGrid } from '../catalog/ProductGrid';
 import { FavoriteButton } from '../community/FavoriteButton';
+import { ClosingNotice, VacationNotice } from '../shop/ShopStatusNotice';
+import { SuspendedShop } from '../shop/SuspendedShop';
 import { AddToCollectionButton } from './AddToCollectionButton';
 import { ProductUnavailable } from './ProductUnavailable';
 import { ReviewsBlock } from '../reviews/ReviewsBlock';
@@ -67,6 +69,10 @@ function ProductView({
   }
   if (card.error) {
     // `410 PRODUCT_GONE` (этап 2.5): товар есть, но недоступен — показываем `SYS-02`.
+    if (card.error instanceof ApiError && card.error.code === 'SHOP_SUSPENDED') {
+      // Бренд приостановлен (этап 3.6): вся витрина бренда — `SYS-10`.
+      return <SuspendedShop shopName={productShopName(card.error.details)} />;
+    }
     if (card.error instanceof ApiError && card.error.status === 410) {
       return <ProductUnavailable error={card.error} />;
     }
@@ -264,6 +270,16 @@ function ProductView({
             </div>
           )}
 
+          {/* Отпуск бренда и блокировка покупки (`BRD-13`, этап 3.6). */}
+          {product.shop.vacation ? (
+            <VacationNotice
+              vacation={product.shop.vacation}
+              acceptingOrders={product.shop.acceptingOrders}
+            />
+          ) : product.shop.acceptingOrders ? null : (
+            <ClosingNotice />
+          )}
+
           <div className="space-y-2">
             <Button
               disabled={
@@ -382,6 +398,15 @@ function ProductView({
       </section>
     </div>
   );
+}
+
+/** Имя бренда из `details` ошибки `410 SHOP_SUSPENDED`: может отсутствовать. */
+function productShopName(details: unknown): string | undefined {
+  if (typeof details !== 'object' || details === null) {
+    return undefined;
+  }
+  const name = (details as Record<string, unknown>).name;
+  return typeof name === 'string' ? name : undefined;
 }
 
 function availability(variant: ProductCardVariant): string {

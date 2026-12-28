@@ -344,9 +344,14 @@ describe('Этап 3: допуск брендов', () => {
     }).expect(201);
     expect(suspended.body.shop.status).toBe('SUSPENDED');
 
-    await request(server).get(`/api/shops/${shopSlug}`).expect(404);
-    // Фильтр каталога по бренду идёт через витрину: приостановленный бренд даёт 404.
-    await request(server).get(`/api/products?shop=${shopSlug}`).expect(404);
+    // Витрина приостановленного бренда — `410 SHOP_SUSPENDED` (SYS-10, этап 3.6).
+    const suspendedShop = await request(server).get(`/api/shops/${shopSlug}`).expect(410);
+    expect(suspendedShop.body.code).toBe('SHOP_SUSPENDED');
+    // Фильтр каталога по бренду идёт через витрину: тот же `410 SHOP_SUSPENDED`.
+    const suspendedCatalog = await request(server)
+      .get(`/api/products?shop=${shopSlug}`)
+      .expect(410);
+    expect(suspendedCatalog.body.code).toBe('SHOP_SUSPENDED');
     const catalog = await request(server).get(`/api/products?category=${categorySlug}`).expect(200);
     expect(catalog.body.items.map((item: { id: string }) => item.id)).not.toContain(productId);
     const search = await request(server)

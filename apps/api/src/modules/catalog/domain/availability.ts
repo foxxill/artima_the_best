@@ -1,4 +1,9 @@
 import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
+import {
+  shiftDateOverVacation,
+  vacationPhase,
+  type VacationWindow,
+} from '../../../shared/kernel/schedule/vacation.js';
 import type { ProductAvailabilityMode } from './product.entity.js';
 
 /** Предел диапазона изготовления: тот же горизонт, что у отложенной публикации. */
@@ -196,30 +201,39 @@ export function assertSingleUnitQty(mode: ProductAvailabilityMode, qty: number):
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Сводка наличия для витрины: остаток, дата отправки, подпись и бейдж. */
+/**
+ * Сводка наличия для витрины: остаток, дата отправки, подпись и бейдж.
+ * Отпуск бренда (этап 3.6): расчётная дата отправки сдвигается на окно отпуска
+ * (`PDP-06`), а активный отпуск `HIDE_BUY` убирает возможность покупки.
+ */
 export function describeAvailability(
   product: AvailabilityFields & { readonly variants: readonly AvailabilityVariant[] },
   now: Date = new Date(),
+  vacation?: VacationWindow | null,
 ): ProductAvailabilityView {
   const mode = product.availabilityMode;
   const stockLeft = sumStockLeft(product.variants);
   const editionLeft = editionLeftOf(product);
-  const shipDate =
+  const baseShipDate =
     mode === 'PREORDER'
       ? product.preorderShipDate
       : mode === 'MADE_TO_ORDER' && product.productionDaysMax !== null
         ? new Date(now.getTime() + product.productionDaysMax * DAY_MS)
         : null;
+  const shipDate = baseShipDate
+    ? shiftDateOverVacation(baseShipDate, vacation, now)
+    : null;
   const hasStock = stockLeft === null || stockLeft > 0;
-  const canBuyNow = mode === 'PREORDER' || mode === 'MADE_TO_ORDER' ? true : hasStock;
+  const buyable = mode === 'PREORDER' || mode === 'MADE_TO_ORDER' ? true : hasStock;
+  const hidesBuy = vacationPhase(vacation, now) === 'ACTIVE' && vacation?.mode === 'HIDE_BUY';
 
   return {
     mode,
-    canBuyNow,
+    canBuyNow: buyable && !hidesBuy,
     shipDate,
     stockLeft,
     editionLeft,
-    label: describeLabel(product, stockLeft, editionLeft),
+    label: describeLabel(product, stockLeft, editionLeft, shipDate),
     badge: describeBadge(product),
   };
 }
@@ -251,6 +265,7 @@ function describeLabel(
   product: AvailabilityFields,
   stockLeft: number | null,
   editionLeft: number | null,
+  shipDate: Date | null,
 ): string {
   switch (product.availabilityMode) {
     case 'IN_STOCK':
@@ -261,9 +276,7 @@ function describeLabel(
     case 'MADE_TO_ORDER':
       return `Под заказ · ${formatDaysRange(product.productionDaysMin, product.productionDaysMax)}`;
     case 'PREORDER':
-      return product.preorderShipDate === null
-        ? 'Предзаказ'
-        : `Предзаказ · отправка ${formatDate(product.preorderShipDate)}`;
+      return shipDate === null ? 'Предзаказ' : `Предзаказ · отправка ${formatDate(shipDate)}`;
     case 'ONE_OF_A_KIND':
       return stockLeft !== null && stockLeft > 0 ? 'Единственный экземпляр' : 'Продано';
     case 'LIMITED_EDITION': {

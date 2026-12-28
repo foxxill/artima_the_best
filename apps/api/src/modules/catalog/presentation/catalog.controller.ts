@@ -4,6 +4,11 @@ import { CurrentPrincipalOptional } from '../../../shared/kernel/web/auth/curren
 import { OptionalAuthGuard } from '../../../shared/kernel/web/auth/optional-auth.guard.js';
 import type { AuthenticatedPrincipal } from '../../../shared/kernel/web/auth/principal.js';
 import { RecommendationService } from '../../search/index.js';
+import {
+  describeShopVacation,
+  shopAcceptsOrders,
+  type ShopVacationView,
+} from '../../shops/index.js';
 import { CatalogService } from '../application/catalog.service.js';
 import {
   listProductsQuerySchema,
@@ -40,6 +45,10 @@ export interface ProductCardResponse {
     readonly productionTerms: string | null;
     readonly shippingPriceMinor: number;
     readonly pickupAvailable: boolean;
+    /** Статус отпуска бренда (`BRD-13`, этап 3.6): `null` — не в отпуске. */
+    readonly vacation: ShopVacationView | null;
+    /** Принимает ли бренд заказы: `false` — отпуск `HIDE_BUY` или запрошено закрытие. */
+    readonly acceptingOrders: boolean;
   };
   readonly variants: ReadonlyArray<{
     readonly id: string;
@@ -135,6 +144,7 @@ export class CatalogController {
       await this.recommendations.recordInteraction(principal.userId, product.id, 'VIEW');
     }
 
+    const now = new Date();
     return {
       id: product.id,
       slug: product.slug,
@@ -158,6 +168,8 @@ export class CatalogController {
         productionTerms: shop.productionTerms,
         shippingPriceMinor: shop.shippingPriceMinor,
         pickupAvailable: shop.pickupAvailable,
+        vacation: describeShopVacation(shop, now),
+        acceptingOrders: shopAcceptsOrders(shop, now),
       },
       variants: product.variants
         .filter((variant) => variant.isActive)

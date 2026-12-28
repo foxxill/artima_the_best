@@ -1,6 +1,10 @@
+import type { VacationModeValue } from '../../../shared/kernel/schedule/vacation.js';
 import type { SlugRules } from '../../../shared/kernel/slug.js';
 import type { ApplicationChecklist } from './application-checklist.js';
 import type { BrandApplication, BrandApplicationView } from './application.entity.js';
+
+/** Режим отпуска бренда (этап 3.6, `STF-59`); значения — общий kernel-справочник. */
+export type VacationMode = VacationModeValue;
 
 export const SHOP_STATUSES = [
   'DRAFT',
@@ -11,6 +15,8 @@ export const SHOP_STATUSES = [
   'CHANGES_REQUESTED',
   'REJECTED',
   'WAITLISTED',
+  'ON_VACATION',
+  'RESTRICTED',
 ] as const;
 
 /** Правила адреса бренда: формат `Shop_slug_format_chk` (3–60), fallback — `brend`. */
@@ -47,6 +53,14 @@ export interface Shop {
   readonly returnPolicy: string | null;
   readonly status: ShopStatus;
   readonly isHidden: boolean;
+  /** Отпуск бренда (этап 3.6, `STF-59`): окно, режим и сообщение покупателям. */
+  readonly vacationFrom: Date | null;
+  readonly vacationTo: Date | null;
+  readonly vacationMode: VacationMode | null;
+  readonly vacationMessage: string | null;
+  /** Запрос закрытия (`STF-66`): новые заказы блокируются сразу. */
+  readonly closeRequestedAt: Date | null;
+  readonly closedAt: Date | null;
   readonly shippingPriceMinor: number;
   readonly pickupAvailable: boolean;
   readonly createdAt: Date;
@@ -97,6 +111,13 @@ export interface UpdateShopPatch {
   readonly returnPolicy?: string | null;
   readonly shippingPriceMinor?: number;
   readonly pickupAvailable?: boolean;
+  /** Отпуск и закрытие (этап 3.6): `undefined` — не менять, `null` — очистить. */
+  readonly vacationFrom?: Date | null;
+  readonly vacationTo?: Date | null;
+  readonly vacationMode?: VacationMode | null;
+  readonly vacationMessage?: string | null;
+  readonly closeRequestedAt?: Date | null;
+  readonly closedAt?: Date | null;
 }
 
 export interface ShopModerationEvent {
@@ -125,6 +146,19 @@ export interface ShopModerationTransitionInput {
   readonly reasonCode?: string | null;
   readonly checklist?: ApplicationChecklist | null;
   readonly actorUserId: string;
+}
+
+/**
+ * Запись жизненного цикла бренда (этап 3.6): смена статуса (или тот же статус),
+ * поля отпуска/закрытия и событие в журнал — одной транзакцией.
+ */
+export interface ShopLifecycleInput {
+  readonly shopId: string;
+  readonly from: ShopStatus;
+  readonly to: ShopStatus;
+  readonly action: string;
+  readonly actorUserId: string;
+  readonly patch: UpdateShopPatch;
 }
 
 /** Бренд со своей заявкой: элемент очереди модерации. */

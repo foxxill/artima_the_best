@@ -91,7 +91,9 @@ function card(variants: readonly ProductCardVariant[]): ProductCard {
       returnPolicy: null,
       productionTerms: null,
       shippingPriceMinor: 0,
-      pickupAvailable: false,
+      pickupAvailable: false,
+      vacation: null,
+      acceptingOrders: true,
     },
     variants,
   };

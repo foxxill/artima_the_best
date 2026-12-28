@@ -16,6 +16,8 @@ export const SHOP_STATUS_LABEL: Readonly<Record<ShopStatus, string>> = {
   ACTIVE: 'активен',
   SUSPENDED: 'приостановлен',
   CLOSED: 'закрыт',
+  ON_VACATION: 'в отпуске',
+  RESTRICTED: 'ограничен',
 };
 
 /** Стадии заявки бренда (этап 3.1, PRODUCT_MAP §5.1). */

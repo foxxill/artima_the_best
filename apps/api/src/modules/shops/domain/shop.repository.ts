@@ -2,6 +2,7 @@ import type { DbTransaction } from '../../../shared/kernel/persistence/transacti
 import type {
   CreateShopData,
   Shop,
+  ShopLifecycleInput,
   ShopModerationEvent,
   ShopModerationTransitionInput,
   ShopStatus,
@@ -43,5 +44,15 @@ export abstract class ShopRepository {
   abstract transition(input: ShopModerationTransitionInput, tx?: DbTransaction): Promise<void>;
 
   abstract listModerationEvents(shopId: string): Promise<ShopModerationEvent[]>;
+
+  /**
+   * Атомарная запись жизненного цикла (отпуск, закрытие): условный `updateMany` по
+   * `id` и `from`, поля и событие журнала — в одной транзакции. Гонка двух запросов
+   * даёт `412 INVALID_STATUS_TRANSITION`.
+   */
+  abstract applyLifecycle(input: ShopLifecycleInput): Promise<Shop>;
+
+  /** Автозавершение истёкшего отпуска: `ON_VACATION` → `ACTIVE`, поля окна очищаются. */
+  abstract finishVacation(shopId: string): Promise<Shop | null>;
 }
 

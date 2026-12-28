@@ -5,6 +5,10 @@ import { err, ok, type Result } from '../../../shared/kernel/result.js';
 import { SearchProjection } from '../../search/index.js';
 import type { Shop } from '../../shops/index.js';
 import { ShopsService } from '../../shops/index.js';
+import {
+  isShopStorefrontVisible,
+  shopVacationWindow,
+} from '../../shops/index.js';
 import type { Category, CategoryNode } from '../domain/category.entity.js';
 import { buildCategoryTree, visibleCategories } from '../domain/category.entity.js';
 import { CategoryRepository } from '../domain/category.repository.js';
@@ -253,7 +257,7 @@ export class CatalogService {
     for (const listingRow of rows) {
       const shop = shopsById.get(listingRow.shopId);
       // Защита от гонки: мастерскую могли скрыть между двумя запросами.
-      if (!shop || shop.status !== 'ACTIVE' || shop.isHidden) {
+      if (!shop || !isShopStorefrontVisible(shop)) {
         continue;
       }
       const { categorySlug, categoryName, ...row } = listingRow;
@@ -307,12 +311,14 @@ export class CatalogService {
     ]);
     const attributes = describeProductAttributes(definitions, joined.get(product.id) ?? []);
 
+    const now = new Date();
     return {
       product,
       category,
       shop,
       attributes,
-      availability: describeAvailability(product),
+      // Отпуск бренда сдвигает расчётную дату отправки (`PDP-06`, этап 3.6).
+      availability: describeAvailability(product, now, shopVacationWindow(shop)),
     };
   }
 
@@ -330,7 +336,7 @@ export class CatalogService {
       throw DomainError.notFound('PRODUCT_NOT_FOUND', 'Товар не найден');
     }
     const [shop] = await this.shops.getShopsByIds([product.shopId]);
-    const visibleShop = shop && shop.status === 'ACTIVE' && !shop.isHidden ? shop : null;
+    const visibleShop = shop && isShopStorefrontVisible(shop) ? shop : null;
 
     return {
       product,

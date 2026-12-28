@@ -179,6 +179,9 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 | `label`, `badge` | готовые подпись и бейдж: «Под заказ · 5–7 дн.», «Предзаказ · отправка 15.04.2026», «1 из 1», «тираж» |
 
 В листинге элемент отдаёт `availabilityMode` и `productionDaysMin/Max` — из них плитка строит бейдж.
+Отпуск бренда (этап 3.6): `shipDate` сдвигается на окно отпуска (`PDP-06`), а активный отпуск
+`HIDE_BUY` даёт `canBuyNow = false`. Карточка отдаёт `shop.vacation` и `shop.acceptingOrders`
+(`BRD-13`).
 
 Поиск — top-N по косинусу без пагинации, ответ `{ items, degraded }`. При недоступном AI
 выдача строится по FTS и помечается `degraded: true`. `score` в FTS — `ts_rank_cd`,
@@ -189,6 +192,8 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 `GET /api/shops/:shopSlug/products/:slug` отвечает `410 PRODUCT_GONE`, если товар есть, но
 недоступен: черновик, скрыт брендом (`isHidden`), скрыт модератором или в архиве. Неизвестный
 товар и скрытая ветка категорий — по-прежнему `404 PRODUCT_NOT_FOUND`.
+Если приостановлен сам бренд, карточка и страница бренда отвечают `410 SHOP_SUSPENDED`
+(`SYS-10`, этап 3.6; `details`: `shopId`, `slug`, `name`).
 
 ```json
 { "code": "PRODUCT_GONE", "message": "Товар больше не продаётся",
@@ -389,8 +394,8 @@ null`. Порядок — `updatedAt DESC, id DESC`, курсор keyset (`nextC
 | `POST` | `/api/shops/me/application/withdraw` | вошедший | отзыв заявки → `WITHDRAWN`, бренд возвращается в `DRAFT` |
 | `POST` | `/api/shops/me/application/messages` | вошедший | `{ body (1–2000) }` — сообщение заявителя куратору; доступно в `SUBMITTED`, `IN_REVIEW`, `CHANGES_REQUESTED` |
 | `PATCH` | `/api/shops/me` | `SELLER` + `BRAND_SPACE` | название, город, контакты, доставка (этап 3.4: право команды) |
-| `GET` | `/api/shops` | — | публичный список брендов: только `ACTIVE` и не скрытые, по имени (`PublicShop[]`) |
-| `GET` | `/api/shops/:slug` | — | только `ACTIVE` и не скрытая |
+| `GET` | `/api/shops` | — | публичный список брендов: витринные (`ACTIVE`, `ON_VACATION`, `RESTRICTED`), не скрытые, по имени (`PublicShop[]`) |
+| `GET` | `/api/shops/:slug` | — | витринные (`ACTIVE`, `ON_VACATION`, `RESTRICTED`), не скрытая; приостановленный бренд — `410 SHOP_SUSPENDED` (`SYS-10`, этап 3.6) |
 
 ### Заявка бренда v2 (этап 3.1)
 
@@ -493,6 +498,43 @@ WITHDRAWN`. Активная заявка у бренда одна (частич
 Приглашение живёт 7 дней: просроченное — `410 INVITATION_EXPIRED`, использованное или
 отозванное — `409 INVITATION_ALREADY_USED`, неизвестный токен — `404 INVITATION_INVALID`.
 В БД хранится только sha256 токена.
+
+## Отпуск, приостановка и закрытие бренда (этап 3.6)
+
+`STF-59`/`STU-21` — режим отпуска, `BRD-13` — публичный статус, `STF-66`/`E-08` — закрытие,
+`SYS-10` — публичное состояние приостановленного бренда (карта §5.1).
+
+| Метод | Путь | Право | Примечание |
+|---|---|---|---|
+| `POST` | `/api/studio/vacation` | `BRAND_SPACE` (`FULL`) | `{ action: 'set', from, to, mode: 'HIDE_BUY' \| 'EXTEND_LEAD_TIME', message? }` — включить или запланировать отпуск; `{ action: 'cancel' }` — выключить и вернуться к продажам; ответ `{ status, vacation }` |
+| `POST` | `/api/studio/close-request` | `AGREEMENT` (`FULL`, владелец) | запрос закрытия бренда: новые заказы блокируются сразу, `CLOSED` — когда открытых заказов не останется; ответ `{ status, closeRequestedAt, closedAt, openOrders }`, повтор идемпотентен |
+
+- Окно отпуска — `from < to`, окончание в будущем, сообщение покупателям ≤ 300 символов;
+  иначе `422 VACATION_INVALID`. Действия доступны в статусах `ACTIVE` и `ON_VACATION`,
+  иначе `412 INVALID_STATUS_TRANSITION`.
+- Начавшийся отпуск (`from <= now`) переводит бренд в `ON_VACATION`, запланированный — оставляет
+  `ACTIVE`. Истёкший отпуск закрывается лениво: `GET`-путь кабинета возвращает `ACTIVE` и очищает окно.
+  `POST`-действия отпуска и закрытия пишут событие в журнал бренда (`VACATION_SET`,
+  `VACATION_CANCEL`, `CLOSE_REQUEST`).
+- `HIDE_BUY` в активном отпуске блокирует покупку: корзина и checkout отвечают
+  `409 SHOP_ON_VACATION` (`details`: `shopId`, `vacationFrom`, `vacationTo`, `message`).
+  `EXTEND_LEAD_TIME` продаёт дальше: расчётная дата отправки (`availability.shipDate`) и срок
+  изготовления позиции заказа сдвигаются на окно отпуска, SLA принятия заказа отсчитывается
+  с даты окончания отпуска (`ORDER_ACCEPT_SLA_DAYS = 2`, применяется этапом 7.1).
+- Открытые заказы отпуск не отменяет. Запрос закрытия блокирует новые покупки — `409 SHOP_CLOSING`;
+  бренд получает `CLOSED` и снимает окно отпуска, когда открытых заказов (`PENDING_PAYMENT`,
+  `PAID`, `SHIPPED`) не осталось.
+- `PublicShop` (`GET /api/shops`, `GET /api/shops/:slug`) и карточка товара отдают
+  `vacation: { state: 'SCHEDULED' | 'ACTIVE', from, to, mode, message, hidesBuy } | null`
+  и `acceptingOrders` — `false` при отпуске `HIDE_BUY` или запрошенном закрытии. В карточке
+  товара активный отпуск `HIDE_BUY` даёт `availability.canBuyNow = false`.
+- Приостановленный бренд (`SUSPENDED`) витрину не показывает: `GET /api/shops/:slug` и
+  карточка товара отвечают `410 SHOP_SUSPENDED` (`details`: `shopId`, `slug`, `name`) —
+  публичное состояние `SYS-10`; из списка брендов и каталога он исключён. Приостановка и
+  повторный допуск — решения модерации (`SUSPEND`/`REINSTATE`), доступны в том числе из `ON_VACATION`
+  и `RESTRICTED`.
+- Статусы бренда расширены значениями `ON_VACATION` и `RESTRICTED` (санкция без остановки продаж —
+  этап 10.2).
 
 ## Системные поверхности (этап 0.3 программы)
 
@@ -842,6 +884,8 @@ ATTRIBUTE_DEFINITION_NOT_FOUND` / `ATTRIBUTE_OPTION_NOT_FOUND`.
 
 Один checkout создаёт один заказ на мастерскую. Позиции и цены перечитываются из каталога:
 `409 PRICE_CHANGED`, `409 OUT_OF_STOCK`, `409 CART_ITEM_UNAVAILABLE` блокируют оформление.
+Отпуск `HIDE_BUY` (этап 3.6) — `409 SHOP_ON_VACATION`, запрошенное закрытие бренда — `409 SHOP_CLOSING`
+(обе ошибки приходят и из корзины при добавлении товара).
 Единственный экземпляр (`ONE_OF_A_KIND`) принимается только в количестве 1: и корзина, и checkout
 отвечают `422 INVALID_QTY` (этап 2.1).
 Повтор с тем же `Idempotency-Key` и телом возвращает сохранённый ответ, другое тело —
@@ -902,6 +946,7 @@ ATTRIBUTE_DEFINITION_NOT_FOUND` / `ATTRIBUTE_OPTION_NOT_FOUND`.
 `ACCOUNT_DELETED`,
 `EMAIL_TAKEN`, `INVALID_CREDENTIALS`,
 `SHOP_NOT_FOUND`, `SHOP_NOT_ACTIVE`, `SHOP_ALREADY_EXISTS`, `SLUG_TAKEN`,
+`SHOP_SUSPENDED`, `SHOP_ON_VACATION`, `SHOP_CLOSING`, `VACATION_INVALID`,
 `APPLICATION_INCOMPLETE`, `APPLICATION_ALREADY_SUBMITTED`, `REAPPLY_TOO_EARLY`,
 `APPLICATION_TOKEN_INVALID`, `APPLICATION_NOT_FOUND`,
 `PRODUCT_NOT_FOUND`, `PRODUCT_SLUG_TAKEN`, `PRODUCT_GONE`, `PRODUCT_HAS_ORDERS`,
@@ -998,6 +1043,11 @@ ATTRIBUTE_DEFINITION_NOT_FOUND` / `ATTRIBUTE_OPTION_NOT_FOUND`.
   при включённой 2FA; `409 MFA_NOT_STARTED` — `verify` до `setup`; `409 MFA_NOT_ENABLED` —
   `disable` без включённой 2FA; `409 MFA_DISABLE_FORBIDDEN` — отключение проверки, обязательной
   для роли;
+- `410 SHOP_SUSPENDED` (этап 3.6) — бренд приостановлен: витрина и карточка товара отдают
+  публичное состояние `SYS-10` (`details`: `shopId`, `slug`, `name`); `409 SHOP_ON_VACATION` —
+  покупка в активном отпуске `HIDE_BUY` (`details`: `shopId`, `vacationFrom`, `vacationTo`,
+  `message`); `409 SHOP_CLOSING` — бренд запросил закрытие и не принимает новые заказы;
+  `422 VACATION_INVALID` — некорректное окно отпуска (даты, режим, длина сообщения);
 - `409 EMAIL_TAKEN` — занятый email при регистрации; `401 INVALID_CREDENTIALS` — неверная
   пара email/пароль; `403 OWN_SHOP_CHECKOUT` — попытка купить у своей мастерской;
   `422 TOO_MANY_IMAGES` — больше 10 фото; `404 PAYMENT_NOT_FOUND` — платёж не найден;

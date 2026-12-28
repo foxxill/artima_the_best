@@ -1,11 +1,14 @@
 import { apiRequest } from './client';
 import type {
   AcceptInvitationResponse,
+  CloseRequestView,
   InvitableShopRole,
   OnboardingView,
   PublicInvitation,
   ShopAccessView,
   TeamView,
+  VacationMode,
+  VacationStateView,
 } from './types';
 
 /** Онбординг бренда (этап 3.3): чек-лист, договор, KYC/KYB и go-live. */
@@ -36,6 +39,35 @@ export function refreshVerification(action?: 'approve' | 'decline'): Promise<Onb
 /** Отправка на go-live review (`STF-06`): без договора и KYC — `409 ONBOARDING_INCOMPLETE`. */
 export function requestGoLive(): Promise<OnboardingView> {
   return apiRequest<OnboardingView>('/studio/go-live', { method: 'POST' });
+}
+
+/** Отпуск бренда (`STF-59`, `STU-21`): `set` — окно с режимом, `cancel` — выключить. */
+export function setVacation(input: {
+  readonly from: string;
+  readonly to: string;
+  readonly mode: VacationMode;
+  readonly message?: string | null;
+}): Promise<VacationStateView> {
+  return apiRequest<VacationStateView>('/studio/vacation', {
+    method: 'POST',
+    body: JSON.stringify({ action: 'set', ...input }),
+  });
+}
+
+/** Выключение отпуска: бренд снова принимает заказы по обычным правилам. */
+export function cancelVacation(): Promise<VacationStateView> {
+  return apiRequest<VacationStateView>('/studio/vacation', {
+    method: 'POST',
+    body: JSON.stringify({ action: 'cancel' }),
+  });
+}
+
+/** Запрос закрытия бренда (`STF-66`): новые заказы блокируются сразу, ждём исполнения. */
+export function requestShopClose(): Promise<CloseRequestView> {
+  return apiRequest<CloseRequestView>('/studio/close-request', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
 }
 
 /** Роль и карта прав участника (этап 3.4): по ним UI скрывает недоступные разделы. */

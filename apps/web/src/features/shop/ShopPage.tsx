@@ -1,11 +1,23 @@
 import { useQuery } from '@tanstack/react-query';
 import { useParams } from 'react-router';
+import { ApiError } from '../../api/client';
 import { getShop } from '../../api/shops';
 import { formatMinor } from '../../lib/money';
 import { EmptyState, ErrorBox, PageLoading } from '../../ui/PageState';
 import { ProductGrid } from '../catalog/ProductGrid';
 import { useProductList } from '../catalog/queries';
 import { FollowButton } from '../community/FollowButton';
+import { ClosingNotice, VacationNotice } from './ShopStatusNotice';
+import { SuspendedShop } from './SuspendedShop';
+
+/** Имя бренда из `details` ошибки `410 SHOP_SUSPENDED`: может отсутствовать. */
+function suspendedShopName(details: unknown): string | undefined {
+  if (typeof details !== 'object' || details === null) {
+    return undefined;
+  }
+  const name = (details as Record<string, unknown>).name;
+  return typeof name === 'string' ? name : undefined;
+}
 
 export function ShopPage() {
   const { shopSlug = '' } = useParams<{ shopSlug: string }>();
@@ -23,6 +35,10 @@ export function ShopPage() {
     return <PageLoading />;
   }
   if (shop.error) {
+    // `410 SHOP_SUSPENDED` (этап 3.6): публичное состояние `SYS-10`.
+    if (shop.error instanceof ApiError && shop.error.code === 'SHOP_SUSPENDED') {
+      return <SuspendedShop shopName={suspendedShopName(shop.error.details)} />;
+    }
     return <ErrorBox error={shop.error} />;
   }
   if (!shop.data) {
@@ -81,6 +97,13 @@ export function ShopPage() {
           ) : null}
         </div>
       </header>
+
+      {/* Статус отпуска (`BRD-13`, этап 3.6) и блокировка новых заказов. */}
+      {data.vacation ? (
+        <VacationNotice vacation={data.vacation} acceptingOrders={data.acceptingOrders} />
+      ) : data.acceptingOrders ? null : (
+        <ClosingNotice />
+      )}
 
       {data.story ? (
         <section className="rounded-card border border-line bg-paper p-5">

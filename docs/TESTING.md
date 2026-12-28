@@ -137,6 +137,21 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ??
   как access-cookie, одноразовый резервный код, отключение, `403 MFA_REQUIRED` для staff без
   2FA и проход после включения; web — `features/auth/MfaPage.test.tsx`,
   `features/auth/LoginPage.test.tsx` (второй шаг входа), `features/account/AccountSecurityPage.test.tsx`;
+- отпуск, приостановка и закрытие бренда (этап 3.6): unit
+  `shared/kernel/schedule/vacation.spec.ts` — фазы окна, сдвиг даты отправки и срока
+  изготовления, SLA принятия с даты окончания отпуска; `shops/domain/vacation.spec.ts` —
+  витринные статусы, `describeShopVacation`, `422 VACATION_INVALID`, `409 SHOP_ON_VACATION`
+  и `409 SHOP_CLOSING`, `shopShiftShipDate`/`shopExtraLeadDays`, `412 INVALID_STATUS_TRANSITION`;
+  `shops/application/vacation.service.spec.ts` — включение/снятие отпуска, идемпотентность,
+  закрытие с открытыми заказами и без них; `catalog/domain/availability.spec.ts` — отпуск
+  сдвигает `shipDate`, `HIDE_BUY` снимает `canBuyNow`; `shops/application/shops.service.spec.ts`
+  — `410 SHOP_SUSPENDED`, бренд в отпуске на витрине, ленивое завершение истёкшего отпуска;
+  e2e `shop-vacation.e2e-spec.ts` — `HIDE_BUY` в корзине и checkout (`409 SHOP_ON_VACATION`),
+  отмена отпуска и успешный checkout, `EXTEND_LEAD_TIME` продаёт, `410 SHOP_SUSPENDED`
+  (`SYS-10`) и исключение из списка брендов, закрытие ждёт открытый заказ (`409 SHOP_CLOSING`)
+  и закрывается после его отмены; `brand-approval.e2e-spec.ts` обновлён на `410 SHOP_SUSPENDED`;
+  web — `features/seller/VacationPage.test.tsx`, `features/shop/ShopPage.test.tsx`,
+  `features/product/ProductPage.test.tsx` (плашка отпуска, `SYS-10`);
 - реальные внешние запросы в тестах запрещены.
 
 ## Что обязательно проверять перед демо

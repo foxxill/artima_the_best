@@ -31,6 +31,7 @@ import type { BulkProductsInput, SellerProduct, UpdateProductInput } from '../..
 import {
   acceptAgreement,
   cancelInvitation,
+  cancelVacation,
   getOnboarding,
   getShopAccess,
   getTeam,
@@ -38,6 +39,8 @@ import {
   refreshVerification,
   removeMember,
   requestGoLive,
+  requestShopClose,
+  setVacation,
   startVerification,
   updateMemberRole,
 } from '../../api/studio';
@@ -45,6 +48,8 @@ import type {
   InvitableShopRole,
   OnboardingView,
   TeamView,
+  VacationMode,
+  VacationStateView,
 } from '../../api/types';
 
 export const myShopKey = ['my-shop'] as const;
@@ -217,6 +222,48 @@ export function useRemoveMember() {
 
 export function useCancelInvitation() {
   return useTeamCommand<string>((invitationId) => cancelInvitation(invitationId));
+}
+
+/** Команды отпуска и закрытия (этап 3.6): обновляем бренд и публичную витрину. */
+function useShopLifecycleInvalidation() {
+  const client = useQueryClient();
+  return async () => {
+    await Promise.all([
+      client.invalidateQueries({ queryKey: myShopKey }),
+      client.invalidateQueries({ queryKey: ['shop'] }),
+      client.invalidateQueries({ queryKey: ['product'] }),
+    ]);
+  };
+}
+
+function useVacationCommand<TArg>(command: (arg: TArg) => Promise<VacationStateView>) {
+  const invalidate = useShopLifecycleInvalidation();
+  return useMutation({
+    mutationFn: (arg: TArg) => command(arg),
+    onSuccess: invalidate,
+  });
+}
+
+export function useSetVacation() {
+  return useVacationCommand<{
+    readonly from: string;
+    readonly to: string;
+    readonly mode: VacationMode;
+    readonly message?: string | null;
+  }>((input) => setVacation(input));
+}
+
+export function useCancelVacation() {
+  return useVacationCommand<void>(() => cancelVacation());
+}
+
+/** Запрос закрытия бренда (`STF-66`): возвращает, сколько заказов ещё держат бренд. */
+export function useRequestShopClose() {
+  const invalidate = useShopLifecycleInvalidation();
+  return useMutation({
+    mutationFn: () => requestShopClose(),
+    onSuccess: invalidate,
+  });
 }
 
 export function useCreateShop() {

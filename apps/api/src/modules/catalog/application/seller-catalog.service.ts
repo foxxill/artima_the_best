@@ -5,7 +5,7 @@ import { ProductOrdersPort } from '../../../shared/kernel/orders/product-orders.
 import { UnitOfWork } from '../../../shared/kernel/persistence/unit-of-work.js';
 import { MediaService } from '../../media/index.js';
 import { SearchProjection } from '../../search/index.js';
-import { ShopsService } from '../../shops/index.js';
+import { ShopsService, isShopStorefrontVisible } from '../../shops/index.js';
 import { toSearchSnapshot } from './product-search-snapshot.js';
 import { ProductReviewService } from './product-review.service.js';
 import { assertAvailability, type AvailabilityFields, type AvailabilityVariant } from '../domain/availability.js';
@@ -485,7 +485,7 @@ export class SellerCatalogService {
       ...new Set(due.map((product) => product.shopId)),
     ]);
     const activeShops = new Set(
-      shops.filter((shop) => shop.status === 'ACTIVE' && !shop.isHidden).map((shop) => shop.id),
+      shops.filter((shop) => isShopStorefrontVisible(shop)).map((shop) => shop.id),
     );
 
     const published: string[] = [];

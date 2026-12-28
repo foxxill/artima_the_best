@@ -223,6 +223,65 @@ describe('describeAvailability', () => {
     expect(view.label).toBe('Тираж: 3 из 10');
     expect(view.badge).toBe('тираж');
   });
+
+  it('отпуск HIDE_BUY (этап 3.6): покупка скрыта, дата отправки сдвинута', () => {
+    const vacation = {
+      from: new Date('2026-02-28T00:00:00.000Z'),
+      to: new Date('2026-03-06T00:00:00.000Z'),
+      mode: 'HIDE_BUY' as const,
+    };
+    const view = describeAvailability(
+      {
+        ...fields({
+          availabilityMode: 'MADE_TO_ORDER',
+          productionDaysMin: 5,
+          productionDaysMax: 7,
+        }),
+        variants: [variant(null)],
+      },
+      NOW,
+      vacation,
+    );
+
+    expect(view.canBuyNow).toBe(false);
+    // Отпуск активен, до конца окна 5 дней: 08.03 + 5 дней = 13.03.
+    expect(view.shipDate?.toISOString()).toBe('2026-03-13T00:00:00.000Z');
+    expect(view.label).toBe('Под заказ · 5–7 дн.');
+  });
+
+  it('отпуск EXTEND_LEAD_TIME: покупка идёт, дата предзаказа уезжает на отпуск', () => {
+    const vacation = {
+      from: new Date('2026-03-10T00:00:00.000Z'),
+      to: new Date('2026-03-20T00:00:00.000Z'),
+      mode: 'EXTEND_LEAD_TIME' as const,
+    };
+    const view = describeAvailability(
+      {
+        ...fields({
+          availabilityMode: 'PREORDER',
+          preorderShipDate: new Date('2026-04-15T00:00:00.000Z'),
+        }),
+        variants: [variant(null)],
+      },
+      NOW,
+      vacation,
+    );
+
+    expect(view.canBuyNow).toBe(true);
+    expect(view.label).toContain('отправка 25.04.2026');
+    expect(view.shipDate?.toISOString()).toBe('2026-04-25T00:00:00.000Z');
+  });
+
+  it('запланированный HIDE_BUY покупку не скрывает', () => {
+    const vacation = {
+      from: new Date('2026-03-05T00:00:00.000Z'),
+      to: new Date('2026-03-10T00:00:00.000Z'),
+      mode: 'HIDE_BUY' as const,
+    };
+    const view = describeAvailability({ ...fields(), variants: [variant(2)] }, NOW, vacation);
+
+    expect(view.canBuyNow).toBe(true);
+  });
 });
 
 describe('assertSingleUnitQty', () => {

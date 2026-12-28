@@ -47,7 +47,7 @@ export class MeCommunityController {
   @Get('follows')
   async follows(@CurrentPrincipal() principal: AuthenticatedPrincipal): Promise<FollowsResponse> {
     const feed = await this.community.getFollows(principal.userId);
-    return { shops: feed.shops.map(toPublicShop), newProducts: feed.newProducts };
+    return { shops: feed.shops.map((shop) => toPublicShop(shop)), newProducts: feed.newProducts };
   }
 
   @Put('follows/:shopId')

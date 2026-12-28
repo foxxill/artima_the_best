@@ -13,6 +13,7 @@ import type { CreateShopBody, UpdateShopBody } from './dto/shop.dto.js';
 import { SHOP_SLUG_RULES, type Shop } from '../domain/shop.entity.js';
 import { ShopRepository } from '../domain/shop.repository.js';
 import { TeamRepository } from '../domain/team.repository.js';
+import { isShopStorefrontVisible } from '../domain/vacation.js';
 
 /** Сколько суффиксов `-2`, `-3`… перебрать, прежде чем добавить случайный хвост. */
 const MAX_SLUG_PICK_ATTEMPTS = 20;
@@ -37,10 +38,25 @@ export class ShopsService {
     private readonly team: TeamRepository,
   ) {}
 
-  /** Витрина: только активные и не скрытые бренды, иначе `404` неотличим от несуществующего. */
+  /**
+   * Витрина: активный, не скрытый бренд; бренд в отпуске витрину не закрывает
+   * (`BRD-13`, этап 3.6). Приостановленный бренд отвечает `410 SHOP_SUSPENDED` —
+   * публичное состояние `SYS-10`, а не `404`. Остальные статусы неотличимы от
+   * несуществующего бренда.
+   */
   async getShopBySlug(slug: string): Promise<Shop> {
     const shop = await this.shops.findBySlug(slug);
-    if (!shop || shop.status !== 'ACTIVE' || shop.isHidden) {
+    if (!shop || shop.isHidden) {
+      throw DomainError.notFound('SHOP_NOT_FOUND', 'Бренд не найден');
+    }
+    if (shop.status === 'SUSPENDED') {
+      throw DomainError.gone('SHOP_SUSPENDED', 'Бренд временно не принимает заказы', {
+        shopId: shop.id,
+        slug: shop.slug,
+        name: shop.name,
+      });
+    }
+    if (!isShopStorefrontVisible(shop)) {
       throw DomainError.notFound('SHOP_NOT_FOUND', 'Бренд не найден');
     }
     return shop;
@@ -50,8 +66,13 @@ export class ShopsService {
    * Бренд пользователя: свой (владелец) или тот, куда его пригласили (этап 3.4).
    * Права роли проверяет `ShopPermissionGuard` до входа в use-case, поэтому здесь
    * достаточно найти бренд; `404 SHOP_NOT_FOUND` — бренда нет вовсе.
+   * Истёкший отпуск закрывается здесь: `ON_VACATION` → `ACTIVE` (этап 3.6).
    */
   async getMyShop(userId: string): Promise<Shop> {
+    return this.finishExpiredVacation(await this.findMyShop(userId));
+  }
+
+  private async findMyShop(userId: string): Promise<Shop> {
     const owned = await this.shops.findByOwnerId(userId);
     if (owned) {
       return owned;
@@ -64,6 +85,17 @@ export class ShopsService {
       }
     }
     throw DomainError.notFound('SHOP_NOT_FOUND', 'Бренд не создан');
+  }
+
+  /** Отпуск закончился по датам: возвращаем статус `ACTIVE`, поля окна очищаются. */
+  private async finishExpiredVacation(shop: Shop): Promise<Shop> {
+    if (shop.status !== 'ON_VACATION' || shop.vacationTo === null) {
+      return shop;
+    }
+    if (shop.vacationTo.getTime() > Date.now()) {
+      return shop;
+    }
+    return (await this.shops.finishVacation(shop.id)) ?? shop;
   }
 
   getShopsByIds(ids: readonly string[]): Promise<Shop[]> {

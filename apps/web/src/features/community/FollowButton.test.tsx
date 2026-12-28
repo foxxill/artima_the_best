@@ -53,7 +53,9 @@ const shop: PublicShop = {
   logoUrl: null,
   returnPolicy: null,
   shippingPriceMinor: 0,
-  pickupAvailable: true,
+  pickupAvailable: true,
+  vacation: null,
+  acceptingOrders: true,
 };
 
 function renderButton() {

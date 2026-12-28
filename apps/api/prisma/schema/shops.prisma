@@ -7,6 +7,19 @@ enum ShopStatus {
   CHANGES_REQUESTED
   REJECTED
   WAITLISTED
+  /// Отпуск бренда (этап 3.6, `STF-59`): окно отпуска задано, покупка по режиму.
+  ON_VACATION
+  /// Ограничен (этап 3.6, карта §5.1): санкция без остановки продаж, применяет Trust & Safety.
+  RESTRICTED
+
+  @@schema("shops")
+}
+
+/// Режим отпуска бренда (этап 3.6, `STF-59`, `BRD-13`): скрыть покупку или принимать
+/// заказы с увеличенным сроком.
+enum VacationMode {
+  HIDE_BUY
+  EXTEND_LEAD_TIME
 
   @@schema("shops")
 }
@@ -94,6 +107,16 @@ model Shop {
   returnPolicy       String?
   status             ShopStatus @default(DRAFT)
   isHidden           Boolean    @default(false)
+  /// Отпуск бренда (этап 3.6, `STF-59`): окно `vacationFrom…vacationTo`, режим и
+  /// сообщение покупателям. Даты, сроки и SLA считаются по окну, а не по статусу.
+  vacationFrom       DateTime?
+  vacationTo         DateTime?
+  vacationMode       VacationMode?
+  vacationMessage    String?
+  /// Запрос закрытия бренда (этап 3.6, `STF-66`, `E-08`): новые заказы блокируются
+  /// сразу, `closedAt` — после исполнения открытых заказов.
+  closeRequestedAt   DateTime?
+  closedAt           DateTime?
   shippingPriceMinor Int        @default(0)
   pickupAvailable    Boolean    @default(true)
   createdAt          DateTime   @default(now())

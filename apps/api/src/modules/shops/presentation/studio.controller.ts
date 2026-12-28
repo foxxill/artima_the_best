@@ -13,13 +13,20 @@ import {
   verificationRefreshSchema,
   type VerificationRefreshBody,
 } from '../application/dto/onboarding.dto.js';
+import { setVacationSchema, type SetVacationBody } from '../application/dto/vacation.dto.js';
 import { OnboardingService, type OnboardingView } from '../application/onboarding.service.js';
 import { TeamService, type ShopAccessView } from '../application/team.service.js';
+import {
+  VacationService,
+  type CloseRequestView,
+  type VacationStateView,
+} from '../application/vacation.service.js';
 
 /**
- * Кабинет бренда: онбординг до первой продажи (этап 3.3, `STU-02/03/33`) и права
- * команды (этап 3.4). Доступен участникам бренда с ролью `SELLER`; что именно можно
- * делать — решает матрица PRODUCT_MAP §4.10 через `ShopPermissionGuard`.
+ * Кабинет бренда: онбординг до первой продажи (этап 3.3, `STU-02/03/33`), права
+ * команды (этап 3.4) и отпуск/закрытие (этап 3.6). Доступен участникам бренда с
+ * ролью `SELLER`; что именно можно делать — решает матрица PRODUCT_MAP §4.10
+ * через `ShopPermissionGuard`.
  */
 @Controller('studio')
 @UseGuards(AuthGuard, RolesGuard, ShopPermissionGuard)
@@ -28,6 +35,7 @@ export class StudioController {
   constructor(
     private readonly onboarding: OnboardingService,
     private readonly team: TeamService,
+    private readonly vacationService: VacationService,
   ) {}
 
   /** Роль и карта прав текущего участника: по ним UI скрывает недоступные разделы. */
@@ -77,5 +85,25 @@ export class StudioController {
   @ShopPermission('AGREEMENT', 'FULL')
   goLive(@CurrentPrincipal() principal: AuthenticatedPrincipal): Promise<OnboardingView> {
     return this.onboarding.goLive(principal.userId);
+  }
+
+  /** Отпуск бренда (`STF-59`, `STU-21`): включить/запланировать или выключить. */
+  @Post('vacation')
+  @ShopPermission('BRAND_SPACE', 'FULL')
+  setVacation(
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Body(new ZodValidationPipe(setVacationSchema)) body: SetVacationBody,
+  ): Promise<VacationStateView> {
+    return this.vacationService.applyVacation(principal.userId, body);
+  }
+
+  /**
+   * Запрос закрытия бренда (`STF-66`, `E-08`): только владелец. Новые заказы
+   * блокируются сразу, `CLOSED` — когда открытых заказов не останется.
+   */
+  @Post('close-request')
+  @ShopPermission('AGREEMENT', 'FULL')
+  closeRequest(@CurrentPrincipal() principal: AuthenticatedPrincipal): Promise<CloseRequestView> {
+    return this.vacationService.requestClose(principal.userId);
   }
 }

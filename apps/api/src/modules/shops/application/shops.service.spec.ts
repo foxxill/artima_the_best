@@ -11,6 +11,7 @@ import type {
 } from '../domain/shop.entity.js';
 import { ShopRepository } from '../domain/shop.repository.js';
 import { TeamRepository } from '../domain/team.repository.js';
+import { STOREFRONT_STATUSES } from '../domain/vacation.js';
 import { ShopsService } from './shops.service.js';
 
 const NOW = new Date('2026-01-01T00:00:00.000Z');
@@ -38,6 +39,12 @@ function makeShop(overrides: Partial<Shop> = {}): Shop {
     socialLinks: [],
     status: 'ACTIVE',
     isHidden: false,
+    vacationFrom: null,
+    vacationTo: null,
+    vacationMode: null,
+    vacationMessage: null,
+    closeRequestedAt: null,
+    closedAt: null,
     shippingPriceMinor: 0,
     pickupAvailable: true,
     createdAt: NOW,
@@ -65,7 +72,7 @@ class InMemoryShopRepository extends ShopRepository {
 
   override async findActiveIds(): Promise<string[]> {
     return [...this.shops.values()]
-      .filter((shop) => shop.status === 'ACTIVE' && !shop.isHidden)
+      .filter((shop) => STOREFRONT_STATUSES.includes(shop.status) && !shop.isHidden)
       .map((shop) => shop.id);
   }
 
@@ -75,7 +82,7 @@ class InMemoryShopRepository extends ShopRepository {
 
   override async findPublic(): Promise<Shop[]> {
     return [...this.shops.values()]
-      .filter((shop) => shop.status === 'ACTIVE' && !shop.isHidden)
+      .filter((shop) => STOREFRONT_STATUSES.includes(shop.status) && !shop.isHidden)
       .sort((left, right) => left.name.localeCompare(right.name));
   }
 
@@ -111,6 +118,30 @@ class InMemoryShopRepository extends ShopRepository {
 
   override async listModerationEvents(): Promise<ShopModerationEvent[]> {
     return [];
+  }
+
+  // Жизненный цикл (этап 3.6): отпуск и закрытие проверяются в `vacation.service.spec.ts`.
+
+  override async applyLifecycle(): Promise<Shop> {
+    throw new Error('applyLifecycle не используется в тестах ShopsService');
+  }
+
+  override async finishVacation(shopId: string): Promise<Shop | null> {
+    const shop = this.shops.get(shopId);
+    if (!shop || shop.status !== 'ON_VACATION') {
+      return null;
+    }
+    const updated: Shop = {
+      ...shop,
+      status: 'ACTIVE',
+      vacationFrom: null,
+      vacationTo: null,
+      vacationMode: null,
+      vacationMessage: null,
+      updatedAt: NOW,
+    };
+    this.shops.set(shopId, updated);
+    return updated;
   }
 }
 
@@ -164,6 +195,12 @@ function teamStub(): TeamRepository {
 const shopBody = {
   name: 'Мастерская Анны',
   slug: 'anna-shop',
+  vacationFrom: null,
+  vacationTo: null,
+  vacationMode: null,
+  vacationMessage: null,
+  closeRequestedAt: null,
+  closedAt: null,
   shippingPriceMinor: 0,
   pickupAvailable: true,
 };
@@ -171,6 +208,12 @@ const shopBody = {
 /** Тело без `slug`: адрес бренда сервер строит из названия. */
 const autoSlugBody = {
   name: 'Мастерская Анны',
+  vacationFrom: null,
+  vacationTo: null,
+  vacationMode: null,
+  vacationMessage: null,
+  closeRequestedAt: null,
+  closedAt: null,
   shippingPriceMinor: 0,
   pickupAvailable: true,
 };
@@ -292,6 +335,81 @@ describe('ShopsService', () => {
       slug: 'anna-shop',
       ownerUserId: 'u1',
     });
+  });
+
+  it('приостановленный бренд: витрина отвечает 410 SHOP_SUSPENDED (SYS-10)', async () => {
+    const repository = new InMemoryShopRepository();
+    repository.shops.set('shop-1', makeShop({ status: 'SUSPENDED' }));
+    const service = makeService(repository);
+
+    await expect(service.getShopBySlug('anna-shop')).rejects.toMatchObject({
+      code: 'SHOP_SUSPENDED',
+      httpStatus: 410,
+      meta: { shopId: 'shop-1', slug: 'anna-shop', name: 'Мастерская Анны' },
+    });
+  });
+
+  it('бренд в отпуске остаётся на витрине (BRD-13)', async () => {
+    const repository = new InMemoryShopRepository();
+    repository.shops.set('shop-1', makeShop({ status: 'ON_VACATION' }));
+    const service = makeService(repository);
+
+    await expect(service.getShopBySlug('anna-shop')).resolves.toMatchObject({
+      status: 'ON_VACATION',
+    });
+  });
+
+  it('закрытый бренд витриной не отдаётся', async () => {
+    const repository = new InMemoryShopRepository();
+    repository.shops.set('shop-1', makeShop({ status: 'CLOSED' }));
+    const service = makeService(repository);
+
+    await expect(service.getShopBySlug('anna-shop')).rejects.toMatchObject({
+      code: 'SHOP_NOT_FOUND',
+      httpStatus: 404,
+    });
+  });
+
+  it('истёкший отпуск при чтении кабинета возвращает статус ACTIVE', async () => {
+    const repository = new InMemoryShopRepository();
+    repository.shops.set(
+      'shop-1',
+      makeShop({
+        status: 'ON_VACATION',
+        vacationFrom: new Date(NOW.getTime() - 10 * 24 * 60 * 60 * 1000),
+        vacationTo: new Date(NOW.getTime() - 24 * 60 * 60 * 1000),
+        vacationMode: 'HIDE_BUY',
+        vacationMessage: 'До встречи',
+      }),
+    );
+    const service = makeService(repository);
+
+    const shop = await service.getMyShop('u1');
+
+    expect(shop.status).toBe('ACTIVE');
+    expect(shop.vacationFrom).toBeNull();
+    expect(shop.vacationTo).toBeNull();
+    expect(shop.vacationMode).toBeNull();
+    expect(shop.vacationMessage).toBeNull();
+  });
+
+  it('действующий отпуск чтением кабинета не сбрасывается', async () => {
+    const repository = new InMemoryShopRepository();
+    repository.shops.set(
+      'shop-1',
+      makeShop({
+        status: 'ON_VACATION',
+        vacationFrom: new Date(Date.now() - 24 * 60 * 60 * 1000),
+        vacationTo: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000),
+        vacationMode: 'EXTEND_LEAD_TIME',
+      }),
+    );
+    const service = makeService(repository);
+
+    const shop = await service.getMyShop('u1');
+
+    expect(shop.status).toBe('ON_VACATION');
+    expect(shop.vacationMode).toBe('EXTEND_LEAD_TIME');
   });
 
   it('правка без мастерской — 404', async () => {

@@ -48,6 +48,7 @@ import { OnboardingPage } from '../features/seller/OnboardingPage';
 import { SellerChangesPage } from '../features/seller/SellerChangesPage';
 import { SellerReviewsPage } from '../features/seller/SellerReviewsPage';
 import { TeamPage } from '../features/seller/TeamPage';
+import { VacationPage } from '../features/seller/VacationPage';
 import { VerificationPage } from '../features/seller/VerificationPage';
 import { ProductPage } from '../features/product/ProductPage';
 import { ArchivePage } from '../features/archive/ArchivePage';
@@ -193,6 +194,14 @@ function AppRoutes() {
           element={
             <RequireAuth>
               <TeamPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="seller/vacation"
+          element={
+            <RequireAuth>
+              <VacationPage />
             </RequireAuth>
           }
         />

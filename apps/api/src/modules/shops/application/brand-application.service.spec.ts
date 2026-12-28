@@ -57,6 +57,12 @@ function makeShop(overrides: Partial<Shop> = {}): Shop {
     returnPolicy: null,
     status: 'DRAFT',
     isHidden: false,
+    vacationFrom: null,
+    vacationTo: null,
+    vacationMode: null,
+    vacationMessage: null,
+    closeRequestedAt: null,
+    closedAt: null,
     shippingPriceMinor: 0,
     pickupAvailable: true,
     createdAt: NOW,
@@ -300,6 +306,16 @@ class StubShopRepository extends ShopRepository {
 
   override async listModerationEvents(): Promise<ShopModerationEvent[]> {
     return [];
+  }
+
+  // Жизненный цикл (этап 3.6) в тестах заявки не участвует.
+
+  override async applyLifecycle(): Promise<Shop> {
+    throw new Error('applyLifecycle не используется в тестах заявки');
+  }
+
+  override async finishVacation(): Promise<Shop | null> {
+    throw new Error('finishVacation не используется в тестах заявки');
   }
 }
 

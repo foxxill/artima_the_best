@@ -85,7 +85,7 @@ export class ShopsController {
    */
   @Get()
   async list(): Promise<PublicShop[]> {
-    return (await this.shops.listPublicShops()).map(toPublicShop);
+    return (await this.shops.listPublicShops()).map((shop) => toPublicShop(shop));
   }
 
   /** Публичная витрина: отдаём только `PublicShop`, без владельца и контактов. */
