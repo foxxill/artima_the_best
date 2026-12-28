@@ -12,6 +12,7 @@ import { MediaService, type MediaPublicUrls } from '../../media/index.js';
 import type { CreateShopBody, UpdateShopBody } from './dto/shop.dto.js';
 import { SHOP_SLUG_RULES, type Shop } from '../domain/shop.entity.js';
 import { ShopRepository } from '../domain/shop.repository.js';
+import { ShopSpaceRepository } from '../domain/space.repository.js';
 import { TeamRepository } from '../domain/team.repository.js';
 import { isShopStorefrontVisible } from '../domain/vacation.js';
 
@@ -36,6 +37,7 @@ export class ShopsService {
     private readonly identity: AuthService,
     private readonly media: MediaService,
     private readonly team: TeamRepository,
+    private readonly space: ShopSpaceRepository,
   ) {}
 
   /**
@@ -266,9 +268,13 @@ export class ShopsService {
   }
 
   private async syncShopMedia(ownerUserId: string, shopId: string, shop: Shop): Promise<void> {
-    const mediaIds = [shop.logoMediaId, shop.coverMediaId].filter(
-      (id): id is string => id !== null,
-    );
+    // Медиа блоков Brand Space (этап 4.4) тоже принадлежат бренду: без них воркер
+    // удалит файлы как осиротевшие после правки логотипа или обложки.
+    const blockMediaIds = await this.space.listBlockMediaIds(shopId);
+    const mediaIds = [
+      ...[shop.logoMediaId, shop.coverMediaId].filter((id): id is string => id !== null),
+      ...blockMediaIds,
+    ];
     try {
       await this.media.syncShopMedia(ownerUserId, shopId, mediaIds);
     } catch (error) {

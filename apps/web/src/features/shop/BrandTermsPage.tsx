@@ -1,67 +1,67 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import { ApiError } from '../../api/client';
-import { getShop } from '../../api/shops';
+import { getBrandTerms } from '../../api/brands';
 import { brandPath } from '../../app/paths';
 import { formatMinor } from '../../lib/money';
 import { Breadcrumbs } from '../../ui/Breadcrumbs';
 import { PageLoading } from '../../ui/PageState';
 import { SystemPage } from '../../ui/SystemPage';
 import { SystemErrorPage } from '../system/SystemErrorPage';
+import { formatSeller } from '../product/product-format';
 import { SuspendedShop, shopNameFromDetails } from './SuspendedShop';
 
 /**
- * Условия бренда (`PUB-11`, этап 4.1): `/b/{brand}/terms`. Показывает то, что
- * бренд уже заполнил в профиле: доставку, самовывоз, возврат и производство.
- * Блоки Brand Space и юридические данные продавца приходят с этапом 4.4.
+ * Условия бренда (`PUB-11`, `BRD-06`, этап 4.4): `/b/{brand}/terms`. Доставка,
+ * самовывоз, возврат, производство и юридические данные продавца (`BRD-12`).
  */
 export function BrandTermsPage() {
   const { brand = '' } = useParams<{ brand: string }>();
 
-  const shop = useQuery({
-    queryKey: ['shop', brand],
-    queryFn: () => getShop(brand),
+  const terms = useQuery({
+    queryKey: ['brand-terms', brand],
+    queryFn: () => getBrandTerms(brand),
     enabled: brand !== '',
     retry: false,
   });
 
-  if (shop.isPending) {
+  if (terms.isPending) {
     return <PageLoading />;
   }
-  if (shop.error) {
-    if (shop.error instanceof ApiError && shop.error.code === 'SHOP_SUSPENDED') {
-      return <SuspendedShop shopName={shopNameFromDetails(shop.error.details)} />;
+  if (terms.error) {
+    if (terms.error instanceof ApiError && terms.error.code === 'SHOP_SUSPENDED') {
+      return <SuspendedShop shopName={shopNameFromDetails(terms.error.details)} />;
     }
-    if (shop.error instanceof ApiError && shop.error.code === 'SHOP_NOT_FOUND') {
+    if (terms.error instanceof ApiError && terms.error.code === 'SHOP_NOT_FOUND') {
       return (
         <SystemPage code="404" title="Бренд не найден">
           <Link to="/brands">Все бренды →</Link>
         </SystemPage>
       );
     }
-    return <SystemErrorPage error={shop.error} />;
+    return <SystemErrorPage error={terms.error} />;
   }
-
-  const data = shop.data;
-  if (!data) {
+  if (!terms.data) {
     return null;
   }
+
+  const { shop, brand: brandInfo, terms: data } = terms.data;
 
   return (
     <div className="space-y-8">
       <Breadcrumbs
         items={[
           { label: 'Бренды', to: '/brands' },
-          { label: data.name, to: brandPath(data.slug) },
+          { label: shop.name, to: brandPath(shop.slug) },
           { label: 'Условия' },
         ]}
       />
 
       <header className="space-y-2">
         <p className="label-micro">Условия бренда</p>
-        <h1 className="font-display text-3xl font-extrabold tracking-[-0.03em]">{data.name}</h1>
+        <h1 className="font-display text-3xl font-extrabold tracking-[-0.03em]">{shop.name}</h1>
         <p className="text-sm text-muted">
-          {data.city ?? 'Город не указан'} ·{' '}
+          {shop.city ?? 'Город не указан'} ·{' '}
           {data.pickupAvailable ? 'самовывоз доступен' : 'без самовывоза'}
         </p>
       </header>
@@ -107,8 +107,27 @@ export function BrandTermsPage() {
         ) : null}
       </section>
 
+      <section className="rounded-card border border-line bg-paper p-5">
+        <h2 className="label-micro">Продавец</h2>
+        {data.legal ? (
+          <p className="mt-2 text-sm text-ink">Продавец: {formatSeller(data.legal)}</p>
+        ) : (
+          <p className="mt-2 text-sm text-muted">Юридические данные продавца не заполнены.</p>
+        )}
+        {brandInfo.verified ? (
+          <p className="mt-2 max-w-2xl text-sm text-ink">
+            <span className="font-medium">Бренд проверен ARTIMA</span>
+            <span className="text-muted">
+              {' '}
+              — проверены идентичность, авторство по портфолио и способность исполнять заказы.
+              Это не гарантия качества каждого изделия.
+            </span>
+          </p>
+        ) : null}
+      </section>
+
       <p className="text-sm">
-        <Link to={brandPath(data.slug)} className="text-ink underline underline-offset-4">
+        <Link to={brandPath(shop.slug)} className="text-ink underline underline-offset-4">
           ← К товарам бренда
         </Link>
       </p>

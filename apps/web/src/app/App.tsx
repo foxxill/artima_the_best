@@ -44,6 +44,8 @@ import { HomePage } from '../features/home/HomePage';
 import { NotFoundPage } from '../features/not-found/NotFoundPage';
 import { SearchPage } from '../features/search/SearchPage';
 import { BrandTermsPage } from '../features/shop/BrandTermsPage';
+import { BrandAboutPage } from '../features/shop/BrandAboutPage';
+import { BrandSpacePage } from '../features/shop/BrandSpacePage';
 import {
   AboutPage,
   AiPage,
@@ -71,6 +73,7 @@ import { SellerChangesPage } from '../features/seller/SellerChangesPage';
 import { SellerReviewsPage } from '../features/seller/SellerReviewsPage';
 import { TeamPage } from '../features/seller/TeamPage';
 import { VacationPage } from '../features/seller/VacationPage';
+import { StudioSpaceEditorPage } from '../features/seller/StudioSpaceEditorPage';
 import { VerificationPage } from '../features/seller/VerificationPage';
 import { ProductPage } from '../features/product/ProductPage';
 import { ArchivePage } from '../features/archive/ArchivePage';
@@ -80,7 +83,6 @@ import { MaintenancePage } from '../features/system/MaintenancePage';
 import { SelectsPage } from '../features/selects/SelectsPage';
 import { BrandsPage } from '../features/shop/BrandsPage';
 import { PublicApplicationPage } from '../features/shop/PublicApplicationPage';
-import { ShopPage } from '../features/shop/ShopPage';
 import { STAFF_ROLES } from '../features/profile/roles';
 
 export function App() {
@@ -111,7 +113,8 @@ function AppRoutes() {
         <Route path="new-brands" element={<NewBrandsPage />} />
         <Route path="p/:slugAndId" element={<ProductPage />} />
         <Route path="p/:slugAndId/similar" element={<SimilarPage />} />
-        <Route path="b/:brand" element={<ShopPage />} />
+        <Route path="b/:brand" element={<BrandSpacePage />} />
+        <Route path="b/:brand/about" element={<BrandAboutPage />} />
         <Route path="b/:brand/terms" element={<BrandTermsPage />} />
         <Route path="brands" element={<BrandsPage />} />
         <Route path="selects" element={<SelectsPage />} />
@@ -251,6 +254,14 @@ function AppRoutes() {
           element={
             <RequireAuth>
               <VacationPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="seller/space"
+          element={
+            <RequireAuth>
+              <StudioSpaceEditorPage />
             </RequireAuth>
           }
         />

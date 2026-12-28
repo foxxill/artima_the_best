@@ -5,7 +5,10 @@ import type {
   InvitableShopRole,
   OnboardingView,
   PublicInvitation,
+  SaveSpaceInput,
   ShopAccessView,
+  SpaceEditorView,
+  SpacePreviewView,
   TeamView,
   VacationMode,
   VacationStateView,
@@ -140,4 +143,33 @@ export function declineInvitation(token: string): Promise<void> {
   return apiRequest<void>(`/auth/invitations/${encodeURIComponent(token)}/decline`, {
     method: 'POST',
   });
+}
+
+/** Редактор Brand Space (`STU-04`, `STF-07`, этап 4.4): блоки, правки, предупреждения. */
+export function getSpace(): Promise<SpaceEditorView> {
+  return apiRequest<SpaceEditorView>('/studio/space');
+}
+
+/**
+ * Сохранение блоков: порядок — порядок массива. Название и лого уходят на
+ * модерацию (`STF-10`), остальное публикуется сразу с пост-модерацией.
+ */
+export function saveSpace(input: SaveSpaceInput): Promise<SpaceEditorView> {
+  return apiRequest<SpaceEditorView>('/studio/space', {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  });
+}
+
+/** Публикация блоков: черновики становятся видны на витрине сразу. */
+export function publishSpace(): Promise<SpaceEditorView> {
+  return apiRequest<SpaceEditorView>('/studio/space/publish', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+/** Превью Brand Space (`STU-05`, `STF-08`): все блоки, включая черновики. */
+export function getSpacePreview(): Promise<SpacePreviewView> {
+  return apiRequest<SpacePreviewView>('/studio/space/preview');
 }

@@ -622,6 +622,50 @@ WITHDRAWN`. Активная заявка у бренда одна (частич
 - Статусы бренда расширены значениями `ON_VACATION` и `RESTRICTED` (санкция без остановки продаж —
   этап 10.2).
 
+## Brand Space и редактор блоков (этап 4.4)
+
+`PUB-08…PUB-12`, `BRD-01…BRD-03`, `BRD-06`, `BRD-07`, `BRD-12`, `BRD-13`, `STU-04/05`,
+`STF-07/08/10`. Блоки Brand Space: `COVER`, `LOGO`, `STORY`, `PROCESS`, `TEAM`, `WORKSHOP`,
+`MATERIALS`, `LINKS`, `LOOKBOOK` — один блок каждого типа на бренд, порядок задаёт `position`
+(порядок массива при сохранении).
+
+| Метод | Путь | Право | Примечание |
+|---|---|---|---|
+| `GET` | `/api/brands/:slug` | — | витрина бренда: `PublicShop` + `blocks[]` (только опубликованные) + `brand { verified, country, seller }`; правила видимости как у `/api/shops/:slug` (`410 SHOP_SUSPENDED`, `404 SHOP_NOT_FOUND`) |
+| `GET` | `/api/brands/:slug/about` | — | `{ shop, blocks, brand }` — только блоки «О бренде и процессе» (`STORY`, `PROCESS`, `TEAM`, `WORKSHOP`, `MATERIALS`, `LINKS`, `LOOKBOOK`) |
+| `GET` | `/api/brands/:slug/terms` | — | `{ shop, brand, terms { shippingPriceMinor, pickupAvailable, returnPolicy, productionTerms, productionInfo, legal } }` — условия бренда и юрлицо продавца (`BRD-06`) |
+| `GET` | `/api/studio/space` | `BRAND_SPACE` (`READ`) | `{ shop, blocks, revisions, warnings }` — редактор: все блоки (включая черновики), правки и предупреждения доступности |
+| `PUT` | `/api/studio/space` | `BRAND_SPACE` (`FULL`) | `{ blocks: [{ type, title?, body?, mediaIds?, content? }], name?, logoMediaId?, acceptContrastWarning? }` — сохраняет блоки; `name` и `logoMediaId` уходят на модерацию, остальное публикуется сразу |
+| `POST` | `/api/studio/space/publish` | `BRAND_SPACE` (`FULL`) | публикует все блоки бренда (черновики становятся видны на витрине сразу) |
+| `GET` | `/api/studio/space/preview` | `BRAND_SPACE` (`READ`) | `{ shop, blocks, brand, warnings }` — превью `STU-05`: все блоки, включая черновики |
+| `GET` | `/api/admin/brands/:id/space-revisions` | `ADMIN`/`MODERATOR` + 2FA | правки бренда (`ShopBlockRevision[]`), новые первыми |
+| `POST` | `/api/admin/brands/:id/space-revisions/:revisionId/decision` | `ADMIN`/`MODERATOR` + 2FA | `{ decision: 'APPROVE' \| 'REJECT', reason? }`; одобрение применяет название или лого, отклонение требует причины (`422 MODERATION_REASON_REQUIRED`) |
+
+- Блок в ответе: `{ id, type, position, title, body, media: [{ id, url, card, thumb }], content,
+  isPublished }`. `content` — `{ textColor?, overlayColor? }` у `COVER`, `{ links: [{ url, label }] }`
+  у `LINKS`, `{ alts: string[] }` у блоков с медиа (alt-тексты по порядку `mediaIds`).
+- **Существенные изменения — на модерацию (`STF-10`).** Изменение `name` или `logoMediaId`
+  создаёт активную правку `ShopBlockRevision` (`kind: NAME | LOGO`, `status: PENDING`); до
+  одобрения публичные поля бренда не меняются. Активная правка одного вида одна (частичный
+  уникальный индекс `ShopBlockRevision_pending_uq`), повторное сохранение заменяет её payload.
+  Остальные блоки публикуются сразу с пост-модерацией. Юрлицо (`LEGAL`) меняется через заявку
+  бренда (`STU-24`), решение по такой правке отвечает `422 VALIDATION_ERROR`.
+- **Новый блок — черновик** (`isPublished = false`), правка опубликованного блока видна сразу;
+  `POST /api/studio/space/publish` публикует все блоки. Витрина отдаёт только `isPublished`.
+- **Контраст обложки (`STU-05`)** считается по WCAG 2.x между `textColor` и `overlayColor`
+  (по умолчанию `#ffffff` на `#111111`). Ниже 4.5:1 — `422 CONTRAST_TOO_LOW` (`details`: `ratio`,
+  `required`) без `acceptContrastWarning: true`; с согласием контент сохраняется, а `warnings`
+  ответа содержит `{ code: 'CONTRAST_TOO_LOW', blockType, ratio, required, message }`.
+  Медиа без alt-текста даёт предупреждение `MISSING_ALT` (не блокирует).
+- **Внешние призывы покупать вне ARTIMA запрещены (`BRD-07`)**: заголовки, тексты, подписи
+  ссылок и alt-тексты проверяются на шаблоны «купить на сайте», «заказ в директ», «оплата на
+  карту» и т. п. — `422 EXTERNAL_PURCHASE_CALL` (`details`: `blockType`, `phrase`). Сами ссылки
+  на сайт и соцсети бренда разрешены и на витрине помечаются как внешние.
+- Медиа блоков принадлежат бренду: `MediaUsage` синхронизируется вместе с логотипом и обложкой
+  (включая логотип из активной правки), чужой файл — `404 MEDIA_NOT_FOUND`.
+- Правки на модерацию: `404 SPACE_REVISION_NOT_FOUND` — правка не найдена у бренда,
+  `412 INVALID_STATUS_TRANSITION` — правка уже рассмотрена, `403 OWN_SHOP_MODERATION` — свой бренд.
+
 ## Системные поверхности (этап 0.3 программы)
 
 | Метод | Путь | Роль | Примечание |
@@ -1033,6 +1077,7 @@ ATTRIBUTE_DEFINITION_NOT_FOUND` / `ATTRIBUTE_OPTION_NOT_FOUND`.
 `EMAIL_TAKEN`, `INVALID_CREDENTIALS`,
 `SHOP_NOT_FOUND`, `SHOP_NOT_ACTIVE`, `SHOP_ALREADY_EXISTS`, `SLUG_TAKEN`,
 `SHOP_SUSPENDED`, `SHOP_ON_VACATION`, `SHOP_CLOSING`, `VACATION_INVALID`,
+`CONTRAST_TOO_LOW`, `EXTERNAL_PURCHASE_CALL`, `SPACE_REVISION_NOT_FOUND`,
 `APPLICATION_INCOMPLETE`, `APPLICATION_ALREADY_SUBMITTED`, `REAPPLY_TOO_EARLY`,
 `APPLICATION_TOKEN_INVALID`, `APPLICATION_NOT_FOUND`,
 `PRODUCT_NOT_FOUND`, `PRODUCT_SLUG_TAKEN`, `PRODUCT_GONE`, `PRODUCT_HAS_ORDERS`,
@@ -1134,6 +1179,11 @@ ATTRIBUTE_DEFINITION_NOT_FOUND` / `ATTRIBUTE_OPTION_NOT_FOUND`.
   покупка в активном отпуске `HIDE_BUY` (`details`: `shopId`, `vacationFrom`, `vacationTo`,
   `message`); `409 SHOP_CLOSING` — бренд запросил закрытие и не принимает новые заказы;
   `422 VACATION_INVALID` — некорректное окно отпуска (даты, режим, длина сообщения);
+- `422 CONTRAST_TOO_LOW` (этап 4.4) — контраст текста обложки ниже 4.5:1 (`details`: `ratio`,
+  `required`); не блокер: с `acceptContrastWarning: true` контент сохраняется, предупреждение
+  остаётся в `warnings`; `422 EXTERNAL_PURCHASE_CALL` — призыв покупать вне ARTIMA в блоке
+  Brand Space (`details`: `blockType`, `phrase`); `404 SPACE_REVISION_NOT_FOUND` — правка не
+  найдена у бренда; `412 INVALID_STATUS_TRANSITION` — правка уже рассмотрена;
 - `409 EMAIL_TAKEN` — занятый email при регистрации; `401 INVALID_CREDENTIALS` — неверная
   пара email/пароль; `403 OWN_SHOP_CHECKOUT` — попытка купить у своей мастерской;
   `422 TOO_MANY_IMAGES` — больше 10 фото; `404 PAYMENT_NOT_FOUND` — платёж не найден;

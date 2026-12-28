@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Put, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '../../../shared/kernel/web/auth/auth.guard.js';
 import { CurrentPrincipal } from '../../../shared/kernel/web/auth/current-principal.decorator.js';
 import type { AuthenticatedPrincipal } from '../../../shared/kernel/web/auth/principal.js';
@@ -14,7 +14,13 @@ import {
   type VerificationRefreshBody,
 } from '../application/dto/onboarding.dto.js';
 import { setVacationSchema, type SetVacationBody } from '../application/dto/vacation.dto.js';
+import { saveSpaceSchema, type SaveSpaceBody } from '../application/dto/space.dto.js';
 import { OnboardingService, type OnboardingView } from '../application/onboarding.service.js';
+import {
+  SpaceService,
+  type SpaceEditorView,
+  type SpacePreviewView,
+} from '../application/space.service.js';
 import { TeamService, type ShopAccessView } from '../application/team.service.js';
 import {
   VacationService,
@@ -36,6 +42,7 @@ export class StudioController {
     private readonly onboarding: OnboardingService,
     private readonly team: TeamService,
     private readonly vacationService: VacationService,
+    private readonly space: SpaceService,
   ) {}
 
   /** Роль и карта прав текущего участника: по ним UI скрывает недоступные разделы. */
@@ -105,5 +112,39 @@ export class StudioController {
   @ShopPermission('AGREEMENT', 'FULL')
   closeRequest(@CurrentPrincipal() principal: AuthenticatedPrincipal): Promise<CloseRequestView> {
     return this.vacationService.requestClose(principal.userId);
+  }
+
+  /** Редактор Brand Space (`STU-04`, `STF-07`): блоки, правки и предупреждения. */
+  @Get('space')
+  @ShopPermission('BRAND_SPACE', 'READ')
+  getSpace(@CurrentPrincipal() principal: AuthenticatedPrincipal): Promise<SpaceEditorView> {
+    return this.space.getEditorState(principal.userId);
+  }
+
+  /**
+   * Сохранение блоков (`STU-04`): порядок — порядок массива. Название и лого
+   * уходят на модерацию (`STF-10`), остальное публикуется сразу с пост-модерацией.
+   */
+  @Put('space')
+  @ShopPermission('BRAND_SPACE', 'FULL')
+  saveSpace(
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Body(new ZodValidationPipe(saveSpaceSchema)) body: SaveSpaceBody,
+  ): Promise<SpaceEditorView> {
+    return this.space.saveSpace(principal.userId, body);
+  }
+
+  /** Публикация блоков (`STU-04`): черновики становятся видны на витрине сразу. */
+  @Post('space/publish')
+  @ShopPermission('BRAND_SPACE', 'FULL')
+  publishSpace(@CurrentPrincipal() principal: AuthenticatedPrincipal): Promise<SpaceEditorView> {
+    return this.space.publishSpace(principal.userId);
+  }
+
+  /** Превью Brand Space (`STU-05`, `STF-08`): все блоки, включая черновики. */
+  @Get('space/preview')
+  @ShopPermission('BRAND_SPACE', 'READ')
+  previewSpace(@CurrentPrincipal() principal: AuthenticatedPrincipal): Promise<SpacePreviewView> {
+    return this.space.getPreview(principal.userId);
   }
 }

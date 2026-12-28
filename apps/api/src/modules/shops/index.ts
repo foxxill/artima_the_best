@@ -7,6 +7,26 @@ export type {
   BrandPublicInfo,
   SellerLegalInfo,
 } from './application/brand-public.service.js';
+export { SpaceService } from './application/space.service.js';
+export type {
+  BrandSpaceData,
+  BrandTerms,
+  BrandTermsData,
+  SpaceEditorView,
+  SpacePreviewView,
+} from './application/space.service.js';
+export type {
+  ShopBlock,
+  ShopBlockContent,
+  ShopBlockLink,
+  ShopBlockMedia,
+  ShopBlockRevision,
+  ShopBlockType,
+  ShopBlockView,
+  ShopRevisionKind,
+  ShopRevisionStatus,
+  SpaceWarning,
+} from './domain/space.js';
 export type { CreateShopBody, UpdateShopBody } from './application/dto/shop.dto.js';
 export { toPublicShop } from './presentation/public-shop.js';
 export type { PublicShop } from './presentation/public-shop.js';

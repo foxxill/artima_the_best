@@ -10,6 +10,7 @@ import type {
   UpdateShopPatch,
 } from '../domain/shop.entity.js';
 import { ShopRepository } from '../domain/shop.repository.js';
+import { ShopSpaceRepository } from '../domain/space.repository.js';
 import { TeamRepository } from '../domain/team.repository.js';
 import { STOREFRONT_STATUSES } from '../domain/vacation.js';
 import { ShopsService } from './shops.service.js';
@@ -182,7 +183,14 @@ function makeService(
   log: string[] = [],
   media: MediaService = mediaStub(),
 ): ShopsService {
-  return new ShopsService(repository, identityStub(log), media, teamStub());
+  return new ShopsService(repository, identityStub(log), media, teamStub(), spaceStub());
+}
+
+/** Блоки Brand Space в unit-тестах `ShopsService`: медиа блоков не участвуют. */
+function spaceStub(): ShopSpaceRepository {
+  return {
+    listBlockMediaIds: vi.fn(async () => []),
+  } as unknown as ShopSpaceRepository;
 }
 
 /** Команда бренда в unit-тестах `ShopsService`: участников нет, владелец — по `ownerUserId`. */

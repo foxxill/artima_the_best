@@ -34,12 +34,16 @@ import {
   cancelVacation,
   getOnboarding,
   getShopAccess,
+  getSpace,
+  getSpacePreview,
   getTeam,
   inviteMember,
+  publishSpace,
   refreshVerification,
   removeMember,
   requestGoLive,
   requestShopClose,
+  saveSpace,
   setVacation,
   startVerification,
   updateMemberRole,
@@ -47,6 +51,8 @@ import {
 import type {
   InvitableShopRole,
   OnboardingView,
+  SaveSpaceInput,
+  SpaceEditorView,
   TeamView,
   VacationMode,
   VacationStateView,
@@ -58,6 +64,8 @@ export const sellerProductsKey = ['seller-products'] as const;
 export const onboardingKey = ['studio-onboarding'] as const;
 export const shopAccessKey = ['shop-access'] as const;
 export const teamKey = ['studio-team'] as const;
+export const spaceKey = ['studio-space'] as const;
+export const spacePreviewKey = ['studio-space-preview'] as const;
 
 export function useMyShop() {
   return useQuery({
@@ -263,6 +271,58 @@ export function useRequestShopClose() {
   return useMutation({
     mutationFn: () => requestShopClose(),
     onSuccess: invalidate,
+  });
+}
+
+/** Редактор Brand Space (`STU-04`, `STF-07`, этап 4.4): блоки, правки, предупреждения. */
+export function useSpace(enabled = true) {
+  return useQuery({
+    queryKey: spaceKey,
+    // Стрелка, а не ссылка: в тестах модуль `api/studio` подменяется целиком.
+    queryFn: () => getSpace(),
+    enabled,
+    retry: false,
+  });
+}
+
+/** Превью Brand Space (`STU-05`, `STF-08`): все блоки, включая черновики. */
+export function useSpacePreview(enabled: boolean) {
+  return useQuery({
+    queryKey: spacePreviewKey,
+    queryFn: () => getSpacePreview(),
+    enabled,
+    retry: false,
+  });
+}
+
+/** Сохранение блоков: ответ редактора кладём в кэш сразу, витрину перечитываем. */
+export function useSaveSpace() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: SaveSpaceInput) => saveSpace(input),
+    onSuccess: async (view: SpaceEditorView) => {
+      client.setQueryData(spaceKey, view);
+      await Promise.all([
+        client.invalidateQueries({ queryKey: spacePreviewKey }),
+        client.invalidateQueries({ queryKey: myShopKey }),
+        client.invalidateQueries({ queryKey: ['brand-space'] }),
+      ]);
+    },
+  });
+}
+
+/** Публикация блоков: черновики становятся видны на витрине сразу. */
+export function usePublishSpace() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => publishSpace(),
+    onSuccess: async (view: SpaceEditorView) => {
+      client.setQueryData(spaceKey, view);
+      await Promise.all([
+        client.invalidateQueries({ queryKey: spacePreviewKey }),
+        client.invalidateQueries({ queryKey: ['brand-space'] }),
+      ]);
+    },
   });
 }
 

@@ -960,6 +960,146 @@ export interface ProductEditorialLabel {
   readonly collection: { readonly slug: string; readonly title: string } | null;
 }
 
+/** Типы блоков Brand Space (этап 4.4, `STU-04`): один блок каждого типа на бренд. */
+export type ShopBlockType =
+  | 'COVER'
+  | 'LOGO'
+  | 'STORY'
+  | 'PROCESS'
+  | 'TEAM'
+  | 'WORKSHOP'
+  | 'MATERIALS'
+  | 'LINKS'
+  | 'LOOKBOOK';
+
+/** Внешняя ссылка блока `LINKS` (`BRD-07`): на витрине помечается как внешняя. */
+export interface ShopBlockLink {
+  readonly url: string;
+  readonly label: string;
+}
+
+/** Доп. данные блока: цвета обложки, ссылки, alt-тексты медиа по порядку. */
+export interface ShopBlockContent {
+  readonly textColor?: string;
+  readonly overlayColor?: string;
+  readonly links?: readonly ShopBlockLink[];
+  readonly alts?: readonly string[];
+}
+
+/** Медиа блока с публичными адресами (этап 4.4). */
+export interface ShopBlockMedia {
+  readonly id: string;
+  readonly url: string;
+  readonly card: string;
+  readonly thumb: string;
+}
+
+/** Блок Brand Space для витрины, превью и редактора (этап 4.4). */
+export interface ShopBlockView {
+  readonly id: string;
+  readonly type: ShopBlockType;
+  readonly position: number;
+  readonly title: string | null;
+  readonly body: string | null;
+  readonly media: readonly ShopBlockMedia[];
+  readonly content: ShopBlockContent | null;
+  readonly isPublished: boolean;
+}
+
+/** Блок в теле сохранения: порядок задаёт индекс массива. */
+export interface ShopBlockInput {
+  readonly type: ShopBlockType;
+  readonly title: string | null;
+  readonly body: string | null;
+  readonly mediaIds: readonly string[];
+  readonly content: ShopBlockContent | null;
+}
+
+/** Существенные поля Brand Space, которые идут на модерацию (`STF-10`). */
+export type ShopRevisionKind = 'NAME' | 'LOGO' | 'LEGAL';
+export type ShopRevisionStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+/** Правка на модерацию: название, лого или юрлицо (этап 4.4). */
+export interface ShopBlockRevision {
+  readonly id: string;
+  readonly shopId: string;
+  readonly blockId: string | null;
+  readonly kind: ShopRevisionKind;
+  readonly payload: {
+    readonly name?: string;
+    readonly logoMediaId?: string;
+  };
+  readonly status: ShopRevisionStatus;
+  readonly reason: string | null;
+  readonly reviewedByUserId: string | null;
+  readonly reviewedAt: string | null;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+/** Предупреждение доступности Brand Space (`STU-05`): не блокирует публикацию. */
+export interface SpaceWarning {
+  readonly code: 'CONTRAST_TOO_LOW' | 'MISSING_ALT';
+  readonly blockType: ShopBlockType;
+  readonly message: string;
+  readonly ratio?: number;
+  readonly required?: number;
+}
+
+/** `GET /api/brands/:slug`: витрина бренда с опубликованными блоками (этап 4.4). */
+export interface BrandSpaceView extends PublicShop {
+  readonly blocks: readonly ShopBlockView[];
+  readonly brand: BrandPublicInfo;
+}
+
+/** `GET /api/brands/:slug/about`: блоки «О бренде и процессе» (`PUB-10`). */
+export interface BrandAboutView {
+  readonly shop: PublicShop;
+  readonly blocks: readonly ShopBlockView[];
+  readonly brand: BrandPublicInfo;
+}
+
+/** Условия бренда (`PUB-11`, `BRD-06`): доставка, возврат, производство, юрлицо. */
+export interface BrandTerms {
+  readonly shippingPriceMinor: number;
+  readonly pickupAvailable: boolean;
+  readonly returnPolicy: string | null;
+  readonly productionTerms: string | null;
+  readonly productionInfo: string | null;
+  readonly legal: SellerLegalInfo | null;
+}
+
+/** `GET /api/brands/:slug/terms`: условия бренда и продавец. */
+export interface BrandTermsView {
+  readonly shop: PublicShop;
+  readonly brand: BrandPublicInfo;
+  readonly terms: BrandTerms;
+}
+
+/** `GET/PUT /api/studio/space`: состояние редактора Brand Space (этап 4.4). */
+export interface SpaceEditorView {
+  readonly shop: Shop;
+  readonly blocks: readonly ShopBlockView[];
+  readonly revisions: readonly ShopBlockRevision[];
+  readonly warnings: readonly SpaceWarning[];
+}
+
+/** `GET /api/studio/space/preview`: все блоки, включая черновики. */
+export interface SpacePreviewView {
+  readonly shop: Shop;
+  readonly blocks: readonly ShopBlockView[];
+  readonly brand: BrandPublicInfo;
+  readonly warnings: readonly SpaceWarning[];
+}
+
+/** `PUT /api/studio/space`: блоки и необязательные существенные поля. */
+export interface SaveSpaceInput {
+  readonly blocks: readonly ShopBlockInput[];
+  readonly name?: string;
+  readonly logoMediaId?: string;
+  readonly acceptContrastWarning?: boolean;
+}
+
 export interface ProductCard {
   readonly id: string;
   readonly slug: string;

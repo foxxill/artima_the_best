@@ -9,7 +9,7 @@
 | `identity` | `Account`, `AccountRole` | аккаунт по email, argon2id-хеш пароля, роли `BUYER`/`SELLER`/`ADMIN`/`MODERATOR`/`EDITOR` |
 | `users` | `Profile`, `Address` | имя, телефон, аватар; адресная книга покупателя |
 | `media` | `MediaAsset`, `MediaDerivative` | исходник и webp-производные `full/card/thumb` |
-| `shops` | `Shop`, `BrandApplication`, `ApplicationMessage`, `ShopModerationEvent`, `ApplicationReason`, `BrandNote`, `OnboardingChecklist`, `AgreementDocument`, `SellerAgreement`, `VerificationCase`, `ShopMember`, `ShopInvitation` | мастерская, доставка/самовывоз, контакты; заявка бренда и её решения; онбординг, договор продавца и KYC/KYB; команда бренда и приглашения; отпуск и закрытие бренда |
+| `shops` | `Shop`, `BrandApplication`, `ApplicationMessage`, `ShopModerationEvent`, `ApplicationReason`, `BrandNote`, `OnboardingChecklist`, `AgreementDocument`, `SellerAgreement`, `VerificationCase`, `ShopMember`, `ShopInvitation`, `ShopBlock`, `ShopBlockRevision` | мастерская, доставка/самовывоз, контакты; заявка бренда и её решения; онбординг, договор продавца и KYC/KYB; команда бренда и приглашения; отпуск и закрытие бренда; блоки Brand Space и правки на модерацию |
 | `catalog` | `Category`, `AttributeDefinition`, `AttributeOption`, `Product`, `ProductVariant`, `ProductAttribute`, `ProductImage`, `StockReservation`, `StockMovement` | каталог, словарь характеристик, остатки, резервы, галерея |
 | `cart` | `Cart`, `CartItem` | корзина и снимки для рендера |
 | `orders` | `Checkout`, `Order`, `OrderItem`, `OrderStatusHistory` | checkout, заказы по мастерским, история |
@@ -190,6 +190,19 @@
   роль той же записи), `acceptedAt`/`acceptedByUserId` — кто принял. Одно ожидающее
   приглашение на email в бренде — частичный уникальный индекс `ShopInvitation_pending_uq`
   по `(shopId, email) WHERE status = 'PENDING'`;
+- `shops.ShopBlock` (этап 4.4, миграция `shop_space_blocks`) — блоки Brand Space: один блок
+  каждого типа на бренд (`@@unique([shopId, type])`), `type` — `ShopBlockType`
+  (`COVER|LOGO|STORY|PROCESS|TEAM|WORKSHOP|MATERIALS|LINKS|LOOKBOOK`), `position` — порядок
+  показа (CHECK `ShopBlock_position_chk` ≥ 0), `title` ≤ 200 и `body` ≤ 4000 символов (CHECK),
+  `mediaIds` — файлы `media` блока (≤ 12, CHECK `ShopBlock_media_chk`), `content` — JSON
+  (`textColor`/`overlayColor` обложки, `links` внешних ссылок, `alts` медиа), `isPublished` —
+  `false` у черновика: витрина отдаёт только опубликованные блоки;
+- `shops.ShopBlockRevision` (этап 4.4) — существенные правки Brand Space на модерацию
+  (`STF-10`): `kind` — `ShopRevisionKind` (`NAME|LOGO|LEGAL`), `payload` — предлагаемые значения
+  (`{ name }`, `{ logoMediaId }`), `status` — `ShopRevisionStatus` (`PENDING|APPROVED|REJECTED`),
+  `reason` ≤ 1000 символов, `reviewedAt` заполнен ровно у рассмотренных (CHECK
+  `ShopBlockRevision_reviewed_chk`). Активная правка одного вида одна — частичный уникальный
+  индекс `ShopBlockRevision_pending_uq` по `(shopId, kind) WHERE status = 'PENDING'`;
 - переходы статусов — условный `UPDATE` + `OrderStatusHistory`;
 - `ProductEmbedding.embedding` — `vector(1024)`, размерность сверяется с конфигом на старте;
 - `IdempotencyRecord` уникален по `(scope, key)`, TTL 24 часа, «выполняется» — `statusCode = 0`.
@@ -287,6 +300,9 @@ keyset-курсором `(updatedAt, id)` и последним событием
 | `AccountStatus` | `ACTIVE`, `BLOCKED`, `DELETED` |
 | `ShopStatus` | `DRAFT`, `ACTIVE`, `SUSPENDED`, `CLOSED`, `PENDING_REVIEW`, `CHANGES_REQUESTED`, `REJECTED`, `WAITLISTED`, `ON_VACATION`, `RESTRICTED` |
 | `VacationMode` | `HIDE_BUY`, `EXTEND_LEAD_TIME` |
+| `ShopBlockType` | `COVER`, `LOGO`, `STORY`, `PROCESS`, `TEAM`, `WORKSHOP`, `MATERIALS`, `LINKS`, `LOOKBOOK` |
+| `ShopRevisionKind` | `NAME`, `LOGO`, `LEGAL` |
+| `ShopRevisionStatus` | `PENDING`, `APPROVED`, `REJECTED` |
 | `ProductStatus` | `DRAFT`, `PUBLISHED`, `ARCHIVED` |
 | `AvailabilityMode` | `IN_STOCK`, `MADE_TO_ORDER`, `PREORDER`, `ONE_OF_A_KIND`, `LIMITED_EDITION` |
 | `ProductReviewState` | `NONE`, `AUTO_REVIEW`, `PENDING`, `IN_REVIEW`, `CHANGES_REQUESTED` |

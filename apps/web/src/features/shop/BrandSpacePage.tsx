@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import { ApiError } from '../../api/client';
-import { getShop } from '../../api/shops';
-import { brandTermsPath } from '../../app/paths';
+import { getBrandSpace } from '../../api/brands';
+import { brandAboutPath, brandTermsPath } from '../../app/paths';
 import { formatMinor } from '../../lib/money';
 import { Breadcrumbs } from '../../ui/Breadcrumbs';
 import { EmptyState, ErrorBox, PageLoading } from '../../ui/PageState';
@@ -11,34 +11,36 @@ import { ProductGrid } from '../catalog/ProductGrid';
 import { useProductList } from '../catalog/queries';
 import { FollowButton } from '../community/FollowButton';
 import { SystemErrorPage } from '../system/SystemErrorPage';
+import { blockMediaAlt, BrandBlocks } from './BrandBlocks';
 import { ClosingNotice, VacationNotice } from './ShopStatusNotice';
 import { SuspendedShop, shopNameFromDetails } from './SuspendedShop';
 
 /**
- * Brand Space (`PUB-08`, `D-07`): `/b/{brand}`. Полный редактор блоков — этап 4.4,
- * сейчас — профиль бренда, статус отпуска и товары.
+ * Brand Space (`PUB-08`, этап 4.4): `/b/{brand}`. Обложка, лого, название,
+ * специализация, значок «Бренд проверен ARTIMA» (`BRD-12`), статус отпуска
+ * (`BRD-13`), блоки редактора (`STU-04`) и товары бренда.
  */
-export function ShopPage() {
+export function BrandSpacePage() {
   const { brand = '' } = useParams<{ brand: string }>();
 
-  const shop = useQuery({
-    queryKey: ['shop', brand],
-    queryFn: () => getShop(brand),
+  const space = useQuery({
+    queryKey: ['brand-space', brand],
+    queryFn: () => getBrandSpace(brand),
     enabled: brand !== '',
     retry: false,
   });
   const products = useProductList({ shop: brand, inStock: false }, brand !== '');
   const items = products.data?.pages.flatMap((page) => page.items) ?? [];
 
-  if (shop.isPending) {
+  if (space.isPending) {
     return <PageLoading />;
   }
-  if (shop.error) {
+  if (space.error) {
     // `410 SHOP_SUSPENDED` (этап 3.6): публичное состояние `SYS-10`.
-    if (shop.error instanceof ApiError && shop.error.code === 'SHOP_SUSPENDED') {
-      return <SuspendedShop shopName={shopNameFromDetails(shop.error.details)} />;
+    if (space.error instanceof ApiError && space.error.code === 'SHOP_SUSPENDED') {
+      return <SuspendedShop shopName={shopNameFromDetails(space.error.details)} />;
     }
-    if (shop.error instanceof ApiError && shop.error.code === 'SHOP_NOT_FOUND') {
+    if (space.error instanceof ApiError && space.error.code === 'SHOP_NOT_FOUND') {
       return (
         <SystemPage
           code="404"
@@ -49,27 +51,41 @@ export function ShopPage() {
         </SystemPage>
       );
     }
-    return <SystemErrorPage error={shop.error} />;
+    return <SystemErrorPage error={space.error} />;
   }
-  if (!shop.data) {
+  if (!space.data) {
     return null;
   }
 
-  const data = shop.data;
+  const data = space.data;
+  const cover = data.blocks.find((block) => block.type === 'COVER') ?? null;
+  const coverImage = cover?.media[0]?.url ?? data.coverUrl;
+  const coverText = cover?.content?.textColor ?? '#ffffff';
+  const coverOverlay = cover?.content?.overlayColor ?? '#111111';
 
   return (
     <div className="space-y-8">
       <Breadcrumbs items={[{ label: 'Бренды', to: '/brands' }, { label: data.name }]} />
-      {data.coverUrl ? (
-        <div className="overflow-hidden rounded-card border border-line">
+
+      {coverImage ? (
+        <div className="relative overflow-hidden rounded-card border border-line">
           <img
-            src={data.coverUrl}
-            alt={`Обложка бренда ${data.name}`}
+            src={coverImage}
+            alt={cover ? blockMediaAlt(cover, 0) : `Обложка бренда ${data.name}`}
             width={1200}
             height={600}
             decoding="async"
             className="h-40 w-full object-cover sm:h-56"
           />
+          {cover?.title || cover?.body ? (
+            <div
+              className="absolute inset-x-0 bottom-0 space-y-1 p-5"
+              style={{ backgroundColor: `${coverOverlay}cc`, color: coverText }}
+            >
+              {cover.title ? <p className="font-display text-xl font-bold">{cover.title}</p> : null}
+              {cover.body ? <p className="max-w-2xl text-sm leading-6">{cover.body}</p> : null}
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -85,9 +101,7 @@ export function ShopPage() {
               className="h-full w-full object-cover"
             />
           ) : (
-            <div className="flex h-full items-center justify-center text-xs text-muted">
-              лого
-            </div>
+            <div className="flex h-full items-center justify-center text-xs text-muted">лого</div>
           )}
         </div>
         <div className="space-y-1">
@@ -106,11 +120,21 @@ export function ShopPage() {
           {data.description ? (
             <p className="max-w-2xl text-sm leading-6 text-ink">{data.description}</p>
           ) : null}
-          <p className="text-sm">
-            <Link
-              to={brandTermsPath(data.slug)}
-              className="text-ink underline underline-offset-4"
-            >
+          {data.brand.verified ? (
+            <p className="max-w-2xl text-sm text-ink">
+              <span className="font-medium">Бренд проверен ARTIMA</span>
+              <span className="text-muted">
+                {' '}
+                — проверены идентичность, авторство по портфолио и способность исполнять заказы.
+                Это не гарантия качества каждого изделия.
+              </span>
+            </p>
+          ) : null}
+          <p className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
+            <Link to={brandAboutPath(data.slug)} className="text-ink underline underline-offset-4">
+              О бренде и процессе →
+            </Link>
+            <Link to={brandTermsPath(data.slug)} className="text-ink underline underline-offset-4">
               Условия бренда: доставка, возврат, производство →
             </Link>
           </p>
@@ -124,76 +148,7 @@ export function ShopPage() {
         <ClosingNotice />
       )}
 
-      {data.story ? (
-        <section className="rounded-card border border-line bg-paper p-5">
-          <h2 className="label-micro">История бренда</h2>
-          <p className="mt-2 max-w-3xl whitespace-pre-line text-sm leading-6 text-ink">
-            {data.story}
-          </p>
-        </section>
-      ) : null}
-
-      {data.productionInfo || data.productionTerms ? (
-        <section className="grid gap-4 md:grid-cols-2">
-          {data.productionInfo ? (
-            <div className="rounded-card border border-line bg-paper p-5">
-              <h2 className="label-micro">Производство</h2>
-              <p className="mt-2 whitespace-pre-line text-sm leading-6 text-ink">
-                {data.productionInfo}
-              </p>
-            </div>
-          ) : null}
-          {data.productionTerms ? (
-            <div className="rounded-card border border-line bg-paper p-5">
-              <h2 className="label-micro">Условия производства</h2>
-              <p className="mt-2 whitespace-pre-line text-sm leading-6 text-ink">
-                {data.productionTerms}
-              </p>
-            </div>
-          ) : null}
-        </section>
-      ) : null}
-
-      {data.returnPolicy ? (
-        <section className="rounded-card border border-line bg-paper p-5">
-          <h2 className="label-micro">Условия возврата</h2>
-          <p className="mt-2 max-w-3xl whitespace-pre-line text-sm leading-6 text-ink">
-            {data.returnPolicy}
-          </p>
-        </section>
-      ) : null}
-
-      {data.websiteUrl || data.socialLinks.length > 0 ? (
-        <section className="rounded-card border border-line bg-paper p-5">
-          <h2 className="label-micro">Ссылки</h2>
-          <ul className="mt-2 flex flex-wrap gap-x-6 gap-y-2 text-sm">
-            {data.websiteUrl ? (
-              <li>
-                <a
-                  href={data.websiteUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="underline underline-offset-4 hover:text-signal"
-                >
-                  Сайт бренда
-                </a>
-              </li>
-            ) : null}
-            {data.socialLinks.map((link) => (
-              <li key={link}>
-                <a
-                  href={link}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="underline underline-offset-4 hover:text-signal"
-                >
-                  {linkLabel(link)}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
+      <BrandBlocks blocks={data.blocks} />
 
       <section className="space-y-6">
         <h2 className="font-display text-xl font-semibold tracking-tight">Товары бренда</h2>
@@ -220,13 +175,4 @@ export function ShopPage() {
       </section>
     </div>
   );
-}
-
-/** Подпись ссылки: домен без схемы, чтобы список ссылок читался компактно. */
-function linkLabel(url: string): string {
-  try {
-    return new URL(url).hostname.replace(/^www\./, '');
-  } catch {
-    return url;
-  }
 }

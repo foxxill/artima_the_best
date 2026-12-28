@@ -67,6 +67,11 @@ export function SellerNav({ shopSlug, showOrders = true }: SellerNavProps) {
           </NavLink>
         ) : null}
         {canView('BRAND_SPACE') ? (
+          <NavLink to="/seller/space" className={linkClass}>
+            Витрина
+          </NavLink>
+        ) : null}
+        {canView('BRAND_SPACE') ? (
           <NavLink to="/seller/vacation" className={linkClass}>
             Отпуск
           </NavLink>

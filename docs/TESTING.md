@@ -150,7 +150,7 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ??
   отмена отпуска и успешный checkout, `EXTEND_LEAD_TIME` продаёт, `410 SHOP_SUSPENDED`
   (`SYS-10`) и исключение из списка брендов, закрытие ждёт открытый заказ (`409 SHOP_CLOSING`)
   и закрывается после его отмены; `brand-approval.e2e-spec.ts` обновлён на `410 SHOP_SUSPENDED`;
-  web — `features/seller/VacationPage.test.tsx`, `features/shop/ShopPage.test.tsx`,
+  web — `features/seller/VacationPage.test.tsx`, `features/shop/BrandSpacePage.test.tsx`,
   `features/product/ProductPage.test.tsx` (плашка отпуска, `SYS-10`);
 - URL-каркас и системные состояния (этап 4.1): unit `catalog/application/catalog.service.spec.ts`
   — `getProductById` (карточка по id, `410 PRODUCT_GONE`, `404 PRODUCT_NOT_FOUND`, `410 SHOP_SUSPENDED`
@@ -174,6 +174,19 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ??
   панель фильтров, подсказки `CAT-06`, сбой), `features/catalog/CategoryPage.test.tsx`
   (`category`/`sub`), `features/catalog/MegaMenu.test.tsx` (дерево, скрытие пустых подкатегорий,
   Escape и фокус), `features/catalog/listing-filters.test.ts`, `api/catalog.test.ts` (`listListings`);
+- Brand Space и редактор блоков (этап 4.4): unit `shops/domain/space.spec.ts` (контраст WCAG,
+  `422 CONTRAST_TOO_LOW` и согласие, нормализация блоков, `422 EXTERNAL_PURCHASE_CALL`,
+  предупреждения `MISSING_ALT`), `shops/application/space.service.spec.ts` (название и лого на
+  модерацию, блоки сразу, публикация, публичные страницы, решения по правкам); e2e
+  `brand-space-editor.e2e-spec.ts` — черновик → публикация → витрина, `about`/`terms` с юрлицом
+  и значком проверки, `NAME`/`LOGO` → `PENDING` и применение после `APPROVE`, `REJECT` без
+  причины `422 MODERATION_REASON_REQUIRED`, `422 EXTERNAL_PURCHASE_CALL`, `422 CONTRAST_TOO_LOW`
+  и сохранение с `acceptContrastWarning`, превью с предупреждениями, `410 SHOP_SUSPENDED` на
+  всех публичных страницах, `403 ROLE_REQUIRED` для покупателя; web —
+  `features/shop/BrandSpacePage.test.tsx`, `BrandAboutPage.test.tsx` (внешние ссылки `BRD-07`),
+  `BrandTermsPage.test.tsx` (юрлицо и значок проверки), `features/seller/StudioSpaceEditorPage.test.tsx`
+  (сохранение, название на модерацию, контраст с «Сохранить всё равно», публикация, превью
+  desktop/mobile, правки на модерации), `features/seller/spaceEditor.test.ts`;
 - реальные внешние запросы в тестах запрещены.
 
 ## Что обязательно проверять перед демо

@@ -44,6 +44,11 @@ export function brandTermsPath(slug: string): string {
   return `${brandPath(slug)}/terms`;
 }
 
+/** «О бренде и процессе» (`PUB-10`, этап 4.4). */
+export function brandAboutPath(slug: string): string {
+  return `${brandPath(slug)}/about`;
+}
+
 export function archivePath(slug: string, id: string): string {
   return `/archive/${encodeURIComponent(slug)}-${id}`;
 }

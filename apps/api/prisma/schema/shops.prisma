@@ -80,6 +80,41 @@ enum InvitationStatus {
   @@schema("shops")
 }
 
+/// Тип блока Brand Space (этап 4.4, `STU-04`, `PUB-08…PUB-12`): один блок каждого
+/// типа на бренд, порядок задаёт `position`.
+enum ShopBlockType {
+  COVER
+  LOGO
+  STORY
+  PROCESS
+  TEAM
+  WORKSHOP
+  MATERIALS
+  LINKS
+  LOOKBOOK
+
+  @@schema("shops")
+}
+
+/// Существенное поле Brand Space, которое проходит модерацию (этап 4.4, `STF-10`):
+/// название, лого и юрлицо. Остальные блоки публикуются сразу с пост-модерацией.
+enum ShopRevisionKind {
+  NAME
+  LOGO
+  LEGAL
+
+  @@schema("shops")
+}
+
+/// Статус существенной правки Brand Space (этап 4.4, `STF-10`).
+enum ShopRevisionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+
+  @@schema("shops")
+}
+
 model Shop {
   id                 String     @id @default(uuid(7))
   ownerUserId        String     @unique
@@ -130,6 +165,8 @@ model Shop {
   verification     VerificationCase?
   members          ShopMember[]
   invitations      ShopInvitation[]
+  blocks           ShopBlock[]
+  spaceRevisions   ShopBlockRevision[]
 
   @@index([status, isHidden])
   @@schema("shops")
@@ -348,5 +385,56 @@ model ShopInvitation {
 
   @@index([shopId, status])
   @@index([email])
+  @@schema("shops")
+}
+
+/// Блок Brand Space (этап 4.4, `STU-04`, `PUB-08…PUB-12`): тип, порядок, текст,
+/// медиа и доп. данные. Один блок каждого типа на бренд (`@@unique([shopId, type])`),
+/// `position` — порядок показа на витрине. `isPublished = false` — черновик блока.
+model ShopBlock {
+  id          String        @id @default(uuid(7))
+  shopId      String
+  type        ShopBlockType
+  position    Int
+  title       String?
+  body        String?
+  /// Файлы `media` блока (обложка, лукбук, фото мастерской): порядок = порядок показа.
+  mediaIds    String[]      @default([])
+  /// Доп. данные блока: цвета обложки, ссылки, alt-тексты (`ShopBlockContent`).
+  content     Json?
+  isPublished Boolean       @default(false)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  shop      Shop               @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  revisions ShopBlockRevision[]
+
+  @@unique([shopId, type])
+  @@index([shopId, position])
+  @@schema("shops")
+}
+
+/// Существенная правка Brand Space на модерацию (этап 4.4, `STF-10`): название,
+/// лого или юрлицо. До одобрения публичные поля бренда не меняются; активная
+/// правка одного вида одна — частичный уникальный индекс `ShopBlockRevision_pending_uq`.
+model ShopBlockRevision {
+  id               String             @id @default(uuid(7))
+  shopId           String
+  /// Блок, из которого пришла правка (`LOGO`); `null` — правка уровня бренда.
+  blockId          String?
+  kind             ShopRevisionKind
+  /// Предлагаемые значения: `{ name }`, `{ logoMediaId }`, `{ legal }`.
+  payload          Json
+  status           ShopRevisionStatus @default(PENDING)
+  reason           String?
+  reviewedByUserId String?
+  reviewedAt       DateTime?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  shop  Shop       @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  block ShopBlock? @relation(fields: [blockId], references: [id], onDelete: SetNull)
+
+  @@index([shopId, status])
   @@schema("shops")
 }
