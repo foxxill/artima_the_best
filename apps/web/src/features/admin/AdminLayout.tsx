@@ -1,4 +1,4 @@
-import { Navigate, NavLink, Outlet } from 'react-router';
+import { Link, Navigate, NavLink, Outlet } from 'react-router';
 import type { Role } from '../../api/types';
 import { useSession } from '../../app/session';
 
@@ -38,6 +38,16 @@ export function AdminLayout() {
           Управление ARTIMA
         </h1>
       </header>
+
+      {/* Требование 2FA по роли (`ACCF-04`, этап 3.5): без кода критичные маршруты — 403 MFA_REQUIRED. */}
+      {session?.mfa.required && !session.mfa.enabled ? (
+        <p className="rounded-card border border-signal/30 bg-white px-4 py-3 text-sm text-ink">
+          Для вашей роли обязательна двухфакторная проверка.{' '}
+          <Link to="/2fa" className="font-bold underline underline-offset-4">
+            Включить 2FA
+          </Link>
+        </p>
+      ) : null}
 
       {tabs.length > 0 ? (
         <nav

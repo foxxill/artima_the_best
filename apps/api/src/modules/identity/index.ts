@@ -30,6 +30,17 @@ export type {
 } from './application/dto/admin-accounts.dto.js';
 export type {
   AuthResponse,
+  LoginResponse,
   MeResponse,
+  MfaChallengeResponse,
+  MfaSetupResponse,
+  MfaStatusResponse,
+  MfaVerifyResponse,
   RefreshResponse,
 } from './presentation/auth.controller.js';
+export { MfaService } from './application/mfa.service.js';
+export type {
+  MfaEnabledView,
+  MfaSetupView,
+  MfaStatusView,
+} from './application/mfa.service.js';

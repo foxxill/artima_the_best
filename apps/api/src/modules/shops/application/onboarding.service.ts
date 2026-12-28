@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { BrandCatalogPort } from '../../../shared/kernel/catalog/brand-catalog.port.js';
 import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
+import { AuthService } from '../../identity/index.js';
 import type { AgreementDocument } from '../domain/agreement.entity.js';
 import { AgreementRepository } from '../domain/agreement.repository.js';
 import {
@@ -84,6 +85,7 @@ export class OnboardingService {
     private readonly verification: VerificationCaseRepository,
     private readonly provider: VerificationProvider,
     private readonly catalog: BrandCatalogPort,
+    private readonly accounts: AuthService,
   ) {}
 
   /** `GET /api/studio/onboarding`: чек-лист с прогрессом, блокерами и документами. */
@@ -211,11 +213,12 @@ export class OnboardingService {
   }
 
   private async buildView(shop: Shop, checklist: OnboardingChecklist): Promise<OnboardingView> {
-    const [documents, accepted, verification, stats] = await Promise.all([
+    const [documents, accepted, verification, stats, owner] = await Promise.all([
       this.agreements.listActiveDocuments(),
       this.agreements.listAccepted(shop.id),
       this.verification.findByShop(shop.id),
       this.catalog.productStats(shop.id),
+      this.accounts.getAccount(shop.ownerUserId),
     ]);
     const current = documents[0] ?? null;
     const acceptedByVersion = new Map(accepted.map((item) => [item.version, item]));
@@ -228,9 +231,9 @@ export class OnboardingService {
       deliveryConfigured: deliveryConfigured(shop),
       policiesFilled: policiesFilled(shop),
       publishedProducts: stats.published,
-      // Выплаты подключаются на этапе 9.3, 2FA — на этапе 3.5: шаги ждут своей очереди.
+      // Выплаты подключаются на этапе 9.3; 2FA — этап 3.5: шаг закрывается 2FA владельца.
       payoutsConnected: false,
-      twoFactorEnabled: false,
+      twoFactorEnabled: owner?.mfaEnabled ?? false,
       goLiveRequested: checklist.goLiveRequestedAt !== null,
     };
     const steps = computeOnboardingSteps(facts);

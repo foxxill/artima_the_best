@@ -29,6 +29,15 @@
 - `Account.status = BLOCKED` не удаляет сессии и профиль, но вход, refresh и каждый запрос с
   access-cookie отклоняются (`403 ACCOUNT_BLOCKED`); `DELETED` не реактивируется админкой
   (`409 ACCOUNT_DELETED`), смена статуса из админки — только `ACTIVE` ↔ `BLOCKED`;
+- 2FA аккаунта (этап 3.5, `ACCF-04`): `Account.totpSecretEnc` — TOTP-секрет только шифртекстом
+  AES-256-GCM (`v1:<iv>:<tag>:<data>`), `totpEnabledAt` — момент подтверждения кодом (`NULL` —
+  проверка не включена, `NULL` вместе с секретом — настройка не завершена), `mfaRequiredAt` —
+  когда аккаунту вменено требование по роли (`MFA_ENFORCED_ROLES`, `D-16`; снимается при
+  включении 2FA). CHECK `Account_mfa_secret_chk`: включённая 2FA без секрета невозможна.
+  `identity.RecoveryCode` — резервные коды: в БД только sha256-хеш, `usedAt` — одноразовость
+  (списание `UPDATE … WHERE usedAt IS NULL`), уникальность `(accountId, codeHash)`, CHECK
+  `RecoveryCode_codeHash_chk` (64 hex). `identity.MfaEvent` — журнал `MFA_ENABLED|MFA_DISABLED|
+  MFA_FAILED`; `identity.Session` от 2FA не зависит — сессия выдаётся только после второго фактора;
 - межмодульные ссылки — `String` id без `@relation`; runtime-SQL не читает чужие схемы,
   владелец данных отдаёт снимок публичным портом (`SearchProjection.apply`, `syncProductMedia`);
 - `Product.priceFromMinor` — минимум по активным вариантам, пересчитывается при правке;

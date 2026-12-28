@@ -32,7 +32,11 @@
 | `POST` | `/api/auth/login` | `{ email, password }` → `200 { user, profile }`, ставит cookie и создаёт сессию |
 | `POST` | `/api/auth/refresh` | по cookie `refresh_token` → `200 { user }`, ротирует access/refresh/csrf |
 | `POST` | `/api/auth/logout` | `204`, отзывает сессию и очищает cookie |
-| `GET` | `/api/auth/me` | текущий аккаунт с ролями и статусом |
+| `GET` | `/api/auth/me` | текущий аккаунт с ролями, статусом и блоком `mfa` |
+| `POST` | `/api/auth/2fa/challenge` | `{ challengeToken, code }` → `200 { user, profile }`, ставит cookie и создаёт сессию (этап 3.5) |
+| `POST` | `/api/auth/2fa/setup` | нужен вход: `{ secret, otpauthUri }` — новый ключ TOTP, проверка ещё не включена |
+| `POST` | `/api/auth/2fa/verify` | нужен вход: `{ code }` → `{ recoveryCodes }` — 10 резервных кодов, показываются один раз |
+| `POST` | `/api/auth/2fa/disable` | нужен вход: `{ code }` (код приложения или резервный) → `204`; обязательная роль — `409 MFA_DISABLE_FORBIDDEN` |
 | `GET/PATCH` | `/api/profile` | профиль текущего аккаунта |
 
 `register` создаёт покупателя (`BUYER`) и профиль; занятый email — `409 EMAIL_TAKEN`, пароль
@@ -49,7 +53,20 @@ cookie. Фронтенд на `401 INVALID_TOKEN` один раз вызывае
 Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`): вход — по `ip+email`
 (`RATE_LIMIT_LOGIN_PER_MINUTE`), регистрация — на IP за час (`RATE_LIMIT_REGISTER_PER_HOUR`),
 медиа (`RATE_LIMIT_MEDIA_PER_MINUTE`), поиск (`RATE_LIMIT_SEARCH_PER_MINUTE`), остальное —
-общий лимит на IP (`RATE_LIMIT_GLOBAL_PER_MINUTE`).
+общий лимит на IP (`RATE_LIMIT_GLOBAL_PER_MINUTE`). Второй фактор входа
+(`/api/auth/2fa/challenge`) делит лимит входа по ключу `ip` — код нельзя перебирать частотой.
+
+Двухфакторная проверка (этап 3.5, `ACCF-04`, `AUTH-06`): TOTP по RFC 6238 на `node:crypto`
+(HMAC-SHA1, шаг 30 с, 6 цифр, окно ±30 с, заглушка `ST-15`). TOTP-секрет хранится только
+шифртекстом AES-256-GCM (`identity.Account.totpSecretEnc`), резервные коды — sha256-хешами и
+одноразовые. При включённой 2FA `POST /api/auth/login` отвечает
+`200 { mfaRequired: true, challengeToken }` без cookie и серверной сессии; токен живёт 5 минут
+и годится только для `/api/auth/2fa/challenge` (access-cookie с ним — `401 INVALID_TOKEN`).
+Код из приложения или резервный код обменивается на сессию в `POST /api/auth/2fa/challenge`.
+`GET /api/auth/me` отдаёт блок `mfa: { enabled, required, recoveryCodesLeft, requiredAt }`.
+Роли из `MFA_ENFORCED_ROLES` (гипотеза до `D-16`: `ADMIN,MODERATOR,EDITOR,SHOP_OWNER,SHOP_FINANCE`)
+без включённой 2FA получают `403 MFA_REQUIRED` на критичных маршрутах — сейчас это все
+`/api/admin/*`, выплаты бренда подключатся на этапе 9.6.
 
 ## Health
 
@@ -426,7 +443,8 @@ WITHDRAWN`. Активная заявка у бренда одна (частич
 Шаги: `AGREEMENT` (принята действующая версия договора), `VERIFICATION` (`VERIFIED`),
 `BRAND_SPACE` (лого, обложка и история), `DELIVERY` (город и платная доставка или адрес
 самовывоза), `POLICIES` (возврат и сроки изготовления), `PRODUCTS` (три опубликованных
-товара), `PAYOUTS` (этап 9.3), `TWO_FACTOR` (этап 3.5), `GO_LIVE` (заявка отправлена).
+товара), `PAYOUTS` (этап 9.3), `TWO_FACTOR` (2FA владельца включена — этап 3.5), `GO_LIVE`
+(заявка отправлена).
 Обязательные для go-live — `AGREEMENT` и `VERIFICATION`, остальные рекомендательные.
 
 Договор версионируется: активная версия одна (публикация новой возвращает шаг `AGREEMENT`),
@@ -652,7 +670,9 @@ slug опции строкой, `MULTISELECT` — массив slug'ов, `NUMBE
 ## Админка (роли команды)
 
 Все маршруты требуют входа и staff-роли: покупатель или продавец без staff-роли получает
-`403 ROLE_REQUIRED`. Решения модератора пишут событие в историю.
+`403 ROLE_REQUIRED`. Решения модератора пишут событие в историю. Роль из `MFA_ENFORCED_ROLES`
+(по умолчанию staff) без включённой 2FA получает `403 MFA_REQUIRED` на любом `/api/admin/*`
+(этап 3.5) — 2FA включается в `/2fa`, а не в админке.
 
 ### Команда
 
@@ -909,6 +929,8 @@ ATTRIBUTE_DEFINITION_NOT_FOUND` / `ATTRIBUTE_OPTION_NOT_FOUND`.
 `INVITATION_INVALID`, `INVITATION_EXPIRED`, `INVITATION_ALREADY_USED`, `INVITATION_NOT_FOUND`,
 `INVITATION_EMAIL_MISMATCH`, `CANNOT_REMOVE_OWNER`, `TEAM_LIMIT_REACHED`, `TEAM_MEMBER_EXISTS`,
 `TEAM_MEMBER_NOT_FOUND`,
+`MFA_REQUIRED`, `MFA_CODE_INVALID`, `MFA_CHALLENGE_INVALID`, `MFA_ALREADY_ENABLED`,
+`MFA_NOT_STARTED`, `MFA_NOT_ENABLED`, `MFA_DISABLE_FORBIDDEN`,
 `COLLECTION_NOT_FOUND`, `COLLECTION_SLUG_TAKEN`, `COLLECTION_ITEMS_LIMIT`,
 `COLLECTION_PRODUCT_UNAVAILABLE`,
 `USER_COLLECTION_NOT_FOUND`, `USER_COLLECTION_LIMIT`, `USER_COLLECTION_ITEMS_LIMIT`,
@@ -969,6 +991,13 @@ ATTRIBUTE_DEFINITION_NOT_FOUND` / `ATTRIBUTE_OPTION_NOT_FOUND`.
   приглашение уже принято, отклонено или отозвано (`details.status`); `404
   INVITATION_NOT_FOUND` — чужое или несуществующее приглашение; `403
   INVITATION_EMAIL_MISMATCH` — приглашение выдано на другой email;
+- `403 MFA_REQUIRED` (этап 3.5) — роль аккаунта в `MFA_ENFORCED_ROLES`, а 2FA не включена
+  (`details.roles` — какие роли требуют проверку); `401 MFA_CODE_INVALID` — неверный код
+  приложения или резервный код (в том числе уже использованный); `401 MFA_CHALLENGE_INVALID` —
+  токен подтверждения истёк, подменён или не тот; `409 MFA_ALREADY_ENABLED` — `setup`/`verify`
+  при включённой 2FA; `409 MFA_NOT_STARTED` — `verify` до `setup`; `409 MFA_NOT_ENABLED` —
+  `disable` без включённой 2FA; `409 MFA_DISABLE_FORBIDDEN` — отключение проверки, обязательной
+  для роли;
 - `409 EMAIL_TAKEN` — занятый email при регистрации; `401 INVALID_CREDENTIALS` — неверная
   пара email/пароль; `403 OWN_SHOP_CHECKOUT` — попытка купить у своей мастерской;
   `422 TOO_MANY_IMAGES` — больше 10 фото; `404 PAYMENT_NOT_FOUND` — платёж не найден;

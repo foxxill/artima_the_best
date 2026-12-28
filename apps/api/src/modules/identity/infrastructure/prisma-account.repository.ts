@@ -12,6 +12,7 @@ import {
 import type {
   Account,
   AccountCursor,
+  AccountMfaState,
   AccountStatus,
   AdminAccount,
   AdminAccountListQuery,
@@ -19,6 +20,7 @@ import type {
   Role,
   StaffRole,
 } from '../domain/account.entity.js';
+import type { MfaEventType } from '../domain/mfa-policy.js';
 import { STAFF_ROLES } from '../domain/account.entity.js';
 
 interface AccountRow {
@@ -27,6 +29,8 @@ interface AccountRow {
   passwordHash: string | null;
   status: string;
   lastLoginAt: Date | null;
+  totpEnabledAt: Date | null;
+  mfaRequiredAt: Date | null;
   createdAt: Date;
   roles: { role: string }[];
 }
@@ -87,6 +91,8 @@ export class PrismaAccountRepository extends AccountRepository {
         status: row.status as AccountStatus,
         roles: [input.role],
         lastLoginAt: row.lastLoginAt,
+        mfaEnabled: row.totpEnabledAt !== null,
+        mfaRequiredAt: row.mfaRequiredAt,
       };
     } catch (error) {
       // Регистрация не идемпотентна: занятый email — доменная ошибка, а не повторный вход.
@@ -200,6 +206,83 @@ export class PrismaAccountRepository extends AccountRepository {
     }
     return this.findForAdmin(id);
   }
+
+  async findMfaState(accountId: string): Promise<AccountMfaState | null> {
+    const row = await this.prisma.account.findUnique({
+      where: { id: accountId },
+      select: { totpSecretEnc: true, totpEnabledAt: true },
+    });
+    if (!row) {
+      return null;
+    }
+    const recoveryCodesLeft = await this.prisma.recoveryCode.count({
+      where: { accountId, usedAt: null },
+    });
+    return {
+      enabled: row.totpEnabledAt !== null,
+      secretEnc: row.totpSecretEnc,
+      enabledAt: row.totpEnabledAt,
+      recoveryCodesLeft,
+    };
+  }
+
+  async savePendingTotpSecret(accountId: string, secretEnc: string): Promise<void> {
+    // Повторный `setup` до подтверждения переписывает секрет, но не трогает флаг включения.
+    await this.prisma.account.update({
+      where: { id: accountId },
+      data: { totpSecretEnc: secretEnc },
+    });
+  }
+
+  async enableMfa(
+    accountId: string,
+    at: Date,
+    recoveryCodeHashes: readonly string[],
+  ): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      await tx.account.update({
+        where: { id: accountId },
+        data: { totpEnabledAt: at, mfaRequiredAt: null },
+      });
+      await tx.recoveryCode.deleteMany({ where: { accountId } });
+      await tx.recoveryCode.createMany({
+        data: recoveryCodeHashes.map((codeHash) => ({ accountId, codeHash })),
+      });
+      await tx.mfaEvent.create({ data: { accountId, type: 'MFA_ENABLED' } });
+    });
+  }
+
+  async disableMfa(accountId: string, at: Date): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      await tx.account.update({
+        where: { id: accountId },
+        data: { totpSecretEnc: null, totpEnabledAt: null },
+      });
+      await tx.recoveryCode.deleteMany({ where: { accountId } });
+      await tx.mfaEvent.create({ data: { accountId, type: 'MFA_DISABLED', createdAt: at } });
+    });
+  }
+
+  async consumeRecoveryCode(accountId: string, codeHash: string, at: Date): Promise<boolean> {
+    // Условие `usedAt: null` — атомарная защита от повторного использования кода.
+    const result = await this.prisma.recoveryCode.updateMany({
+      where: { accountId, codeHash, usedAt: null },
+      data: { usedAt: at },
+    });
+    return result.count > 0;
+  }
+
+  async recordMfaEvent(accountId: string, type: MfaEventType): Promise<void> {
+    await this.prisma.mfaEvent.create({ data: { accountId, type } });
+  }
+
+  async markMfaRequired(accountId: string, at: Date): Promise<void> {
+    // Требование фиксируется один раз и снимается при включении 2FA (`enableMfa`).
+    await this.prisma.account.updateMany({
+      where: { id: accountId, mfaRequiredAt: null, totpEnabledAt: null },
+      data: { mfaRequiredAt: at },
+    });
+  }
 }
 
 function toAccount(row: AccountRow): Account {
@@ -209,6 +292,8 @@ function toAccount(row: AccountRow): Account {
     status: row.status as AccountStatus,
     roles: row.roles.map((item) => item.role as Role),
     lastLoginAt: row.lastLoginAt,
+    mfaEnabled: row.totpEnabledAt !== null,
+    mfaRequiredAt: row.mfaRequiredAt,
   };
 }
 

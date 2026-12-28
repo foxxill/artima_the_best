@@ -44,7 +44,7 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 
 | Модуль | Схема БД | Ответственность | Публичный контракт (`index.ts`) |
 |---|---|---|---|
-| `identity` | `identity` | аккаунты, argon2id-пароли, JWT (`jose`), сессии и refresh-ротация, register/login/refresh/logout/me, выпуск cookie, админ-аккаунты (список, карточка, блокировка/разблокировка) | `AuthService`, `AdminAccountService`, `setAuthCookie`/`setAuthCookies`/`clearAuthCookies`, типы `Account`, `AdminAccount`, `AccountStatus`, `AuthUser` |
+| `identity` | `identity` | аккаунты, argon2id-пароли, JWT (`jose`), сессии и refresh-ротация, register/login/refresh/logout/me, выпуск cookie, админ-аккаунты (список, карточка, блокировка/разблокировка), двухфакторная проверка TOTP и резервные коды (этап 3.5) | `AuthService`, `AdminAccountService`, `MfaService`, `setAuthCookie`/`setAuthCookies`/`clearAuthCookies`, типы `Account`, `AdminAccount`, `AccountStatus`, `AuthUser`, `MfaStatusView` |
 | `users` | `users` | профиль покупателя (имя, телефон, аватар) и адресная книга | `UsersService`, `AddressService`, `Profile`, `Address` |
 | `shops` | `shops` | мастерская: создание, настройки, витринные мастерские, роли `SELLER`; заявка бренда v2 (мастер, машина стадий, переписка, публичный статус по токену), очередь заявок с чек-листом и Brand 360 (этап 3.2), решения куратора, онбординг-чек-лист и внутренние заметки staff; онбординг до первой продажи (этап 3.3): договор продавца, KYC/KYB через порт `VerificationProvider`, go-live review; команда бренда и права (этап 3.4): участники, приглашения, матрица «роль × действие» | `ShopsService`, `BrandApplicationService`, `ShopModerationService`, `ApplicationReviewService`, `Brand360Service`, `OnboardingService`, `ShopAccessService`, `TeamService`, `Shop` |
 | `catalog` | `catalog` | категории (дерево и CRUD из админки, витринные поля), словарь характеристик (`AttributeDefinition`/`AttributeOption`/`ProductAttribute`, этапы 1.1–1.2: публичная таксономия, админ-CRUD, валидация значений товара), фильтры листинга `attr[...]` (1.3), товары, варианты, остатки и резервы, жизненный цикл товара | `CatalogService` (карточка, листинг, `refreshSearch`), `AdminCategoryService`, `TaxonomyService`, `AdminTaxonomyService`, DTO, типы |
@@ -113,12 +113,24 @@ Brand 360 (этап 3.2) читает чужие схемы так же — че
   с повтором до 3 раз. Явно переданный `slug` валидируется и при занятости даёт `409`
   (`SLUG_TAKEN`, `PRODUCT_SLUG_TAKEN`, `COLLECTION_SLUG_TAKEN`). После создания `slug` не
   меняется; в интерфейсе поля «Адрес» нет — его не спрашивают ни у бренда, ни у админа.
-- **Аутентификация** — argon2id, access-JWT HS256 в `httpOnly` cookie (15 минут, `JWT_ACCESS_TTL`),
+- **Аутентификация** — argon2id, access-JWT HS256 в `httpOnly` cookie (15 минут `JWT_ACCESS_TTL`),
   роли в токене; создание мастерской перевыпускает access-cookie с ролью `SELLER`. Сессии
   серверные: `identity.Session` хранит sha256-хеш refresh-токена, `POST /api/auth/refresh` ротирует
   пару и отзывает семейство при повторе старого токена; `logout` отзывает сессию.
   CSRF — double-submit (`csrf_token` cookie + `x-csrf-token`), rate limit — fixed-window в памяти
   процесса (`RATE_LIMIT_*`). Оба гарда глобальные (`shared/kernel/web`), подключаются в `setupApp`.
+- **2FA** (этап 3.5, `ACCF-04`, `AUTH-06`) — TOTP RFC 6238 в домене `identity`
+  (`domain/totp.ts`, `node:crypto`, заглушка `ST-15`): секрет шифруется AES-256-GCM
+  (`MfaSecretCipher` → `AesGcmMfaSecretCipher`), резервные коды — sha256-хеши с одноразовым
+  списанием. При включённой проверке `login` не выдаёт сессию, а возвращает короткий
+  challenge-JWT (`MfaChallengeTokens` → `JoseMfaChallengeTokens`, `purpose = mfa_challenge`);
+  `TokenIssuer.verify` такие токены отклоняет, поэтому access-cookie из challenge не собрать.
+  Требование по ролям (`MFA_ENFORCED_ROLES`, `D-16`) проверяет kernel-гард `MfaGuard` с
+  декоратором `@RequireMfa()`: роль берётся из principal и из `request.shopAccess`; без
+  включённой 2FA критичный маршрут отвечает `403 MFA_REQUIRED`. Сейчас помечены все
+  `/api/admin/*`; `request.shopAccess` в гарде — зацепка для `/api/studio/payouts` (этап 9.6).
+  `IdentityAccessTokenVerifier` кладёт в principal `mfaEnabled` из БД, так что включение и
+  отключение проверки действуют сразу, без перевыпуска токена.
 - **Checkout** — требует `Idempotency-Key`; один заказ на мастерскую, снимки цен и контактов,
   резерв остатков в той же транзакции, номер `HM-YYYY-NNNNNN`; статусы
   `PENDING_PAYMENT → PAID → SHIPPED → COMPLETED`, отмена из `PENDING_PAYMENT` и `PAID`.

@@ -4,14 +4,21 @@ import { UsersModule } from '../users/index.js';
 import { AdminAccountService } from './application/admin-account.service.js';
 import { AuthService } from './application/auth.service.js';
 import { LoginUseCase } from './application/login.use-case.js';
+import { MfaChallengeUseCase } from './application/mfa-challenge.use-case.js';
+import { MfaCodeVerifier } from './application/mfa-code-verifier.js';
+import { MfaService } from './application/mfa.service.js';
 import { RegisterUseCase } from './application/register.use-case.js';
 import { SessionService } from './application/session.service.js';
 import { AccountRepository } from './domain/account.repository.js';
+import { MfaChallengeTokens } from './domain/ports/mfa-challenge-tokens.js';
+import { MfaSecretCipher } from './domain/ports/mfa-secret-cipher.js';
 import { PasswordHasher } from './domain/ports/password-hasher.js';
 import { TokenIssuer } from './domain/ports/token-issuer.js';
 import { SessionRepository } from './domain/session.repository.js';
+import { AesGcmMfaSecretCipher } from './infrastructure/aes-gcm-mfa-secret-cipher.js';
 import { Argon2PasswordHasher } from './infrastructure/argon2-password-hasher.js';
 import { IdentityAccessTokenVerifier } from './infrastructure/identity-access-token-verifier.js';
+import { JoseMfaChallengeTokens } from './infrastructure/jose-mfa-challenge-tokens.js';
 import { JoseTokenIssuer } from './infrastructure/jose-token-issuer.js';
 import { PrismaAccountRepository } from './infrastructure/prisma-account.repository.js';
 import { PrismaSessionRepository } from './infrastructure/prisma-session.repository.js';
@@ -32,6 +39,9 @@ import { AuthController } from './presentation/auth.controller.js';
     AdminAccountService,
     SessionService,
     LoginUseCase,
+    MfaService,
+    MfaChallengeUseCase,
+    MfaCodeVerifier,
     RegisterUseCase,
     PrismaAccountRepository,
     PrismaSessionRepository,
@@ -42,7 +52,11 @@ import { AuthController } from './presentation/auth.controller.js';
     JoseTokenIssuer,
     { provide: TokenIssuer, useExisting: JoseTokenIssuer },
     { provide: AccessTokenVerifier, useClass: IdentityAccessTokenVerifier },
+    AesGcmMfaSecretCipher,
+    { provide: MfaSecretCipher, useExisting: AesGcmMfaSecretCipher },
+    JoseMfaChallengeTokens,
+    { provide: MfaChallengeTokens, useExisting: JoseMfaChallengeTokens },
   ],
-  exports: [AuthService, SessionService, AccessTokenVerifier],
+  exports: [AuthService, SessionService, AccessTokenVerifier, MfaService],
 })
 export class IdentityModule {}

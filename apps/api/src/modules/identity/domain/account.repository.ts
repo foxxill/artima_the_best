@@ -2,12 +2,14 @@ import type { DbTransaction } from '../../../shared/kernel/persistence/transacti
 import type {
   Account,
   AccountCursor,
+  AccountMfaState,
   AdminAccount,
   AdminAccountListQuery,
   AdminAccountStatus,
   Role,
   StaffRole,
 } from './account.entity.js';
+import type { MfaEventType } from './mfa-policy.js';
 
 export interface CreateAccountInput {
   readonly email: string;
@@ -65,4 +67,32 @@ export abstract class AccountRepository {
    * аккаунта нет или он удалён.
    */
   abstract setStatus(id: string, status: AdminAccountStatus): Promise<AdminAccount | null>;
+
+  /** Состояние 2FA аккаунта (этап 3.5): `null`, если аккаунта нет. */
+  abstract findMfaState(accountId: string): Promise<AccountMfaState | null>;
+
+  /** Шаг настройки: секрет сохранён, но 2FA ещё не включена (`totpEnabledAt` пуст). */
+  abstract savePendingTotpSecret(accountId: string, secretEnc: string): Promise<void>;
+
+  /**
+   * Подтверждение кода: включает 2FA, переписывает резервные коды и пишет событие
+   * `MFA_ENABLED` одной транзакцией.
+   */
+  abstract enableMfa(
+    accountId: string,
+    at: Date,
+    recoveryCodeHashes: readonly string[],
+  ): Promise<void>;
+
+  /** Отключение 2FA: стирает секрет и коды, пишет событие `MFA_DISABLED`. */
+  abstract disableMfa(accountId: string, at: Date): Promise<void>;
+
+  /** Одноразовость резервного кода: `true`, только если код ещё не использован. */
+  abstract consumeRecoveryCode(accountId: string, codeHash: string, at: Date): Promise<boolean>;
+
+  /** Журнал 2FA: включение, отключение и неудачные попытки. */
+  abstract recordMfaEvent(accountId: string, type: MfaEventType): Promise<void>;
+
+  /** Отметка требования 2FA по роли: повторно не переписывается. */
+  abstract markMfaRequired(accountId: string, at: Date): Promise<void>;
 }

@@ -31,7 +31,12 @@ export class JoseTokenIssuer extends TokenIssuer {
   async verify(token: string): Promise<AuthUser | null> {
     try {
       const { payload } = await jwtVerify(token, this.secret, { algorithms: [ALGORITHM] });
-      const { sub, email, roles } = payload;
+      const { sub, email, roles, purpose } = payload;
+
+      // Токен подтверждения 2FA (`mfa_challenge`) не является access-токеном (этап 3.5).
+      if (purpose !== undefined) {
+        return null;
+      }
 
       if (typeof sub !== 'string' || typeof email !== 'string' || !Array.isArray(roles)) {
         return null;

@@ -9,9 +9,17 @@ import type { HttpRequestLike, HttpResponseLike } from '../../../shared/kernel/w
 import { ZodValidationPipe } from '../../../shared/kernel/web/zod-validation.pipe.js';
 import { AuthService } from '../application/auth.service.js';
 import { LoginUseCase } from '../application/login.use-case.js';
+import { MfaChallengeUseCase } from '../application/mfa-challenge.use-case.js';
+import { MfaService } from '../application/mfa.service.js';
 import { RegisterUseCase } from '../application/register.use-case.js';
 import { SessionService } from '../application/session.service.js';
 import { loginSchema, type LoginBody } from '../application/dto/login.dto.js';
+import {
+  mfaChallengeSchema,
+  mfaCodeSchema,
+  type MfaChallengeBody,
+  type MfaCodeBody,
+} from '../application/dto/mfa.dto.js';
 import { registerSchema, type RegisterBody } from '../application/dto/register.dto.js';
 import type { AccountStatus, Role } from '../domain/account.entity.js';
 import type { SessionMeta } from '../domain/session.entity.js';
@@ -46,8 +54,37 @@ export interface AuthResponse {
   readonly profile: ProfileResponse;
 }
 
+/**
+ * Вход с включённой 2FA (этап 3.5, `AUTH-06`): пароль верный, сессия ещё не выдана —
+ * клиент обязан прислать `challengeToken` и код из приложения в `POST /auth/2fa/challenge`.
+ */
+export interface MfaChallengeResponse {
+  readonly mfaRequired: true;
+  readonly challengeToken: string;
+}
+
+export type LoginResponse = AuthResponse | MfaChallengeResponse;
+
+export interface MfaStatusResponse {
+  readonly enabled: boolean;
+  /** Роль аккаунта в `MFA_ENFORCED_ROLES`: 2FA обязательна (`D-16`). */
+  readonly required: boolean;
+  readonly recoveryCodesLeft: number;
+  readonly requiredAt: Date | null;
+}
+
 export interface MeResponse extends AuthUserResponse {
   readonly status: AccountStatus;
+  readonly mfa: MfaStatusResponse;
+}
+
+export interface MfaSetupResponse {
+  readonly secret: string;
+  readonly otpauthUri: string;
+}
+
+export interface MfaVerifyResponse {
+  readonly recoveryCodes: readonly string[];
 }
 
 @Controller('auth')
@@ -57,6 +94,8 @@ export class AuthController {
     private readonly registerUseCase: RegisterUseCase,
     private readonly auth: AuthService,
     private readonly sessions: SessionService,
+    private readonly mfa: MfaService,
+    private readonly mfaChallenge: MfaChallengeUseCase,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -82,14 +121,71 @@ export class AuthController {
     @Body(new ZodValidationPipe(loginSchema)) body: LoginBody,
     @Req() request: SessionRequest,
     @Res({ passthrough: true }) response: HttpResponseLike,
-  ): Promise<AuthResponse> {
+  ): Promise<LoginResponse> {
     const result = await this.loginUseCase.execute(body);
     if (!result.ok) {
       throw result.error;
     }
 
-    await this.startSession(request, response, result.value.user.userId, result.value.token);
-    return { user: result.value.user, profile: result.value.profile };
+    // Включённая 2FA: ни cookie, ни серверной сессии — только одноразовый токен.
+    if (result.value.mfaRequired) {
+      return { mfaRequired: true, challengeToken: result.value.challengeToken };
+    }
+
+    const { token, user, profile } = result.value;
+    await this.startSession(request, response, user.userId, token);
+    return { user, profile };
+  }
+
+  /**
+   * Второй фактор входа (этап 3.5, `AUTH-06`): обмен одноразового токена и кода
+   * из приложения (или резервного кода) на сессию. Пароль здесь уже не нужен.
+   */
+  @Post('2fa/challenge')
+  @HttpCode(200)
+  async challengeMfa(
+    @Body(new ZodValidationPipe(mfaChallengeSchema)) body: MfaChallengeBody,
+    @Req() request: SessionRequest,
+    @Res({ passthrough: true }) response: HttpResponseLike,
+  ): Promise<AuthResponse> {
+    const result = await this.mfaChallenge.execute(body);
+    if (!result.ok) {
+      throw result.error;
+    }
+
+    const { token, user, profile } = result.value;
+    await this.startSession(request, response, user.userId, token);
+    return { user, profile };
+  }
+
+  /** Начало подключения приложения-аутентификатора: секрет и `otpauth://`-ссылка. */
+  @Post('2fa/setup')
+  @HttpCode(200)
+  @UseGuards(AuthGuard)
+  setupMfa(@CurrentPrincipal() principal: AuthenticatedPrincipal): Promise<MfaSetupResponse> {
+    return this.mfa.setup(principal.userId, principal.email);
+  }
+
+  /** Подтверждение кода: включает 2FA и один раз показывает резервные коды. */
+  @Post('2fa/verify')
+  @HttpCode(200)
+  @UseGuards(AuthGuard)
+  verifyMfa(
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Body(new ZodValidationPipe(mfaCodeSchema)) body: MfaCodeBody,
+  ): Promise<MfaVerifyResponse> {
+    return this.mfa.verify(principal.userId, body.code);
+  }
+
+  /** Отключение 2FA по действующему коду; для обязательных ролей — `409`. */
+  @Post('2fa/disable')
+  @HttpCode(204)
+  @UseGuards(AuthGuard)
+  async disableMfa(
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Body(new ZodValidationPipe(mfaCodeSchema)) body: MfaCodeBody,
+  ): Promise<void> {
+    await this.mfa.disable(principal.userId, principal.roles, body.code);
   }
 
   /**
@@ -141,6 +237,7 @@ export class AuthController {
       email: account.email,
       roles: account.roles,
       status: account.status,
+      mfa: await this.mfa.status(account),
     };
   }
 

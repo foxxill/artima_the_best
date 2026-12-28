@@ -2,6 +2,7 @@ import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '../../../shared/kernel/web/auth/auth.guard.js';
 import { Roles } from '../../../shared/kernel/web/auth/roles.decorator.js';
 import { RolesGuard } from '../../../shared/kernel/web/auth/roles.guard.js';
+import { MfaGuard, RequireMfa } from '../../../shared/kernel/web/auth/mfa.guard.js';
 import { ZodValidationPipe } from '../../../shared/kernel/web/zod-validation.pipe.js';
 import {
   AdminOrderService,
@@ -18,8 +19,9 @@ import type { OrderDetails } from '../domain/order.entity.js';
  * Мутаций статусов и денег здесь нет; контакты покупателя — PII, логируем только id.
  */
 @Controller('admin/orders')
-@UseGuards(AuthGuard, RolesGuard)
+@UseGuards(AuthGuard, RolesGuard, MfaGuard)
 @Roles('ADMIN')
+@RequireMfa()
 export class AdminOrdersController {
   constructor(private readonly orders: AdminOrderService) {}
 

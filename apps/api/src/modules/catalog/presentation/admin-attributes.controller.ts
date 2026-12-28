@@ -13,6 +13,7 @@ import {
 import { AuthGuard } from '../../../shared/kernel/web/auth/auth.guard.js';
 import { Roles } from '../../../shared/kernel/web/auth/roles.decorator.js';
 import { RolesGuard } from '../../../shared/kernel/web/auth/roles.guard.js';
+import { MfaGuard, RequireMfa } from '../../../shared/kernel/web/auth/mfa.guard.js';
 import { ZodValidationPipe } from '../../../shared/kernel/web/zod-validation.pipe.js';
 import {
   AdminTaxonomyService,
@@ -35,8 +36,9 @@ import {
  * справочник значений без деплоя. Используемое определение/опцию удалить нельзя.
  */
 @Controller('admin/attributes')
-@UseGuards(AuthGuard, RolesGuard)
+@UseGuards(AuthGuard, RolesGuard, MfaGuard)
 @Roles('ADMIN')
+@RequireMfa()
 export class AdminAttributesController {
   constructor(private readonly attributes: AdminTaxonomyService) {}
 

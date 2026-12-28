@@ -12,6 +12,7 @@ import {
 import { AuthGuard } from '../../../shared/kernel/web/auth/auth.guard.js';
 import { Roles } from '../../../shared/kernel/web/auth/roles.decorator.js';
 import { RolesGuard } from '../../../shared/kernel/web/auth/roles.guard.js';
+import { MfaGuard, RequireMfa } from '../../../shared/kernel/web/auth/mfa.guard.js';
 import { ZodValidationPipe } from '../../../shared/kernel/web/zod-validation.pipe.js';
 import {
   AdminCategoryService,
@@ -30,8 +31,9 @@ import {
  * создание, переименование/перенос/порядок и удаление пустых. Только `ADMIN`.
  */
 @Controller('admin/categories')
-@UseGuards(AuthGuard, RolesGuard)
+@UseGuards(AuthGuard, RolesGuard, MfaGuard)
 @Roles('ADMIN')
+@RequireMfa()
 export class AdminCategoriesController {
   constructor(private readonly categories: AdminCategoryService) {}
 

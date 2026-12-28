@@ -6,6 +6,15 @@ enum AccountStatus {
   @@schema("identity")
 }
 
+/// События двухфакторной проверки аккаунта (этап 3.5, `ACCF-04`).
+enum MfaEventType {
+  MFA_ENABLED
+  MFA_DISABLED
+  MFA_FAILED
+
+  @@schema("identity")
+}
+
 enum Role {
   BUYER
   SELLER
@@ -23,14 +32,51 @@ model Account {
   passwordHash String?
   status       AccountStatus @default(ACTIVE)
   lastLoginAt  DateTime?
+  /// TOTP-секрет 2FA в AES-256-GCM (этап 3.5): заполнен и в ожидании подтверждения,
+  /// и у включённой проверки — различает `totpEnabledAt`.
+  totpSecretEnc String?
+  /// Момент подтверждения 2FA кодом: `null` — 2FA не включена.
+  totpEnabledAt DateTime?
+  /// Когда аккаунту вменено требование 2FA по роли (`MFA_ENFORCED_ROLES`, `D-16`).
+  mfaRequiredAt DateTime?
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
 
   roles            AccountRole[]
   sessions         Session[]
   roleChangeEvents RoleChangeEvent[]
+  recoveryCodes    RecoveryCode[]
+  mfaEvents        MfaEvent[]
 
   @@index([status])
+  @@schema("identity")
+}
+
+/// Резервные коды 2FA: в БД только sha256-хеш, одноразовые (`usedAt`).
+model RecoveryCode {
+  id        String    @id @default(uuid(7))
+  accountId String
+  codeHash  String
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, codeHash])
+  @@index([accountId])
+  @@schema("identity")
+}
+
+/// Журнал событий 2FA: включение, отключение и неудачные попытки кода.
+model MfaEvent {
+  id        String       @id @default(uuid(7))
+  accountId String
+  type      MfaEventType
+  createdAt DateTime     @default(now())
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, createdAt])
   @@schema("identity")
 }
 

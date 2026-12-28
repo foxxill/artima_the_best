@@ -4,6 +4,7 @@ import { CurrentPrincipal } from '../../../shared/kernel/web/auth/current-princi
 import type { AuthenticatedPrincipal } from '../../../shared/kernel/web/auth/principal.js';
 import { Roles } from '../../../shared/kernel/web/auth/roles.decorator.js';
 import { RolesGuard } from '../../../shared/kernel/web/auth/roles.guard.js';
+import { MfaGuard, RequireMfa } from '../../../shared/kernel/web/auth/mfa.guard.js';
 import { ZodValidationPipe } from '../../../shared/kernel/web/zod-validation.pipe.js';
 import {
   moderationDecisionSchema,
@@ -23,8 +24,9 @@ import type { ModerationReason } from '../domain/moderation-reason.repository.js
  * и решения модератора с причинами из словаря. Доступна `ADMIN` и `MODERATOR`.
  */
 @Controller('admin/moderation/products')
-@UseGuards(AuthGuard, RolesGuard)
+@UseGuards(AuthGuard, RolesGuard, MfaGuard)
 @Roles('ADMIN', 'MODERATOR')
+@RequireMfa()
 export class AdminModerationController {
   constructor(private readonly moderation: ProductModerationService) {}
 

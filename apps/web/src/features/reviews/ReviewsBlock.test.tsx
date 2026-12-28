@@ -37,6 +37,7 @@ const buyer: MeResponse = {
   email: 'anna@example.com',
   roles: ['BUYER'],
   status: 'ACTIVE',
+  mfa: { enabled: false, required: false, recoveryCodesLeft: 0, requiredAt: null },
 };
 
 const moderator: MeResponse = {
@@ -44,6 +45,7 @@ const moderator: MeResponse = {
   email: 'mod@example.com',
   roles: ['MODERATOR'],
   status: 'ACTIVE',
+  mfa: { enabled: false, required: false, recoveryCodesLeft: 0, requiredAt: null },
 };
 
 const createdAt = '2026-01-01T00:00:00.000Z';

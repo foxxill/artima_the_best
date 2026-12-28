@@ -18,6 +18,8 @@ const account: Account = {
   status: 'ACTIVE',
   roles: ['BUYER'],
   lastLoginAt: null,
+  mfaEnabled: false,
+  mfaRequiredAt: null,
 };
 const profile: Profile = {
   id: 'p1',

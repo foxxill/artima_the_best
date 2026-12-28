@@ -31,6 +31,18 @@ export interface Account {
   readonly status: AccountStatus;
   readonly roles: readonly Role[];
   readonly lastLoginAt: Date | null;
+  /** 2FA подтверждена кодом (`totpEnabledAt` заполнен) — этап 3.5. */
+  readonly mfaEnabled: boolean;
+  /** Момент, когда аккаунту вменено требование 2FA по роли (`D-16`). */
+  readonly mfaRequiredAt: Date | null;
+}
+
+/** Состояние 2FA глазами входа: секрет (шифртекст), флаг включения и остаток кодов. */
+export interface AccountMfaState {
+  readonly enabled: boolean;
+  readonly secretEnc: string | null;
+  readonly enabledAt: Date | null;
+  readonly recoveryCodesLeft: number;
 }
 
 /** Аккаунт в админке: дополнительно дата регистрации для списка и карточки. */

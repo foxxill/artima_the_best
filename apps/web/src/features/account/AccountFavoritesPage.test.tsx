@@ -46,6 +46,7 @@ const user: MeResponse = {
   email: 'anna@example.com',
   roles: ['BUYER'],
   status: 'ACTIVE',
+  mfa: { enabled: false, required: false, recoveryCodesLeft: 0, requiredAt: null },
 };
 
 const item: ProductListItem = {

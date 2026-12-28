@@ -1,9 +1,11 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
+import { APP_CONFIG, type AppConfig } from '../../../shared/kernel/config/index.js';
 import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
 import type { Result } from '../../../shared/kernel/result.js';
 import { AccountRepository } from '../domain/account.repository.js';
 import type { Account, Role, StaffRole } from '../domain/account.entity.js';
 import type { AuthUser } from '../domain/auth-user.js';
+import { isMfaEnforced } from '../domain/mfa-policy.js';
 import { TokenIssuer } from '../domain/ports/token-issuer.js';
 import type { AuthResult } from './auth-result.js';
 import { RegisterUseCase } from './register.use-case.js';
@@ -15,6 +17,7 @@ export class AuthService {
     private readonly accounts: AccountRepository,
     private readonly tokens: TokenIssuer,
     private readonly registration: RegisterUseCase,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
   getAccount(accountId: string): Promise<Account | null> {
@@ -61,7 +64,14 @@ export class AuthService {
         'Нельзя снять с себя права администратора',
       );
     }
-    return this.accounts.setStaffRoles(account.id, roles, actorId);
+    const updated = await this.accounts.setStaffRoles(account.id, roles, actorId);
+
+    // Роль из `MFA_ENFORCED_ROLES` обязывает включить 2FA (этап 3.5, D-16): отметка
+    // нужна для `GET /auth/me` и экрана безопасности; гард проверяет требование сам.
+    if (isMfaEnforced(updated.roles, this.config.MFA_ENFORCED_ROLES)) {
+      await this.accounts.markMfaRequired(account.id, new Date());
+    }
+    return updated;
   }
 
   /** Актуальные роли для нового токена: после выдачи `SELLER` старый cookie устарел. */

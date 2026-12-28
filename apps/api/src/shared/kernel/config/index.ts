@@ -26,6 +26,18 @@ const slugList = (fallback: string) =>
         .filter((slug) => slug.length > 0),
     );
 
+/** Роли через запятую в верхнем регистре: код роли API или команды бренда (этап 3.5). */
+const roleList = (fallback: string) =>
+  z
+    .string()
+    .default(fallback)
+    .transform((value) =>
+      value
+        .split(',')
+        .map((role) => role.trim().toUpperCase())
+        .filter((role) => role.length > 0),
+    );
+
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(3000),
@@ -52,6 +64,15 @@ const schema = z.object({
   RATE_LIMIT_REGISTER_PER_HOUR: z.coerce.number().int().positive().max(10_000).default(20),
   RATE_LIMIT_MEDIA_PER_MINUTE: z.coerce.number().int().positive().max(10_000).default(30),
   RATE_LIMIT_SEARCH_PER_MINUTE: z.coerce.number().int().positive().max(10_000).default(120),
+
+  /**
+   * Роли, которым 2FA обязательна (этап 3.5, `ACCF-04`, гипотеза до решения `D-16`):
+   * staff (`ADMIN`/`MODERATOR`/`EDITOR`) и владелец/финансы бренда. Пустое значение
+   * выключает требование целиком.
+   */
+  MFA_ENFORCED_ROLES: roleList('ADMIN,MODERATOR,EDITOR,SHOP_OWNER,SHOP_FINANCE'),
+  /** Ключ AES-256-GCM для TOTP-секретов; без него ключ выводится из `JWT_ACCESS_SECRET`. */
+  MFA_SECRET_KEY: z.string().min(32).optional(),
 
   COOKIE_DOMAIN: z.string().min(1).optional(),
   COOKIE_SECURE: z.enum(['true', 'false']).optional(),

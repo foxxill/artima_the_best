@@ -15,6 +15,7 @@ import { NotificationsPage } from '../features/account/NotificationsPage';
 import { AccountOrdersPage } from '../features/account/AccountOrdersPage';
 import { AccountProfilePage } from '../features/account/AccountProfilePage';
 import { AccountReviewsPage } from '../features/account/AccountReviewsPage';
+import { AccountSecurityPage } from '../features/account/AccountSecurityPage';
 import { AdminIndex, AdminLayout } from '../features/admin/AdminLayout';
 import { AdminProductsPage } from '../features/admin/AdminProductsPage';
 import { ModerationProductPage } from '../features/admin/ModerationProductPage';
@@ -30,6 +31,7 @@ import { ReviewsPage } from '../features/admin/ReviewsPage';
 import { StaffPage } from '../features/admin/StaffPage';
 import { TaxonomyPage } from '../features/admin/TaxonomyPage';
 import { LoginPage } from '../features/auth/LoginPage';
+import { MfaPage } from '../features/auth/MfaPage';
 import { InvitationPage } from '../features/auth/InvitationPage';
 import { RegisterPage } from '../features/auth/RegisterPage';
 import { CartPage } from '../features/cart/CartPage';
@@ -84,6 +86,14 @@ function AppRoutes() {
         <Route path="for-brands/application/:token" element={<PublicApplicationPage />} />
         <Route path="invite/:token" element={<InvitationPage />} />
         <Route path="login" element={<LoginPage />} />
+        <Route
+          path="2fa"
+          element={
+            <RequireAuth>
+              <MfaPage />
+            </RequireAuth>
+          }
+        />
         <Route path="register" element={<RegisterPage />} />
         <Route
           path="cart"
@@ -111,6 +121,7 @@ function AppRoutes() {
         >
           <Route index element={<AccountIndexPage />} />
           <Route path="profile" element={<AccountProfilePage />} />
+          <Route path="security" element={<AccountSecurityPage />} />
           <Route path="notifications" element={<NotificationsPage />} />
           <Route path="addresses" element={<AccountAddressesPage />} />
           <Route path="collections" element={<AccountCollectionsPage />} />

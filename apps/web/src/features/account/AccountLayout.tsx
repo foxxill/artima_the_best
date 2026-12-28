@@ -9,6 +9,7 @@ export interface AccountTab {
 /** Вкладки личного кабинета покупателя (этап 1 «Кабинеты v1»). */
 export const ACCOUNT_TABS: readonly AccountTab[] = [
   { to: '/account/profile', label: 'Профиль' },
+  { to: '/account/security', label: 'Безопасность' },
   { to: '/account/notifications', label: 'Уведомления' },
   { to: '/account/addresses', label: 'Адреса' },
   { to: '/account/collections', label: 'Коллекции' },

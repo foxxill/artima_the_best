@@ -35,7 +35,12 @@ export class IdentityAccessTokenVerifier extends AccessTokenVerifier {
 
     return {
       ok: true,
-      principal: { userId: account.id, email: account.email, roles: account.roles },
+      principal: {
+        userId: account.id,
+        email: account.email,
+        roles: account.roles,
+        mfaEnabled: account.mfaEnabled,
+      },
     };
   }
 }

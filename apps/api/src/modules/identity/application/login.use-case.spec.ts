@@ -3,6 +3,7 @@ import type { Profile, UsersService } from '../../users/index.js';
 import { LoginUseCase } from './login.use-case.js';
 import type { AccountCredentials, AccountRepository } from '../domain/account.repository.js';
 import type { Account } from '../domain/account.entity.js';
+import type { MfaChallengeTokens } from '../domain/ports/mfa-challenge-tokens.js';
 import type { PasswordHasher } from '../domain/ports/password-hasher.js';
 import type { TokenIssuer } from '../domain/ports/token-issuer.js';
 
@@ -13,6 +14,8 @@ const account: Account = {
   status: 'ACTIVE',
   roles: ['BUYER'],
   lastLoginAt: null,
+  mfaEnabled: false,
+  mfaRequiredAt: null,
 };
 const credentials: AccountCredentials = { account, passwordHash: 'stored-hash' };
 const profile: Profile = {
@@ -41,9 +44,13 @@ function setup() {
   } as unknown as PasswordHasher;
   const tokens = { issue: vi.fn(async () => 'token-1'), verify: vi.fn() } as unknown as TokenIssuer;
   const users = { ensureProfile: vi.fn(async () => profile) } as unknown as UsersService;
+  const challenges = {
+    issue: vi.fn(async () => 'challenge-1'),
+    verify: vi.fn(async () => null),
+  } as unknown as MfaChallengeTokens;
 
-  const useCase = new LoginUseCase(accounts, passwords, tokens, users);
-  return { useCase, accounts, passwords, tokens, users };
+  const useCase = new LoginUseCase(accounts, passwords, tokens, users, challenges);
+  return { useCase, accounts, passwords, tokens, users, challenges };
 }
 
 describe('LoginUseCase', () => {
@@ -57,6 +64,7 @@ describe('LoginUseCase', () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.value).toEqual({
+      mfaRequired: false,
       token: 'token-1',
       user: { userId: 'a1', email, roles: ['BUYER'] },
       profile,
@@ -123,5 +131,24 @@ describe('LoginUseCase', () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.error.code).toBe('ACCOUNT_BLOCKED');
+  });
+
+  it('с включённой 2FA не выдаёт токен, а возвращает challenge (этап 3.5)', async () => {
+    const { useCase, accounts, passwords, tokens, users, challenges } = setup();
+    vi.mocked(accounts.findCredentialsByEmail).mockResolvedValue({
+      account: { ...account, mfaEnabled: true },
+      passwordHash: 'stored-hash',
+    });
+    vi.mocked(passwords.verify).mockResolvedValue(true);
+
+    const result = await useCase.execute({ email, password: 'password-123' });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value).toEqual({ mfaRequired: true, challengeToken: 'challenge-1' });
+    expect(challenges.issue).toHaveBeenCalledWith('a1');
+    expect(tokens.issue).not.toHaveBeenCalled();
+    expect(users.ensureProfile).not.toHaveBeenCalled();
+    expect(accounts.touchLastLogin).not.toHaveBeenCalled();
   });
 });

@@ -76,6 +76,16 @@ export class RateLimitGuard implements CanActivate {
         windowMs: MINUTE_MS,
       };
     }
+    // Второй фактор входа (`POST /auth/2fa/challenge`, этап 3.5) перебирают так же, как
+    // пароль: тот же лимит и тот же счётчик, чтобы код нельзя было подобрать частотой.
+    if (method === 'POST' && path.endsWith('/auth/2fa/challenge')) {
+      return {
+        name: 'login',
+        key: `${ip}:mfa`,
+        limit: this.config.RATE_LIMIT_LOGIN_PER_MINUTE,
+        windowMs: MINUTE_MS,
+      };
+    }
     if (method === 'POST' && path.endsWith('/auth/register')) {
       return {
         name: 'register',

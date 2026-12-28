@@ -4,6 +4,7 @@ import { CurrentPrincipal } from '../../../shared/kernel/web/auth/current-princi
 import type { AuthenticatedPrincipal } from '../../../shared/kernel/web/auth/principal.js';
 import { Roles } from '../../../shared/kernel/web/auth/roles.decorator.js';
 import { RolesGuard } from '../../../shared/kernel/web/auth/roles.guard.js';
+import { MfaGuard, RequireMfa } from '../../../shared/kernel/web/auth/mfa.guard.js';
 import { ZodValidationPipe } from '../../../shared/kernel/web/zod-validation.pipe.js';
 import {
   ApplicationReviewService,
@@ -26,8 +27,9 @@ import type { ApplicationReason } from '../domain/application-reason.repository.
  * Доступна `ADMIN` и `MODERATOR`.
  */
 @Controller('admin/applications')
-@UseGuards(AuthGuard, RolesGuard)
+@UseGuards(AuthGuard, RolesGuard, MfaGuard)
 @Roles('ADMIN', 'MODERATOR')
+@RequireMfa()
 export class AdminApplicationsController {
   constructor(private readonly review: ApplicationReviewService) {}
 

@@ -16,6 +16,8 @@ function account(
     status: 'ACTIVE',
     roles: ['BUYER'],
     lastLoginAt: null,
+    mfaEnabled: false,
+    mfaRequiredAt: null,
     createdAt,
     ...partial,
   };

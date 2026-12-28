@@ -127,6 +127,16 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ??
   `TEAM_LIMIT_REACHED`, `CANNOT_REMOVE_OWNER`, смена роли и удаление участника, `SELLER` без
   бренда, `INVITATION_EMAIL_MISMATCH`; web — `features/seller/TeamPage.test.tsx`,
   `features/auth/InvitationPage.test.tsx`;
+- двухфакторная проверка (этап 3.5): unit `identity/domain/totp.spec.ts` — векторы RFC 6238
+  (HMAC-SHA1, 8 и 6 цифр), окно ±30 секунд, `otpauth://`-ссылка; `recovery-code.spec.ts` — формат,
+  нормализация, sha256-хеш; `identity/application/mfa.service.spec.ts` — `setup`/`verify`/`disable`,
+  шифртекст секрета, `MFA_FAILED`, `409 MFA_DISABLE_FORBIDDEN`, одноразовость резервного кода;
+  `shared/kernel/web/auth/mfa.guard.spec.ts` — `@RequireMfa()`, роли principal и `shopAccess`;
+  e2e `auth-mfa.e2e-spec.ts` (флаг требований включён через `overrideProvider(APP_CONFIG)`) —
+  включение 2FA и резервные коды, `login` с challenge без cookie, challenge-токен не годится
+  как access-cookie, одноразовый резервный код, отключение, `403 MFA_REQUIRED` для staff без
+  2FA и проход после включения; web — `features/auth/MfaPage.test.tsx`,
+  `features/auth/LoginPage.test.tsx` (второй шаг входа), `features/account/AccountSecurityPage.test.tsx`;
 - реальные внешние запросы в тестах запрещены.
 
 ## Что обязательно проверять перед демо

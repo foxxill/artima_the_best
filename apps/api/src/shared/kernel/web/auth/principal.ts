@@ -6,6 +6,12 @@ export interface AuthenticatedPrincipal {
   readonly userId: string;
   readonly email: string;
   readonly roles: readonly string[];
+  /**
+   * 2FA аккаунта на момент запроса (этап 3.5): `true` — проверка подтверждена кодом.
+   * Необязательное поле: токены старых выпусков и тестовые заглушки его не несут,
+   * и это читается как «2FA нет» — гард требования 2FA такую попытку отклонит.
+   */
+  readonly mfaEnabled?: boolean;
 }
 
 export type TokenVerificationFailure = 'INVALID_TOKEN' | 'ACCOUNT_BLOCKED';

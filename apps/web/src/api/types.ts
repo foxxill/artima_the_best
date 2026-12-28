@@ -17,8 +17,32 @@ export interface AuthUser {
   readonly roles: readonly Role[];
 }
 
+/** Состояние 2FA аккаунта (этап 3.5, `ACCF-04`): флаг включения, требование роли и остаток кодов. */
+export interface MfaStatus {
+  readonly enabled: boolean;
+  readonly required: boolean;
+  readonly recoveryCodesLeft: number;
+  readonly requiredAt: string | null;
+}
+
 export interface MeResponse extends AuthUser {
   readonly status: AccountStatus;
+  readonly mfa: MfaStatus;
+}
+
+/** Ответ `POST /auth/login` при включённой 2FA: сессии ещё нет, нужен код (`AUTH-06`). */
+export interface MfaChallengeResponse {
+  readonly mfaRequired: true;
+  readonly challengeToken: string;
+}
+
+export interface MfaSetup {
+  readonly secret: string;
+  readonly otpauthUri: string;
+}
+
+export interface MfaVerify {
+  readonly recoveryCodes: readonly string[];
 }
 
 export interface Profile {
