@@ -52,6 +52,10 @@ docker compose ps
 - оплата на стенде — канон: `PAYMENT_PROVIDER=fake`, `PAYMENT_FAKE_MODE=manual`,
   `PAYMENT_FAKE_UI=sbp`; `auto` — только тесты/CI, `dev` — локальная отладка
   (`/dev/pay/:id`); после смены режима перезапустите API. В БД провайдер всегда `fake`;
+- верификация бренда (этап 3.3): `VERIFICATION_PROVIDER=fake` — заглушка `ST-03` до решения
+  `D-09`; `VERIFICATION_FAKE_MODE=auto` подтверждает проверку сразу, `manual` — ждёт решения
+  в кабинете бренда (`POST /api/studio/verification/refresh` с `action`). В БД провайдер всегда
+  `fake`; `NODE_ENV=production` с fake-верификацией не стартует;
 - письма (этап 0.4): `MAIL_TRANSPORT=file` — заглушка `ST-01` до решения `D-09`; письма
   пишутся в `MAIL_OUTBOX_DIR/*.eml` (по умолчанию `.mail/` рядом с API, каталог в git не
   попадает) и открываются почтовым клиентом. `MAIL_FROM` — заголовок `From`. Воркер
@@ -75,7 +79,7 @@ docker compose ps
 |---|---|---|---|---|
 | `PAYMENTS_*` | `PAYMENT_MODE` (`fake`), `PAYMENT_CAPTURE_MODE` (`immediate`/`on_accept`), `PAYMENT_LEGAL_MODEL` (`operator`/`brand`), `PAYMENT_WEBHOOK_SECRET`, `PAYMENT_RETURN_URL` | выбор провайдера, момент списания, юридическая модель | 6.4 | `D-01`, `D-08`, `D-09` |
 | `PAYOUTS_*` | `PAYOUT_HOLD_DAYS_NEW` (14), `PAYOUT_HOLD_DAYS_TRUSTED` (7), `PAYOUT_SCHEDULE` (`weekly`), `PAYOUT_MIN_AMOUNT_MINOR` (100000), `PAYOUT_PROVIDER` (`manual`) | hold, график, минимум, исполнение | 9.3 | `D-11`, `D-09` |
-| `KYC_*` | `KYC_PROVIDER` (`fake`), `KYC_API_KEY`, `KYC_WEBHOOK_SECRET`, `KYC_AUTO_APPROVE` (`false`) | верификация бренда | 3.3 | `D-09` |
+| `KYC_*` | `KYC_API_KEY`, `KYC_WEBHOOK_SECRET`, `KYC_AUTO_APPROVE` (`false`) | ключи и вебхуки реального провайдера верификации | 3.3 → после `D-09` | `D-09` |
 | `MFA_*` | `MFA_ENFORCED_ROLES` (`shop_owner,finance,staff`), `MFA_ISSUER`, `MFA_BACKUP_CODES_COUNT` (10) | 2FA по ролям | 3.5 | `D-16` |
 | `TAX_*` | `TAX_DEFAULT_RATE_BPS` (0), `TAX_RECEIPT_ENABLED` (`false`), `TAX_KKT_PROVIDER` (`none`) | налоги и чеки | 9.5 | `D-01`, `D-05` |
 | `LOGISTICS_*` | `LOGISTICS_PROVIDER` (`manual`), `LOGISTICS_API_KEY`, `LOGISTICS_TRACKING_URL_TEMPLATE` | перевозчики и трекинг | 7.3 | `D-09` |
@@ -88,6 +92,8 @@ docker compose ps
 `MAIL_TRANSPORT=file`, `MAIL_FROM`, `MAIL_OUTBOX_DIR` и четыре `NOTIFICATION_*`. Переменные
 реального провайдера (`MAIL_SMTP_URL`, `MAIL_API_KEY` или API-ключ выбранного сервиса)
 появятся вместе с `D-09` — как новая строка этой таблицы, без изменения домена.
+`VERIFICATION_PROVIDER` и `VERIFICATION_FAKE_MODE` перешли в §3 (этап 3.3): заглушка KYC
+`ST-03` работает без ключей, ключи реального провайдера — строка `KYC_*` выше.
 
 Правила:
 

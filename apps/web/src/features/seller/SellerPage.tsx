@@ -8,6 +8,7 @@ import { useSellerOrders } from '../orders/queries';
 import { useUnseenNotifications } from '../notifications/queries';
 import { ApplicationStatus } from './ApplicationStatus';
 import { BrandApplicationForm } from './BrandApplicationForm';
+import { OnboardingSummary } from './OnboardingSummary';
 import { ProductForm } from './ProductForm';
 import { SellerNav } from './SellerNav';
 import { SellerProducts } from './SellerProducts';
@@ -15,7 +16,7 @@ import { ShopCreateForm } from './ShopCreateForm';
 import { ShopSettingsForm } from './ShopSettingsForm';
 import { canEditApplication } from './applicationPayload';
 import { SHOP_STATUS_LABEL } from './labels';
-import { useMyApplication, useMyShop, useSellerProducts } from './queries';
+import { useMyApplication, useMyShop, useOnboarding, useSellerProducts } from './queries';
 
 const STATUS_HINT: Readonly<Partial<Record<ShopStatus, string>>> = {
   DRAFT: 'Заявка не отправлена: заполните данные бренда, чтобы модератор открыл витрину.',
@@ -33,6 +34,7 @@ export function SellerPage() {
   const products = useSellerProducts(hasShop);
   const orders = useSellerOrders(hasShop);
   const application = useMyApplication(hasShop);
+  const onboarding = useOnboarding(shop.data?.status === 'ACTIVE');
   const unseenNotifications = useUnseenNotifications();
   const [settingsOpen, setSettingsOpen] = useState(false);
 
@@ -128,6 +130,10 @@ export function SellerPage() {
         application={application.data?.application ?? null}
       />
       {application.error ? <ErrorBox error={application.error} /> : null}
+
+      {data.status === 'ACTIVE' ? (
+        <OnboardingSummary onboarding={onboarding.data} error={onboarding.error} />
+      ) : null}
 
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="На витрине" value={products.data ? storefrontCount : '—'} />

@@ -391,8 +391,77 @@ export interface OnboardingChecklist {
   readonly id: string;
   readonly shopId: string;
   readonly steps: readonly OnboardingStep[];
+  readonly goLiveRequestedAt: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
+}
+
+/** Онбординг бренда до первой продажи (этап 3.3, `STU-02/03/33`). */
+export type OnboardingStepCode =
+  | 'AGREEMENT'
+  | 'VERIFICATION'
+  | 'BRAND_SPACE'
+  | 'DELIVERY'
+  | 'POLICIES'
+  | 'PRODUCTS'
+  | 'PAYOUTS'
+  | 'TWO_FACTOR'
+  | 'GO_LIVE';
+
+export interface OnboardingProgress {
+  readonly done: number;
+  readonly total: number;
+  readonly percent: number;
+}
+
+/** Версия договора продавца с отметкой о принятии брендом (`STU-33`). */
+export interface AgreementDocumentView {
+  readonly id: string;
+  readonly version: string;
+  readonly title: string;
+  readonly body: string;
+  readonly isDraft: boolean;
+  readonly isActive: boolean;
+  readonly publishedAt: string;
+  readonly acceptedAt: string | null;
+}
+
+export type VerificationStatus = 'PENDING' | 'VERIFIED' | 'REJECTED';
+
+export type VerificationDocumentStatus = 'REQUIRED' | 'UPLOADED' | 'ACCEPTED' | 'REJECTED';
+
+export interface VerificationDocument {
+  readonly code: string;
+  readonly title: string;
+  readonly status: VerificationDocumentStatus;
+}
+
+/** Статус KYC/KYB бренда (`STU-03`): провайдер — заглушка `ST-03` до решения `D-09`. */
+export interface OnboardingVerification {
+  readonly status: VerificationStatus;
+  readonly provider: string;
+  readonly mode: 'auto' | 'manual';
+  readonly providerReference: string | null;
+  readonly documents: readonly VerificationDocument[];
+  readonly startedAt: string;
+  readonly reviewedAt: string | null;
+}
+
+export interface OnboardingView {
+  readonly shopId: string;
+  readonly status: ShopStatus;
+  readonly steps: readonly OnboardingStep[];
+  readonly progress: OnboardingProgress;
+  readonly blockers: readonly OnboardingStepCode[];
+  readonly canGoLive: boolean;
+  readonly goLiveRequestedAt: string | null;
+  readonly agreement: {
+    readonly currentVersion: string | null;
+    readonly acceptedVersion: string | null;
+    readonly acceptedAt: string | null;
+  };
+  readonly verification: OnboardingVerification | null;
+  readonly documents: readonly AgreementDocumentView[];
 }
 
 export interface BrandProductStats {

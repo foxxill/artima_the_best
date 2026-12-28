@@ -46,7 +46,7 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 |---|---|---|---|
 | `identity` | `identity` | аккаунты, argon2id-пароли, JWT (`jose`), сессии и refresh-ротация, register/login/refresh/logout/me, выпуск cookie, админ-аккаунты (список, карточка, блокировка/разблокировка) | `AuthService`, `AdminAccountService`, `setAuthCookie`/`setAuthCookies`/`clearAuthCookies`, типы `Account`, `AdminAccount`, `AccountStatus`, `AuthUser` |
 | `users` | `users` | профиль покупателя (имя, телефон, аватар) и адресная книга | `UsersService`, `AddressService`, `Profile`, `Address` |
-| `shops` | `shops` | мастерская: создание, настройки, витринные мастерские, роли `SELLER`; заявка бренда v2 (мастер, машина стадий, переписка, публичный статус по токену), очередь заявок с чек-листом и Brand 360 (этап 3.2), решения куратора, онбординг-чек-лист и внутренние заметки staff | `ShopsService`, `BrandApplicationService`, `ShopModerationService`, `ApplicationReviewService`, `Brand360Service`, `Shop` |
+| `shops` | `shops` | мастерская: создание, настройки, витринные мастерские, роли `SELLER`; заявка бренда v2 (мастер, машина стадий, переписка, публичный статус по токену), очередь заявок с чек-листом и Brand 360 (этап 3.2), решения куратора, онбординг-чек-лист и внутренние заметки staff; онбординг до первой продажи (этап 3.3): договор продавца, KYC/KYB через порт `VerificationProvider`, go-live review | `ShopsService`, `BrandApplicationService`, `ShopModerationService`, `ApplicationReviewService`, `Brand360Service`, `OnboardingService`, `Shop` |
 | `catalog` | `catalog` | категории (дерево и CRUD из админки, витринные поля), словарь характеристик (`AttributeDefinition`/`AttributeOption`/`ProductAttribute`, этапы 1.1–1.2: публичная таксономия, админ-CRUD, валидация значений товара), фильтры листинга `attr[...]` (1.3), товары, варианты, остатки и резервы, жизненный цикл товара | `CatalogService` (карточка, листинг, `refreshSearch`), `AdminCategoryService`, `TaxonomyService`, `AdminTaxonomyService`, DTO, типы |
 | `media` | `media` | presigned-загрузка, `sharp` → webp, производные `full/card/thumb`, `MediaUsage`, очистка сирот | `MediaService` (в т.ч. `syncProductMedia`) |
 | `cart` | `cart` | корзина в БД, снимки для рендера, пересчёт доступности | `CartService`, типы `CartView`/`CheckoutCart` |
@@ -120,6 +120,15 @@ Brand 360 (этап 3.2) читает чужие схемы так же — че
 - **Оплата** — `PAYMENT_PROVIDER=fake`: `PAYMENT_FAKE_MODE=auto|manual`, UI-режим
   `PAYMENT_FAKE_UI=dev|sbp` (`/dev/pay/:id`, `/pay/sbp/:id`); в БД провайдер всегда `fake`.
   `NODE_ENV=production` с fake-оплатой не стартует (`loadConfig`).
+- **Онбординг бренда** (этап 3.3) — чек-лист из девяти шагов (`STU-02`) считается из фактов
+  бренда (`onboarding-progress.ts`) и сохраняется в `shops.OnboardingChecklist`; договор
+  продавца версионируется (`AgreementDocument` + `SellerAgreement`), новая активная версия
+  снова открывает шаг `AGREEMENT`. KYC/KYB идёт через порт `VerificationProvider`
+  (`shops/domain/ports`): заглушка `FakeVerificationProvider` (`ST-03`,
+  `VERIFICATION_FAKE_MODE=auto|manual`, в БД провайдер всегда `fake`) в `auto` подтверждает
+  сразу, в `manual` ждёт `action` в `POST /api/studio/verification/refresh`. Go-live
+  (`POST /api/studio/go-live`) требует договора и `VERIFIED`, иначе `409 ONBOARDING_INCOMPLETE`;
+  `NODE_ENV=production` с fake-верификацией не стартует (`loadConfig`).
 - **Медиа** — `POST /api/media/uploads` → `PUT` в S3 → `POST /api/media/:id/complete`
   (`HEAD`-проверка, `sharp` → webp `full ≤ 2000` / `card 800` / `thumb 320`, исходник удаляется);
   привязки — `media.MediaUsage`; `DELETE /api/media/:id` → `409 MEDIA_IN_USE`, если файл в галерее.
@@ -223,7 +232,8 @@ Brand 360 (этап 3.2) читает чужие схемы так же — че
 Схема zod проверяет значения на старте и падает с понятной ошибкой. Полный список переменных —
 `apps/api/.env.example` (смысл и дефолты — в комментариях там же). Транзакционные письма
 настраиваются группами `MAIL_*` (`MAIL_TRANSPORT=file`, `MAIL_FROM`, `MAIL_OUTBOX_DIR`) и
-`NOTIFICATION_*` (воркер, пачка, лимит попыток, база задержки).
+`NOTIFICATION_*` (воркер, пачка, лимит попыток, база задержки). Верификация бренда —
+`VERIFICATION_PROVIDER=fake` и `VERIFICATION_FAKE_MODE=auto|manual` (этап 3.3).
 
 ## 8. Фронтенд
 

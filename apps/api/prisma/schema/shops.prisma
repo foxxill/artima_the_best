@@ -34,6 +34,15 @@ enum ApplicationMessageAuthor {
   @@schema("shops")
 }
 
+/// Статус проверки KYC/KYB бренда (этап 3.3, `STF-04`).
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+
+  @@schema("shops")
+}
+
 model Shop {
   id                 String     @id @default(uuid(7))
   ownerUserId        String     @unique
@@ -70,6 +79,8 @@ model Shop {
   moderationEvents ShopModerationEvent[]
   notes            BrandNote[]
   onboarding       OnboardingChecklist?
+  agreements       SellerAgreement[]
+  verification     VerificationCase?
 
   @@index([status, isHidden])
   @@schema("shops")
@@ -180,11 +191,70 @@ model BrandNote {
 /// Онбординг-чек-лист бренда (этап 3.2, STU-02): создаётся при одобрении заявки,
 /// шаги и прогресс ведёт этап 3.3.
 model OnboardingChecklist {
-  id        String   @id @default(uuid(7))
-  shopId    String   @unique
-  steps     Json
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id                String    @id @default(uuid(7))
+  shopId            String    @unique
+  steps             Json
+  /// Отправка на go-live review (этап 3.3, `STF-06`): шаг `GO_LIVE` закрыт.
+  goLiveRequestedAt DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@schema("shops")
+}
+
+/// Версия договора продавца (этап 3.3, `STF-05`, `STU-33`): текст и дата публикации.
+/// Активная версия одна — её принимает бренд; новая версия снова открывает шаг `AGREEMENT`.
+model AgreementDocument {
+  id          String   @id @default(uuid(7))
+  version     String   @unique
+  title       String
+  body        String
+  /// Черновик до юридического утверждения (`D-03`): в UI помечается «проект».
+  isDraft     Boolean  @default(true)
+  isActive    Boolean  @default(true)
+  publishedAt DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  acceptances SellerAgreement[]
+
+  @@schema("shops")
+}
+
+/// Принятие договора продавца (этап 3.3, `STF-05`): одна запись на бренд и версию.
+model SellerAgreement {
+  id               String   @id @default(uuid(7))
+  shopId           String
+  documentId       String
+  version          String
+  acceptedByUserId String
+  acceptedAt       DateTime @default(now())
+
+  shop     Shop              @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  document AgreementDocument @relation(fields: [documentId], references: [id], onDelete: Restrict)
+
+  @@unique([shopId, documentId])
+  @@index([shopId, acceptedAt])
+  @@schema("shops")
+}
+
+/// Проверка KYC/KYB бренда (этап 3.3, `STF-04`): одна на бренд, статус ведёт провайдер.
+model VerificationCase {
+  id                String             @id @default(uuid(7))
+  shopId            String             @unique
+  status            VerificationStatus @default(PENDING)
+  /// Провайдер проверки: сейчас всегда `fake` (`ST-03`).
+  provider          String
+  /// Ссылка или номер дела у провайдера.
+  providerReference String?
+  /// Требуемые документы и их статусы: JSON-массив `{ code, title, status }`.
+  documents         Json               @default("[]")
+  startedAt         DateTime           @default(now())
+  reviewedAt        DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
 
   shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
 

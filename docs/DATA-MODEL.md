@@ -9,7 +9,7 @@
 | `identity` | `Account`, `AccountRole` | аккаунт по email, argon2id-хеш пароля, роли `BUYER`/`SELLER`/`ADMIN`/`MODERATOR`/`EDITOR` |
 | `users` | `Profile`, `Address` | имя, телефон, аватар; адресная книга покупателя |
 | `media` | `MediaAsset`, `MediaDerivative` | исходник и webp-производные `full/card/thumb` |
-| `shops` | `Shop` | мастерская, доставка/самовывоз, контакты |
+| `shops` | `Shop`, `BrandApplication`, `ApplicationMessage`, `ShopModerationEvent`, `ApplicationReason`, `BrandNote`, `OnboardingChecklist`, `AgreementDocument`, `SellerAgreement`, `VerificationCase` | мастерская, доставка/самовывоз, контакты; заявка бренда и её решения; онбординг, договор продавца и KYC/KYB |
 | `catalog` | `Category`, `AttributeDefinition`, `AttributeOption`, `Product`, `ProductVariant`, `ProductAttribute`, `ProductImage`, `StockReservation`, `StockMovement` | каталог, словарь характеристик, остатки, резервы, галерея |
 | `cart` | `Cart`, `CartItem` | корзина и снимки для рендера |
 | `orders` | `Checkout`, `Order`, `OrderItem`, `OrderStatusHistory` | checkout, заказы по мастерским, история |
@@ -144,6 +144,19 @@
   заметки staff (непустой `body`, CHECK `BrandNote_body_chk`, каскад по бренду);
   `shops.OnboardingChecklist` — один на бренд (`shopId @unique`), `steps` — JSON-массив шагов
   (CHECK `OnboardingChecklist_steps_chk`), создаётся при одобрении заявки;
+- `shops.AgreementDocument` (этап 3.3) — версии договора продавца: `version @unique`, непустые
+  `version`/`title`/`body` (CHECK `_version_chk`, `_title_chk`, `_body_chk`), `isActive` —
+  действующая версия (новая публикация возвращает шаг `AGREEMENT`), `isDraft` — проект до
+  юридического утверждения (`D-03`); версия `v1` заведена миграцией `onboarding_kyc_agreement`,
+  админки публикации пока нет (этап 12.3). `shops.SellerAgreement` — принятие версии брендом:
+  `@@unique([shopId, documentId])`, `version` — копия версии, `acceptedByUserId` без FK на
+  `identity`, `documentId` — `ON DELETE RESTRICT`, `shopId` — `CASCADE`;
+- `shops.VerificationCase` (этап 3.3) — проверка KYC/KYB: одна на бренд (`shopId @unique`),
+  `status` — `VerificationStatus` (`PENDING|VERIFIED|REJECTED`), `provider` непустой (CHECK
+  `_provider_chk`, сейчас всегда `fake` — `ST-03`), `providerReference` — ссылка/номер дела,
+  `documents` — JSON-массив `{ code, title, status }` (CHECK `_documents_chk`), `startedAt`,
+  `reviewedAt` (только у решённой проверки); `OnboardingChecklist.goLiveRequestedAt` — отметка
+  отправки на go-live review (`STF-06`), повтор её не переписывает;
 - переходы статусов — условный `UPDATE` + `OrderStatusHistory`;
 - `ProductEmbedding.embedding` — `vector(1024)`, размерность сверяется с конфигом на старте;
 - `IdempotencyRecord` уникален по `(scope, key)`, TTL 24 часа, «выполняется» — `statusCode = 0`.

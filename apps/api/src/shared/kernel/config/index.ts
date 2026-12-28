@@ -58,6 +58,10 @@ const schema = z.object({
   CORS_ORIGINS: corsOrigins,
 
   PAYMENT_PROVIDER: z.enum(['fake']).default('fake'),
+  /** Верификация бренда KYC/KYB (этап 3.3, `STF-04`): провайдер пока один — заглушка `ST-03`. */
+  VERIFICATION_PROVIDER: z.enum(['fake']).default('fake'),
+  /** `auto` — заглушка сразу подтверждает проверку; `manual` — ждёт решения в кабинете. */
+  VERIFICATION_FAKE_MODE: z.enum(['auto', 'manual']).default('auto'),
   /** `auto` — заглушка сразу подтверждает оплату; `manual` — ждёт страницу подтверждения. */
   PAYMENT_FAKE_MODE: z.enum(['auto', 'manual']).default('auto'),
   /** `dev` — отладочная страница `/dev/pay/:id`; `sbp` — демо-экран СБП `/pay/sbp/:id`. */
@@ -202,6 +206,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   // Заглушки не стартуют в проде: падение на старте дешевле, чем забытый режим.
   if (isProduction && config.PAYMENT_PROVIDER === 'fake') {
     throw new Error('FAKE_PAYMENTS_FORBIDDEN_IN_PRODUCTION');
+  }
+  // Fake-KYC подтверждает проверку без документов: в проде это открыло бы go-live без верификации.
+  if (isProduction && config.VERIFICATION_PROVIDER === 'fake') {
+    throw new Error('FAKE_VERIFICATION_FORBIDDEN_IN_PRODUCTION');
   }
 
   const mediaStorage = resolveMediaStorage(config);

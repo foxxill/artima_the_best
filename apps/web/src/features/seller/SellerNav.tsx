@@ -24,6 +24,9 @@ export function SellerNav({ shopSlug, showOrders = true }: SellerNavProps) {
         <NavLink to="/seller" end className={linkClass}>
           Обзор
         </NavLink>
+        <NavLink to="/seller/onboarding" className={linkClass}>
+          Запуск
+        </NavLink>
         {showOrders ? (
           <NavLink to="/seller/orders" className={linkClass}>
             Заказы
@@ -34,6 +37,9 @@ export function SellerNav({ shopSlug, showOrders = true }: SellerNavProps) {
         </NavLink>
         <NavLink to="/seller/reviews" className={linkClass}>
           Отзывы
+        </NavLink>
+        <NavLink to="/seller/documents" className={linkClass}>
+          Документы
         </NavLink>
       </div>
       {shopSlug ? (

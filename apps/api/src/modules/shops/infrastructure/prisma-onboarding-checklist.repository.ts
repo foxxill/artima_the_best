@@ -33,12 +33,43 @@ export class PrismaOnboardingChecklistRepository extends OnboardingChecklistRepo
     });
     return toChecklist(row);
   }
+
+  async updateSteps(
+    shopId: string,
+    steps: readonly OnboardingStep[],
+    tx?: DbTransaction,
+  ): Promise<OnboardingChecklist> {
+    const db = tx ? (tx as unknown as Prisma.TransactionClient) : this.prisma;
+    const row = await db.onboardingChecklist.update({
+      where: { shopId },
+      data: { steps: steps as unknown as Prisma.InputJsonValue },
+    });
+    return toChecklist(row);
+  }
+
+  async markGoLive(
+    shopId: string,
+    requestedAt: Date,
+    tx?: DbTransaction,
+  ): Promise<OnboardingChecklist> {
+    const db = tx ? (tx as unknown as Prisma.TransactionClient) : this.prisma;
+    const existing = await db.onboardingChecklist.findUnique({ where: { shopId } });
+    if (existing?.goLiveRequestedAt) {
+      return toChecklist(existing);
+    }
+    const row = await db.onboardingChecklist.update({
+      where: { shopId },
+      data: { goLiveRequestedAt: requestedAt },
+    });
+    return toChecklist(row);
+  }
 }
 
 function toChecklist(row: {
   id: string;
   shopId: string;
   steps: Prisma.JsonValue;
+  goLiveRequestedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }): OnboardingChecklist {
@@ -46,6 +77,7 @@ function toChecklist(row: {
     id: row.id,
     shopId: row.shopId,
     steps: parseOnboardingSteps(row.steps),
+    goLiveRequestedAt: row.goLiveRequestedAt,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };

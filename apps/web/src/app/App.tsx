@@ -40,8 +40,11 @@ import { DevPayPage } from '../features/orders/DevPayPage';
 import { OrderPage } from '../features/orders/OrderPage';
 import { SbpPayPage } from '../features/orders/SbpPayPage';
 import { SellerOrdersPage } from '../features/orders/SellerOrdersPage';
+import { DocumentsPage } from '../features/seller/DocumentsPage';
+import { OnboardingPage } from '../features/seller/OnboardingPage';
 import { SellerChangesPage } from '../features/seller/SellerChangesPage';
 import { SellerReviewsPage } from '../features/seller/SellerReviewsPage';
+import { VerificationPage } from '../features/seller/VerificationPage';
 import { ProductPage } from '../features/product/ProductPage';
 import { ArchivePage } from '../features/archive/ArchivePage';
 import { SellerPage } from '../features/seller/SellerPage';
@@ -144,6 +147,30 @@ function AppRoutes() {
           element={
             <RequireAuth>
               <SellerChangesPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="seller/onboarding"
+          element={
+            <RequireAuth>
+              <OnboardingPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="seller/verification"
+          element={
+            <RequireAuth>
+              <VerificationPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="seller/documents"
+          element={
+            <RequireAuth>
+              <DocumentsPage />
             </RequireAuth>
           }
         />

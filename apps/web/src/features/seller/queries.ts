@@ -28,10 +28,19 @@ import {
   type AdjustStockBody,
 } from '../../api/seller';
 import type { BulkProductsInput, SellerProduct, UpdateProductInput } from '../../api/types';
+import {
+  acceptAgreement,
+  getOnboarding,
+  refreshVerification,
+  requestGoLive,
+  startVerification,
+} from '../../api/studio';
+import type { OnboardingView } from '../../api/types';
 
 export const myShopKey = ['my-shop'] as const;
 export const myApplicationKey = ['my-application'] as const;
 export const sellerProductsKey = ['seller-products'] as const;
+export const onboardingKey = ['studio-onboarding'] as const;
 
 export function useMyShop() {
   return useQuery({
@@ -98,6 +107,48 @@ export function useSellerProducts(enabled: boolean) {
     queryFn: listSellerProducts,
     enabled,
   });
+}
+
+/** Онбординг бренда (этап 3.3): чек-лист, договор, KYC и go-live. */
+export function useOnboarding(enabled = true) {
+  return useQuery({
+    queryKey: onboardingKey,
+    queryFn: getOnboarding,
+    enabled,
+    retry: false,
+  });
+}
+
+/**
+ * Команды онбординга возвращают весь снимок `OnboardingView`: кладём его в кэш
+ * сразу, без повторного запроса.
+ */
+function useOnboardingCommand<TArg>(command: (arg: TArg) => Promise<OnboardingView>) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (arg: TArg) => command(arg),
+    onSuccess: (view) => {
+      client.setQueryData(onboardingKey, view);
+    },
+  });
+}
+
+export function useAcceptAgreement() {
+  return useOnboardingCommand<string>((version) => acceptAgreement(version));
+}
+
+export function useStartVerification() {
+  return useOnboardingCommand<void>(() => startVerification());
+}
+
+export function useRefreshVerification() {
+  return useOnboardingCommand<'approve' | 'decline' | undefined>((action) =>
+    refreshVerification(action),
+  );
+}
+
+export function useRequestGoLive() {
+  return useOnboardingCommand<void>(() => requestGoLive());
 }
 
 export function useCreateShop() {

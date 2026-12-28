@@ -57,6 +57,7 @@ const brand: Brand360 = {
       { code: 'AGREEMENT', title: 'Принять договор продавца', status: 'PENDING' },
       { code: 'GO_LIVE', title: 'Отправить на go-live review', status: 'DONE' },
     ],
+    goLiveRequestedAt: '2026-01-03T00:00:00.000Z',
     createdAt: '2026-01-02T00:00:00.000Z',
     updatedAt: '2026-01-02T00:00:00.000Z',
   },

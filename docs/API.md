@@ -407,6 +407,33 @@ WITHDRAWN`. Активная заявка у бренда одна (частич
 |---|---|---|
 | `GET` | `/api/applications/:token` | `{ stage, brandName, submittedAt, decisionAt, reapplyAfter, waitlistReason, reviewMessage, messages }`; неизвестный токен — `404 APPLICATION_TOKEN_INVALID` |
 
+## Кабинет бренда: онбординг (этап 3.3)
+
+Чек-лист до первой продажи (PRODUCT_MAP §4.2, `STU-02/03/33`): девять шагов, прогресс и
+блокеры считаются из фактов бренда и сохраняются в `shops.OnboardingChecklist` — прогресс
+виден и в Brand 360. Доступно владельцу бренда с ролью `SELLER`; у бренда без одобрения
+чек-листа ещё нет (`404 ONBOARDING_NOT_STARTED`).
+
+| Метод | Путь | Примечание |
+|---|---|---|
+| `GET` | `/api/studio/onboarding` | `{ shopId, status, steps, progress, blockers, canGoLive, goLiveRequestedAt, agreement, verification, documents }` |
+| `POST` | `/api/studio/documents/:version/accept` | принятие версии договора продавца (`STF-05`); повтор идемпотентен, неизвестная или неактивная версия — `404 AGREEMENT_VERSION_NOT_FOUND` |
+| `POST` | `/api/studio/verification/start` | старт KYC/KYB (`STF-04`); повтор при `VERIFIED` идемпотентен |
+| `POST` | `/api/studio/verification/refresh` | `{ action?: 'approve' \| 'decline' }` — опрос статуса; `action` — решение заглушки в режиме `manual`, в `auto` — `409 VERIFICATION_NOT_REQUIRED`; без старта — `404 VERIFICATION_NOT_STARTED` |
+| `POST` | `/api/studio/go-live` | отправка на go-live review (`STF-06`); без договора и верификации — `409 ONBOARDING_INCOMPLETE` (`details.missing` — незакрытые обязательные шаги, `details.openSteps` — все незакрытые) |
+
+Шаги: `AGREEMENT` (принята действующая версия договора), `VERIFICATION` (`VERIFIED`),
+`BRAND_SPACE` (лого, обложка и история), `DELIVERY` (город и платная доставка или адрес
+самовывоза), `POLICIES` (возврат и сроки изготовления), `PRODUCTS` (три опубликованных
+товара), `PAYOUTS` (этап 9.3), `TWO_FACTOR` (этап 3.5), `GO_LIVE` (заявка отправлена).
+Обязательные для go-live — `AGREEMENT` и `VERIFICATION`, остальные рекомендательные.
+
+Договор версионируется: активная версия одна (публикация новой возвращает шаг `AGREEMENT`),
+принятие хранится в `shops.SellerAgreement` с датой и автором. Текст версии `v1` — проект до
+юридического утверждения (`D-03`, `isDraft: true`). Верификация идёт через порт
+`VerificationProvider`: заглушка `ST-03` (`provider: 'fake'`, `mode: 'auto' | 'manual'`,
+`VERIFICATION_FAKE_MODE`) в `auto` подтверждает сразу, в `manual` ждёт `action` в `refresh`.
+
 ## Системные поверхности (этап 0.3 программы)
 
 | Метод | Путь | Роль | Примечание |
@@ -831,6 +858,8 @@ ATTRIBUTE_DEFINITION_NOT_FOUND` / `ATTRIBUTE_OPTION_NOT_FOUND`.
 `MODERATION_REASON_REQUIRED`, `MODERATION_MESSAGE_REQUIRED`, `MODERATION_REASON_UNKNOWN`,
 `MODERATION_REQUIRED`, `QUALITY_CHANGES_REQUIRED`,
 `CHECKLIST_INCOMPLETE`, `CHECKLIST_BLOCKED`, `APPLICATION_REASON_UNKNOWN`, `ASSIGNEE_NOT_STAFF`,
+`ONBOARDING_INCOMPLETE`, `ONBOARDING_NOT_STARTED`, `AGREEMENT_VERSION_NOT_FOUND`,
+`VERIFICATION_NOT_STARTED`, `VERIFICATION_NOT_REQUIRED`,
 `COLLECTION_NOT_FOUND`, `COLLECTION_SLUG_TAKEN`, `COLLECTION_ITEMS_LIMIT`,
 `COLLECTION_PRODUCT_UNAVAILABLE`,
 `USER_COLLECTION_NOT_FOUND`, `USER_COLLECTION_LIMIT`, `USER_COLLECTION_ITEMS_LIMIT`,
@@ -876,6 +905,11 @@ ATTRIBUTE_DEFINITION_NOT_FOUND` / `ATTRIBUTE_OPTION_NOT_FOUND`.
 - `404 REVIEW_NOT_FOUND` — чужой или несуществующий отзыв в кабинете бренда (ответ на отзыв
   другой мастерской неотличим от отсутствующего); `404 SHOP_NOT_FOUND` — у продавца нет
   мастерской;
+- `409 ONBOARDING_INCOMPLETE` — go-live без принятого договора или пройденной верификации
+  (`details.missing` — незакрытые обязательные шаги, `details.openSteps` — все незакрытые);
+  `404 ONBOARDING_NOT_STARTED` — бренд ещё не одобрен; `404 AGREEMENT_VERSION_NOT_FOUND` —
+  неизвестная или неактивная версия договора; `404 VERIFICATION_NOT_STARTED` — `refresh` до
+  старта проверки; `409 VERIFICATION_NOT_REQUIRED` — `action` в auto-режиме заглушки KYC;
 - `409 EMAIL_TAKEN` — занятый email при регистрации; `401 INVALID_CREDENTIALS` — неверная
   пара email/пароль; `403 OWN_SHOP_CHECKOUT` — попытка купить у своей мастерской;
   `422 TOO_MANY_IMAGES` — больше 10 фото; `404 PAYMENT_NOT_FOUND` — платёж не найден;

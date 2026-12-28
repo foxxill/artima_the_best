@@ -19,6 +19,8 @@ describe('loadConfig', () => {
     expect(config.PAYMENT_PROVIDER).toBe('fake');
     expect(config.PAYMENT_FAKE_MODE).toBe('auto');
     expect(config.PAYMENT_FAKE_UI).toBe('dev');
+    expect(config.VERIFICATION_PROVIDER).toBe('fake');
+    expect(config.VERIFICATION_FAKE_MODE).toBe('auto');
     expect(config.PAYMENT_EXPIRY_WORKER_ENABLED).toBe(true);
     expect(config.PAYMENT_TTL_MINUTES).toBe(15);
     expect(config.COMMISSION_RATE_BPS).toBe(1000);
@@ -90,6 +92,15 @@ describe('loadConfig', () => {
     expect(config.PAYMENT_FAKE_MODE).toBe('manual');
     expect(config.PAYMENT_EXPIRY_WORKER_ENABLED).toBe(false);
     expect(config.PAYMENT_TTL_MINUTES).toBe(45);
+  });
+
+  it('разбирает ручной режим верификации бренда (этап 3.3)', () => {
+    const config = loadConfig({ ...baseEnv, VERIFICATION_FAKE_MODE: 'manual' });
+
+    expect(config.VERIFICATION_FAKE_MODE).toBe('manual');
+    expect(() => loadConfig({ ...baseEnv, VERIFICATION_FAKE_MODE: 'auto ' })).toThrow(
+      /INVALID_CONFIG/,
+    );
   });
 
   it('берёт явный COOKIE_SECURE вместо вычисленного', () => {

@@ -106,6 +106,17 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ??
   решения, отказ с письмом `application.decision` в outbox, одобрение с онбординг-чек-листом,
   Brand 360 и заметки staff; web — `features/admin/ApplicationQueuePage.test.tsx`,
   `BrandReviewPage.test.tsx`, `Brand360Page.test.tsx`;
+- онбординг, KYC-порт, договор и go-live (этап 3.3): unit
+  `shops/domain/onboarding-progress.spec.ts` (9 шагов из фактов, прогресс, блокеры,
+  `409 ONBOARDING_INCOMPLETE`, `stepsChanged`); e2e `studio-onboarding.e2e-spec.ts` — чек-лист
+  одобренного бренда, go-live без договора и KYC (`409`), принятие версии договора и
+  идемпотентность, fake-KYC в `auto` (`VERIFIED`), go-live и повтор, новая версия договора
+  возвращает требование, шаги из данных бренда (Brand Space, доставка, политики, три товара),
+  `404 ONBOARDING_NOT_STARTED` и `403 ROLE_REQUIRED`; e2e `studio-verification-manual.e2e-spec.ts`
+  — `VERIFICATION_FAKE_MODE=manual`: `PENDING`, `refresh` без решения, `decline`/`approve`,
+  самовосстановление чек-листа у бренда, одобренного до 3.2; web —
+  `features/seller/OnboardingPage.test.tsx`, `VerificationPage.test.tsx`,
+  `DocumentsPage.test.tsx`;
 - реальные внешние запросы в тестах запрещены.
 
 ## Что обязательно проверять перед демо

@@ -36,6 +36,9 @@ process.env.PAYMENT_PROVIDER = 'fake';
 process.env.PAYMENT_FAKE_MODE = 'auto';
 process.env.PAYMENT_FAKE_UI = 'dev';
 process.env.PAYMENT_EXPIRY_WORKER_ENABLED = 'false';
+/** Заглушка KYC (этап 3.3): в тестах подтверждает сразу; ручной режим включает свой файл. */
+process.env.VERIFICATION_PROVIDER = 'fake';
+process.env.VERIFICATION_FAKE_MODE = 'auto';
 process.env.MEDIA_CLEANUP_WORKER_ENABLED = 'false';
 process.env.SEARCH_MAINTENANCE_WORKER_ENABLED = 'false';
 process.env.ORDER_MAINTENANCE_WORKER_ENABLED = 'false';
