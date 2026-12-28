@@ -1,8 +1,6 @@
 import type { DbTransaction } from '../../../shared/kernel/persistence/transaction.js';
 import type {
-  BrandApplication,
   CreateShopData,
-  SaveBrandApplicationData,
   Shop,
   ShopModerationEvent,
   ShopModerationTransitionInput,
@@ -34,15 +32,6 @@ export abstract class ShopRepository {
     patch: UpdateShopPatch,
     tx?: DbTransaction,
   ): Promise<Shop | null>;
-
-  /** Заявка бренда на допуск: одна на магазин. */
-  abstract getApplication(shopId: string, tx?: DbTransaction): Promise<BrandApplication | null>;
-
-  /** Создаёт или обновляет заявку при подаче `POST /shops/me/application`. */
-  abstract submitApplication(
-    data: SaveBrandApplicationData,
-    tx?: DbTransaction,
-  ): Promise<BrandApplication>;
 
   /** Бренды в указанном статусе со своими заявками: давно ожидающие — первыми. */
   abstract listByStatus(status: ShopStatus): Promise<ShopWithApplication[]>;

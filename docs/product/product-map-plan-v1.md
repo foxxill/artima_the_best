@@ -1,6 +1,6 @@
 # ARTIMA — программа реализации продуктовой карты (план для агентской разработки)
 
-**Статус:** план принят к исполнению; этапы A (Кабинеты 2–4, 6–8), 0.1–0.4, 1.1–1.4 и 2.1–2.5 закрыты, следующий — 3.1; продуктовые и юридические решения открыты (раздел 2).
+**Статус:** план принят к исполнению; этапы A (Кабинеты 2–4, 6–8), 0.1–0.4, 1.1–1.4 и 2.1 закрыты, следующий — 2.2; продуктовые и юридические решения открыты (раздел 2).
 **Дата:** 2026-12-27.
 **Основа:** продуктовая карта [`ARTIMA_COMPLETE_PRODUCT_MAP.md`](../product/PRODUCT_MAP.md) v1.0 — 2143 строки, разделы 0–12, sitemap §9, реестры функций (`NAV`, `CAT`, `PDP`, `BRD`, `AI-F/B/A`, `CRT`, `ORD`, `ACCF`, `SOC`, `JF`, `STF`, `FIN`, `TS`, `ADF`, `LOC`, `NTF`, `HLPF`, `SYSF`), страницы (`PUB`, `AUTH`, `COM`, `ACC`, `STU`, `JRN`, `AI`, `HLP`, `LEG`, `ADM`, `SYS`), открытые решения `R-01…R-23`, отказы `NA-01…NA-05`. В тексте ниже: «карта §5.4», «фича `CRT-04`», «страница `PUB-06`»; ссылка на карту — в начале каждого цикла и в строке «Источник» каждого этапа.
 **Как читать:** это задание для исполнителя: атомарные этапы с путями, именами, контрактами API, кодами ошибок, тестами и критериями приёмки. Статусы этапов обновляются здесь после отчёта в `docs/history/dev_stages/`.
@@ -131,7 +131,7 @@ P1/P2/F из карты в циклах 0–15 не реализуются и о
 | 2.3 | Очередь ручной модерации | закрыт: миграция `moderation_queue` (`PENDING`/`IN_REVIEW`, `reviewDeadlineAt`, поля события, словарь `ModerationReason`, шаблоны писем), `moderation-queue.ts`, `GET /api/admin/moderation/products` + решения `take/approve/request-changes/hide/escalate`, мягкий гейт публикации, экраны `ModerationQueuePage`/`ModerationProductPage`/«Требует исправлений» |
 | 2.4 | Варианты и фото по варианту | закрыт: миграция `variant_axes` (`ProductVariant.shopId/axisValues/sku/imageMediaId`, CHECK и частичный уникальный индекс комбинаций), домен `variant-axes.ts`, `422 VARIANT_CONFLICT`/`409 VARIANT_SKU_TAKEN`/`422 VARIANT_IMAGE_INVALID`, `imageUrl` в карточке, редактор осей и матрица комбинаций в кабинете, выбор осей и переключение галереи на PDP |
 | 2.5 | Архив, удаление, страница «Продано» | закрыт: `DELETE /api/seller/products/:id` (только черновик, `409 PRODUCT_HAS_ORDERS` через kernel-порт `ProductOrdersPort`), автоархив `ONE_OF_A_KIND` в транзакции оплаты, `410 PRODUCT_GONE` в карточке, `GET /api/archive/:id`, web-состояние `SYS-02` и `/archive/{slug}-{id}`; миграций нет |
-| 3.1 | Заявка бренда v2 и машина состояний | запланирован |
+| 3.1 | Заявка бренда v2 и машина состояний | закрыт: миграции `brand_application_v2` и `shop_status_waitlisted`, домен `application-stage.ts`, `PUT …/draft`, `POST …/submit`, `…/withdraw`, `…/messages`, публичный `GET /api/applications/:token`, мастер из 10 шагов с автосохранением, переписка, публичная страница статуса; api и web проверки зелёные |
 | 3.2 | Очередь заявок, чек-лист, Brand 360 | запланирован |
 | 3.3 | Онбординг, KYC-порт, договор, go-live | запланирован |
 | 3.4 | Команда бренда и права | запланирован |
@@ -553,6 +553,7 @@ A (Кабинеты v1, этапы 2–8)
 - **Ошибки:** `APPLICATION_INCOMPLETE`, `APPLICATION_ALREADY_SUBMITTED`, `REAPPLY_TOO_EARLY`, `APPLICATION_TOKEN_INVALID`.
 - **Тесты:** unit на все переходы и на расчёт `reapplyAfter`; e2e на автосохранение черновика, на запрос уточнений и на раннюю повторную подачу.
 - **Приёмка:** заявитель без аккаунта видит статус и переписку по ссылке из письма.
+- **Реализовано (2026-12-28):** миграции `brand_application_v2` (`ApplicationStage`, `draftPayload`/`submittedPayload`, `brandName`/`contactEmail`/`categoryIds`/`priceFromMinor`/`priceToMinor`, `publicTokenHash`, `submittedAt`/`decisionAt`/`reapplyAfter`/`waitlistReason`, `ApplicationMessage`, частичный уникальный индекс активной заявки, CHECK стадий/денег/JSON, шаблон `application.submitted`) и `shop_status_waitlisted` (`ShopStatus.WAITLISTED`); домен `application-stage.ts` (машина, `computeReapplyAfter`, `assertCanReapply`, `shopStatusForStage`); `BrandApplicationService` + `PUT /api/shops/me/application/draft`, `POST …/submit`, `…/withdraw`, `…/messages`, публичный `GET /api/applications/:token`; решения куратора (`APPROVE/REQUEST_CHANGES/REJECT/WAITLIST`, `reapplyAfterDays`) двигают стадию заявки и пишут сообщение в переписку; письмо со ссылкой `/for-brands/application/{token}` через outbox, портфолио — `MediaUsage` с `ownerType = 'APPLICATION'`; web — мастер из 10 шагов с автосохранением, статус с перепиской и отзывом, публичная страница статуса, блоки заявки v2 в админке; unit `application-stage.spec.ts`/`brand-application.service.spec.ts`, e2e `brand-application.e2e-spec.ts` (8 тестов), обновлён `brand-approval.e2e-spec.ts`; web-тесты `BrandApplicationForm`, `ApplicationStatus`, `PublicApplicationPage`. Отчёт — [`product-map-stage3.1.md`](../history/dev_stages/product-map-stage3.1.md).
 
 #### 4.5.2 Этап 3.2 — Очередь заявок, чек-лист, Brand 360 (M)
 

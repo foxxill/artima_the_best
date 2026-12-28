@@ -1,9 +1,11 @@
 import { ApiError, apiRequest } from './client';
 import type {
+  ApplicationMessage,
+  ApplicationPayload,
   BrandApplication,
-  BrandApplicationInput,
   CreateShopInput,
   MyBrandApplication,
+  PublicApplication,
   PublicShop,
   Shop,
   ShopStatus,
@@ -47,14 +49,41 @@ export function getMyApplication(): Promise<MyBrandApplication> {
   return apiRequest<MyBrandApplication>('/shops/me/application');
 }
 
+/** Автосохранение черновика мастера (этап 3.1): payload может быть неполным. */
+export function saveApplicationDraft(payload: ApplicationPayload): Promise<BrandApplication> {
+  return apiRequest<BrandApplication>('/shops/me/application/draft', {
+    method: 'PUT',
+    body: JSON.stringify({ payload }),
+  });
+}
+
 export interface BrandApplicationResult {
   readonly status: ShopStatus;
   readonly application: BrandApplication;
 }
 
-export function submitBrandApplication(body: BrandApplicationInput): Promise<BrandApplicationResult> {
-  return apiRequest<BrandApplicationResult>('/shops/me/application', {
+/** Подача заявки: без `payload` сервер берёт сохранённый черновик. */
+export function submitBrandApplication(
+  payload?: ApplicationPayload,
+): Promise<BrandApplicationResult> {
+  return apiRequest<BrandApplicationResult>('/shops/me/application/submit', {
     method: 'POST',
-    body: JSON.stringify(body),
+    body: JSON.stringify(payload ? { payload } : {}),
   });
+}
+
+export function withdrawBrandApplication(): Promise<BrandApplication> {
+  return apiRequest<BrandApplication>('/shops/me/application/withdraw', { method: 'POST' });
+}
+
+export function sendApplicationMessage(body: string): Promise<ApplicationMessage> {
+  return apiRequest<ApplicationMessage>('/shops/me/application/messages', {
+    method: 'POST',
+    body: JSON.stringify({ body }),
+  });
+}
+
+/** Публичный статус заявки по токену из письма (PUB-26): вход не нужен. */
+export function getPublicApplication(token: string): Promise<PublicApplication> {
+  return apiRequest<PublicApplication>(`/applications/${encodeURIComponent(token)}`);
 }

@@ -218,6 +218,25 @@ export class MediaService {
     await this.media.syncUsages(ownerUserId, 'SHOP', shopId, unique);
   }
 
+  /**
+   * Синхронизация портфолио заявки бренда (этап 3.1): `shops` вызывает после подачи,
+   * иначе воркер удалит файлы как осиротевшие.
+   */
+  async syncApplicationMedia(
+    ownerUserId: string,
+    applicationId: string,
+    mediaIds: readonly string[],
+  ): Promise<void> {
+    const unique = [...new Set(mediaIds)];
+    await this.assertAttachable(ownerUserId, unique);
+    await this.media.syncUsages(ownerUserId, 'APPLICATION', applicationId, unique);
+  }
+
+  /** Снять все использования заявки: вызывается при отзыве и удалении заявки. */
+  async detachApplicationMedia(applicationId: string): Promise<void> {
+    await this.media.deleteUsagesForOwner('APPLICATION', applicationId);
+  }
+
   /** Удаление файла продавцом. Привязанный к товару файл удалять нельзя. */
   async delete(ownerUserId: string, mediaId: string): Promise<void> {
     this.requireBucket();

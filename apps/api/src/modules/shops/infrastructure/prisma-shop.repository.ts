@@ -5,9 +5,7 @@ import { PrismaService } from '../../../shared/database/prisma.service.js';
 import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
 import type { DbTransaction } from '../../../shared/kernel/persistence/transaction.js';
 import type {
-  BrandApplication,
   CreateShopData,
-  SaveBrandApplicationData,
   Shop,
   ShopModerationEvent,
   ShopModerationTransitionInput,
@@ -16,6 +14,7 @@ import type {
   UpdateShopPatch,
 } from '../domain/shop.entity.js';
 import { ShopRepository } from '../domain/shop.repository.js';
+import { toApplication } from './prisma-application.repository.js';
 
 interface ShopRow {
   id: string;
@@ -42,20 +41,6 @@ interface ShopRow {
   shippingPriceMinor: number;
   pickupAvailable: boolean;
   createdAt: Date;
-  updatedAt: Date;
-}
-
-interface ApplicationRow {
-  shopId: string;
-  legalName: string;
-  inn: string;
-  contactPerson: string;
-  contactEmail: string;
-  portfolioUrls: string[];
-  productionDescription: string;
-  rightsConfirmedAt: Date;
-  reviewMessage: string | null;
-  submittedAt: Date;
   updatedAt: Date;
 }
 
@@ -169,45 +154,15 @@ export class PrismaShopRepository extends ShopRepository {
     return toShop(row);
   }
 
-  async getApplication(shopId: string, tx?: DbTransaction): Promise<BrandApplication | null> {
-    const db = tx ? asTransaction(tx) : this.prisma;
-    const row = await db.brandApplication.findUnique({ where: { shopId } });
-    return row ? toApplication(row) : null;
-  }
-
-  async submitApplication(
-    data: SaveBrandApplicationData,
-    tx?: DbTransaction,
-  ): Promise<BrandApplication> {
-    const db = tx ? asTransaction(tx) : this.prisma;
-    const fields = {
-      legalName: data.legalName,
-      inn: data.inn,
-      contactPerson: data.contactPerson,
-      contactEmail: data.contactEmail,
-      portfolioUrls: [...data.portfolioUrls],
-      productionDescription: data.productionDescription,
-      rightsConfirmedAt: data.rightsConfirmedAt,
-      reviewMessage: data.reviewMessage,
-      submittedAt: data.submittedAt,
-    };
-    const row = await db.brandApplication.upsert({
-      where: { shopId: data.shopId },
-      create: { shopId: data.shopId, ...fields },
-      update: fields,
-    });
-    return toApplication(row);
-  }
-
   async listByStatus(status: ShopStatus): Promise<ShopWithApplication[]> {
     const rows = await this.prisma.shop.findMany({
       where: { status },
-      include: { application: true },
+      include: { applications: { orderBy: { createdAt: 'desc' }, take: 1 } },
       orderBy: { updatedAt: 'asc' },
     });
     return rows.map((row) => ({
       shop: toShop(row),
-      application: row.application ? toApplication(row.application) : null,
+      application: row.applications[0] ? toApplication(row.applications[0]) : null,
     }));
   }
 
@@ -236,14 +191,6 @@ export class PrismaShopRepository extends ShopRepository {
           actorUserId: input.actorUserId,
         },
       });
-
-      if (input.reviewMessage !== undefined) {
-        // Заявки может не быть (старые одобренные магазины): текст тогда останется только в событии.
-        await db.brandApplication.updateMany({
-          where: { shopId: input.shopId },
-          data: { reviewMessage: input.reviewMessage },
-        });
-      }
     };
 
     if (tx) {
@@ -292,22 +239,6 @@ function toShop(row: ShopRow): Shop {
     shippingPriceMinor: row.shippingPriceMinor,
     pickupAvailable: row.pickupAvailable,
     createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-  };
-}
-
-function toApplication(row: ApplicationRow): BrandApplication {
-  return {
-    shopId: row.shopId,
-    legalName: row.legalName,
-    inn: row.inn,
-    contactPerson: row.contactPerson,
-    contactEmail: row.contactEmail,
-    portfolioUrls: row.portfolioUrls,
-    productionDescription: row.productionDescription,
-    rightsConfirmedAt: row.rightsConfirmedAt,
-    reviewMessage: row.reviewMessage,
-    submittedAt: row.submittedAt,
     updatedAt: row.updatedAt,
   };
 }

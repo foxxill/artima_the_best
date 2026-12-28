@@ -58,7 +58,8 @@ export type ShopStatus =
   | 'CLOSED'
   | 'PENDING_REVIEW'
   | 'CHANGES_REQUESTED'
-  | 'REJECTED';
+  | 'REJECTED'
+  | 'WAITLISTED';
 
 export interface Shop {
   readonly id: string;
@@ -114,30 +115,125 @@ export interface PublicShop {
   readonly pickupAvailable: boolean;
 }
 
-/** Заявка бренда на допуск, как её отдаёт API. */
-export interface BrandApplication {
-  readonly shopId: string;
-  readonly legalName: string;
-  readonly inn: string;
-  readonly contactPerson: string;
-  readonly contactEmail: string;
-  readonly portfolioUrls: readonly string[];
-  readonly productionDescription: string;
-  readonly rightsConfirmedAt: string;
-  readonly reviewMessage: string | null;
-  readonly submittedAt: string;
-  readonly updatedAt: string;
+/** Стадии заявки бренда (этап 3.1, PRODUCT_MAP §5.1). */
+export type ApplicationStage =
+  | 'DRAFT'
+  | 'SUBMITTED'
+  | 'IN_REVIEW'
+  | 'CHANGES_REQUESTED'
+  | 'APPROVED'
+  | 'REJECTED'
+  | 'WAITLISTED'
+  | 'WITHDRAWN';
+
+export type ApplicationMessageAuthor = 'APPLICANT' | 'CURATOR' | 'SYSTEM';
+
+export interface ApplicationMessage {
+  readonly id: string;
+  readonly applicationId: string;
+  readonly authorRole: ApplicationMessageAuthor;
+  readonly authorUserId: string | null;
+  readonly body: string;
+  readonly createdAt: string;
 }
 
-export interface BrandApplicationInput {
-  readonly legalName: string;
-  readonly inn: string;
-  readonly contactPerson: string;
-  readonly contactEmail: string;
-  readonly portfolioUrls: readonly string[];
-  readonly productionDescription: string;
-  readonly returnPolicy: string;
-  readonly rightsConfirmed: true;
+export type ProductionKind =
+  | 'OWN'
+  | 'PARTNER'
+  | 'HANDMADE'
+  | 'SMALL_BATCH'
+  | 'INDUSTRIAL_AUTHOR';
+
+export type LegalEntityType = 'SELF_EMPLOYED' | 'IP' | 'LLC' | 'OTHER';
+
+/** Работа портфолио: 5–15 работ, у каждой минимум один файл `media`. */
+export interface PortfolioWork {
+  readonly title?: string;
+  readonly materials?: string;
+  readonly technique?: string;
+  readonly maker?: string;
+  readonly mediaIds?: readonly string[];
+}
+
+/**
+ * Блоки заявки (PRODUCT_MAP §4.1). Черновик заполняется частично, поэтому все
+ * поля необязательны; полноту проверяет сервер при подаче (`422 APPLICATION_INCOMPLETE`).
+ */
+export interface ApplicationPayload {
+  readonly contact?: {
+    readonly name?: string;
+    readonly role?: string;
+    readonly email?: string;
+    readonly phone?: string;
+  };
+  readonly brand?: {
+    readonly name?: string;
+    readonly year?: number;
+    readonly country?: string;
+    readonly websiteUrl?: string;
+    readonly socialLinks?: readonly string[];
+    readonly description?: string;
+    readonly aesthetics?: string;
+  };
+  readonly legal?: {
+    readonly entityType?: LegalEntityType;
+    readonly registrationData?: string;
+    readonly country?: string;
+  };
+  readonly categories?: {
+    readonly primary?: readonly string[];
+    readonly additional?: readonly string[];
+    readonly priceFromMinor?: number;
+    readonly priceToMinor?: number;
+  };
+  readonly portfolio?: { readonly works?: readonly PortfolioWork[] };
+  readonly authorship?: {
+    readonly statement?: string;
+    readonly imageRightsConfirmed?: boolean;
+    readonly trademark?: string | null;
+    readonly collaborations?: string | null;
+  };
+  readonly production?: {
+    readonly where?: string;
+    readonly kind?: ProductionKind;
+    readonly capacityPerMonth?: number;
+  };
+  readonly logistics?: {
+    readonly shipFromCity?: string;
+    readonly deliveryZones?: readonly string[];
+    readonly carriers?: readonly string[];
+    readonly handlingDays?: number;
+  };
+  readonly policies?: { readonly returnsStandard?: boolean; readonly sla?: boolean };
+  readonly consents?: { readonly marketplaceRules?: boolean; readonly personalData?: boolean };
+  readonly extra?: {
+    readonly press?: string | null;
+    readonly exhibitions?: string | null;
+    readonly recommendations?: string | null;
+  };
+}
+
+/** Заявка бренда v2, как её отдаёт API (этап 3.1). */
+export interface BrandApplication {
+  readonly id: string;
+  readonly shopId: string;
+  readonly stage: ApplicationStage;
+  readonly draftPayload: ApplicationPayload | null;
+  readonly submittedPayload: ApplicationPayload | null;
+  readonly brandName: string | null;
+  readonly contactEmail: string | null;
+  readonly categoryIds: readonly string[];
+  readonly priceFromMinor: number | null;
+  readonly priceToMinor: number | null;
+  readonly publicTokenHash: string | null;
+  readonly submittedAt: string | null;
+  readonly decisionAt: string | null;
+  readonly reapplyAfter: string | null;
+  readonly waitlistReason: string | null;
+  readonly reviewMessage: string | null;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly messages: readonly ApplicationMessage[];
 }
 
 export interface MyBrandApplication {
@@ -145,10 +241,23 @@ export interface MyBrandApplication {
   readonly application: BrandApplication | null;
 }
 
+/** Публичный статус заявки по токену из письма (PUB-26, без входа). */
+export interface PublicApplication {
+  readonly stage: ApplicationStage;
+  readonly brandName: string | null;
+  readonly submittedAt: string | null;
+  readonly decisionAt: string | null;
+  readonly reapplyAfter: string | null;
+  readonly waitlistReason: string | null;
+  readonly reviewMessage: string | null;
+  readonly messages: readonly ApplicationMessage[];
+}
+
 export type BrandModerationAction =
   | 'APPROVE'
   | 'REQUEST_CHANGES'
   | 'REJECT'
+  | 'WAITLIST'
   | 'SUSPEND'
   | 'REINSTATE'
   | 'RECHECK';
@@ -157,6 +266,8 @@ export interface BrandDecisionInput {
   readonly action: BrandModerationAction;
   readonly internalReason?: string;
   readonly publicMessage?: string;
+  /** Срок повторной подачи после отказа, дней (по умолчанию 90). */
+  readonly reapplyAfterDays?: number;
 }
 
 export interface ShopModerationEvent {

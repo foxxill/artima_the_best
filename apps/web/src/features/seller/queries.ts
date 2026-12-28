@@ -3,8 +3,11 @@ import {
   createShop,
   getMyApplication,
   getMyShop,
+  saveApplicationDraft,
+  sendApplicationMessage,
   submitBrandApplication,
   updateMyShop,
+  withdrawBrandApplication,
 } from '../../api/shops';
 import {
   adjustStock,
@@ -48,6 +51,11 @@ export function useMyApplication(enabled: boolean) {
   });
 }
 
+/** Автосохранение черновика: кэш не сбрасываем, мастер сам держит состояние формы. */
+export function useSaveApplicationDraft() {
+  return useMutation({ mutationFn: saveApplicationDraft });
+}
+
 export function useSubmitBrandApplication() {
   const client = useQueryClient();
   return useMutation({
@@ -57,6 +65,29 @@ export function useSubmitBrandApplication() {
         client.invalidateQueries({ queryKey: myShopKey }),
         client.invalidateQueries({ queryKey: myApplicationKey }),
       ]);
+    },
+  });
+}
+
+export function useWithdrawApplication() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: withdrawBrandApplication,
+    onSuccess: async () => {
+      await Promise.all([
+        client.invalidateQueries({ queryKey: myShopKey }),
+        client.invalidateQueries({ queryKey: myApplicationKey }),
+      ]);
+    },
+  });
+}
+
+export function useSendApplicationMessage() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: sendApplicationMessage,
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: myApplicationKey });
     },
   });
 }

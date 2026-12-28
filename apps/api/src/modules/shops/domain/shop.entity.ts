@@ -1,4 +1,5 @@
 import type { SlugRules } from '../../../shared/kernel/slug.js';
+import type { BrandApplication, BrandApplicationView } from './application.entity.js';
 
 export const SHOP_STATUSES = [
   'DRAFT',
@@ -8,6 +9,7 @@ export const SHOP_STATUSES = [
   'PENDING_REVIEW',
   'CHANGES_REQUESTED',
   'REJECTED',
+  'WAITLISTED',
 ] as const;
 
 /** Правила адреса бренда: формат `Shop_slug_format_chk` (3–60), fallback — `brend`. */
@@ -96,35 +98,6 @@ export interface UpdateShopPatch {
   readonly pickupAvailable?: boolean;
 }
 
-/** Заявка бренда на допуск: одна на магазин. */
-export interface BrandApplication {
-  readonly shopId: string;
-  readonly legalName: string;
-  readonly inn: string;
-  readonly contactPerson: string;
-  readonly contactEmail: string;
-  readonly portfolioUrls: readonly string[];
-  readonly productionDescription: string;
-  readonly rightsConfirmedAt: Date;
-  /** Публичный текст последнего решения: его бренд видит в кабинете. */
-  readonly reviewMessage: string | null;
-  readonly submittedAt: Date;
-  readonly updatedAt: Date;
-}
-
-export interface SaveBrandApplicationData {
-  readonly shopId: string;
-  readonly legalName: string;
-  readonly inn: string;
-  readonly contactPerson: string;
-  readonly contactEmail: string;
-  readonly portfolioUrls: readonly string[];
-  readonly productionDescription: string;
-  readonly rightsConfirmedAt: Date;
-  readonly reviewMessage: string | null;
-  readonly submittedAt: Date;
-}
-
 export interface ShopModerationEvent {
   readonly id: string;
   readonly shopId: string;
@@ -145,8 +118,6 @@ export interface ShopModerationTransitionInput {
   readonly internalReason: string | null;
   readonly publicMessage: string | null;
   readonly actorUserId: string;
-  /** Публичный текст решения для заявки бренда (`REQUEST_CHANGES`/`REJECT`). */
-  readonly reviewMessage?: string | null;
 }
 
 /** Бренд со своей заявкой: элемент очереди модерации. */
@@ -155,7 +126,8 @@ export interface ShopWithApplication {
   readonly application: BrandApplication | null;
 }
 
-/** Бренд для страницы проверки: заявка и история решений. */
+/** Бренд для страницы проверки: заявка с перепиской и история решений. */
 export interface ShopReview extends ShopWithApplication {
+  readonly application: BrandApplicationView | null;
   readonly events: readonly ShopModerationEvent[];
 }

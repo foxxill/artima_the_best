@@ -67,7 +67,7 @@ export interface UploadIntent {
 export type MediaPublicUrls = Readonly<Record<MediaDerivativeKind, string>>;
 
 /** Владелец использования файла. Строка владельца живёт в чужом модуле. */
-export type MediaOwnerType = 'PRODUCT' | 'SHOP';
+export type MediaOwnerType = 'PRODUCT' | 'SHOP' | 'APPLICATION';
 
 export interface MediaUsage {
   readonly mediaId: string;

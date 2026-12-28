@@ -123,6 +123,18 @@
 - `notifications.NotificationLog`: факт отправки (`outboxId`, `provider`, `messageId`,
   `status` `SENT`/`FAILED`, `error`) — «отправлено» не означает «доставлено», история
   чистится политикой хранения (этап 13.2);
+- `shops.BrandApplication` (этап 3.1) — заявка бренда v2: история сохраняется, активная одна на
+  бренд (частичный уникальный индекс `BrandApplication_active_shop_uq` по `shopId` для стадий
+  `DRAFT|SUBMITTED|IN_REVIEW|CHANGES_REQUESTED`); `draftPayload` — автосохранение мастера,
+  `submittedPayload` — снимок поданной заявки (оба JSON-объекты, CHECK `_payload_chk`);
+  `stage` — `ApplicationStage`, CHECK `_submitted_chk` (кроме `DRAFT` нужен `submittedAt`),
+  `_decision_chk` (`APPROVED|REJECTED|WAITLISTED` требуют `decisionAt`), `_reapply_chk`
+  (`REJECTED` требует `reapplyAfter`), `_waitlist_chk` (`WAITLISTED` требует `waitlistReason`);
+  `priceFromMinor/priceToMinor` — целые копейки, `from ≤ to` (CHECK `_price_chk`);
+  `publicTokenHash` уникален и хранит только sha256 токена ссылки `/for-brands/application/{token}`;
+  `shops.ApplicationMessage` — переписка (`authorRole` `APPLICANT|CURATOR|SYSTEM`, непустой `body`,
+  CHECK `ApplicationMessage_body_chk`), каскад по заявке; `ShopStatus` получил `WAITLISTED`
+  (отдельная миграция `shop_status_waitlisted`);
 - переходы статусов — условный `UPDATE` + `OrderStatusHistory`;
 - `ProductEmbedding.embedding` — `vector(1024)`, размерность сверяется с конфигом на старте;
 - `IdempotencyRecord` уникален по `(scope, key)`, TTL 24 часа, «выполняется» — `statusCode = 0`.
