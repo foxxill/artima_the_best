@@ -9,6 +9,7 @@ import { listAddresses } from '../../api/addresses';
 import type { Address } from '../../api/types';
 import type { CartItemView } from '../../api/cart-types';
 import type { CheckoutDelivery } from '../../api/orders-types';
+import { categoriesPath } from '../../app/paths';
 import { formatAddressLine } from '../../lib/address';
 import { formatMinor } from '../../lib/money';
 import { Button } from '../../ui/Button';
@@ -122,7 +123,7 @@ export function CheckoutPage() {
   if (!cart.data || cart.data.items.length === 0) {
     return (
       <EmptyState>
-        Корзина пуста. <Link to="/catalog">Перейти в каталог →</Link>
+        Корзина пуста. <Link to={categoriesPath()}>Перейти в каталог →</Link>
       </EmptyState>
     );
   }

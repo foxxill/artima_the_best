@@ -1,14 +1,19 @@
 import { Link } from 'react-router';
-import { EmptyState } from '../../ui/PageState';
+import { categoriesPath } from '../../app/paths';
+import { SystemPage } from '../../ui/SystemPage';
 
+/** `SYS-01` (этап 4.1): потерянная страница — что случилось и куда идти дальше. */
 export function NotFoundPage() {
   return (
-    <div className="mx-auto max-w-md space-y-4 py-10 text-center">
-      <h1 className="font-display text-3xl font-semibold tracking-tight">404</h1>
-      <EmptyState>Такой страницы нет — возможно, товар снят с публикации.</EmptyState>
-      <p>
-        <Link to="/catalog">← В каталог</Link>
-      </p>
-    </div>
+    <SystemPage
+      code="404"
+      title="Страница не найдена"
+      description="Возможно, ссылка устарела или товар снят с публикации. Начните с категорий, брендов или поиска."
+    >
+      <Link to="/">На главную →</Link>
+      <Link to={categoriesPath()}>Все категории →</Link>
+      <Link to="/brands">Бренды →</Link>
+      <Link to="/selects">Подборки →</Link>
+    </SystemPage>
   );
 }

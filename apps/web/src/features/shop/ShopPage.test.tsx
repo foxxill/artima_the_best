@@ -55,9 +55,9 @@ function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/shops/anna']}>
+      <MemoryRouter initialEntries={['/b/anna']}>
         <Routes>
-          <Route path="/shops/:shopSlug" element={<ShopPage />} />
+          <Route path="/b/:brand" element={<ShopPage />} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,

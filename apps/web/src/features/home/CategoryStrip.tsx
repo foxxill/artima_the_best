@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { listProducts } from '../../api/catalog';
 import type { Category } from '../../api/types';
+import { categoriesPath, categoryPath } from '../../app/paths';
 import { ArrowRightIcon } from '../../ui/icons';
 import { ErrorBox, ProductGridLoading } from '../../ui/PageState';
 import { shortCategoryName } from '../catalog/categories';
@@ -32,7 +33,7 @@ export function CategoryStrip() {
         ))}
         <li>
           <Link
-            to="/catalog"
+            to={categoriesPath()}
             className="flex aspect-[4/3] flex-col items-center justify-center gap-2 rounded-card border border-line bg-white/60 p-4 text-center no-underline hover:border-ink hover:no-underline"
           >
             <span className="text-sm font-bold">Все категории</span>
@@ -53,7 +54,7 @@ function CategoryTile({ node }: { readonly node: Category }) {
   return (
     <li>
       <Link
-        to={`/catalog?category=${node.slug}`}
+        to={categoryPath(node.slug)}
         title={node.name}
         className="group flex flex-col gap-2 no-underline hover:no-underline"
       >

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { getArchiveCard } from '../../api/catalog';
 import { ApiError } from '../../api/client';
+import { brandPath, categoriesPath } from '../../app/paths';
 import { formatMinor } from '../../lib/money';
 import { Badge } from '../../ui/Badge';
 import { EmptyState, ErrorBox, PageLoading, ProductGridLoading } from '../../ui/PageState';
@@ -54,8 +55,8 @@ function ArchiveView({ productId }: { readonly productId: string | null }) {
   return (
     <div className="space-y-8">
       <nav className="text-sm text-muted">
-        <Link to="/catalog" className="no-underline hover:underline">
-          Каталог
+        <Link to={categoriesPath()} className="no-underline hover:underline">
+          Все категории
         </Link>
         <span className="px-2">/</span>
         <span className="text-ink">Архив</span>
@@ -128,7 +129,7 @@ function ArchiveView({ productId }: { readonly productId: string | null }) {
               <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Бренд</h2>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <Link
-                  to={`/shops/${product.shop.slug}`}
+                  to={brandPath(product.shop.slug)}
                   className="text-lg font-medium no-underline"
                 >
                   {product.shop.name}
@@ -173,7 +174,7 @@ function ArchiveMissing() {
       <h1 className="font-display text-3xl font-semibold tracking-tight">Архив</h1>
       <EmptyState>Архивная страница не найдена — возможно, товар ещё продаётся.</EmptyState>
       <p>
-        <Link to="/catalog">← В каталог</Link>
+        <Link to={categoriesPath()}>← Все категории</Link>
       </p>
     </div>
   );

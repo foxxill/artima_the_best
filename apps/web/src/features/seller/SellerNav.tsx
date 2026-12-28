@@ -1,5 +1,6 @@
 import { Link, NavLink } from 'react-router';
 import type { ShopAction } from '../../api/types';
+import { brandPath } from '../../app/paths';
 import { useShopAccess } from './queries';
 
 const linkClass = ({ isActive }: { isActive: boolean }): string =>
@@ -72,7 +73,7 @@ export function SellerNav({ shopSlug, showOrders = true }: SellerNavProps) {
         ) : null}
       </div>
       {shopSlug ? (
-        <Link to={`/shops/${shopSlug}`} className="text-sm font-medium">
+        <Link to={brandPath(shopSlug)} className="text-sm font-medium">
           Открыть витрину →
         </Link>
       ) : null}

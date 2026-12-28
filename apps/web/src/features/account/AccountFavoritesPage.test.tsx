@@ -90,7 +90,7 @@ describe('AccountFavoritesPage', () => {
     expect(screen.getByText('Худи «Тише»')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Худи «Тише»/ })).toHaveAttribute(
       'href',
-      '/shops/shum-i-bukvy/products/hudi-tishe',
+      '/p/hudi-tishe-p1',
     );
     expect(screen.getByRole('button', { name: 'Убрать из избранного' })).toHaveAttribute(
       'aria-pressed',
@@ -104,7 +104,7 @@ describe('AccountFavoritesPage', () => {
     expect(await screen.findByText(/В избранном пока пусто/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Перейти в каталог →' })).toHaveAttribute(
       'href',
-      '/catalog',
+      '/categories',
     );
   });
 

@@ -2,13 +2,17 @@ import type { FormEvent } from 'react';
 import { useEffect } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { MAINTENANCE_EVENT } from '../api/client';
+import { categoriesPath, categoryPath, searchPath } from './paths';
 import { useCart } from '../features/cart/queries';
 import { shortCategoryName } from '../features/catalog/categories';
 import { useCategories } from '../features/catalog/queries';
 import { useUnseenNotifications } from '../features/notifications/queries';
 import { Container } from '../ui/Container';
+import { CookieConsent } from '../ui/CookieConsent';
 import { BellIcon, CartIcon, SearchIcon, UserIcon } from '../ui/icons';
 import { Logo } from '../ui/Logo';
+import { OfflineNotice } from '../ui/OfflineNotice';
+import { SkipLink } from '../ui/SkipLink';
 import { SystemBanner } from '../ui/SystemBanner';
 import { useLogout, useSession } from './session';
 import { isStaff } from '../features/profile/roles';
@@ -38,15 +42,15 @@ export function AppLayout() {
   const categories = useCategories();
   const nav = categories.data ?? FALLBACK_NAV;
   const search = new URLSearchParams(location.search);
-  const onCatalog = location.pathname === '/catalog';
-  const currentQuery = onCatalog ? (search.get('q') ?? '') : '';
-  const currentCategory = onCatalog ? search.get('category') : null;
+  const onSearch = location.pathname === '/search';
+  const currentQuery = onSearch ? (search.get('q') ?? '') : '';
+  const currentCategory = categorySlugOf(location.pathname);
 
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const value = String(new FormData(event.currentTarget).get('q') ?? '').trim();
-    // Пустой запрос — обычный каталог: параметр в URL не тащим.
-    void navigate(value.length > 0 ? `/catalog?q=${encodeURIComponent(value)}` : '/catalog');
+    // Пустой запрос — страница поиска без выдачи: пустой `q` в адрес не тащим.
+    void navigate(searchPath(value));
   }
 
   // API заблокировал изменяющий запрос обслуживанием — уводим на объясняющую страницу.
@@ -62,13 +66,9 @@ export function AppLayout() {
 
   return (
     <div className="flex min-h-screen flex-col">
-      <a
-        href="#main"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-btn focus:bg-ink focus:px-4 focus:py-2 focus:text-paper"
-      >
-        Перейти к содержимому
-      </a>
+      <SkipLink />
       <SystemBanner />
+      <OfflineNotice />
       <header className="sticky top-0 z-40 border-b border-line bg-paper/95 backdrop-blur">
         <Container className="flex flex-wrap items-center gap-x-6 gap-y-3 py-4">
           <Logo />
@@ -77,7 +77,7 @@ export function AppLayout() {
             aria-label="Основная навигация"
             className="hidden items-center gap-6 text-sm font-bold lg:flex"
           >
-            <NavLink to="/catalog" className={navLinkClass}>
+            <NavLink to={categoriesPath()} className={navLinkClass}>
               Каталог
             </NavLink>
             <NavLink to="/brands" className={navLinkClass}>
@@ -201,7 +201,7 @@ export function AppLayout() {
             {nav.map((item) => (
               <Link
                 key={item.slug}
-                to={`/catalog?category=${item.slug}`}
+                to={categoryPath(item.slug)}
                 className={
                   currentCategory === item.slug
                     ? 'shrink-0 text-ink no-underline'
@@ -212,7 +212,7 @@ export function AppLayout() {
               </Link>
             ))}
             <Link
-              to="/catalog"
+              to={categoriesPath()}
               className="ml-auto hidden shrink-0 text-muted no-underline hover:text-ink md:inline"
             >
               Все категории →
@@ -236,8 +236,11 @@ export function AppLayout() {
             </p>
           </div>
           <nav aria-label="Навигация в подвале" className="flex flex-wrap gap-x-6 gap-y-2 text-sm font-bold">
-            <Link to="/catalog" className={footerLinkClass}>
+            <Link to={categoriesPath()} className={footerLinkClass}>
               Каталог
+            </Link>
+            <Link to="/new" className={footerLinkClass}>
+              Новинки
             </Link>
             <Link to="/brands" className={footerLinkClass}>
               Бренды
@@ -245,17 +248,26 @@ export function AppLayout() {
             <Link to="/selects" className={footerLinkClass}>
               Подборки
             </Link>
-            <Link to="/seller" className={footerLinkClass}>
-              Брендам
+            <Link to="/about" className={footerLinkClass}>
+              О ARTIMA
+            </Link>
+            <Link to="/how-we-curate" className={footerLinkClass}>
+              Как мы отбираем
+            </Link>
+            <Link to="/for-brands" className={footerLinkClass}>
+              Для брендов
+            </Link>
+            <Link to="/help" className={footerLinkClass}>
+              Помощь
+            </Link>
+            <Link to="/legal" className={footerLinkClass}>
+              Правовое
+            </Link>
+            <Link to="/status" className={footerLinkClass}>
+              Статус
             </Link>
             <Link to="/cart" className={footerLinkClass}>
               Корзина
-            </Link>
-            <Link to="/account/orders" className={footerLinkClass}>
-              Заказы
-            </Link>
-            <Link to="/account/profile" className={footerLinkClass}>
-              Профиль
             </Link>
           </nav>
           <p className="text-xs text-muted lg:ml-auto">© 2026 ARTIMA</p>
@@ -266,6 +278,17 @@ export function AppLayout() {
           </Container>
         </div>
       </footer>
+
+      <CookieConsent />
     </div>
   );
+}
+
+/** Slug раздела из адреса `/c/{category}[/{sub}]`: подсветка категории в шапке. */
+function categorySlugOf(pathname: string): string | null {
+  const segments = pathname.split('/').filter((segment) => segment.length > 0);
+  if (segments[0] !== 'c' || !segments[1]) {
+    return null;
+  }
+  return decodeURIComponent(segments[1]);
 }

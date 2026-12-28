@@ -7,6 +7,7 @@ import type {
   PublicTaxonomyDefinition,
   SellerVariant,
 } from '../../api/types';
+import { productPath } from '../../app/paths';
 import { formatMinor } from '../../lib/money';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
@@ -31,7 +32,7 @@ import {
   useUnpublishProduct,
 } from './queries';
 
-export function SellerProducts({ shopSlug }: { shopSlug: string }) {
+export function SellerProducts() {
   const products = useSellerProducts(true);
   const publish = usePublishProduct();
   const unpublish = useUnpublishProduct();
@@ -197,7 +198,7 @@ export function SellerProducts({ shopSlug }: { shopSlug: string }) {
                 !product.isHidden &&
                 !product.moderationHiddenAt ? (
                   <Link
-                    to={`/shops/${shopSlug}/products/${product.slug}`}
+                    to={productPath(product.slug, product.id)}
                     className="whitespace-nowrap text-sm"
                   >
                     На витрине

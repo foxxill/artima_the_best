@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router';
 import { AppLayout } from './AppLayout';
+import { LegacyCatalogRedirect, LegacyShopRedirect } from './LegacyRedirects';
 import { RequireAuth } from './RequireAuth';
 import { RequireRole } from './RequireRole';
 import { SystemFlagsProvider } from './SystemFlagsProvider';
@@ -36,8 +37,29 @@ import { InvitationPage } from '../features/auth/InvitationPage';
 import { RegisterPage } from '../features/auth/RegisterPage';
 import { CartPage } from '../features/cart/CartPage';
 import { CatalogPage } from '../features/catalog/CatalogPage';
+import { CategoriesIndexPage } from '../features/catalog/CategoriesIndexPage';
+import { CategoryPage } from '../features/catalog/CategoryPage';
+import { TagPage } from '../features/catalog/TagPage';
 import { HomePage } from '../features/home/HomePage';
 import { NotFoundPage } from '../features/not-found/NotFoundPage';
+import { SearchPage } from '../features/search/SearchPage';
+import { BrandTermsPage } from '../features/shop/BrandTermsPage';
+import {
+  AboutPage,
+  AiPage,
+  ForBrandsApplyPage,
+  ForBrandsPage,
+  ForBrandsTermsPage,
+  HelpPage,
+  HowWeCuratePage,
+  LegalPage,
+  NewBrandsPage,
+  ReportIpPage,
+  ReportPage,
+  TrackPage,
+} from '../features/static/StaticPages';
+import { SimilarPage } from '../features/product/SimilarPage';
+import { StatusPage } from '../features/system/StatusPage';
 import { CheckoutPage } from '../features/orders/CheckoutPage';
 import { DevPayPage } from '../features/orders/DevPayPage';
 import { OrderPage } from '../features/orders/OrderPage';
@@ -77,14 +99,41 @@ function AppRoutes() {
       <Route element={<AppLayout />}>
         <Route index element={<HomePage />} />
         <Route path="maintenance" element={<MaintenancePage />} />
-        <Route path="catalog" element={<CatalogPage />} />
+        <Route path="categories" element={<CategoriesIndexPage />} />
+        <Route path="c/:category" element={<CategoryPage />} />
+        <Route path="c/:category/:sub" element={<CategoryPage />} />
+        <Route path="tag/:tag" element={<TagPage />} />
+        <Route path="search" element={<SearchPage />} />
+        <Route
+          path="new"
+          element={<CatalogPage title="Новинки" subtitle="Последние работы брендов на витрине." />}
+        />
+        <Route path="new-brands" element={<NewBrandsPage />} />
+        <Route path="p/:slugAndId" element={<ProductPage />} />
+        <Route path="p/:slugAndId/similar" element={<SimilarPage />} />
+        <Route path="b/:brand" element={<ShopPage />} />
+        <Route path="b/:brand/terms" element={<BrandTermsPage />} />
         <Route path="brands" element={<BrandsPage />} />
         <Route path="selects" element={<SelectsPage />} />
         <Route path="selects/:slug" element={<CollectionPage />} />
-        <Route path="shops/:shopSlug" element={<ShopPage />} />
-        <Route path="shops/:shopSlug/products/:productSlug" element={<ProductPage />} />
         <Route path="archive/:slugAndId" element={<ArchivePage />} />
+        <Route path="about" element={<AboutPage />} />
+        <Route path="how-we-curate" element={<HowWeCuratePage />} />
+        <Route path="ai" element={<AiPage />} />
+        <Route path="for-brands" element={<ForBrandsPage />} />
+        <Route path="for-brands/terms" element={<ForBrandsTermsPage />} />
+        <Route path="for-brands/apply" element={<ForBrandsApplyPage />} />
         <Route path="for-brands/application/:token" element={<PublicApplicationPage />} />
+        <Route path="help/*" element={<HelpPage />} />
+        <Route path="legal/*" element={<LegalPage />} />
+        <Route path="report" element={<ReportPage />} />
+        <Route path="report/ip" element={<ReportIpPage />} />
+        <Route path="track" element={<TrackPage />} />
+        <Route path="status" element={<StatusPage />} />
+        {/* Старые адреса (`D-07`, этап 4.1): живут алиасами и заменяются каноническими. */}
+        <Route path="catalog" element={<LegacyCatalogRedirect />} />
+        <Route path="shops/:shopSlug" element={<LegacyShopRedirect />} />
+        <Route path="shops/:shopSlug/products/:productSlug" element={<ProductPage />} />
         <Route path="invite/:token" element={<InvitationPage />} />
         <Route path="login" element={<LoginPage />} />
         <Route

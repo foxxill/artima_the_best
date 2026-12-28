@@ -47,7 +47,7 @@ describe('BrandsPage', () => {
     expect(screen.getByText('Керамика ручной работы')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Керамика у моря/ })).toHaveAttribute(
       'href',
-      '/shops/keramika-u-morya',
+      '/b/keramika-u-morya',
     );
   });
 });

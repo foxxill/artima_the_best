@@ -1,25 +1,47 @@
 import type { FormEvent } from 'react';
-import { useSearchParams } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import type { ListingSort } from '../../api/types';
+import { categoryPath } from '../../app/paths';
 import { parseRubles } from '../../lib/money';
-import { EmptyState, ErrorBox, ProductGridLoading } from '../../ui/PageState';
+import { EmptyState, ProductGridLoading } from '../../ui/PageState';
 import { RecommendationsBlock } from '../recommendations/RecommendationsBlock';
-import { useSearchProducts } from '../search/queries';
+import { SystemErrorPage } from '../system/SystemErrorPage';
 import { CategoryRail } from './CategoryRail';
 import { CollectionChips } from './CollectionChips';
 import { FilterBar } from './FilterBar';
 import { ProductGrid } from './ProductGrid';
-import { findCategory } from './categories';
 import { useCategories, useProductList } from './queries';
 
-export function CatalogPage() {
+export interface CatalogPageProps {
+  /** Категория из адреса `/c/{category}[/{sub}]`: уходит в запрос как `category`. */
+  readonly category?: string;
+  /** Постоянная метка страницы `/tag/{tag}`: добавляется к выбранным чипами. */
+  readonly tag?: string;
+  /** Заголовок раздела: имя категории, «Новинки» или `#метка`. */
+  readonly title: string;
+  readonly subtitle?: string;
+  /** На странице метки чипы скрываются: метка уже в заголовке. */
+  readonly showTagChips?: boolean;
+}
+
+const DEFAULT_SUBTITLE = 'Отобрано вручную: то, что цепляет.';
+
+/**
+ * Листинг витрины (`PUB-04`, этап 4.1): раздел задаёт адрес (`/c/…`, `/tag/…`, `/new`),
+ * фильтры, сортировка и метки-чипы живут в query-параметрах — ссылка воспроизводима.
+ * Полная панель фильтров, фасеты и счётчик — этап 4.2.
+ */
+export function CatalogPage({
+  category,
+  tag,
+  title,
+  subtitle = DEFAULT_SUBTITLE,
+  showTagChips = true,
+}: CatalogPageProps) {
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const categories = useCategories();
 
-  const q = (params.get('q') ?? '').trim();
-  const searching = q.length > 0;
-  const category = params.get('category') ?? undefined;
-  const tags = parseTags(params.get('tags'));
   const sort = readSort(params.get('sort'));
   const inStock = params.get('inStock') === 'true';
   const minRub = params.get('minRub') ?? '';
@@ -27,22 +49,19 @@ export function CatalogPage() {
   const minPriceMinor = readMinor(minRub);
   const maxPriceMinor = readMinor(maxRub);
   const hasPriceFilters = minPriceMinor !== undefined || maxPriceMinor !== undefined;
+  const chipTags = parseTags(params.get('tags'));
+  const tags = tag ? uniqueTags([tag, ...chipTags]) : chipTags;
   const activeFilterCount = Number(hasPriceFilters) + Number(inStock) + Number(sort !== 'new');
 
-  // Поиск и листинг не ходят в сеть одновременно: `q` переключает режим.
-  const products = useProductList(
-    { category, tags, sort, inStock, minPriceMinor, maxPriceMinor },
-    !searching,
-  );
-  const search = useSearchProducts({ q, category, inStock, minPriceMinor, maxPriceMinor });
-
-  const items = searching
-    ? (search.data?.items ?? [])
-    : (products.data?.pages.flatMap((page) => page.items) ?? []);
-  const active = searching ? search : products;
-  const selectedCategoryName = category
-    ? (findCategory(categories.data ?? [], category)?.name ?? 'Раздел')
-    : undefined;
+  const products = useProductList({
+    category,
+    tags,
+    sort,
+    inStock,
+    minPriceMinor,
+    maxPriceMinor,
+  });
+  const items = products.data?.pages.flatMap((page) => page.items) ?? [];
 
   function update(mutate: (next: URLSearchParams) => void) {
     const next = new URLSearchParams(params);
@@ -51,13 +70,14 @@ export function CatalogPage() {
   }
 
   function selectCategory(slug: string | undefined) {
-    update((next) => setOrDelete(next, 'category', slug ?? ''));
+    // Раздел — часть адреса (`CAT-01`): рейл уводит на его страницу, а не в query.
+    void navigate(slug ? categoryPath(slug) : '/new');
   }
 
-  function toggleTag(tag: string) {
-    const nextTags = tags.includes(tag)
-      ? tags.filter((current) => current !== tag)
-      : [...tags, tag];
+  function toggleTag(nextTag: string) {
+    const nextTags = chipTags.includes(nextTag)
+      ? chipTags.filter((current) => current !== nextTag)
+      : [...chipTags, nextTag];
     update((next) => setOrDelete(next, 'tags', nextTags.join(',')));
   }
 
@@ -99,7 +119,7 @@ export function CatalogPage() {
           selected={category}
           onSelect={selectCategory}
         />
-        {!searching ? <CollectionChips active={tags} onToggle={toggleTag} /> : null}
+        {showTagChips ? <CollectionChips active={chipTags} onToggle={toggleTag} /> : null}
         <FilterBar
           minRub={minRub}
           maxRub={maxRub}
@@ -110,29 +130,16 @@ export function CatalogPage() {
           onSortChange={changeSort}
           onReset={resetFilters}
         />
-        {categories.error ? <ErrorBox error={categories.error} /> : null}
+        {categories.error ? <SystemErrorPage error={categories.error} /> : null}
       </section>
-
-      {searching && search.data?.degraded ? (
-        <div
-          role="status"
-          className="border border-status-pending-border bg-status-pending-bg px-4 py-3 text-sm text-status-pending-text"
-        >
-          AI-поиск недоступен — показываем результаты по словам.
-        </div>
-      ) : null}
 
       <section id="catalog" className="scroll-mt-28 space-y-5">
         <header className="flex flex-wrap items-end justify-between gap-3 border-b border-line pb-3">
           <div>
             <h1 className="font-display text-2xl font-extrabold uppercase tracking-[-0.03em]">
-              {searching ? `Результаты: «${q}»` : (selectedCategoryName ?? 'Свежее')}
+              {title}
             </h1>
-            <p className="mt-1 text-sm text-muted">
-              {searching
-                ? 'Поиск по смыслу — фильтры уточняют выдачу.'
-                : 'Отобрано вручную: то, что цепляет.'}
-            </p>
+            <p className="mt-1 text-sm text-muted">{subtitle}</p>
           </div>
           <span className="text-xs tabular-nums text-muted">
             {items.length > 0 ? `Показано ${String(items.length)}` : ''}
@@ -151,24 +158,22 @@ export function CatalogPage() {
             {inStock ? (
               <ActiveChip label="в наличии" onRemove={() => clearParam('inStock')} />
             ) : null}
-            {tags.map((tag) => (
-              <ActiveChip key={tag} label={`#${tag}`} onRemove={() => toggleTag(tag)} />
+            {chipTags.map((nextTag) => (
+              <ActiveChip key={nextTag} label={`#${nextTag}`} onRemove={() => toggleTag(nextTag)} />
             ))}
           </div>
         ) : null}
 
-        {active.isPending ? <ProductGridLoading /> : null}
-        {active.error ? <ErrorBox error={active.error} /> : null}
-        {active.data && items.length === 0 ? (
-          <EmptyState>
-            {searching
-              ? `По запросу «${q}» ничего не нашлось. Попробуйте короче — или загляните в новое.`
-              : 'Здесь пока тихо. Загляните в другие разделы — или в новое.'}
-          </EmptyState>
+        {products.isPending ? <ProductGridLoading /> : null}
+        {products.error ? (
+          <SystemErrorPage error={products.error} onRetry={() => void products.refetch()} />
+        ) : null}
+        {products.data && items.length === 0 ? (
+          <EmptyState>Здесь пока тихо. Загляните в другие разделы — или в новое.</EmptyState>
         ) : null}
         {items.length > 0 ? <ProductGrid items={items} /> : null}
 
-        {!searching && products.hasNextPage ? (
+        {products.hasNextPage ? (
           <div className="pt-2 text-center">
             <button
               type="button"
@@ -182,11 +187,9 @@ export function CatalogPage() {
         ) : null}
       </section>
 
-      {!searching ? (
-        <div className="border-t border-line pt-8">
-          <RecommendationsBlock />
-        </div>
-      ) : null}
+      <div className="border-t border-line pt-8">
+        <RecommendationsBlock />
+      </div>
     </div>
   );
 }
@@ -220,6 +223,11 @@ function parseTags(raw: string | null): string[] {
     .split(',')
     .map((tag) => tag.trim().toLowerCase())
     .filter((tag) => tag.length > 0);
+}
+
+/** Метка страницы `/tag/{tag}` не дублируется, если её же выбрали чипом. */
+function uniqueTags(tags: readonly string[]): string[] {
+  return [...new Set(tags)];
 }
 
 function setOrDelete(params: URLSearchParams, key: string, value: string): void {

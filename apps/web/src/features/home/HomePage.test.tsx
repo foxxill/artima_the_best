@@ -107,7 +107,9 @@ function renderHome(path = '/') {
       <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route path="/" element={<HomePage />} />
-          <Route path="/catalog" element={<p>страница каталога</p>} />
+          <Route path="/c/:category" element={<p>страница категории</p>} />
+          <Route path="/search" element={<p>страница поиска</p>} />
+          <Route path="/new" element={<p>страница новинок</p>} />
           <Route path="/login" element={<p>страница входа</p>} />
         </Routes>
       </MemoryRouter>
@@ -132,14 +134,17 @@ describe('HomePage', () => {
     ).toBeInTheDocument();
     expect(await screen.findByRole('link', { name: 'Дом и объекты' })).toHaveAttribute(
       'href',
-      '/catalog?category=dom',
+      '/c/dom',
     );
-    expect(screen.getByRole('link', { name: /Все категории/ })).toHaveAttribute('href', '/catalog');
+    expect(screen.getByRole('link', { name: /Все категории/ })).toHaveAttribute(
+      'href',
+      '/categories',
+    );
     expect(await screen.findByRole('heading', { name: 'NEW IN' })).toBeInTheDocument();
     expect(await screen.findByText('Плед крупной вязки')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Смотреть все новинки/ })).toHaveAttribute(
       'href',
-      '/catalog',
+      '/new',
     );
   });
 
@@ -164,11 +169,17 @@ describe('HomePage', () => {
     expect(screen.queryByRole('heading', { name: /ARTIMA SELECTS/ })).not.toBeInTheDocument();
   });
 
-  it('старые ссылки с параметрами перенаправляет в каталог', async () => {
+  it('старые ссылки с параметрами перенаправляет на канонический адрес', async () => {
     renderHome('/?category=dom');
 
-    expect(await screen.findByText('страница каталога')).toBeInTheDocument();
+    expect(await screen.findByText('страница категории')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
+  });
+
+  it('старый поиск с параметром q уводит на /search', async () => {
+    renderHome('/?q=плед');
+
+    expect(await screen.findByText('страница поиска')).toBeInTheDocument();
   });
 
   it('гостя по кнопке «В корзину» отправляет на вход', async () => {

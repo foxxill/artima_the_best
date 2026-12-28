@@ -50,7 +50,7 @@ describe('AccountReviewsPage', () => {
     expect(await screen.findByRole('heading', { name: 'Мои отзывы' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Ваза' })).toHaveAttribute(
       'href',
-      '/shops/keramika-u-morya/products/vaza',
+      '/p/vaza-p1',
     );
     expect(screen.getByLabelText('Оценка 4 из 5')).toBeInTheDocument();
     expect(screen.getByText('Керамика у моря')).toBeInTheDocument();
@@ -81,7 +81,7 @@ describe('AccountReviewsPage', () => {
     expect(await screen.findByText(/Вы ещё не писали отзывы/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Перейти в каталог →' })).toHaveAttribute(
       'href',
-      '/catalog',
+      '/categories',
     );
   });
 

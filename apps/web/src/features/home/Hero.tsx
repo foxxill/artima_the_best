@@ -1,4 +1,5 @@
 import { Link } from 'react-router';
+import { categoriesPath } from '../../app/paths';
 import { buttonClass } from '../../ui/Button';
 import { ArrowRightIcon } from '../../ui/icons';
 
@@ -30,7 +31,7 @@ export function Hero() {
             <br />
             Individual identity.
           </p>
-          <Link to="/catalog" className={buttonClass('primary', 'md', 'mt-8')}>
+          <Link to={categoriesPath()} className={buttonClass('primary', 'md', 'mt-8')}>
             Смотреть каталог
             <ArrowRightIcon className="h-4 w-4" />
           </Link>

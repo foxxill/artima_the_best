@@ -152,6 +152,17 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ??
   и закрывается после его отмены; `brand-approval.e2e-spec.ts` обновлён на `410 SHOP_SUSPENDED`;
   web — `features/seller/VacationPage.test.tsx`, `features/shop/ShopPage.test.tsx`,
   `features/product/ProductPage.test.tsx` (плашка отпуска, `SYS-10`);
+- URL-каркас и системные состояния (этап 4.1): unit `catalog/application/catalog.service.spec.ts`
+  — `getProductById` (карточка по id, `410 PRODUCT_GONE`, `404 PRODUCT_NOT_FOUND`, `410 SHOP_SUSPENDED`
+  через витринные правила бренда); e2e `catalog-card-by-id.e2e-spec.ts` — тот же ответ, что у карточки
+  по slug бренда, недоступный товар `410 PRODUCT_GONE`, неизвестный id `404`, приостановленный бренд
+  `410 SHOP_SUSPENDED`; web — `app/paths.test.ts` (публичные адреса и карта старого `/catalog`),
+  `app/LegacyRedirects.test.tsx`, `lib/slugId.test.ts`, `ui/SystemPage.test.tsx` (коды и `systemCodeFor`),
+  `ui/CookieConsent.test.tsx`, `ui/Breadcrumbs.test.tsx`, `features/catalog/CategoryPage.test.tsx`
+  (канонический адрес, 404 категории), `features/catalog/CatalogPage.test.tsx` (раздел, метка,
+  рейл, сбой и пустое состояние), `features/search/SearchPage.test.tsx`,
+  `features/shop/BrandTermsPage.test.tsx`; обновлены ожидания ссылок в тестах каталога, PDP,
+  витрины бренда, архива, коллекций и кабинета;
 - реальные внешние запросы в тестах запрещены.
 
 ## Что обязательно проверять перед демо

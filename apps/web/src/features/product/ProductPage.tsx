@@ -1,58 +1,74 @@
-import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router';
-import { getProductCard } from '../../api/catalog';
-import { ApiError } from '../../api/client';
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
 import type {
   AttributeDimensions,
   ProductCardAttribute,
   ProductCardVariant,
 } from '../../api/types';
+import {
+  brandPath,
+  categoriesPath,
+  categoryPathFromMaterialized,
+  productPath,
+  productSimilarPath,
+  tagPath,
+} from '../../app/paths';
 import { useSession } from '../../app/session';
 import { formatMinor } from '../../lib/money';
+import { parseSlugId } from '../../lib/slugId';
+import { Breadcrumbs, type BreadcrumbItem } from '../../ui/Breadcrumbs';
 import { Button } from '../../ui/Button';
 import { EmptyState, ErrorBox, PageLoading, ProductGridLoading } from '../../ui/PageState';
+import { SystemPage } from '../../ui/SystemPage';
 import { useAddToCart } from '../cart/queries';
 import { ProductGrid } from '../catalog/ProductGrid';
 import { FavoriteButton } from '../community/FavoriteButton';
-import { ClosingNotice, VacationNotice } from '../shop/ShopStatusNotice';
-import { SuspendedShop } from '../shop/SuspendedShop';
-import { AddToCollectionButton } from './AddToCollectionButton';
-import { ProductUnavailable } from './ProductUnavailable';
 import { ReviewsBlock } from '../reviews/ReviewsBlock';
 import { useSimilarProducts } from '../search/queries';
+import { ClosingNotice, VacationNotice } from '../shop/ShopStatusNotice';
+import { AddToCollectionButton } from './AddToCollectionButton';
+import { ProductCardError } from './ProductCardError';
+import { useProductCard } from './useProductCard';
 import { chooseAxisValue, optionState, variantAxes } from './variantSelection';
 
 export function ProductPage() {
-  const { shopSlug = '', productSlug = '' } = useParams<{
-    shopSlug: string;
-    productSlug: string;
-  }>();
+  const params = useParams<{ slugAndId?: string; shopSlug?: string; productSlug?: string }>();
+  const ref = params.slugAndId ? parseSlugId(params.slugAndId) : null;
+  const productId = ref?.id ?? null;
+
+  // Адрес `/p/{slug}-{id}` без id — потерянная ссылка (`SYS-01`).
+  if (params.slugAndId && productId === null) {
+    return (
+      <SystemPage
+        code="404"
+        title="Товар не найден"
+        description="Адрес карточки должен заканчиваться идентификатором товара."
+      >
+        <Link to={categoriesPath()}>Все категории →</Link>
+      </SystemPage>
+    );
+  }
 
   // `key` сбрасывает выбранный вариант, фото и состояние корзины при переходе
   // на другой товар: иначе хуки нового товара унаследуют чужое состояние.
   return (
     <ProductView
-      key={`${shopSlug}/${productSlug}`}
-      shopSlug={shopSlug}
-      productSlug={productSlug}
+      key={productId ?? `${params.shopSlug ?? ''}/${params.productSlug ?? ''}`}
+      productId={productId}
+      shopSlug={params.shopSlug ?? null}
+      productSlug={params.productSlug ?? null}
     />
   );
 }
 
-function ProductView({
-  shopSlug,
-  productSlug,
-}: {
-  readonly shopSlug: string;
-  readonly productSlug: string;
-}) {
-  const card = useQuery({
-    queryKey: ['product', shopSlug, productSlug],
-    queryFn: () => getProductCard(shopSlug, productSlug),
-    enabled: shopSlug !== '' && productSlug !== '',
-    retry: false,
-  });
+interface ProductViewProps {
+  readonly productId: string | null;
+  readonly shopSlug: string | null;
+  readonly productSlug: string | null;
+}
+
+function ProductView({ productId, shopSlug, productSlug }: ProductViewProps) {
+  const card = useProductCard({ productId, shopSlug, productSlug });
   const [variantId, setVariantId] = useState<string | null>(null);
   const [activeImage, setActiveImage] = useState(0);
   const [cartError, setCartError] = useState<unknown>(null);
@@ -68,20 +84,18 @@ function ProductView({
     return <PageLoading />;
   }
   if (card.error) {
-    // `410 PRODUCT_GONE` (этап 2.5): товар есть, но недоступен — показываем `SYS-02`.
-    if (card.error instanceof ApiError && card.error.code === 'SHOP_SUSPENDED') {
-      // Бренд приостановлен (этап 3.6): вся витрина бренда — `SYS-10`.
-      return <SuspendedShop shopName={productShopName(card.error.details)} />;
-    }
-    if (card.error instanceof ApiError && card.error.status === 410) {
-      return <ProductUnavailable error={card.error} />;
-    }
-    return <ErrorBox error={card.error} />;
+    return <ProductCardError error={card.error} />;
   }
 
   const product = card.data;
   if (!product) {
     return null;
+  }
+
+  // Канонический адрес — `/p/{slug}-{id}`: старый `/shops/…` и чужой slug заменяются.
+  const canonical = productPath(product.slug, product.id);
+  if (location.pathname !== canonical) {
+    return <Navigate to={canonical} replace />;
   }
 
   const selected =
@@ -95,6 +109,13 @@ function ProductView({
     ? [selected.imageUrl, ...product.imageUrls.filter((url) => url !== selected.imageUrl)]
     : product.imageUrls;
   const mainImage = gallery[activeImage] ?? gallery[0];
+  const categoryTo = categoryPathFromMaterialized(product.category.path);
+  const crumbs: BreadcrumbItem[] = [
+    { label: 'Все категории', to: categoriesPath() },
+    ...(categoryTo ? [{ label: product.category.name, to: categoryTo }] : []),
+    { label: product.shop.name, to: brandPath(product.shop.slug) },
+    { label: product.title },
+  ];
 
   async function addSelected() {
     if (!selected) {
@@ -119,17 +140,7 @@ function ProductView({
 
   return (
     <div className="space-y-8">
-      <nav className="text-sm text-muted">
-        <Link to="/catalog" className="no-underline hover:underline">
-          Каталог
-        </Link>
-        <span className="px-2">/</span>
-        <Link to={`/shops/${product.shop.slug}`} className="no-underline hover:underline">
-          {product.shop.name}
-        </Link>
-        <span className="px-2">/</span>
-        <span className="text-ink">{product.title}</span>
-      </nav>
+      <Breadcrumbs items={crumbs} />
 
       <div className="grid gap-8 lg:grid-cols-2">
         <div className="overflow-hidden rounded-card border border-line bg-paper">
@@ -313,7 +324,7 @@ function ProductView({
               Бренд
             </h2>
             <Link
-              to={`/shops/${product.shop.slug}`}
+              to={brandPath(product.shop.slug)}
               className="block text-lg font-medium no-underline"
             >
               {product.shop.name}
@@ -352,11 +363,13 @@ function ProductView({
             {product.tags.length > 0 ? (
               <ul className="flex flex-wrap gap-2 pt-1">
                 {product.tags.map((tag) => (
-                  <li
-                    key={tag}
-                    className="rounded-full bg-line/40 px-2 py-0.5 text-xs text-muted"
-                  >
-                    #{tag}
+                  <li key={tag}>
+                    <Link
+                      to={tagPath(tag)}
+                      className="rounded-full bg-line/40 px-2 py-0.5 text-xs text-muted no-underline hover:text-ink"
+                    >
+                      #{tag}
+                    </Link>
                   </li>
                 ))}
               </ul>
@@ -384,9 +397,17 @@ function ProductView({
       <ReviewsBlock productId={product.id} />
 
       <section className="space-y-4">
-        <h2 className="font-display text-xl font-extrabold uppercase tracking-[-0.02em]">
-          Похожие товары
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-display text-xl font-extrabold uppercase tracking-[-0.02em]">
+            Похожие товары
+          </h2>
+          <Link
+            to={productSimilarPath(product.slug, product.id)}
+            className="text-sm text-ink underline underline-offset-4"
+          >
+            Все похожие →
+          </Link>
+        </div>
         {similar.isPending ? <ProductGridLoading count={6} /> : null}
         {similar.error ? <ErrorBox error={similar.error} /> : null}
         {similar.data && similar.data.items.length === 0 ? (
@@ -398,15 +419,6 @@ function ProductView({
       </section>
     </div>
   );
-}
-
-/** Имя бренда из `details` ошибки `410 SHOP_SUSPENDED`: может отсутствовать. */
-function productShopName(details: unknown): string | undefined {
-  if (typeof details !== 'object' || details === null) {
-    return undefined;
-  }
-  const name = (details as Record<string, unknown>).name;
-  return typeof name === 'string' ? name : undefined;
 }
 
 function availability(variant: ProductCardVariant): string {

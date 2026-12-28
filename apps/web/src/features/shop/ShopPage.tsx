@@ -1,34 +1,33 @@
 import { useQuery } from '@tanstack/react-query';
-import { useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { ApiError } from '../../api/client';
 import { getShop } from '../../api/shops';
+import { brandTermsPath } from '../../app/paths';
 import { formatMinor } from '../../lib/money';
+import { Breadcrumbs } from '../../ui/Breadcrumbs';
 import { EmptyState, ErrorBox, PageLoading } from '../../ui/PageState';
+import { SystemPage } from '../../ui/SystemPage';
 import { ProductGrid } from '../catalog/ProductGrid';
 import { useProductList } from '../catalog/queries';
 import { FollowButton } from '../community/FollowButton';
+import { SystemErrorPage } from '../system/SystemErrorPage';
 import { ClosingNotice, VacationNotice } from './ShopStatusNotice';
-import { SuspendedShop } from './SuspendedShop';
+import { SuspendedShop, shopNameFromDetails } from './SuspendedShop';
 
-/** Имя бренда из `details` ошибки `410 SHOP_SUSPENDED`: может отсутствовать. */
-function suspendedShopName(details: unknown): string | undefined {
-  if (typeof details !== 'object' || details === null) {
-    return undefined;
-  }
-  const name = (details as Record<string, unknown>).name;
-  return typeof name === 'string' ? name : undefined;
-}
-
+/**
+ * Brand Space (`PUB-08`, `D-07`): `/b/{brand}`. Полный редактор блоков — этап 4.4,
+ * сейчас — профиль бренда, статус отпуска и товары.
+ */
 export function ShopPage() {
-  const { shopSlug = '' } = useParams<{ shopSlug: string }>();
+  const { brand = '' } = useParams<{ brand: string }>();
 
   const shop = useQuery({
-    queryKey: ['shop', shopSlug],
-    queryFn: () => getShop(shopSlug),
-    enabled: shopSlug !== '',
+    queryKey: ['shop', brand],
+    queryFn: () => getShop(brand),
+    enabled: brand !== '',
     retry: false,
   });
-  const products = useProductList({ shop: shopSlug, inStock: false }, shopSlug !== '');
+  const products = useProductList({ shop: brand, inStock: false }, brand !== '');
   const items = products.data?.pages.flatMap((page) => page.items) ?? [];
 
   if (shop.isPending) {
@@ -37,9 +36,20 @@ export function ShopPage() {
   if (shop.error) {
     // `410 SHOP_SUSPENDED` (этап 3.6): публичное состояние `SYS-10`.
     if (shop.error instanceof ApiError && shop.error.code === 'SHOP_SUSPENDED') {
-      return <SuspendedShop shopName={suspendedShopName(shop.error.details)} />;
+      return <SuspendedShop shopName={shopNameFromDetails(shop.error.details)} />;
     }
-    return <ErrorBox error={shop.error} />;
+    if (shop.error instanceof ApiError && shop.error.code === 'SHOP_NOT_FOUND') {
+      return (
+        <SystemPage
+          code="404"
+          title="Бренд не найден"
+          description="Такого бренда нет на витрине — возможно, он скрыт или ещё не прошёл допуск."
+        >
+          <Link to="/brands">Все бренды →</Link>
+        </SystemPage>
+      );
+    }
+    return <SystemErrorPage error={shop.error} />;
   }
   if (!shop.data) {
     return null;
@@ -49,6 +59,7 @@ export function ShopPage() {
 
   return (
     <div className="space-y-8">
+      <Breadcrumbs items={[{ label: 'Бренды', to: '/brands' }, { label: data.name }]} />
       {data.coverUrl ? (
         <div className="overflow-hidden rounded-card border border-line">
           <img
@@ -95,6 +106,14 @@ export function ShopPage() {
           {data.description ? (
             <p className="max-w-2xl text-sm leading-6 text-ink">{data.description}</p>
           ) : null}
+          <p className="text-sm">
+            <Link
+              to={brandTermsPath(data.slug)}
+              className="text-ink underline underline-offset-4"
+            >
+              Условия бренда: доставка, возврат, производство →
+            </Link>
+          </p>
         </div>
       </header>
 

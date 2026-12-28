@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { z } from 'zod';
+import { categoriesPath } from '../../app/paths';
 import { useLogin, useMfaChallenge } from '../../app/session';
 import { ErrorBox } from '../../ui/PageState';
 
@@ -170,7 +171,7 @@ export function LoginPage() {
       </form>
 
       <p className="text-sm text-muted">
-        <Link to="/catalog">← Вернуться в каталог</Link>
+        <Link to={categoriesPath()}>← Вернуться в каталог</Link>
       </p>
     </div>
   );

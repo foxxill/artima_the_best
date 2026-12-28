@@ -4,14 +4,14 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getMe } from '../../api/auth';
 import { ApiError } from '../../api/client';
-import { getProductCard } from '../../api/catalog';
+import { getProductCardById } from '../../api/catalog';
 import { getSimilarProducts } from '../../api/search';
 import type { ProductCard } from '../../api/types';
 import { ProductPage } from './ProductPage';
 
 vi.mock('../../api/catalog', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/catalog')>();
-  return { ...actual, getProductCard: vi.fn() };
+  return { ...actual, getProductCardById: vi.fn() };
 });
 
 vi.mock('../../api/search', async (importOriginal) => {
@@ -40,12 +40,14 @@ vi.mock('../../api/reviews', () => ({
   hideReview: vi.fn(),
 }));
 
-const getProductCardMock = vi.mocked(getProductCard);
+const getProductCardByIdMock = vi.mocked(getProductCardById);
 const getSimilarProductsMock = vi.mocked(getSimilarProducts);
 const getMeMock = vi.mocked(getMe);
 
+const PRODUCT_ID = '0193a5b2-0000-7000-8000-000000000001';
+
 const card: ProductCard = {
-  id: 'p1',
+  id: PRODUCT_ID,
   slug: 'pled-krupnoy-vyazki',
   title: 'Плед крупной вязки',
   description: 'Тёплый плед ручной вязки',
@@ -129,12 +131,9 @@ function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/shops/anna/products/pled-krupnoy-vyazki']}>
+      <MemoryRouter initialEntries={[`/p/pled-krupnoy-vyazki-${PRODUCT_ID}`]}>
         <Routes>
-          <Route
-            path="/shops/:shopSlug/products/:productSlug"
-            element={<ProductPage />}
-          />
+          <Route path="/p/:slugAndId" element={<ProductPage />} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -143,7 +142,7 @@ function renderPage() {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  getProductCardMock.mockResolvedValue(card);
+  getProductCardByIdMock.mockResolvedValue(card);
   getSimilarProductsMock.mockResolvedValue({ items: [] });
   getMeMock.mockResolvedValue(null);
 });
@@ -209,7 +208,7 @@ describe('ProductPage', () => {
   });
 
   it('скрывает секцию характеристик, когда значений нет', async () => {
-    getProductCardMock.mockResolvedValue({ ...card, attributes: [] });
+    getProductCardByIdMock.mockResolvedValue({ ...card, attributes: [] });
     renderPage();
 
     await screen.findByRole('heading', { name: 'Плед крупной вязки' });
@@ -223,7 +222,7 @@ describe('ProductPage', () => {
   });
 
   it('блокирует покупку, когда сервер говорит «продано»', async () => {
-    getProductCardMock.mockResolvedValue({
+    getProductCardByIdMock.mockResolvedValue({
       ...card,
       availability: {
         mode: 'ONE_OF_A_KIND',
@@ -242,7 +241,7 @@ describe('ProductPage', () => {
   });
 
   it('недоступная комбинация неактивна с причиной', async () => {
-    getProductCardMock.mockResolvedValue({
+    getProductCardByIdMock.mockResolvedValue({
       ...card,
       variants: [
         {
@@ -284,7 +283,7 @@ describe('ProductPage', () => {
   });
 
   it('выбор варианта переключает галерею, цену и срок', async () => {
-    getProductCardMock.mockResolvedValue({
+    getProductCardByIdMock.mockResolvedValue({
       ...card,
       variants: [
         {
@@ -328,7 +327,7 @@ describe('ProductPage', () => {
   });
 
   it('недоступный товар (410) показывает SYS-02 со ссылкой на архив и бренд', async () => {
-    getProductCardMock.mockRejectedValue(
+    getProductCardByIdMock.mockRejectedValue(
       new ApiError(410, 'PRODUCT_GONE', 'Товар больше не продаётся', {
         productId: 'p1',
         reason: 'ARCHIVED',
@@ -345,13 +344,13 @@ describe('ProductPage', () => {
     );
     expect(screen.getByRole('link', { name: /Мастерская Анны/ })).toHaveAttribute(
       'href',
-      '/shops/anna',
+      '/b/anna',
     );
     await waitFor(() => expect(getSimilarProductsMock).toHaveBeenCalledWith('p1'));
   });
 
   it('410 без ссылки на архив показывает только каталог и похожие', async () => {
-    getProductCardMock.mockRejectedValue(
+    getProductCardByIdMock.mockRejectedValue(
       new ApiError(410, 'PRODUCT_GONE', 'Товар больше не продаётся', {
         productId: 'p1',
         reason: 'UNAVAILABLE',
@@ -361,11 +360,14 @@ describe('ProductPage', () => {
 
     expect(await screen.findByText('Товар больше не продаётся')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Архивная страница/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /В каталог/ })).toHaveAttribute('href', '/catalog');
+    expect(screen.getByRole('link', { name: /Все категории/ })).toHaveAttribute(
+      'href',
+      '/categories',
+    );
   });
 
   it('отпуск бренда HIDE_BUY (этап 3.6): плашка и недоступная покупка', async () => {
-    getProductCardMock.mockResolvedValue({
+    getProductCardByIdMock.mockResolvedValue({
       ...card,
       availability: { ...card.availability, canBuyNow: false },
       shop: {
@@ -390,7 +392,7 @@ describe('ProductPage', () => {
   });
 
   it('приостановленный бренд: карточка показывает SYS-10', async () => {
-    getProductCardMock.mockRejectedValue(
+    getProductCardByIdMock.mockRejectedValue(
       new ApiError(410, 'SHOP_SUSPENDED', 'Бренд временно не принимает заказы', {
         shopId: 'shop-1',
         slug: 'anna',

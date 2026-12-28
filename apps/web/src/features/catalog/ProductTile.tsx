@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
 import type { AvailabilityMode, ProductCategoryRef } from '../../api/types';
+import { productPath } from '../../app/paths';
 import { isNewProduct } from '../../lib/date';
 import { formatMinor } from '../../lib/money';
 import { Badge } from '../../ui/Badge';
@@ -41,7 +42,7 @@ export function ProductTile({ item }: { readonly item: ProductGridItem }) {
   return (
     <li className="group relative flex flex-col">
       <Link
-        to={`/shops/${item.shopSlug}/products/${item.slug}`}
+        to={productPath(item.slug, item.id)}
         className="block no-underline hover:no-underline"
       >
         <div className="relative aspect-square overflow-hidden rounded-card bg-card">

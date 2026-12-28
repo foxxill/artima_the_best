@@ -1,4 +1,14 @@
 import { Link } from 'react-router';
+import { categoriesPath } from '../../app/paths';
+
+/** Имя бренда из `details` ошибки `410 SHOP_SUSPENDED`: поле необязательное. */
+export function shopNameFromDetails(details: unknown): string | undefined {
+  if (typeof details !== 'object' || details === null) {
+    return undefined;
+  }
+  const name = (details as Record<string, unknown>).name;
+  return typeof name === 'string' ? name : undefined;
+}
 
 /**
  * Публичное состояние `SYS-10` (этап 3.6): бренд приостановлен и временно не
@@ -17,7 +27,7 @@ export function SuspendedShop({ shopName }: { readonly shopName?: string }) {
         исполняются или отменяются по решению модерации.
       </p>
       <div className="flex flex-wrap items-center justify-center gap-3 text-sm">
-        <Link to="/catalog">В каталог →</Link>
+        <Link to={categoriesPath()}>Все категории →</Link>
         <Link to="/brands">Все бренды →</Link>
       </div>
     </div>

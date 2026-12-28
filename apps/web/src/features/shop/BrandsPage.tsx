@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { listShops } from '../../api/shops';
+import { brandPath } from '../../app/paths';
 import { EmptyState, ErrorBox, PageLoading } from '../../ui/PageState';
 
 /** Каталог брендов: только активные и не скрытые, по имени. */
@@ -30,7 +31,7 @@ export function BrandsPage() {
           {shops.data.map((shop) => (
             <li key={shop.id}>
               <Link
-                to={`/shops/${shop.slug}`}
+                to={brandPath(shop.slug)}
                 className="block overflow-hidden rounded-card border border-line bg-paper no-underline hover:border-ink/40"
               >
                 <div className="h-32 w-full bg-line/30">

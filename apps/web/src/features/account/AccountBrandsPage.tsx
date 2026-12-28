@@ -1,4 +1,5 @@
 import { Link } from 'react-router';
+import { brandPath } from '../../app/paths';
 import { EmptyState, ErrorBox, PageLoading } from '../../ui/PageState';
 import { ProductGrid } from '../catalog/ProductGrid';
 import { FollowButton } from '../community/FollowButton';
@@ -60,7 +61,7 @@ export function AccountBrandsPage() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <Link
-                      to={`/shops/${shop.slug}`}
+                      to={brandPath(shop.slug)}
                       className="block truncate font-medium no-underline hover:underline"
                     >
                       {shop.name}

@@ -279,6 +279,29 @@ export class CatalogService {
     if (!product) {
       throw DomainError.notFound('PRODUCT_NOT_FOUND', 'Товар не найден');
     }
+    return this.buildCard(product, shop);
+  }
+
+  /**
+   * Карточка по id (`GET /api/products/:id`, этап 4.1): публичный адрес `/p/{slug}-{id}`
+   * не несёт slug бренда. Правила витрины бренда те же, что у `getProduct`: скрытый и
+   * неопубликованный бренд — `404`, приостановленный — `410 SHOP_SUSPENDED` (`SYS-10`).
+   */
+  async getProductById(productId: string): Promise<ProductCard> {
+    const product = await this.products.findById(productId);
+    if (!product) {
+      throw DomainError.notFound('PRODUCT_NOT_FOUND', 'Товар не найден');
+    }
+    const [shop] = await this.shops.getShopsByIds([product.shopId]);
+    if (!shop) {
+      throw DomainError.notFound('PRODUCT_NOT_FOUND', 'Товар не найден');
+    }
+    // Витринные правила бренда живут в одном месте — публичный slug проверяется `shops`.
+    return this.buildCard(product, await this.shops.getShopBySlug(shop.slug));
+  }
+
+  /** Общая сборка карточки: видимость товара, категории и характеристики — одна логика. */
+  private async buildCard(product: ProductWithVariants, shop: Shop): Promise<ProductCard> {
     // Недоступный товар — `410 PRODUCT_GONE` (этап 2.5, `SYS-02`): витрина показывает
     // «больше не продаётся», похожие и бренд вместо пустой страницы 404.
     if (

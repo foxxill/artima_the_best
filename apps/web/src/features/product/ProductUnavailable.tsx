@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
-import type { ApiError } from '../../api/client';
+import { ApiError } from '../../api/client';
+import { brandPath, categoriesPath } from '../../app/paths';
 import type { ProductGoneDetails } from '../../api/types';
 import { EmptyState, ErrorBox, ProductGridLoading } from '../../ui/PageState';
 import { ProductGrid } from '../catalog/ProductGrid';
@@ -57,9 +58,9 @@ export function ProductUnavailable({ error }: { readonly error: ApiError }) {
             <Link to={details.archiveUrl}>Архивная страница товара →</Link>
           ) : null}
           {details?.shop ? (
-            <Link to={`/shops/${details.shop.slug}`}>Бренд: {details.shop.name} →</Link>
+            <Link to={brandPath(details.shop.slug)}>Бренд: {details.shop.name} →</Link>
           ) : null}
-          <Link to="/catalog">В каталог →</Link>
+          <Link to={categoriesPath()}>Все категории →</Link>
         </div>
       </div>
 

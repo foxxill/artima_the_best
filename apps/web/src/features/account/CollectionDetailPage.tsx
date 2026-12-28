@@ -9,6 +9,7 @@ import {
   removeProductFromUserCollection,
   updateUserCollection,
 } from '../../api/user-collections';
+import { categoriesPath, productPath } from '../../app/paths';
 import { Button } from '../../ui/Button';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { EmptyState, ErrorBox, PageLoading } from '../../ui/PageState';
@@ -211,7 +212,7 @@ export function AccountCollectionPage() {
       {collection.items.length === 0 ? (
         <EmptyState>
           В коллекции пока нет товаров. Добавляйте их кнопкой «В коллекцию» на карточке
-          товара. <Link to="/catalog">Перейти в каталог →</Link>
+          товара. <Link to={categoriesPath()}>Перейти в каталог →</Link>
         </EmptyState>
       ) : (
         <ul className="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-4">
@@ -255,7 +256,7 @@ function CollectionItem({ item, removing, onRemove }: CollectionItemProps) {
   const cover = item.imageUrls[0];
   return (
     <li className="space-y-2">
-      <Link to={`/shops/${item.shopSlug}/products/${item.slug}`} className="block no-underline">
+      <Link to={productPath(item.slug, item.id)} className="block no-underline">
         <div className="aspect-square overflow-hidden rounded-card bg-card">
           {cover ? (
             <img

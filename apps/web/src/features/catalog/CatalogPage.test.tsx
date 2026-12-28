@@ -1,21 +1,16 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { listCategories, listProducts } from '../../api/catalog';
-import { searchProducts } from '../../api/search';
-import type { SearchItem } from '../../api/search-types';
+import { ApiError } from '../../api/client';
 import type { Category, ProductListItem } from '../../api/types';
-import { CatalogPage } from './CatalogPage';
+import { CatalogPage, type CatalogPageProps } from './CatalogPage';
 
 vi.mock('../../api/catalog', () => ({
   listCategories: vi.fn(),
   listProducts: vi.fn(),
-}));
-
-vi.mock('../../api/search', () => ({
-  searchProducts: vi.fn(),
 }));
 
 vi.mock('../../api/auth', () => ({
@@ -36,7 +31,6 @@ vi.mock('../../api/community', () => ({
 
 const listCategoriesMock = vi.mocked(listCategories);
 const listProductsMock = vi.mocked(listProducts);
-const searchProductsMock = vi.mocked(searchProducts);
 
 const tree: Category[] = [
   {
@@ -84,19 +78,6 @@ const tree: Category[] = [
   },
 ];
 
-const found: SearchItem = {
-  id: 'p1',
-  slug: 'pled',
-  title: 'Плед крупной вязки',
-  shopId: 's1',
-  shopSlug: 'anna',
-  shopName: 'Мастерская Анны',
-  priceFromMinor: 450_000,
-  imageUrls: [],
-  publishedAt: '2026-01-01T00:00:00.000Z',
-  score: 0.91,
-};
-
 const listed: ProductListItem = {
   id: 'p2',
   slug: 'pled-catalog',
@@ -112,12 +93,19 @@ const listed: ProductListItem = {
   category: { slug: 'odezhda', name: 'Одежда и аксессуары' },
 };
 
-function renderPage(path: string) {
+function renderPage(props: CatalogPageProps, path = '/new', placeholder = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
-        <CatalogPage />
+        <Routes>
+          <Route path="/new" element={<CatalogPage {...props} />} />
+          <Route
+            path="/c/:category"
+            element={placeholder ? <p>страница категории</p> : <CatalogPage {...props} />}
+          />
+          <Route path="/tag/:tag" element={<CatalogPage {...props} />} />
+        </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -127,56 +115,57 @@ beforeEach(() => {
   vi.clearAllMocks();
   listCategoriesMock.mockResolvedValue(tree);
   listProductsMock.mockResolvedValue({ items: [], nextCursor: null });
-  searchProductsMock.mockResolvedValue({ items: [], degraded: false });
 });
 
 describe('CatalogPage', () => {
-  it('в поиске показывает результаты и плашку degraded, листинг не запрашивается', async () => {
-    searchProductsMock.mockResolvedValue({ items: [found], degraded: true });
-
-    renderPage('/catalog?q=плед');
-
-    expect(await screen.findByText('Плед крупной вязки')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('AI-поиск недоступен');
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Результаты: «плед»');
-    expect(searchProductsMock).toHaveBeenCalledWith(expect.objectContaining({ q: 'плед' }));
-    expect(listProductsMock).not.toHaveBeenCalled();
-  });
-
-  it('без q показывает листинг, поиск не вызывается', async () => {
+  it('без категории показывает листинг с заголовком страницы', async () => {
     listProductsMock.mockResolvedValue({ items: [listed], nextCursor: null });
 
-    renderPage('/catalog');
+    renderPage({ title: 'Новинки' });
 
     expect(await screen.findByText('Плед из каталога')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1, name: 'Свежее' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Новинки' })).toBeInTheDocument();
     expect(listProductsMock).toHaveBeenCalledWith(
       expect.objectContaining({ tags: [], sort: 'new', limit: 16 }),
     );
-    expect(searchProductsMock).not.toHaveBeenCalled();
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
-  it('категория из рейла меняет запрос и заголовок', async () => {
-    const user = userEvent.setup();
-    renderPage('/catalog');
-
-    const chip = await screen.findByRole('button', { name: 'Одежда' });
-    expect(chip).toHaveAttribute('title', 'Одежда и аксессуары');
-    await user.click(chip);
+  it('категория из адреса уходит в запрос листинга', async () => {
+    renderPage({ category: 'odezhda', title: 'Одежда и аксессуары' }, '/c/odezhda');
 
     await waitFor(() =>
-      expect(listProductsMock).toHaveBeenLastCalledWith(
-        expect.objectContaining({ category: 'odezhda' }),
-      ),
+      expect(listProductsMock).toHaveBeenCalledWith(expect.objectContaining({ category: 'odezhda' })),
     );
     expect(
       screen.getByRole('heading', { level: 1, name: 'Одежда и аксессуары' }),
     ).toBeInTheDocument();
   });
 
+  it('метка страницы /tag добавляется к тегам запроса', async () => {
+    renderPage({ tag: 'лимит', title: '#лимит', showTagChips: false }, '/tag/лимит');
+
+    await waitFor(() =>
+      expect(listProductsMock).toHaveBeenCalledWith(expect.objectContaining({ tags: ['лимит'] })),
+    );
+    expect(screen.queryByRole('button', { name: 'Лимит' })).not.toBeInTheDocument();
+  });
+
+  it('рейл разделов уводит на канонический адрес категории /c/{slug}', async () => {
+    const user = userEvent.setup();
+    renderPage({ title: 'Новинки' }, '/new', true);
+
+    const chip = await screen.findByRole('button', { name: 'Одежда' });
+    expect(chip).toHaveAttribute('title', 'Одежда и аксессуары');
+    await user.click(chip);
+
+    expect(await screen.findByText('страница категории')).toBeInTheDocument();
+    expect(listProductsMock).not.toHaveBeenCalledWith(
+      expect.objectContaining({ category: 'odezhda' }),
+    );
+  });
+
   it('в рейле показывает короткие подписи верхних групп', async () => {
-    renderPage('/catalog');
+    renderPage({ title: 'Новинки' });
 
     const chip = await screen.findByRole('button', { name: 'Кастом и персонализация' });
     expect(chip).toHaveAttribute('title', 'Кастомизируемые и персонализированные товары');
@@ -184,7 +173,7 @@ describe('CatalogPage', () => {
 
   it('чип коллекции добавляет тег в запрос', async () => {
     const user = userEvent.setup();
-    renderPage('/catalog');
+    renderPage({ title: 'Новинки' });
 
     await user.click(await screen.findByRole('button', { name: 'Лимит' }));
 
@@ -197,7 +186,7 @@ describe('CatalogPage', () => {
 
   it('сортировка по цене уходит в запрос', async () => {
     const user = userEvent.setup();
-    renderPage('/catalog');
+    renderPage({ title: 'Новинки' });
 
     await user.selectOptions(await screen.findByLabelText('Сортировка'), 'price_asc');
 
@@ -206,5 +195,20 @@ describe('CatalogPage', () => {
         expect.objectContaining({ sort: 'price_asc' }),
       ),
     );
+  });
+
+  it('сбой листинга показывает системный экран 500 с повтором', async () => {
+    listProductsMock.mockRejectedValueOnce(new ApiError(500, 'INTERNAL_ERROR', 'Сбой'));
+
+    renderPage({ title: 'Новинки' });
+
+    expect(await screen.findByRole('heading', { name: 'Что-то сломалось' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
+  });
+
+  it('пустая выдача показывает пустое состояние', async () => {
+    renderPage({ title: 'Новинки' });
+
+    expect(await screen.findByText(/Здесь пока тихо/)).toBeInTheDocument();
   });
 });

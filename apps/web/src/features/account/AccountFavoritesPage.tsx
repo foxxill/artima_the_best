@@ -1,4 +1,5 @@
 import { Link } from 'react-router';
+import { categoriesPath } from '../../app/paths';
 import { EmptyState, ErrorBox, PageLoading } from '../../ui/PageState';
 import { ProductGrid } from '../catalog/ProductGrid';
 import { useFavorites } from '../community/queries';
@@ -25,14 +26,14 @@ export function AccountFavoritesPage() {
             Товары, которые вы отметили сердечком. Скрытые и снятые с продажи исчезают сами.
           </p>
         </div>
-        <Link to="/catalog" className="text-sm">
+        <Link to={categoriesPath()} className="text-sm">
           В каталог →
         </Link>
       </div>
 
       {items.length === 0 ? (
         <EmptyState>
-          В избранном пока пусто. <Link to="/catalog">Перейти в каталог →</Link>
+          В избранном пока пусто. <Link to={categoriesPath()}>Перейти в каталог →</Link>
         </EmptyState>
       ) : (
         <ProductGrid items={items} />

@@ -99,7 +99,7 @@ describe('ProductGrid', () => {
 
     expect(screen.getByRole('link', { name: /Худи «Тише»/ })).toHaveAttribute(
       'href',
-      '/shops/shum-i-bukvy/products/hudi-tishe',
+      '/p/hudi-tishe-p1',
     );
   });
 });

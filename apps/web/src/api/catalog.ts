@@ -91,6 +91,11 @@ export function getProductCard(shopSlug: string, productSlug: string): Promise<P
   );
 }
 
+/** Карточка по id (этап 4.1): адрес `/p/{slug}-{id}` не несёт slug бренда. */
+export function getProductCardById(productId: string): Promise<ProductCard> {
+  return apiRequest<ProductCard>(`/products/${encodeURIComponent(productId)}`);
+}
+
 /** Архивная страница (`PUB-30`, этап 2.5): проданный или снятый с продажи товар. */
 export function getArchiveCard(productId: string): Promise<ArchiveCard> {
   return apiRequest<ArchiveCard>(`/archive/${encodeURIComponent(productId)}`);

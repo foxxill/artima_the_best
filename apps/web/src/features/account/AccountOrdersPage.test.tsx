@@ -97,7 +97,7 @@ describe('AccountOrdersPage', () => {
     expect(await screen.findByText(/Заказов пока нет/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Перейти в каталог →' })).toHaveAttribute(
       'href',
-      '/catalog',
+      '/categories',
     );
   });
 

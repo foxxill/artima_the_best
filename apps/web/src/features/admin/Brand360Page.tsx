@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import { decideBrand, getBrand360, listApplicationReasons } from '../../api/admin';
 import type { BrandModerationAction } from '../../api/types';
+import { brandPath } from '../../app/paths';
 import { formatMinor } from '../../lib/money';
 import { Button } from '../../ui/Button';
 import { ErrorBox, PageLoading } from '../../ui/PageState';
@@ -100,7 +101,7 @@ export function Brand360Page() {
       <section className="rounded-card border border-line bg-paper p-5 text-sm">
         <h3 className="label-micro">Профиль</h3>
         <dl className="mt-3 grid gap-x-6 gap-y-2 sm:grid-cols-2">
-          <Row label="Адрес" value={`/shops/${shop.slug}`} />
+          <Row label="Адрес" value={brandPath(shop.slug)} />
           <Row label="Владелец" value={owner.email ?? owner.userId} />
           <Row label="Город" value={shop.city ?? '—'} />
           <Row label="Создан" value={new Date(shop.createdAt).toLocaleDateString('ru-RU')} />

@@ -121,7 +121,7 @@ function renderProducts() {
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <SellerProducts shopSlug="my-shop" />
+        <SellerProducts />
       </MemoryRouter>
     </QueryClientProvider>,
   );

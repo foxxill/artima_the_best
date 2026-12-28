@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
 import type { SearchProjection } from '../../search/index.js';
 import type { Shop, ShopsService } from '../../shops/index.js';
 import type { Category } from '../domain/category.entity.js';
@@ -544,6 +545,68 @@ describe('CatalogService.getProduct', () => {
     const card = await service.getProduct('shop-1-slug', 'pled');
 
     expect(card.attributes).toEqual([]);
+  });
+});
+
+describe('CatalogService.getProductById (этап 4.1)', () => {
+  it('отдаёт карточку опубликованного товара по id через витринные правила бренда', async () => {
+    const { service, shops } = build();
+
+    const card = await service.getProductById('p1');
+
+    expect(card.product.id).toBe('p1');
+    expect(card.category.id).toBe('cat-1');
+    expect(card.shop.id).toBe('shop-1');
+    expect(shops.getShopBySlug).toHaveBeenCalledWith('shop-1-slug');
+  });
+
+  it('недоступный товар — 410 PRODUCT_GONE с причиной и брендом', async () => {
+    const draft = build({
+      products: { findById: vi.fn(async () => productWithVariants({ status: 'DRAFT' })) },
+    });
+
+    await expect(draft.service.getProductById('p1')).rejects.toMatchObject({
+      code: 'PRODUCT_GONE',
+      httpStatus: 410,
+      meta: {
+        productId: 'p1',
+        reason: 'UNAVAILABLE',
+        shop: { slug: 'shop-1-slug', name: 'shop-1-name' },
+      },
+    });
+  });
+
+  it('несуществующий товар и товар без бренда — 404', async () => {
+    const missing = build({ products: { findById: vi.fn(async () => null) } });
+    await expect(missing.service.getProductById('nope')).rejects.toMatchObject({
+      code: 'PRODUCT_NOT_FOUND',
+      httpStatus: 404,
+    });
+
+    const orphan = build({ shops: { getShopsByIds: vi.fn(async () => []) } });
+    await expect(orphan.service.getProductById('p1')).rejects.toMatchObject({
+      code: 'PRODUCT_NOT_FOUND',
+      httpStatus: 404,
+    });
+  });
+
+  it('приостановленный бренд отдаёт публичное состояние SYS-10 как есть', async () => {
+    const suspended = build({
+      shops: {
+        getShopBySlug: vi.fn(async () => {
+          throw DomainError.gone('SHOP_SUSPENDED', 'Бренд временно не принимает заказы', {
+            shopId: 'shop-1',
+            slug: 'shop-1-slug',
+            name: 'shop-1-name',
+          });
+        }),
+      },
+    });
+
+    await expect(suspended.service.getProductById('p1')).rejects.toMatchObject({
+      code: 'SHOP_SUSPENDED',
+      httpStatus: 410,
+    });
   });
 });
 

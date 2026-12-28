@@ -78,11 +78,11 @@ describe('CollectionPage', () => {
     expect(screen.getByText('Лимитированные серии и ручная работа')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Плед крупной вязки/ })).toHaveAttribute(
       'href',
-      '/shops/anna/products/pled',
+      '/p/pled-p1',
     );
     expect(screen.getByRole('link', { name: /Свеча восковая/ })).toHaveAttribute(
       'href',
-      '/shops/anna/products/svecha',
+      '/p/svecha-p2',
     );
   });
 

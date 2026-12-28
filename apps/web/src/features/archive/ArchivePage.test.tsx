@@ -81,7 +81,7 @@ describe('ArchivePage', () => {
     expect(screen.getByRole('heading', { name: 'Плед крупной вязки' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Мастерская Анны' })).toHaveAttribute(
       'href',
-      '/shops/anna',
+      '/b/anna',
     );
     expect(screen.getByRole('button', { name: 'Подписаться' })).toBeInTheDocument();
     expect(await screen.findByText('Похожих товаров пока нет.')).toBeInTheDocument();

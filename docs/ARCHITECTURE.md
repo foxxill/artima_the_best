@@ -269,12 +269,14 @@ Brand 360 (этап 3.2) читает чужие схемы так же — че
 ```
 apps/web/src/
   api/        fetch-клиент (cookie), типы контрактов (*-types.ts), модули эндпоинтов
-  app/        App.tsx (роутинг), AppLayout, session, query-client, RequireAuth
+  app/        App.tsx (роутинг), AppLayout, paths (публичные адреса), LegacyRedirects,
+              session, query-client, RequireAuth, RequireRole, SystemFlagsProvider
   features/   account, admin, auth, cart, catalog, community, home, not-found,
               notifications, orders, product, profile, recommendations, reviews,
-              search, selects, seller, shop, system, taxonomy
-  ui/         общие компоненты (Container, Button, icons, Logo, Chip, Badge, PageState)
-  lib/        деньги, даты
+              search, selects, seller, shop, static, system, taxonomy
+  ui/         общие компоненты (Container, Button, icons, Logo, Chip, Badge, PageState,
+              SystemPage, Breadcrumbs, SkipLink, CookieConsent, OfflineNotice)
+  lib/        деньги, даты, разбор адресов {slug}-{id}
   test/       setup для Testing Library
 ```
 

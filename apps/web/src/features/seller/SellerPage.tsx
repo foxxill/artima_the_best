@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import type { BrandApplication, ShopStatus } from '../../api/types';
+import { brandPath } from '../../app/paths';
 import { formatMinor } from '../../lib/money';
 import { Button, buttonClass } from '../../ui/Button';
 import { ErrorBox, PageLoading, SectionTitle } from '../../ui/PageState';
@@ -106,7 +107,7 @@ export function SellerPage() {
               </Link>
             ) : null}
             {storefrontVisible ? (
-              <Link to={`/shops/${data.slug}`} className={buttonClass('outline', 'sm')}>
+              <Link to={brandPath(data.slug)} className={buttonClass('outline', 'sm')}>
                 Открыть витрину
               </Link>
             ) : null}
@@ -158,7 +159,7 @@ export function SellerPage() {
             {storefrontCount} на витрине · черновиков: {draftCount}
           </span>
         </div>
-        <SellerProducts shopSlug={data.slug} />
+        <SellerProducts />
       </section>
 
       <section className="space-y-3">

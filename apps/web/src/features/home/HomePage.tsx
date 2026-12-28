@@ -1,4 +1,5 @@
 import { Navigate, useLocation } from 'react-router';
+import { legacyCatalogTarget } from '../../app/paths';
 import { useFlag } from '../../app/SystemFlagsProvider';
 import { RecommendationsBlock } from '../recommendations/RecommendationsBlock';
 import { CategoryStrip } from './CategoryStrip';
@@ -7,8 +8,8 @@ import { Hero } from './Hero';
 import { PromoBanners } from './PromoBanners';
 
 /**
- * Главная витрина ARTIMA. Поиск и фильтры живут на `/catalog`, поэтому старые ссылки
- * вида `/?category=dom` и `/?q=…` перенаправляются туда же с теми же параметрами.
+ * Главная витрина ARTIMA. Поиск и разделы живут на своих адресах (`D-07`, этап 4.1):
+ * старые ссылки вида `/?category=dom` и `/?q=…` перенаправляются на канонический адрес.
  * Промо и рекомендации скрываются флагами из `GET /api/system/status` (этап 0.3).
  */
 export function HomePage() {
@@ -16,7 +17,7 @@ export function HomePage() {
   const promoEnabled = useFlag('web.home.promo');
   const recommendationsEnabled = useFlag('web.home.recommendations');
   if (location.search.length > 1) {
-    return <Navigate to={`/catalog${location.search}`} replace />;
+    return <Navigate to={legacyCatalogTarget(location.search)} replace />;
   }
 
   return (

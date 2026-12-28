@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { listMyReviews } from '../../api/reviews';
 import type { OwnReviewListItem } from '../../api/types';
+import { categoriesPath, productPath } from '../../app/paths';
 import { EmptyState, ErrorBox, PageLoading } from '../../ui/PageState';
 
 /**
@@ -36,7 +37,7 @@ export function AccountReviewsPage() {
 
       {items.length === 0 ? (
         <EmptyState>
-          Вы ещё не писали отзывы. <Link to="/catalog">Перейти в каталог →</Link>
+          Вы ещё не писали отзывы. <Link to={categoriesPath()}>Перейти в каталог →</Link>
         </EmptyState>
       ) : (
         <ul className="space-y-3">
@@ -51,8 +52,8 @@ export function AccountReviewsPage() {
 
 function ReviewCard({ review }: { readonly review: OwnReviewListItem }) {
   const href =
-    review.shopSlug && review.productSlug
-      ? `/shops/${review.shopSlug}/products/${review.productSlug}`
+    review.productSlug && review.productId
+      ? productPath(review.productSlug, review.productId)
       : null;
 
   return (

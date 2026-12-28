@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import type { CartItemView } from '../../api/cart-types';
+import { brandPath, categoriesPath, productPath } from '../../app/paths';
 import { formatMinor } from '../../lib/money';
 import { EmptyState, ErrorBox, PageLoading } from '../../ui/PageState';
 import { buttonClass } from '../../ui/Button';
@@ -38,7 +39,7 @@ export function CartPage() {
       <div className="space-y-6">
         <CartHeading />
         <EmptyState>
-          Корзина пуста. <Link to="/catalog">Перейти в каталог →</Link>
+          Корзина пуста. <Link to={categoriesPath()}>Перейти в каталог →</Link>
         </EmptyState>
       </div>
     );
@@ -110,7 +111,7 @@ export function CartPage() {
             <header className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="font-semibold">
                 {group.shopSlug ? (
-                  <Link to={`/shops/${group.shopSlug}`}>{group.shopName}</Link>
+                  <Link to={brandPath(group.shopSlug)}>{group.shopName}</Link>
                 ) : (
                   group.shopName
                 )}
@@ -149,7 +150,7 @@ export function CartPage() {
                   <div className="min-w-48 flex-1 space-y-1">
                     <div className="font-medium">
                       {item.isAvailable && item.shopSlug && item.productSlug ? (
-                        <Link to={`/shops/${item.shopSlug}/products/${item.productSlug}`}>
+                        <Link to={productPath(item.productSlug, item.productId)}>
                           {item.title}
                         </Link>
                       ) : (

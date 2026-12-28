@@ -82,6 +82,7 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 | `GET` | `/api/categories` | дерево активных категорий; скрытые разделы (`isActive = false`) и их поддерево не отдаются |
 | `GET` | `/api/products` | `category`, `shop`, `tags` (CSV, ≤5, OR), `attr[<код>]` (этап 1.3), `sort=new\|price_asc\|price_desc`, `minPriceMinor`, `maxPriceMinor`, `inStock`, `cursor`, `limit ≤ 48` |
 | `GET` | `/api/shops/:shopSlug/products/:slug` | карточка; публичная, `OptionalAuthGuard` пишет `VIEW`; `attributes[]` — разрешённые характеристики (этап 1.4); `variants[]` — оси, SKU и фото варианта (этап 2.4); недоступный товар — `410 PRODUCT_GONE` (этап 2.5) |
+| `GET` | `/api/products/:id` | карточка по id (этап 4.1): публичный адрес `/p/{slug}-{id}` не несёт slug бренда; ответ тот же, что у карточки по slug бренда; правила витрины те же — `404 PRODUCT_NOT_FOUND`, `410 PRODUCT_GONE`, `410 SHOP_SUSPENDED` |
 | `GET` | `/api/archive/:id` | архивная страница `PUB-30` (этап 2.5): проданный или снятый с продажи товар; публичная |
 | `GET` | `/api/products/:productId/similar` | «похожие» по сохранённому вектору, `limit ≤ 24` (6) |
 | `GET` | `/api/search` | `q`, `category`, `minPriceMinor`, `maxPriceMinor`, `inStock`, `limit ≤ 48`; пустой `q` → `400` |
@@ -223,6 +224,16 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 Единственный экземпляр (`ONE_OF_A_KIND`) после оплаты заказа уходит в архив автоматически
 (`PUBLISHED → ARCHIVED` в транзакции оплаты) и получает архивную страницу с `sold: true`.
 Похожие товары для архивной страницы отдаёт `GET /api/products/:id/similar`.
+
+### Карточка по id (этап 4.1)
+
+`GET /api/products/:id` отвечает тем же телом, что и `GET /api/shops/:shopSlug/products/:slug`:
+публичный адрес `/p/{slug}-{id}` не несёт slug бренда. Правила витрины те же: неизвестный id —
+`404 PRODUCT_NOT_FOUND`, скрытый или неопубликованный товар — `410 PRODUCT_GONE`
+(`details`: `productId`, `reason`, `archiveUrl?`, `shop`), скрытый и неопубликованный бренд —
+`404 PRODUCT_NOT_FOUND`, приостановленный бренд — `410 SHOP_SUSPENDED` (`SYS-10`). Просмотр
+вошедшим не-владельцем пишется в сигналы рекомендаций так же, как у адреса со slug бренда.
+Адрес со slug бренда остаётся алиасом (`D-07`): витрина заменяет его каноническим `/p/…`.
 
 ## Таксономия (этап 1.2 программы)
 

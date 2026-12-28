@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { createUserCollection, listUserCollections } from '../../api/user-collections';
 import type { UserCollectionSummary } from '../../api/types';
+import { productPath } from '../../app/paths';
 import { Button } from '../../ui/Button';
 import { EmptyState, ErrorBox, PageLoading } from '../../ui/PageState';
 import { useToast } from '../../ui/Toaster';
@@ -157,7 +158,7 @@ function CollectionCard({ collection }: { readonly collection: UserCollectionSum
             const cover = item.imageUrls[0];
             return (
               <li key={item.id}>
-                <Link to={`/shops/${item.shopSlug}/products/${item.slug}`} className="block">
+                <Link to={productPath(item.slug, item.id)} className="block">
                   <div className="aspect-square overflow-hidden rounded-card bg-card">
                     {cover ? (
                       <img

@@ -4,6 +4,7 @@ import { useForm } from 'react-hook-form';
 import { Link } from 'react-router';
 import { z } from 'zod';
 import { getProfile, updateProfile, type ProfilePatch } from '../../api/profile';
+import { categoriesPath } from '../../app/paths';
 import { useSession } from '../../app/session';
 import { formatMinor } from '../../lib/money';
 import { Button, buttonClass } from '../../ui/Button';
@@ -327,7 +328,7 @@ export function AccountProfilePage() {
         {orders.error ? <ErrorBox error={orders.error} /> : null}
         {!orders.isPending && !orders.error && recentOrders.length === 0 ? (
           <EmptyState>
-            Заказов пока нет. <Link to="/catalog">Перейти в каталог →</Link>
+            Заказов пока нет. <Link to={categoriesPath()}>Перейти в каталог →</Link>
           </EmptyState>
         ) : null}
         {recentOrders.length > 0 ? (

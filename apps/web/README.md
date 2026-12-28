@@ -84,12 +84,19 @@ src/
 | Путь | Страница | Основные API |
 |---|---|---|
 | `/` | главная: hero `NOT FOR EVERYONE.`, плитки категорий с обложками, «Новое» (`NEW IN`), баннеры подборок (скрыт, пока нет опубликованных) и «Стать брендом», «Для вас» | `GET /api/categories`, `/api/products?sort=new`, `/api/collections`, `/api/recommendations` |
-| `/catalog` | каталог и поиск: `?q=`, категории, метки-теги, фильтры, сортировка, пагинация | `GET /api/products`, `/api/search`, `/api/categories` |
+| `/categories` | все категории (`PUB-02`, этап 4.1): корни карты и их подкатегории ссылками | `GET /api/categories` |
+| `/c/:category`, `/c/:category/:sub` | листинг категории и подкатегории (`PUB-03`/`PUB-04`, этап 4.1): канонический адрес всегда с корнем в первом сегменте (slug подкатегории без корня заменяется редиректом), фильтры и сортировка живут в query (`sort`, `minRub`, `maxRub`, `inStock`, `tags`), метки-чипы и рекомендации — как раньше; неизвестная категория — системный экран 404 (`404 CATEGORY_NOT_FOUND` от API) | `GET /api/products`, `/api/categories` |
+| `/tag/:tag` | листинг по метке (`PUB-04`): метка — часть адреса, чипы меток скрыты | `GET /api/products?tags=` |
+| `/search?q=` | выдача поиска (`PUB-05`): поиск по смыслу, плашка `degraded`; пустой `q` — подсказка и ссылка на категории | `GET /api/search` |
+| `/new` | новинки (`PUB-13`): листинг `sort=new`; фильтр 30 дней и `GET /api/new` — этап 4.5 | `GET /api/products?sort=new` |
+| `/new-brands` | раздел «Новые бренды» (`PUB-14`): информационная страница до этапа 4.5 | — |
 | `/selects`, `/selects/:slug` | подборки редакции ARTIMA SELECTS: список и карточка с товарами; метка «Партнёрский материал» | `GET /api/collections`, `/api/collections/:slug` |
 | `/brands` | каталог брендов: витринные (`ACTIVE`, `ON_VACATION`, `RESTRICTED`), не скрытые, по имени | `GET /api/shops` |
-| `/shops/:shopSlug` | витрина мастерской; плашка отпуска (`BRD-13`) и блокировка покупки (этап 3.6); `410 SHOP_SUSPENDED` — состояние `SYS-10` «Бренд временно не принимает заказы» | `GET /api/shops/:slug`, `/api/products?shop=` |
-| `/shops/:shopSlug/products/:productSlug` | карточка товара, варианты, наличие и сроки (`PDP-05`: подпись режима, дата отправки, блокировка покупки), отпуск бренда — плашка и недоступная покупка при `HIDE_BUY` (этап 3.6), характеристики (`PDP-09`: подписи, единицы, габариты, «Да/Нет»), отзывы (средняя оценка, форма после получения заказа, скрытие для `ADMIN`/`MODERATOR`); `410 PRODUCT_GONE` — состояние `SYS-02` «Товар больше не продаётся» с похожими, брендом и ссылкой на архив (этап 2.5); `410 SHOP_SUSPENDED` — `SYS-10` | `GET /api/shops/:shopSlug/products/:slug`, `/api/products/:id/reviews*`, `/api/products/:id/similar` |
+| `/b/:brand`, `/b/:brand/terms` | витрина бренда (`PUB-08`) и его условия (`PUB-11`: доставка, самовывоз, возврат, производство); плашка отпуска (`BRD-13`) и блокировка покупки (этап 3.6); `410 SHOP_SUSPENDED` — `SYS-10`, `404 SHOP_NOT_FOUND` — системная 404; ссылка «Условия бренда» в шапке витрины | `GET /api/shops/:slug`, `/api/products?shop=` |
+| `/p/:slugAndId`, `/p/:slugAndId/similar` | карточка товара (`PUB-06`, этап 4.1) и «Похожие» (`AI-04`): `id` — UUID в хвосте `{slug}-{id}` (чужой slug заменяется редиректом на канонический адрес); варианты, наличие и сроки (`PDP-05`), характеристики (`PDP-09`), отпуск бренда (этап 3.6), отзывы; `410 PRODUCT_GONE` — `SYS-02` с похожими, брендом и ссылкой на архив (этап 2.5), `410 SHOP_SUSPENDED` — `SYS-10`, `404 PRODUCT_NOT_FOUND` — системная 404; блок «Похожие товары» ведёт на страницу похожих | `GET /api/products/:id`, `/api/products/:id/similar`, `/api/products/:id/reviews*` |
 | `/archive/:slugAndId` | архивная страница `PUB-30` (этап 2.5): «Продано» или «Больше не продаётся», фото, бренд с подпиской, похожие товары; `id` товара — UUID в хвосте адреса | `GET /api/archive/:id`, `/api/products/:id/similar` |
+| `/about`, `/how-we-curate`, `/ai`, `/for-brands`, `/for-brands/terms`, `/for-brands/apply`, `/help/*`, `/legal/*`, `/report`, `/report/ip`, `/track` | информационные разделы sitemap (этап 4.1): `SectionPage` — что работает сейчас, со ссылками и сноской, на каком этапе появится остальное | — |
+| `/status` | статус сервиса (`HLP-11`, этап 4.1): идёт ли обслуживание и его сообщение из `GET /api/system/status`; история инцидентов — этап 14.4 | `GET /api/system/status` |
 | `/for-brands/application/:token` | публичный статус заявки бренда `PUB-26` (этап 3.1, без входа): стадия, сообщение куратора, лист ожидания, срок повторной подачи и переписка; неизвестный токен — понятное сообщение вместо ошибки | `GET /api/applications/:token` |
 | `/login`, `/register` | вход и регистрация по email+паролю; при включённой 2FA вход идёт вторым шагом — экран «Двухфакторная проверка» с кодом приложения или резервным кодом (`AUTH-06`, этап 3.5) | `POST /api/auth/login`, `/api/auth/2fa/challenge`, `/api/auth/register` |
 | `/2fa` | двухфакторная проверка аккаунта (`AUTH-06`, `ACCF-04`, этап 3.5): подключение приложения по `otpauth://`-ссылке и секрету, подтверждение кода, показ 10 резервных кодов один раз, отключение по коду; для обязательной роли отключение закрыто | `POST /api/auth/2fa/setup`, `/api/auth/2fa/verify`, `/api/auth/2fa/disable`, `GET /api/auth/me` |
@@ -105,10 +112,31 @@ src/
 Старые пути `/profile`, `/orders`, `/favorites`, `/following` перенаправляют на `/account/profile`,
 `/account/orders`, `/account/favorites`, `/account/brands` — закладки и внешние ссылки работают.
 
+Старые адреса витрины живут алиасами (`D-07`, этап 4.1): `/catalog` (в том числе `?q=`,
+`?category=`, `?tags=`, фильтры) и `/shops/:shopSlug` заменяются каноническими клиентским
+редиректом `replace` (`app/LegacyRedirects.tsx`), `/shops/:shopSlug/products/:productSlug`
+открывает карточку и после загрузки заменяет адрес на `/p/{slug}-{id}`. Серверный `301`
+невозможен без запроса к БД: старый адрес товара не содержит его `id`.
+
 ## Что важно помнить
 
-- старые адреса `/?category=…`, `/?q=…` и любые другие `/?…` `HomePage` перенаправляет на
-  `/catalog` с теми же параметрами — внешние ссылки не ломаются;
+- публичные адреса витрины собраны в `app/paths.ts` (`D-07`, этап 4.1): `/c/{category}[/{sub}]`,
+  `/tag/{tag}`, `/search?q=`, `/p/{slug}-{id}`, `/b/{brand}`, `/archive/{slug}-{id}` — ссылки
+  строятся только через helpers, а `legacyCatalogTarget` описывает карту старого `/catalog`
+  (поиск → `/search?q=`, категория → `/c/…`, одна метка → `/tag/…`, остальное → `/new`);
+- старые адреса `/?category=…`, `/?q=…` и любые другие `/?…` `HomePage` перенаправляет тем же
+  `legacyCatalogTarget` — внешние ссылки не ломаются;
+- системные состояния (`SYS-01…SYS-08`) — `ui/SystemPage`: коды `403/404/410/429/500/503/offline`,
+  `systemCodeFor` подбирает код по ответу API (`0` — офлайн, `5xx` — `500`); полностраничный сбой
+  показывает `features/system/SystemErrorPage` (кнопка «Повторить»), локальные ошибки форм —
+  прежний `ErrorBox`; `RequireRole` при нехватке роли отдаёт `403`, а не уводит на главную;
+- офлайн-плашка (`ui/OfflineNotice`) в `AppLayout` слушает события `online`/`offline`;
+  `CookieConsent` (`NAV-06`) хранит выбор в `localStorage` (`artima.cookieConsent`), аналитика
+  включается только явным согласием; `SkipLink` (`NAV-09`) и `Breadcrumbs` (`NAV-07`, `aria-current`
+  у текущей страницы) — общие компоненты;
+- информационные страницы sitemap (`/about`, `/how-we-curate`, `/ai`, `/for-brands*`, `/help/*`,
+  `/legal/*`, `/report*`, `/track`, `/new-brands`) — `features/static/SectionPage` с текстом из
+  `sections.ts`: описывают только то, что работает, а будущее помечено этапом в сноске;
 - плитка товара (`features/catalog/ProductTile.tsx`) несёт кнопку быстрого «В корзину»
   (`QuickAddButton.tsx`): она запрашивает карточку товара и добавляет вариант по умолчанию
   (или первый доступный с остатком), гостя отправляет на `/login` с возвратом; выбор
@@ -238,7 +266,8 @@ src/
 ## Чего в UI пока нет
 
 - реальной оплаты: `/pay/sbp` и `/dev/pay` — заглушки, деньги не списываются;
-- журнала и страницы «О проекте» — соответствующих API нет;
+- Journal, страницы помощи с статьями и правовые тексты — соответствующих API нет: маршруты
+  открывают информационные `SectionPage` (этапы 11.1, 12.2, 12.3);
 - аналитики магазина в кабинете бренда — этап 5 «Кабинетов v1» отложен решением 2026-12-27;
 - раздела «Возвраты» в заказах: `REFUNDED` пока не достигается, деньги и возвраты — вне текущего цикла.
 
@@ -264,6 +293,6 @@ src/
 `AccountOrdersPage`, `AccountReviewsPage`) и роли, действия жизненного цикла товара,
 избранное и подписки (`FavoriteButton`, `FollowButton`, `AccountFavoritesPage`,
 `AccountBrandsPage`),
-отзывы (`ReviewsBlock`, `ReviewsPage`), категории (`CategoriesPage`), покупатели (`BuyersPage`), заказы (`AdminOrdersPage`), диалог подтверждения (`ConfirmDialog`), рекомендации, адреса (`AddressesPage`), подборки (`AddToCollectionButton`), уведомления (`NotificationsPage`), таксономия (`TaxonomyPage`, `taxonomy.test.ts`, `applicable.test.ts`, `draft.test.ts`), наличие и характеристики (`availability.test.ts`, `ProductAttributesFields`), ответы бренда (`SellerReviewsPage`), системные состояния (`SystemFlagsProvider`), `shortCategoryName`, `isNewProduct`. Запросы подменяются через `vi.mock`
+отзывы (`ReviewsBlock`, `ReviewsPage`), категории (`CategoriesPage`), покупатели (`BuyersPage`), заказы (`AdminOrdersPage`), диалог подтверждения (`ConfirmDialog`), рекомендации, адреса (`AddressesPage`), подборки (`AddToCollectionButton`), уведомления (`NotificationsPage`), таксономия (`TaxonomyPage`, `taxonomy.test.ts`, `applicable.test.ts`, `draft.test.ts`), наличие и характеристики (`availability.test.ts`, `ProductAttributesFields`), ответы бренда (`SellerReviewsPage`), системные состояния (`SystemFlagsProvider`, `SystemPage`, `systemCodeFor`, `SystemErrorPage`), `CookieConsent`, `Breadcrumbs`/`SkipLink`, публичные адреса и редиректы (`paths.test.ts`, `LegacyRedirects`, `slugId`), страницы категории, поиска и условий бренда, `shortCategoryName`, `isNewProduct`. Запросы подменяются через `vi.mock`
 модулей `src/api` (MSW не используется).
 

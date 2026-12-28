@@ -109,7 +109,7 @@ describe('AccountBrandsPage', () => {
     expect(await screen.findByRole('heading', { name: 'Любимые бренды' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Шум и буквы' })).toHaveAttribute(
       'href',
-      '/shops/shum-i-bukvy',
+      '/b/shum-i-bukvy',
     );
     expect(screen.getByRole('button', { name: 'Вы подписаны' })).toHaveAttribute(
       'aria-pressed',

@@ -9,7 +9,7 @@ import {
   shopAcceptsOrders,
   type ShopVacationView,
 } from '../../shops/index.js';
-import { CatalogService } from '../application/catalog.service.js';
+import { CatalogService, type ProductCard } from '../application/catalog.service.js';
 import {
   listProductsQuerySchema,
   type ListProductsQueryBody,
@@ -133,10 +133,30 @@ export class CatalogController {
     @Param('slug') slug: string,
     @CurrentPrincipalOptional() principal: AuthenticatedPrincipal | undefined,
   ): Promise<ProductCardResponse> {
-    const { product, category, shop, attributes, availability } = await this.catalog.getProduct(
-      shopSlug,
-      slug,
-    );
+    return this.respond(await this.catalog.getProduct(shopSlug, slug), principal);
+  }
+
+  /**
+   * Карточка по id (этап 4.1): публичный адрес `/p/{slug}-{id}` не несёт slug бренда,
+   * поэтому витрина запрашивает товар по id. Ответ и правила те же, что у адреса
+   * со slug бренда: недоступный товар — `410 PRODUCT_GONE`, приостановленный бренд —
+   * `410 SHOP_SUSPENDED`.
+   */
+  @Get('products/:id')
+  @UseGuards(OptionalAuthGuard)
+  async cardById(
+    @Param('id') id: string,
+    @CurrentPrincipalOptional() principal: AuthenticatedPrincipal | undefined,
+  ): Promise<ProductCardResponse> {
+    return this.respond(await this.catalog.getProductById(id), principal);
+  }
+
+  /** Ответ карточки один для обоих адресов: просмотр пишется не-владельцу (MVP §7.6). */
+  private async respond(
+    card: ProductCard,
+    principal: AuthenticatedPrincipal | undefined,
+  ): Promise<ProductCardResponse> {
+    const { product, category, shop, attributes, availability } = card;
 
     // Просмотр залогиненным не-владельцем — сигнал рекомендаций (MVP §7.6).
     // Ошибка записи проглатывается внутри сервиса: карточка не должна падать.

@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
 import type { Order, OrderStatus } from '../../api/orders-types';
+import { categoriesPath } from '../../app/paths';
 import { formatMinor } from '../../lib/money';
 import { EmptyState, ErrorBox, PageLoading } from '../../ui/PageState';
 import { OrderStatusBadge } from '../orders/OrderStatusBadge';
@@ -40,14 +41,14 @@ export function AccountOrdersPage() {
             Один заказ на бренд: статусы, доставка и отправка видны отдельно.
           </p>
         </div>
-        <Link to="/catalog" className="text-sm">
+        <Link to={categoriesPath()} className="text-sm">
           В каталог →
         </Link>
       </div>
 
       {items.length === 0 ? (
         <EmptyState>
-          Заказов пока нет. <Link to="/catalog">Перейти в каталог →</Link>
+          Заказов пока нет. <Link to={categoriesPath()}>Перейти в каталог →</Link>
         </EmptyState>
       ) : (
         <>

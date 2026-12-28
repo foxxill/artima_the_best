@@ -27,7 +27,7 @@ export function FeaturedProducts() {
           NEW IN
         </h2>
         <p className="mt-3 text-sm font-bold">Свежие поступления</p>
-        <Link to="/catalog" className={buttonClass('arrow', 'sm', 'mt-6 lg:mt-12')}>
+        <Link to="/new" className={buttonClass('arrow', 'sm', 'mt-6 lg:mt-12')}>
           Смотреть все новинки
           <ArrowRightIcon className="h-4 w-4" />
         </Link>
