@@ -71,6 +71,14 @@ export class PrismaApplicationRepository extends ApplicationRepository {
     return row ? toApplication(row) : null;
   }
 
+  async findApproved(shopId: string): Promise<BrandApplication | null> {
+    const row = await this.prisma.brandApplication.findFirst({
+      where: { shopId, stage: 'APPROVED' },
+      orderBy: { createdAt: 'desc' },
+    });
+    return row ? toApplication(row) : null;
+  }
+
   async findById(id: string, tx?: DbTransaction): Promise<BrandApplication | null> {
     const db = tx ? asTransaction(tx) : this.prisma;
     const row = await db.brandApplication.findUnique({ where: { id } });

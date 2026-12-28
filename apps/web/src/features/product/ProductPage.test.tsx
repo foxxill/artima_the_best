@@ -4,14 +4,20 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getMe } from '../../api/auth';
 import { ApiError } from '../../api/client';
-import { getProductCardById } from '../../api/catalog';
+import { getProductCardById, listProducts } from '../../api/catalog';
+import { getProductEditorialLabel } from '../../api/collections';
 import { getSimilarProducts } from '../../api/search';
-import type { ProductCard } from '../../api/types';
+import type { ProductCard, ProductListItem } from '../../api/types';
 import { ProductPage } from './ProductPage';
 
 vi.mock('../../api/catalog', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/catalog')>();
-  return { ...actual, getProductCardById: vi.fn() };
+  return { ...actual, getProductCardById: vi.fn(), listProducts: vi.fn() };
+});
+
+vi.mock('../../api/collections', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/collections')>();
+  return { ...actual, getProductEditorialLabel: vi.fn(async () => ({ collection: null })) };
 });
 
 vi.mock('../../api/search', async (importOriginal) => {
@@ -41,6 +47,8 @@ vi.mock('../../api/reviews', () => ({
 }));
 
 const getProductCardByIdMock = vi.mocked(getProductCardById);
+const listProductsMock = vi.mocked(listProducts);
+const getProductEditorialLabelMock = vi.mocked(getProductEditorialLabel);
 const getSimilarProductsMock = vi.mocked(getSimilarProducts);
 const getMeMock = vi.mocked(getMe);
 
@@ -67,6 +75,19 @@ const card: ProductCard = {
   },
   publishedAt: '2026-01-01T00:00:00.000Z',
   category: { slug: 'tekstil', name: 'Текстиль', path: '/dom/tekstil/' },
+  delivery: {
+    shippingPriceMinor: 50_000,
+    pickupAvailable: true,
+    estimate: {
+      minDate: '2026-01-05T00:00:00.000Z',
+      maxDate: '2026-01-09T00:00:00.000Z',
+      minDays: 4,
+      maxDays: 8,
+    },
+  },
+  returns: { policy: 'Возврат в течение 14 дней после получения.' },
+  brand: { verified: false, country: null, seller: null },
+  taxNote: 'НДС включён в цену',
   attributes: [
     {
       code: 'material',
@@ -92,6 +113,7 @@ const card: ProductCard = {
     logoUrl: null,
     returnPolicy: 'Возврат в течение 14 дней после получения.',
     productionTerms: 'Изготовление на заказ — 5 дней.',
+    productionInfo: null,
     shippingPriceMinor: 50_000,
     pickupAvailable: true,
     vacation: null,
@@ -127,6 +149,23 @@ const card: ProductCard = {
   ],
 };
 
+function listItem(id: string, title: string): ProductListItem {
+  return {
+    id,
+    shopId: 'shop-1',
+    shopSlug: 'anna',
+    shopName: 'Мастерская Анны',
+    slug: `product-${id}`,
+    title,
+    priceFromMinor: 100_000,
+    imageUrls: [],
+    publishedAt: '2026-01-01T00:00:00.000Z',
+    leadTimeDays: null,
+    tags: [],
+    category: { slug: 'tekstil', name: 'Текстиль' },
+  };
+}
+
 function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -144,6 +183,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   getProductCardByIdMock.mockResolvedValue(card);
   getSimilarProductsMock.mockResolvedValue({ items: [] });
+  listProductsMock.mockResolvedValue({ items: [], nextCursor: null });
+  getProductEditorialLabelMock.mockResolvedValue({ collection: null });
   getMeMock.mockResolvedValue(null);
 });
 
@@ -151,7 +192,7 @@ describe('ProductPage', () => {
   it('показывает главное фото товара и переключает его по клику на миниатюру', async () => {
     renderPage();
 
-    const mainImage = await screen.findByRole('img', { name: 'Плед крупной вязки' });
+    const mainImage = await screen.findByRole('img', { name: 'Плед крупной вязки — фото 1 из 2' });
     expect(mainImage).toHaveAttribute('src', 'https://cdn.example.com/pled-1.jpg');
 
     const second = screen.getByRole('button', { name: 'Фото 2' });
@@ -316,7 +357,7 @@ describe('ProductPage', () => {
     });
     renderPage();
 
-    const mainImage = await screen.findByRole('img', { name: 'Плед крупной вязки' });
+    const mainImage = await screen.findByRole('img', { name: 'Плед крупной вязки — фото 1 из 2' });
     expect(mainImage).toHaveAttribute('src', 'https://cdn.example.com/pled-1.jpg');
 
     fireEvent.click(screen.getByRole('button', { name: 'Чёрный' }));
@@ -405,5 +446,143 @@ describe('ProductPage', () => {
       await screen.findByRole('heading', { name: 'Бренд временно не принимает заказы' }),
     ).toBeInTheDocument();
     expect(screen.getByText(/«Мастерская Анны»/)).toBeInTheDocument();
+  });
+
+  it('галерея: стрелки клавиатуры переключают фото (PDP-01)', async () => {
+    renderPage();
+
+    const mainImage = await screen.findByRole('img', { name: 'Плед крупной вязки — фото 1 из 2' });
+    const first = screen.getByRole('button', { name: 'Фото 1' });
+
+    fireEvent.keyDown(first, { key: 'ArrowRight' });
+    expect(mainImage).toHaveAttribute('src', 'https://cdn.example.com/pled-2.jpg');
+
+    fireEvent.keyDown(first, { key: 'ArrowLeft' });
+    expect(mainImage).toHaveAttribute('src', 'https://cdn.example.com/pled-1.jpg');
+  });
+
+  it('галерея: zoom открывается в диалоге и закрывается по Esc', async () => {
+    renderPage();
+
+    await screen.findByRole('img', { name: 'Плед крупной вязки — фото 1 из 2' });
+    fireEvent.click(screen.getByRole('button', { name: 'Увеличить фото' }));
+
+    const dialog = screen.getByRole('dialog', { name: /Фото товара/ });
+    expect(dialog).toBeInTheDocument();
+
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('показывает расчётную доставку, стоимость и самовывоз (PDP-06, PDP-07)', async () => {
+    renderPage();
+
+    expect(await screen.findByText(/Ожидаемая доставка:/)).toBeInTheDocument();
+    expect(screen.getByText(/Доставка по России: 500/)).toBeInTheDocument();
+    expect(screen.getByText(/самовывоз доступен/)).toBeInTheDocument();
+  });
+
+  it('показывает продавца, страну и значок проверки бренда (PDP-02, BRD-12)', async () => {
+    getProductCardByIdMock.mockResolvedValue({
+      ...card,
+      brand: {
+        verified: true,
+        country: 'Россия',
+        seller: { entityType: 'IP', registrationData: 'ИНН 770000000000', country: 'Россия' },
+      },
+    });
+    renderPage();
+
+    expect(await screen.findByText('Бренд проверен ARTIMA')).toBeInTheDocument();
+    expect(screen.getByText(/не гарантия качества каждого изделия/)).toBeInTheDocument();
+    expect(screen.getByText('Продавец: ИП · ИНН 770000000000')).toBeInTheDocument();
+    expect(screen.getByText('Санкт-Петербург · Россия')).toBeInTheDocument();
+  });
+
+  it('метка редакции ведёт на подборку (PDP-22)', async () => {
+    getProductEditorialLabelMock.mockResolvedValue({
+      collection: { slug: 'limit', title: 'Лимит' },
+    });
+    renderPage();
+
+    const link = await screen.findByRole('link', { name: /Выбор редакции · Лимит/ });
+    expect(link).toHaveAttribute('href', '/selects/limit');
+  });
+
+  it('показывает пометку о налогах и предупреждение о единственном экземпляре (PDP-04, PDP-12)', async () => {
+    getProductCardByIdMock.mockResolvedValue({
+      ...card,
+      availability: {
+        ...card.availability,
+        mode: 'ONE_OF_A_KIND',
+        label: 'Единственный экземпляр',
+      },
+    });
+    renderPage();
+
+    expect(await screen.findByText('НДС включён в цену')).toBeInTheDocument();
+    expect(screen.getByText(/резерв действует только во время оплаты/)).toBeInTheDocument();
+  });
+
+  it('не создаёт ложной срочности: только реальный остаток и никаких таймеров (§3.3)', async () => {
+    renderPage();
+
+    await screen.findByText('В наличии · осталось 3');
+    const text = document.body.textContent ?? '';
+    expect(text).not.toMatch(/смотрят|тороп|успей|осталось \d+ минут/);
+  });
+
+  it('сообщить о проблеме ведёт на форму жалобы с id товара (PDP-20)', async () => {
+    renderPage();
+
+    const link = await screen.findByRole('link', { name: 'Сообщить о проблеме' });
+    expect(link).toHaveAttribute('href', `/report?product=${PRODUCT_ID}`);
+  });
+
+  it('поделиться копирует ссылку, если нативного меню нет (PDP-14)', async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Поделиться' }));
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(window.location.href));
+    expect(await screen.findByText('Ссылка скопирована')).toBeInTheDocument();
+  });
+
+  it('ещё от бренда: показывает товары бренда без текущего (PDP-16)', async () => {
+    listProductsMock.mockResolvedValue({
+      items: [listItem(PRODUCT_ID, 'Плед крупной вязки'), listItem('other-1', 'Шарф из мериноса')],
+      nextCursor: null,
+    });
+    renderPage();
+
+    expect(await screen.findByRole('heading', { name: 'Ещё от бренда' })).toBeInTheDocument();
+    expect(await screen.findByText('Шарф из мериноса')).toBeInTheDocument();
+    expect(listProductsMock).toHaveBeenCalledWith({ shop: 'anna', limit: 5 });
+  });
+
+  it('SEO-разметка Product/Offer/Brand/Breadcrumb в JSON-LD (PDP-25)', async () => {
+    renderPage();
+
+    await screen.findByRole('heading', { name: 'Плед крупной вязки' });
+    const script = document.querySelector('script[type="application/ld+json"]');
+    expect(script).not.toBeNull();
+    const data = JSON.parse(script?.textContent ?? '{}') as {
+      '@graph': Array<Record<string, unknown>>;
+    };
+    const productNode = data['@graph'][0] as Record<string, unknown>;
+    expect(productNode['@type']).toBe('Product');
+    expect(productNode.name).toBe('Плед крупной вязки');
+    expect(productNode.brand).toEqual({ '@type': 'Brand', name: 'Мастерская Анны' });
+    expect(productNode.offers).toMatchObject({
+      '@type': 'Offer',
+      priceCurrency: 'RUB',
+      price: '4500.00',
+      availability: 'https://schema.org/InStock',
+    });
+    const crumbs = data['@graph'][1] as { '@type': string; itemListElement: unknown[] };
+    expect(crumbs['@type']).toBe('BreadcrumbList');
+    expect(crumbs.itemListElement).toHaveLength(4);
   });
 });

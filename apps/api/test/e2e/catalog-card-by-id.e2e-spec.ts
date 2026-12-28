@@ -47,6 +47,12 @@ async function createProduct(
   return response.body as { readonly id: string; readonly slug: string };
 }
 
+/** Тело карточки без дат расчётной доставки: они зависят от момента запроса. */
+function withoutDeliveryEstimate(body: Record<string, unknown>): Record<string, unknown> {
+  const delivery = body.delivery as Record<string, unknown>;
+  return { ...body, delivery: { ...delivery, estimate: 'per-request' } };
+}
+
 describe('Этап 4.1: карточка товара по id для адреса /p/{slug}-{id}', () => {
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -109,7 +115,99 @@ describe('Этап 4.1: карточка товара по id для адрес�
     });
     expect(byId.body.variants).toHaveLength(1);
     expect(byId.body.availability.canBuyNow).toBe(true);
-    expect(byId.body).toEqual(bySlug.body);
+    // Расчётная доставка считается от «сейчас»: даты двух запросов могут отличаться на мс.
+    expect(withoutDeliveryEstimate(byId.body)).toEqual(withoutDeliveryEstimate(bySlug.body));
+  });
+
+  it('карточка отдаёт доставку, возврат, продавца и пометку о налогах (этап 4.3)', async () => {
+    const product = await createProduct('delivery-id');
+    await brand.post(`/api/seller/products/${product.id}/publish`).expect(201);
+
+    const response = await request(server).get(`/api/products/${product.id}`).expect(200);
+
+    expect(response.body.delivery).toMatchObject({
+      shippingPriceMinor: 0,
+      pickupAvailable: true,
+      estimate: {
+        minDate: expect.any(String),
+        maxDate: expect.any(String),
+        minDays: expect.any(Number),
+        maxDays: expect.any(Number),
+      },
+    });
+    expect(response.body.delivery.estimate.maxDays).toBeGreaterThanOrEqual(
+      response.body.delivery.estimate.minDays,
+    );
+    expect(response.body.returns).toEqual({ policy: null });
+    expect(response.body.brand).toEqual({ verified: false, country: null, seller: null });
+    expect(response.body.taxNote).toBe('НДС включён в цену');
+    expect(response.body.shop.productionInfo).toBeNull();
+  });
+
+  it('проверенный бренд: юрлицо, страна и значок проверки (PDP-02, BRD-12)', async () => {
+    const product = await createProduct('verified-id');
+    await brand.post(`/api/seller/products/${product.id}/publish`).expect(201);
+    await prisma.brandApplication.create({
+      data: {
+        shopId,
+        stage: 'APPROVED',
+        brandName: 'Мастерская карточки',
+        submittedPayload: {
+          brand: { country: 'Россия' },
+          legal: { entityType: 'IP', registrationData: 'ИНН 770000000000', country: 'Россия' },
+        },
+        submittedAt: new Date(),
+        decisionAt: new Date(),
+      },
+    });
+    await prisma.verificationCase.create({
+      data: { shopId, status: 'VERIFIED', provider: 'fake' },
+    });
+
+    try {
+      const response = await request(server).get(`/api/products/${product.id}`).expect(200);
+      expect(response.body.brand).toEqual({
+        verified: true,
+        country: 'Россия',
+        seller: { entityType: 'IP', registrationData: 'ИНН 770000000000', country: 'Россия' },
+      });
+    } finally {
+      await prisma.verificationCase.deleteMany({ where: { shopId } });
+      await prisma.brandApplication.deleteMany({ where: { shopId } });
+    }
+  });
+
+  it('отпуск бренда сдвигает расчётную доставку (PDP-06)', async () => {
+    const product = await createProduct('vacation-id');
+    await brand.post(`/api/seller/products/${product.id}/publish`).expect(201);
+    const now = Date.now();
+    const day = 24 * 60 * 60 * 1000;
+    await prisma.shop.update({
+      where: { id: shopId },
+      data: {
+        status: 'ON_VACATION',
+        vacationFrom: new Date(now - day),
+        vacationTo: new Date(now + 5 * day),
+        vacationMode: 'EXTEND_LEAD_TIME',
+      },
+    });
+
+    try {
+      const response = await request(server).get(`/api/products/${product.id}`).expect(200);
+      // Отправка начнётся после окна отпуска: 5 дней отпуска + обработка 1 + транзит 3.
+      expect(response.body.delivery.estimate.minDays).toBeGreaterThanOrEqual(9);
+      expect(response.body.shop.vacation).toMatchObject({ state: 'ACTIVE', mode: 'EXTEND_LEAD_TIME' });
+    } finally {
+      await prisma.shop.update({
+        where: { id: shopId },
+        data: {
+          status: 'ACTIVE',
+          vacationFrom: null,
+          vacationTo: null,
+          vacationMode: null,
+        },
+      });
+    }
   });
 
   it('недоступный товар — 410 PRODUCT_GONE с причиной и брендом', async () => {

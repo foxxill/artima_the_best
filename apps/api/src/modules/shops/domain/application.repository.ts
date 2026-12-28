@@ -18,6 +18,9 @@ export abstract class ApplicationRepository {
   /** Последняя заявка бренда независимо от стадии: нужна для правил повторной подачи. */
   abstract findLatest(shopId: string): Promise<BrandApplication | null>;
 
+  /** Последняя одобренная заявка: из неё витрина берёт юрлицо и страну бренда (`PDP-02`). */
+  abstract findApproved(shopId: string): Promise<BrandApplication | null>;
+
   abstract findById(id: string, tx?: DbTransaction): Promise<BrandApplication | null>;
 
   /** Публичный статус по токену из письма: в БД лежит только sha256. */

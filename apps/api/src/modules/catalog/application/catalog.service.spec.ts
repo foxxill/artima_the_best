@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
+import { StubDeliveryEstimator } from '../../../shared/kernel/logistics/delivery-estimate.js';
 import type { SearchProjection } from '../../search/index.js';
-import type { Shop, ShopsService } from '../../shops/index.js';
+import type { BrandPublicService, Shop, ShopsService } from '../../shops/index.js';
 import type { Category } from '../domain/category.entity.js';
 import type { CategoryRepository } from '../domain/category.repository.js';
 import { encodeListingCursor } from '../domain/listing-cursor.js';
@@ -181,6 +182,7 @@ interface Stubs {
   taxonomy?: Partial<TaxonomyRepository>;
   shops?: Partial<ShopsService>;
   stock?: Partial<StockRepository>;
+  brandPublic?: Partial<BrandPublicService>;
 }
 
 function build(stubs: Stubs = {}) {
@@ -227,6 +229,11 @@ function build(stubs: Stubs = {}) {
     commitReservation: vi.fn(async () => ['p1']),
     ...stubs.stock,
   };
+  const brandPublic = {
+    getBrandPublicInfo: vi.fn(async () => ({ verified: false, country: null, seller: null })),
+    ...stubs.brandPublic,
+  };
+  const delivery = new StubDeliveryEstimator();
   const service = new CatalogService(
     products as unknown as ProductRepository,
     categories as unknown as CategoryRepository,
@@ -234,9 +241,11 @@ function build(stubs: Stubs = {}) {
     stock as unknown as StockRepository,
     shops as unknown as ShopsService,
     projection as unknown as SearchProjection,
+    brandPublic as unknown as BrandPublicService,
+    delivery,
   );
 
-  return { service, products, categories, taxonomy, shops, projection, stock };
+  return { service, products, categories, taxonomy, shops, projection, stock, brandPublic };
 }
 
 describe('CatalogService.listCategories', () => {
@@ -828,6 +837,48 @@ describe('CatalogService.getProductById (этап 4.1)', () => {
       code: 'SHOP_SUSPENDED',
       httpStatus: 410,
     });
+  });
+
+  it('считает расчётную доставку и отдаёт сведения о бренде (этап 4.3)', async () => {
+    const { service, brandPublic } = build({
+      brandPublic: {
+        getBrandPublicInfo: vi.fn(async () => ({
+          verified: true,
+          country: 'Россия',
+          seller: { entityType: 'IP', registrationData: 'ИНН 770000000000', country: 'Россия' },
+        })),
+      },
+    });
+
+    const card = await service.getProductById('p1');
+
+    expect(brandPublic.getBrandPublicInfo).toHaveBeenCalledWith('shop-1');
+    expect(card.brand).toEqual({
+      verified: true,
+      country: 'Россия',
+      seller: { entityType: 'IP', registrationData: 'ИНН 770000000000', country: 'Россия' },
+    });
+    expect(card.delivery.minDays).toBeGreaterThan(0);
+    expect(card.delivery.maxDays).toBeGreaterThanOrEqual(card.delivery.minDays);
+  });
+
+  it('изготовление на заказ удлиняет расчётную доставку (PDP-06)', async () => {
+    const { service } = build({
+      products: {
+        findById: vi.fn(async () =>
+          productWithVariants({
+            availabilityMode: 'MADE_TO_ORDER',
+            productionDaysMin: 5,
+            productionDaysMax: 10,
+          }),
+        ),
+      },
+    });
+
+    const card = await service.getProductById('p1');
+
+    expect(card.delivery.minDays).toBe(5 + 1 + 3);
+    expect(card.delivery.maxDays).toBe(10 + 1 + 7);
   });
 });
 

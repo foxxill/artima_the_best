@@ -56,6 +56,15 @@ export class PrismaCollectionRepository extends CollectionRepository {
     return row ? toCollection(row) : null;
   }
 
+  async findPublishedByProduct(productId: string): Promise<CollectionWithItems | null> {
+    const row = await this.prisma.collection.findFirst({
+      where: { status: 'PUBLISHED', items: { some: { productId } } },
+      orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
+      include: ITEMS_INCLUDE,
+    });
+    return row ? toCollection(row) : null;
+  }
+
   async listAll(): Promise<CollectionWithItems[]> {
     const rows = await this.prisma.collection.findMany({
       orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],

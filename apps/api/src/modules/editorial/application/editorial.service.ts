@@ -30,6 +30,15 @@ export interface CollectionView extends CollectionSummary {
   readonly items: readonly ProductListItem[];
 }
 
+/**
+ * Метка редакции на карточке товара (`PDP-22`, этап 4.3): товар входит в
+ * опубликованную подборку ARTIMA SELECTS. Срок и ротация метки — этап 4.5.
+ * `collection: null` — товара нет в опубликованных подборках.
+ */
+export interface ProductEditorialLabel {
+  readonly collection: { readonly slug: string; readonly title: string } | null;
+}
+
 /** Подборка в админке: все статусы, полный список id и превью видимых товаров. */
 export interface AdminCollectionView {
   readonly id: string;
@@ -69,6 +78,22 @@ export class EditorialService {
       collection.items.map((item) => item.productId),
     );
     return { ...toCollectionSummary(collection), items };
+  }
+
+  /**
+   * Метка редакции для PDP (`PDP-22`): первая опубликованная подборка с товаром.
+   * Скрытый товар в подборке не показывается публике, поэтому метка не ставится.
+   */
+  async getProductLabel(productId: string): Promise<ProductEditorialLabel> {
+    const collection = await this.collections.findPublishedByProduct(productId);
+    if (!collection) {
+      return { collection: null };
+    }
+    const visible = await this.catalog.getListItemsByIds([productId]);
+    if (visible.length === 0) {
+      return { collection: null };
+    }
+    return { collection: { slug: collection.slug, title: collection.title } };
   }
 
   async listAll(): Promise<AdminCollectionView[]> {

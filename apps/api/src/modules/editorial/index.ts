@@ -3,6 +3,7 @@ export { EditorialService } from './application/editorial.service.js';
 export type {
   AdminCollectionView,
   CollectionView,
+  ProductEditorialLabel,
 } from './application/editorial.service.js';
 export type {
   CreateCollectionBody,

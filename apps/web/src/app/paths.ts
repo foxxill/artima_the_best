@@ -48,6 +48,16 @@ export function archivePath(slug: string, id: string): string {
   return `/archive/${encodeURIComponent(slug)}-${id}`;
 }
 
+/** Редакционная подборка ARTIMA SELECTS (`PDP-22`). */
+export function collectionPath(slug: string): string {
+  return `/selects/${encodeURIComponent(slug)}`;
+}
+
+/** Жалоба на товар (`PDP-20`): форма Trust & Safety появится в этапе 10.1. */
+export function reportProductPath(productId: string): string {
+  return `/report?product=${encodeURIComponent(productId)}`;
+}
+
 /** Параметры сортировки и фильтров листинга: переживают смену адреса раздела. */
 const LISTING_FILTERS = ['sort', 'minRub', 'maxRub', 'inStock'] as const;
 

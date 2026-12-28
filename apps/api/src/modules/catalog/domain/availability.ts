@@ -238,6 +238,31 @@ export function describeAvailability(
   };
 }
 
+/**
+ * Диапазон даты отправки для расчётной доставки (`PDP-06`): наличие — «сейчас»,
+ * изготовление на заказ — срок в днях, предзаказ — дата отправки. Отпуск бренда
+ * сдвигает диапазон уже в порту логистики.
+ */
+export function shipDateRange(
+  product: AvailabilityFields,
+  now: Date = new Date(),
+): { readonly from: Date; readonly to: Date } {
+  if (product.availabilityMode === 'PREORDER' && product.preorderShipDate !== null) {
+    return { from: product.preorderShipDate, to: product.preorderShipDate };
+  }
+  if (
+    product.availabilityMode === 'MADE_TO_ORDER' &&
+    product.productionDaysMin !== null &&
+    product.productionDaysMax !== null
+  ) {
+    return {
+      from: new Date(now.getTime() + product.productionDaysMin * DAY_MS),
+      to: new Date(now.getTime() + product.productionDaysMax * DAY_MS),
+    };
+  }
+  return { from: now, to: now };
+}
+
 /** Остаток по активным вариантам; `null` — хотя бы один безлимитный. */
 function sumStockLeft(variants: readonly AvailabilityVariant[]): number | null {
   const active = variants.filter((variant) => variant.isActive);

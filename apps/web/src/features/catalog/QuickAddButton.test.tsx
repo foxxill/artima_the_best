@@ -83,6 +83,19 @@ function card(variants: readonly ProductCardVariant[]): ProductCard {
     },
     publishedAt: null,
     category: { slug: 'futbolki-i-hudi', name: 'Футболки и худи', path: '/odezhda/futbolki-i-hudi/' },
+    delivery: {
+      shippingPriceMinor: 0,
+      pickupAvailable: false,
+      estimate: {
+        minDate: '2026-01-05T00:00:00.000Z',
+        maxDate: '2026-01-09T00:00:00.000Z',
+        minDays: 4,
+        maxDays: 8,
+      },
+    },
+    returns: { policy: null },
+    brand: { verified: false, country: null, seller: null },
+    taxNote: 'НДС включён в цену',
     shop: {
       slug: 'shum-i-bukvy',
       name: 'Шум и буквы',
@@ -90,6 +103,7 @@ function card(variants: readonly ProductCardVariant[]): ProductCard {
       logoUrl: null,
       returnPolicy: null,
       productionTerms: null,
+      productionInfo: null,
       shippingPriceMinor: 0,
       pickupAvailable: false,
       vacation: null,

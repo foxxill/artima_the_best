@@ -1,4 +1,5 @@
-import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Inject, Param, Query, UseGuards } from '@nestjs/common';
+import { APP_CONFIG, type AppConfig } from '../../../shared/kernel/config/index.js';
 import { ZodValidationPipe } from '../../../shared/kernel/web/zod-validation.pipe.js';
 import { CurrentPrincipalOptional } from '../../../shared/kernel/web/auth/current-principal.decorator.js';
 import { OptionalAuthGuard } from '../../../shared/kernel/web/auth/optional-auth.guard.js';
@@ -21,6 +22,7 @@ import {
 import type { DescribedAttribute } from '../domain/product-attributes.js';
 import type { ProductAvailabilityView } from '../domain/availability.js';
 import type { ProductPage } from '../domain/product.entity.js';
+import { describeTaxNote } from '../domain/tax-note.js';
 import { variantImageUrl } from '../domain/variant-axes.js';
 
 export interface ProductCardResponse {
@@ -39,6 +41,33 @@ export interface ProductCardResponse {
   readonly attributes: readonly DescribedAttribute[];
   /** Наличие, сроки и правила покупки (этап 2.1): подпись и бейдж уже готовы. */
   readonly availability: ProductAvailabilityView;
+  /** Доставка (`PDP-06`, `PDP-07`, этап 4.3): стоимость из профиля бренда и диапазон дат. */
+  readonly delivery: {
+    readonly shippingPriceMinor: number;
+    readonly pickupAvailable: boolean;
+    readonly estimate: {
+      readonly minDate: Date;
+      readonly maxDate: Date;
+      readonly minDays: number;
+      readonly maxDays: number;
+    };
+  };
+  /** Условия возврата (`PDP-08`, этап 4.3): текст политики бренда. */
+  readonly returns: {
+    readonly policy: string | null;
+  };
+  /** Бренд и продавец (`PDP-02`, `PDP-10`, `BRD-12`, этап 4.3). */
+  readonly brand: {
+    readonly verified: boolean;
+    readonly country: string | null;
+    readonly seller: {
+      readonly entityType: string;
+      readonly registrationData: string;
+      readonly country: string | null;
+    } | null;
+  };
+  /** Пометка о налогах (`PDP-04`, этап 4.3): гипотеза до решения `D-01`. */
+  readonly taxNote: string;
   readonly shop: {
     readonly slug: string;
     readonly name: string;
@@ -47,6 +76,8 @@ export interface ProductCardResponse {
     /** Условия возврата и производства бренда: показываются до оплаты (этап 5). */
     readonly returnPolicy: string | null;
     readonly productionTerms: string | null;
+    /** Как устроено производство бренда (`PDP-10`, этап 4.3). */
+    readonly productionInfo: string | null;
     readonly shippingPriceMinor: number;
     readonly pickupAvailable: boolean;
     /** Статус отпуска бренда (`BRD-13`, этап 3.6): `null` — не в отпуске. */
@@ -100,6 +131,7 @@ export class CatalogController {
   constructor(
     private readonly catalog: CatalogService,
     private readonly recommendations: RecommendationService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
   @Get('products')
@@ -173,7 +205,7 @@ export class CatalogController {
     card: ProductCard,
     principal: AuthenticatedPrincipal | undefined,
   ): Promise<ProductCardResponse> {
-    const { product, category, shop, attributes, availability } = card;
+    const { product, category, shop, attributes, availability, delivery, brand } = card;
 
     // Просмотр залогиненным не-владельцем — сигнал рекомендаций (MVP §7.6).
     // Ошибка записи проглатывается внутри сервиса: карточка не должна падать.
@@ -196,6 +228,29 @@ export class CatalogController {
       category: { slug: category.slug, name: category.name, path: category.path },
       attributes,
       availability,
+      delivery: {
+        shippingPriceMinor: shop.shippingPriceMinor,
+        pickupAvailable: shop.pickupAvailable,
+        estimate: {
+          minDate: delivery.minDate,
+          maxDate: delivery.maxDate,
+          minDays: delivery.minDays,
+          maxDays: delivery.maxDays,
+        },
+      },
+      returns: { policy: shop.returnPolicy },
+      brand: {
+        verified: brand.verified,
+        country: brand.country,
+        seller: brand.seller
+          ? {
+              entityType: brand.seller.entityType,
+              registrationData: brand.seller.registrationData,
+              country: brand.seller.country,
+            }
+          : null,
+      },
+      taxNote: describeTaxNote(this.config.PAYMENT_LEGAL_MODEL),
       shop: {
         slug: shop.slug,
         name: shop.name,
@@ -203,6 +258,7 @@ export class CatalogController {
         logoUrl: shop.logoUrl,
         returnPolicy: shop.returnPolicy,
         productionTerms: shop.productionTerms,
+        productionInfo: shop.productionInfo,
         shippingPriceMinor: shop.shippingPriceMinor,
         pickupAvailable: shop.pickupAvailable,
         vacation: describeShopVacation(shop, now),

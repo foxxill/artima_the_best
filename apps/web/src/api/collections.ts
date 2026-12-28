@@ -4,6 +4,7 @@ import type {
   CollectionDetail,
   CollectionSummary,
   CreateCollectionInput,
+  ProductEditorialLabel,
   UpdateCollectionInput,
 } from './types';
 
@@ -13,6 +14,13 @@ export function listCollections(): Promise<CollectionSummary[]> {
 
 export function getCollection(slug: string): Promise<CollectionDetail> {
   return apiRequest<CollectionDetail>(`/collections/${encodeURIComponent(slug)}`);
+}
+
+/** Метка редакции на PDP (`PDP-22`, этап 4.3): `collection: null` — товара нет в подборках. */
+export function getProductEditorialLabel(productId: string): Promise<ProductEditorialLabel> {
+  return apiRequest<ProductEditorialLabel>(
+    `/collections/product/${encodeURIComponent(productId)}`,
+  );
 }
 
 export function listAdminCollections(): Promise<AdminCollection[]> {

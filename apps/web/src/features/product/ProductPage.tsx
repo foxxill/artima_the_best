@@ -9,8 +9,10 @@ import {
   brandPath,
   categoriesPath,
   categoryPathFromMaterialized,
+  collectionPath,
   productPath,
   productSimilarPath,
+  reportProductPath,
   tagPath,
 } from '../../app/paths';
 import { useSession } from '../../app/session';
@@ -28,8 +30,17 @@ import { useSimilarProducts } from '../search/queries';
 import { ClosingNotice, VacationNotice } from '../shop/ShopStatusNotice';
 import { AddToCollectionButton } from './AddToCollectionButton';
 import { ProductCardError } from './ProductCardError';
+import { ProductGallery } from './ProductGallery';
+import { ProductJsonLd } from './ProductJsonLd';
+import { formatDeliveryRange, formatSeller } from './product-format';
+import { useBrandProducts, useEditorialLabel } from './queries';
+import { buildProductJsonLd } from './seo';
+import { ShareButton } from './ShareButton';
 import { useProductCard } from './useProductCard';
 import { chooseAxisValue, optionState, variantAxes } from './variantSelection';
+
+/** Сколько похожих товаров показывает карточка (`PDP-15`). */
+const SIMILAR_LIMIT = 12;
 
 export function ProductPage() {
   const params = useParams<{ slugAndId?: string; shopSlug?: string; productSlug?: string }>();
@@ -78,7 +89,9 @@ function ProductView({ productId, shopSlug, productSlug }: ProductViewProps) {
   const navigate = useNavigate();
   const location = useLocation();
   // Хук вызывается до ранних возвратов: `id` появится после загрузки карточки.
-  const similar = useSimilarProducts(card.data?.id ?? '');
+  const similar = useSimilarProducts(card.data?.id ?? '', SIMILAR_LIMIT);
+  const brandProducts = useBrandProducts(card.data?.shop.slug ?? '', card.data?.id ?? '');
+  const editorialLabel = useEditorialLabel(card.data?.id ?? '');
 
   if (card.isPending) {
     return <PageLoading />;
@@ -108,7 +121,6 @@ function ProductView({ productId, shopSlug, productSlug }: ProductViewProps) {
   const gallery = selected?.imageUrl
     ? [selected.imageUrl, ...product.imageUrls.filter((url) => url !== selected.imageUrl)]
     : product.imageUrls;
-  const mainImage = gallery[activeImage] ?? gallery[0];
   const categoryTo = categoryPathFromMaterialized(product.category.path);
   const crumbs: BreadcrumbItem[] = [
     { label: 'Все категории', to: categoriesPath() },
@@ -116,6 +128,15 @@ function ProductView({ productId, shopSlug, productSlug }: ProductViewProps) {
     { label: product.shop.name, to: brandPath(product.shop.slug) },
     { label: product.title },
   ];
+  const origin = window.location.origin;
+  const jsonLd = buildProductJsonLd({
+    product,
+    url: `${origin}${canonical}`,
+    crumbs: crumbs.map((crumb) => ({
+      name: crumb.label,
+      ...(crumb.to ? { url: `${origin}${crumb.to}` } : {}),
+    })),
+  });
 
   async function addSelected() {
     if (!selected) {
@@ -143,50 +164,12 @@ function ProductView({ productId, shopSlug, productSlug }: ProductViewProps) {
       <Breadcrumbs items={crumbs} />
 
       <div className="grid gap-8 lg:grid-cols-2">
-        <div className="overflow-hidden rounded-card border border-line bg-paper">
-          <div className="aspect-square bg-line/40">
-            {mainImage ? (
-              <img
-                src={mainImage}
-                alt={product.title}
-                width={1000}
-                height={1000}
-                decoding="async"
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              <div className="flex h-full items-center justify-center text-sm text-muted">
-                Без фото
-              </div>
-            )}
-          </div>
-          {gallery.length > 0 ? (
-            <ul className="flex flex-wrap gap-2 p-3">
-              {gallery.map((url, index) => (
-                <li key={`${url}-${index}`}>
-                  <button
-                    type="button"
-                    aria-label={`Фото ${index + 1}`}
-                    aria-pressed={activeImage === index}
-                    onClick={() => setActiveImage(index)}
-                    className={`h-16 w-16 overflow-hidden rounded-card bg-line/40 ${
-                      activeImage === index ? 'ring-2 ring-ink ring-offset-2 ring-offset-paper' : ''
-                    }`}
-                  >
-                    <img
-                      src={url}
-                      alt=""
-                      width={160}
-                      height={160}
-                      className="h-full w-full object-cover"
-                      loading="lazy"
-                    />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
+        <ProductGallery
+          images={gallery}
+          title={product.title}
+          activeIndex={activeImage}
+          onSelect={setActiveImage}
+        />
 
         <div className="space-y-6">
           <div className="space-y-2">
@@ -197,11 +180,25 @@ function ProductView({ productId, shopSlug, productSlug }: ProductViewProps) {
               <div className="flex flex-wrap items-center gap-2">
                 <AddToCollectionButton productId={product.id} />
                 <FavoriteButton productId={product.id} withLabel />
+                <ShareButton title={product.title} />
               </div>
             </div>
+            {/* Метка редакции (`PDP-22`, этап 4.3): товар входит в опубликованную подборку. */}
+            {editorialLabel.data?.collection ? (
+              <p className="text-sm">
+                <Link
+                  to={collectionPath(editorialLabel.data.collection.slug)}
+                  className="inline-flex items-center gap-1 rounded-full bg-line/40 px-2 py-0.5 text-xs font-medium text-ink no-underline"
+                >
+                  Выбор редакции · {editorialLabel.data.collection.title} →
+                </Link>
+              </p>
+            ) : null}
             <p className="font-display text-3xl font-extrabold tabular-nums">
               {formatMinor(selected?.priceMinor ?? product.priceFromMinor)}
             </p>
+            {/* Пометка о налогах (`PDP-04`, этап 4.3): гипотеза до решения `D-01`. */}
+            <p className="text-xs text-muted">{product.taxNote}</p>
             <p className="text-sm text-muted">
               Категория: {product.category.name}
               {leadTimeDays !== null ? ` · изготовление ${leadTimeDays} дн.` : ''}
@@ -317,20 +314,73 @@ function ProductView({ productId, shopSlug, productSlug }: ProductViewProps) {
                   : 'Войдите, чтобы добавить товар в корзину.'}
               </p>
             )}
+            {/* Единственный экземпляр не резервируется в корзине (`PDP-12`, §3.3). */}
+            {product.availability.mode === 'ONE_OF_A_KIND' ? (
+              <p className="text-xs text-muted">
+                Единственный экземпляр не резервируется в корзине: резерв действует только во
+                время оплаты.
+              </p>
+            ) : null}
           </div>
+
+          {/* Доставка (`PDP-06`, `PDP-07`, этап 4.3): диапазон дат и стоимость из профиля бренда. */}
+          <section className="space-y-2 rounded-card border border-line bg-paper p-4">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Доставка</h2>
+            <p className="text-sm text-ink">
+              Ожидаемая доставка: {formatDeliveryRange(product.delivery.estimate)}
+            </p>
+            <p className="text-xs text-muted">
+              Расчёт по сроку изготовления, обработке бренда и транзиту; отпуск бренда учтён.
+            </p>
+            <p className="text-sm text-muted">
+              {product.delivery.shippingPriceMinor === 0
+                ? 'Доставка по России: бесплатно'
+                : `Доставка по России: ${formatMinor(product.delivery.shippingPriceMinor)}`}
+              {product.delivery.pickupAvailable ? ' · самовывоз доступен' : ''}
+            </p>
+          </section>
 
           <section className="space-y-2 rounded-card border border-line bg-paper p-4">
             <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">
               Бренд
             </h2>
-            <Link
-              to={brandPath(product.shop.slug)}
-              className="block text-lg font-medium no-underline"
-            >
-              {product.shop.name}
-            </Link>
+            <div className="flex items-center gap-3">
+              {product.shop.logoUrl ? (
+                <img
+                  src={product.shop.logoUrl}
+                  alt=""
+                  width={40}
+                  height={40}
+                  className="h-10 w-10 rounded-full object-cover"
+                />
+              ) : null}
+              <div>
+                <Link
+                  to={brandPath(product.shop.slug)}
+                  className="block text-lg font-medium no-underline"
+                >
+                  {product.shop.name}
+                </Link>
+                <p className="text-xs text-muted">
+                  {[product.shop.city, product.brand.country].filter(Boolean).join(' · ') ||
+                    'Город не указан'}
+                </p>
+              </div>
+            </div>
+            {/* Значок проверки (`BRD-12`, этап 4.3): что именно проверено — в пояснении. */}
+            {product.brand.verified ? (
+              <div className="text-sm">
+                <p className="font-medium">Бренд проверен ARTIMA</p>
+                <p className="text-xs text-muted">
+                  Проверены идентичность, авторство по портфолио и способность исполнять заказы.
+                  Это не гарантия качества каждого изделия.
+                </p>
+              </div>
+            ) : null}
+            {product.brand.seller ? (
+              <p className="text-sm text-muted">Продавец: {formatSeller(product.brand.seller)}</p>
+            ) : null}
             <p className="text-sm text-muted">
-              {product.shop.city ?? 'Город не указан'} ·{' '}
               {product.shop.pickupAvailable ? 'самовывоз' : 'без самовывоза'} · доставка{' '}
               {product.shop.shippingPriceMinor === 0
                 ? 'бесплатно'
@@ -339,15 +389,26 @@ function ProductView({ productId, shopSlug, productSlug }: ProductViewProps) {
             <div className="text-sm">
               <p className="font-medium">Условия возврата</p>
               <p className="whitespace-pre-line text-muted">
-                {product.shop.returnPolicy ?? 'Бренд не указал условия возврата'}
+                {product.returns.policy ?? product.shop.returnPolicy ?? 'Бренд не указал условия возврата'}
               </p>
             </div>
+            {/* Происхождение и производство (`PDP-10`, этап 4.3). */}
+            {product.shop.productionInfo ? (
+              <div className="text-sm">
+                <p className="font-medium">Производство</p>
+                <p className="whitespace-pre-line text-muted">{product.shop.productionInfo}</p>
+              </div>
+            ) : null}
             {product.shop.productionTerms ? (
               <div className="text-sm">
                 <p className="font-medium">Условия производства</p>
                 <p className="whitespace-pre-line text-muted">{product.shop.productionTerms}</p>
               </div>
             ) : null}
+            {/* Жалоба на товар (`PDP-20`): форма Trust & Safety — этап 10.1. */}
+            <p className="text-xs text-muted">
+              <Link to={reportProductPath(product.id)}>Сообщить о проблеме</Link>
+            </p>
           </section>
 
           <section className="space-y-2">
@@ -417,6 +478,32 @@ function ProductView({ productId, shopSlug, productSlug }: ProductViewProps) {
           <ProductGrid items={similar.data.items} />
         ) : null}
       </section>
+
+      {/* «Ещё от бренда» (`PDP-16`, этап 4.3): свежие товары бренда без текущего. */}
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-display text-xl font-extrabold uppercase tracking-[-0.02em]">
+            Ещё от бренда
+          </h2>
+          <Link
+            to={brandPath(product.shop.slug)}
+            className="text-sm text-ink underline underline-offset-4"
+          >
+            Все товары бренда →
+          </Link>
+        </div>
+        {brandProducts.isPending ? <ProductGridLoading count={4} /> : null}
+        {brandProducts.error ? <ErrorBox error={brandProducts.error} /> : null}
+        {brandProducts.data && brandProducts.data.length === 0 ? (
+          <EmptyState>Других товаров бренда пока нет.</EmptyState>
+        ) : null}
+        {brandProducts.data && brandProducts.data.length > 0 ? (
+          <ProductGrid items={brandProducts.data} />
+        ) : null}
+      </section>
+
+      {/* SEO-разметка `Product/Offer/Brand/Breadcrumb` (`PDP-25`, этап 4.3). */}
+      <ProductJsonLd data={jsonLd} />
     </div>
   );
 }

@@ -79,6 +79,12 @@ const schema = z.object({
   CORS_ORIGINS: corsOrigins,
 
   PAYMENT_PROVIDER: z.enum(['fake']).default('fake'),
+  /**
+   * Юридическая модель продаж (`D-01`, гипотеза до решения, ADR-0009): `brand` —
+   * продавец бренд (оператор-агент, документы от имени бренда); `operator` — продавец
+   * оператор. Влияет на пометку о налогах в карточке (`PDP-04`).
+   */
+  PAYMENT_LEGAL_MODEL: z.enum(['brand', 'operator']).default('brand'),
   /** Верификация бренда KYC/KYB (этап 3.3, `STF-04`): провайдер пока один — заглушка `ST-03`. */
   VERIFICATION_PROVIDER: z.enum(['fake']).default('fake'),
   /** `auto` — заглушка сразу подтверждает проверку; `manual` — ждёт решения в кабинете. */

@@ -143,6 +143,10 @@ class InMemoryApplicationRepository extends ApplicationRepository {
     return this.latest(shopId, () => true);
   }
 
+  override async findApproved(shopId: string): Promise<BrandApplication | null> {
+    return this.latest(shopId, (item) => item.stage === 'APPROVED');
+  }
+
   override async findById(id: string): Promise<BrandApplication | null> {
     return this.items.get(id) ?? null;
   }

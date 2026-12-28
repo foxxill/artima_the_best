@@ -66,6 +66,10 @@ docker compose ps
   через запятую (по умолчанию `ukrasheniya,svechi,kollektsionnoe`),
   `MODERATION_NEW_SHOP_LIMIT` — сколько первых товаров бренда идут через ручную проверку
   (`10`, `0` выключает правило), `MODERATION_REVIEW_DEADLINE_HOURS` — срок решения в часах (`24`).
+- юридическая модель продаж (этап 4.3, `PDP-04`): `PAYMENT_LEGAL_MODEL=brand|operator`
+  (по умолчанию `brand` — продавец бренд, оператор-агент) задаёт пометку о налогах в карточке
+  товара: «НДС включён в цену» или «НДС рассчитывается при оформлении». Гипотеза до решения
+  `D-01` (ADR-0009); смена решения — смена значения, не кода.
 
 ## 3.1 Карта будущих переменных (ещё не читаются кодом)
 
@@ -77,7 +81,7 @@ docker compose ps
 
 | Группа | Переменные (план) | Зачем | Этап | Решение |
 |---|---|---|---|---|
-| `PAYMENTS_*` | `PAYMENT_MODE` (`fake`), `PAYMENT_CAPTURE_MODE` (`immediate`/`on_accept`), `PAYMENT_LEGAL_MODEL` (`operator`/`brand`), `PAYMENT_WEBHOOK_SECRET`, `PAYMENT_RETURN_URL` | выбор провайдера, момент списания, юридическая модель | 6.4 | `D-01`, `D-08`, `D-09` |
+| `PAYMENTS_*` | `PAYMENT_MODE` (`fake`), `PAYMENT_CAPTURE_MODE` (`immediate`/`on_accept`), `PAYMENT_WEBHOOK_SECRET`, `PAYMENT_RETURN_URL` | выбор провайдера, момент списания | 6.4 | `D-08`, `D-09` |
 | `PAYOUTS_*` | `PAYOUT_HOLD_DAYS_NEW` (14), `PAYOUT_HOLD_DAYS_TRUSTED` (7), `PAYOUT_SCHEDULE` (`weekly`), `PAYOUT_MIN_AMOUNT_MINOR` (100000), `PAYOUT_PROVIDER` (`manual`) | hold, график, минимум, исполнение | 9.3 | `D-11`, `D-09` |
 | `KYC_*` | `KYC_API_KEY`, `KYC_WEBHOOK_SECRET`, `KYC_AUTO_APPROVE` (`false`) | ключи и вебхуки реального провайдера верификации | 3.3 → после `D-09` | `D-09` |
 | `MFA_*` | `MFA_ENFORCED_ROLES` (`shop_owner,finance,staff`), `MFA_ISSUER`, `MFA_BACKUP_CODES_COUNT` (10) | 2FA по ролям | 3.5 | `D-16` |
@@ -94,6 +98,7 @@ docker compose ps
 появятся вместе с `D-09` — как новая строка этой таблицы, без изменения домена.
 `VERIFICATION_PROVIDER` и `VERIFICATION_FAKE_MODE` перешли в §3 (этап 3.3): заглушка KYC
 `ST-03` работает без ключей, ключи реального провайдера — строка `KYC_*` выше.
+`PAYMENT_LEGAL_MODEL` перешла в §3 (этап 4.3): пометка о налогах в карточке товара (`PDP-04`).
 
 Правила:
 

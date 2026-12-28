@@ -206,6 +206,20 @@ describe('Этап 7: редакционные подборки', () => {
     });
   });
 
+  it('метка редакции на PDP: товар из опубликованной подборки получает ссылку (этап 4.3)', async () => {
+    const label = await request(server)
+      .get(`/api/collections/product/${productIds[0]}`)
+      .expect(200);
+    expect(label.body).toEqual({
+      collection: { slug: collectionSlug, title: 'Лимит' },
+    });
+
+    const none = await request(server)
+      .get('/api/collections/product/00000000-0000-4000-8000-000000000000')
+      .expect(200);
+    expect(none.body).toEqual({ collection: null });
+  });
+
   it('скрытый модератором товар выпадает из подборки, новый скрытый добавить нельзя', async () => {
     const hiddenId = productIds[1] ?? '';
     const hidden = await moderator

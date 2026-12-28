@@ -46,11 +46,11 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 |---|---|---|---|
 | `identity` | `identity` | аккаунты, argon2id-пароли, JWT (`jose`), сессии и refresh-ротация, register/login/refresh/logout/me, выпуск cookie, админ-аккаунты (список, карточка, блокировка/разблокировка), двухфакторная проверка TOTP и резервные коды (этап 3.5) | `AuthService`, `AdminAccountService`, `MfaService`, `setAuthCookie`/`setAuthCookies`/`clearAuthCookies`, типы `Account`, `AdminAccount`, `AccountStatus`, `AuthUser`, `MfaStatusView` |
 | `users` | `users` | профиль покупателя (имя, телефон, аватар) и адресная книга | `UsersService`, `AddressService`, `Profile`, `Address` |
-| `shops` | `shops` | мастерская: создание, настройки, витринные мастерские, роли `SELLER`; заявка бренда v2 (мастер, машина стадий, переписка, публичный статус по токену), очередь заявок с чек-листом и Brand 360 (этап 3.2), решения куратора, онбординг-чек-лист и внутренние заметки staff; онбординг до первой продажи (этап 3.3): договор продавца, KYC/KYB через порт `VerificationProvider`, go-live review; команда бренда и права (этап 3.4): участники, приглашения, матрица «роль × действие»; отпуск, приостановка и закрытие бренда (этап 3.6) | `ShopsService`, `BrandApplicationService`, `ShopModerationService`, `ApplicationReviewService`, `Brand360Service`, `OnboardingService`, `ShopAccessService`, `TeamService`, `VacationService`, `Shop`, `ShopVacationView` |
+| `shops` | `shops` | мастерская: создание, настройки, витринные мастерские, роли `SELLER`; заявка бренда v2 (мастер, машина стадий, переписка, публичный статус по токену), очередь заявок с чек-листом и Brand 360 (этап 3.2), решения куратора, онбординг-чек-лист и внутренние заметки staff; онбординг до первой продажи (этап 3.3): договор продавца, KYC/KYB через порт `VerificationProvider`, go-live review; команда бренда и права (этап 3.4): участники, приглашения, матрица «роль × действие»; отпуск, приостановка и закрытие бренда (этап 3.6); публичные сведения о бренде для PDP (этап 4.3): юрлицо, страна, значок проверки | `ShopsService`, `BrandPublicService`, `BrandApplicationService`, `ShopModerationService`, `ApplicationReviewService`, `Brand360Service`, `OnboardingService`, `ShopAccessService`, `TeamService`, `VacationService`, `Shop`, `ShopVacationView`, `BrandPublicInfo` |
 | `catalog` | `catalog` | категории (дерево и CRUD из админки, витринные поля), словарь характеристик (`AttributeDefinition`/`AttributeOption`/`ProductAttribute`, этапы 1.1–1.2: публичная таксономия, админ-CRUD, валидация значений товара), фильтры листинга `attr[...]` (1.3), товары, варианты, остатки и резервы, жизненный цикл товара | `CatalogService` (карточка, листинг, `refreshSearch`), `AdminCategoryService`, `TaxonomyService`, `AdminTaxonomyService`, DTO, типы |
 | `media` | `media` | presigned-загрузка, `sharp` → webp, производные `full/card/thumb`, `MediaUsage`, очистка сирот | `MediaService` (в т.ч. `syncProductMedia`) |
 | `cart` | `cart` | корзина в БД, снимки для рендера, пересчёт доступности | `CartService`, типы `CartView`/`CheckoutCart` |
-| `editorial` | `editorial` | редакционные подборки ARTIMA SELECTS: ручной состав, черновик и публикация | `EditorialService`, типы `CollectionSummary`/`CollectionView`/`AdminCollectionView` |
+| `editorial` | `editorial` | редакционные подборки ARTIMA SELECTS: ручной состав, черновик и публикация; метка редакции на PDP (этап 4.3) | `EditorialService`, типы `CollectionSummary`/`CollectionView`/`AdminCollectionView`/`ProductEditorialLabel` |
 | `community` | `community` | избранное, подписки и персональные подборки покупателя | `CommunityService`, `UserCollectionService`, `USER_COLLECTION_LIMITS`, типы `FollowsFeed`/`UserCollectionSummary`/`UserCollectionView` |
 | `reviews` | `reviews` | отзывы покупателей: только после получения заказа, скрытие модератором, список для возврата и ответ бренда | `ReviewService`, типы `ReviewView`/`ReviewReplyView`/`ReviewList`/`ReviewEligibility`/`AdminReviewList`/`SellerReviewList` |
 | `notifications` | `notifications` | лента событий на чтении (подписки, статусы заказов, пополнение остатка, оплата заказа бренда), настройки; транзакционные письма через outbox (ADR-0010) | `NotificationService`, `NotificationOutboxWorker`, kernel-порт `NotificationQueue`, типы `NotificationItem`/`NotificationFeed`/`NotificationPreferencesView` |
@@ -96,6 +96,15 @@ Brand 360 (этап 3.2) читает чужие схемы так же — че
 модулей не импортировали друг друга. Проверка «остались ли открытые заказы» для закрытия идёт
 через kernel-порт `BrandOrdersPort` (`openOrdersCount`). Приостановленный бренд на витрине —
 `410 SHOP_SUSPENDED` (`SYS-10`), в каталоге, поиске и подписках он исключён.
+
+Карточка товара (этап 4.3) считает расчётную доставку через kernel-порт
+`shared/kernel/logistics` (`DeliveryEstimator`): до этапа 6.2 провайдер — заглушка
+`StubDeliveryEstimator` (`ST-16`: обработка 1 день, транзит 3–7 дней, без регионов и ФИАС),
+зарегистрирована в `CatalogModule`. Юрлицо продавца, страну и значок «Бренд проверен ARTIMA»
+отдаёт `shops.BrandPublicService` (одобренная заявка + `VerificationCase`), `catalog` читает их
+через публичный `shops/index.ts`. Метка редакции на PDP (`PDP-22`) — публичный
+`GET /api/collections/product/:productId` модуля `editorial`: `catalog` не импортирует
+`editorial`, иначе получился бы цикл `editorial → catalog`.
 
 ## 4. Владение данными
 

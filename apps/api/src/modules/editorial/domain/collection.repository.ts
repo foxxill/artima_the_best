@@ -12,6 +12,9 @@ export abstract class CollectionRepository {
   /** Только `PUBLISHED`: черновик для публики не существует (`404`). */
   abstract findPublishedBySlug(slug: string): Promise<CollectionWithItems | null>;
 
+  /** Первая опубликованная подборка с товаром: метка редакции на PDP (`PDP-22`). */
+  abstract findPublishedByProduct(productId: string): Promise<CollectionWithItems | null>;
+
   /** Все подборки для админки, включая черновики. */
   abstract listAll(): Promise<CollectionWithItems[]>;
 

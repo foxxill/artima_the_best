@@ -4,6 +4,7 @@ import { MediaModule } from '../media/index.js';
 import { ApplicationReviewService } from './application/application-review.service.js';
 import { Brand360Service } from './application/brand-360.service.js';
 import { BrandApplicationService } from './application/brand-application.service.js';
+import { BrandPublicService } from './application/brand-public.service.js';
 import { OnboardingService } from './application/onboarding.service.js';
 import { ShopAccessService } from './application/shop-access.service.js';
 import { ShopModerationService } from './application/shop-moderation.service.js';
@@ -53,6 +54,7 @@ import { StudioController } from './presentation/studio.controller.js';
   ],
   providers: [
     ShopsService,
+    BrandPublicService,
     BrandApplicationService,
     ShopModerationService,
     ApplicationReviewService,
@@ -80,6 +82,6 @@ import { StudioController } from './presentation/studio.controller.js';
     { provide: TeamRepository, useExisting: PrismaTeamRepository },
     { provide: VerificationProvider, useExisting: FakeVerificationProvider },
   ],
-  exports: [ShopsService, ShopAccessService],
+  exports: [ShopsService, BrandPublicService, ShopAccessService],
 })
 export class ShopsModule {}

@@ -1,10 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { DomainError, isDomainError } from '../../../shared/kernel/errors/domain-error.js';
+import {
+  DeliveryEstimator,
+  type DeliveryEstimate,
+} from '../../../shared/kernel/logistics/delivery-estimate.js';
 import type { DbTransaction } from '../../../shared/kernel/persistence/transaction.js';
 import { err, ok, type Result } from '../../../shared/kernel/result.js';
 import { SearchProjection } from '../../search/index.js';
-import type { Shop } from '../../shops/index.js';
-import { ShopsService } from '../../shops/index.js';
+import type { BrandPublicInfo, Shop } from '../../shops/index.js';
+import { BrandPublicService, ShopsService } from '../../shops/index.js';
 import {
   isShopStorefrontVisible,
   shopVacationWindow,
@@ -24,6 +28,7 @@ import type {
 } from '../domain/listing-facets.js';
 import {
   describeAvailability,
+  shipDateRange,
   type ProductAvailabilityView,
 } from '../domain/availability.js';
 import {
@@ -63,6 +68,10 @@ export interface ProductCard {
   readonly attributes: readonly DescribedAttribute[];
   /** Наличие и сроки (этап 2.1): остаток, дата отправки, подпись и бейдж. */
   readonly availability: ProductAvailabilityView;
+  /** Расчётная дата доставки (`PDP-06`, этап 4.3): порт логистики, пока заглушка `ST-16`. */
+  readonly delivery: DeliveryEstimate;
+  /** Юрлицо продавца, страна и значок проверки бренда (`PDP-02`, `BRD-12`). */
+  readonly brand: BrandPublicInfo;
 }
 
 /** Товар, который бренд вручную вернул в наличие (лента уведомлений, этап 4). */
@@ -145,6 +154,8 @@ export class CatalogService {
     private readonly stock: StockRepository,
     private readonly shops: ShopsService,
     private readonly projection: SearchProjection,
+    private readonly brandPublic: BrandPublicService,
+    private readonly delivery: DeliveryEstimator,
   ) {}
 
   async listCategories(): Promise<CategoryNode[]> {
@@ -579,13 +590,24 @@ export class CatalogService {
     const attributes = describeProductAttributes(definitions, joined.get(product.id) ?? []);
 
     const now = new Date();
+    const vacation = shopVacationWindow(shop);
+    const shipRange = shipDateRange(product, now);
+    const brand = await this.brandPublic.getBrandPublicInfo(shop.id);
     return {
       product,
       category,
       shop,
       attributes,
       // Отпуск бренда сдвигает расчётную дату отправки (`PDP-06`, этап 3.6).
-      availability: describeAvailability(product, now, shopVacationWindow(shop)),
+      availability: describeAvailability(product, now, vacation),
+      // Расчётная доставка (`PDP-06`, этап 4.3): срок изготовления + обработка + транзит.
+      delivery: this.delivery.estimate({
+        now,
+        shipFrom: shipRange.from,
+        shipTo: shipRange.to,
+        vacation,
+      }),
+      brand,
     };
   }
 

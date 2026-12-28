@@ -63,6 +63,7 @@ function build(stubs: Stubs = {}) {
   const collections = {
     listPublished: vi.fn(async () => [collection()]),
     findPublishedBySlug: vi.fn(async () => collection()),
+    findPublishedByProduct: vi.fn(async () => collection()),
     listAll: vi.fn(async () => [collection()]),
     findById: vi.fn(async () => collection()),
     existsBySlug: vi.fn(async () => false),
@@ -326,4 +327,30 @@ describe('EditorialService.publish и unpublish', () => {
       httpStatus: 404,
     });
   });
+
+describe('EditorialService.getProductLabel (этап 4.3, PDP-22)', () => {
+  it('товар в опубликованной подборке получает метку со ссылкой на подборку', async () => {
+    const { service, collections } = build();
+
+    await expect(service.getProductLabel('p1')).resolves.toEqual({
+      collection: { slug: 'limit', title: 'Лимит' },
+    });
+    expect(collections.findPublishedByProduct).toHaveBeenCalledWith('p1');
+  });
+
+  it('товара нет в опубликованных подборках — метки нет', async () => {
+    const { service } = build({
+      collections: { findPublishedByProduct: vi.fn(async () => null) },
+    });
+
+    await expect(service.getProductLabel('p1')).resolves.toEqual({ collection: null });
+  });
+
+  it('скрытый товар метку не получает', async () => {
+    const { service } = build({ catalog: { getListItemsByIds: vi.fn(async () => []) } });
+
+    await expect(service.getProductLabel('p1')).resolves.toEqual({ collection: null });
+  });
+});
+
 });

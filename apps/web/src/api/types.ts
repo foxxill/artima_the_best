@@ -931,6 +931,35 @@ export interface ProductCardVariant {
   readonly leadTimeDays: number | null;
 }
 
+/** Расчётная дата доставки (`PDP-06`, этап 4.3): диапазон дат и число дней от «сейчас». */
+export interface DeliveryEstimate {
+  readonly minDate: string;
+  readonly maxDate: string;
+  readonly minDays: number;
+  readonly maxDays: number;
+}
+
+/** Юрлицо продавца из одобренной заявки бренда (`PDP-02`, этап 4.3). */
+export interface SellerLegalInfo {
+  readonly entityType: LegalEntityType;
+  readonly registrationData: string;
+  readonly country: string | null;
+}
+
+/** Публичные сведения о бренде в карточке (`PDP-02`, `PDP-10`, `BRD-12`, этап 4.3). */
+export interface BrandPublicInfo {
+  /** Значок «Бренд проверен ARTIMA»: KYC/KYB пройден. */
+  readonly verified: boolean;
+  readonly country: string | null;
+  readonly seller: SellerLegalInfo | null;
+}
+
+/** Метка редакции на PDP (`PDP-22`, этап 4.3): опубликованная подборка с товаром. */
+export interface ProductEditorialLabel {
+  /** `null` — товара нет в опубликованных подборках. */
+  readonly collection: { readonly slug: string; readonly title: string } | null;
+}
+
 export interface ProductCard {
   readonly id: string;
   readonly slug: string;
@@ -947,6 +976,18 @@ export interface ProductCard {
   readonly attributes: readonly ProductCardAttribute[];
   /** Наличие и сроки: подпись и бейдж уже рассчитаны сервером (этап 2.1). */
   readonly availability: ProductAvailability;
+  /** Доставка (`PDP-06`, `PDP-07`, этап 4.3): стоимость из профиля бренда и диапазон дат. */
+  readonly delivery: {
+    readonly shippingPriceMinor: number;
+    readonly pickupAvailable: boolean;
+    readonly estimate: DeliveryEstimate;
+  };
+  /** Условия возврата (`PDP-08`, этап 4.3). */
+  readonly returns: { readonly policy: string | null };
+  /** Бренд и продавец (`PDP-02`, `PDP-10`, `BRD-12`, этап 4.3). */
+  readonly brand: BrandPublicInfo;
+  /** Пометка о налогах (`PDP-04`, этап 4.3): гипотеза до решения `D-01`. */
+  readonly taxNote: string;
   readonly shop: {
     readonly slug: string;
     readonly name: string;
@@ -955,6 +996,8 @@ export interface ProductCard {
     /** Условия возврата и производства бренда: показываются до оплаты (этап 5). */
     readonly returnPolicy: string | null;
     readonly productionTerms: string | null;
+    /** Как устроено производство бренда (`PDP-10`, этап 4.3). */
+    readonly productionInfo: string | null;
     readonly shippingPriceMinor: number;
     readonly pickupAvailable: boolean;
     /** Статус отпуска бренда (`BRD-13`, этап 3.6): `null` — не в отпуске. */

@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { DeliveryEstimator, StubDeliveryEstimator } from '../../shared/kernel/logistics/delivery-estimate.js';
 import { MediaModule } from '../media/index.js';
 import { SearchModule } from '../search/index.js';
 import { ShopsModule } from '../shops/index.js';
@@ -58,6 +59,8 @@ import { TaxonomyController } from './presentation/taxonomy.controller.js';
     PrismaProductRepository,
     PrismaStockRepository,
     PrismaTaxonomyRepository,
+    // Порт логистики (`PDP-06`): до этапа 6.2 — заглушка `ST-16`.
+    { provide: DeliveryEstimator, useClass: StubDeliveryEstimator },
     { provide: BannedWordRepository, useExisting: PrismaBannedWordRepository },
     { provide: CategoryRepository, useExisting: PrismaCategoryRepository },
     { provide: ModerationReasonRepository, useExisting: PrismaModerationReasonRepository },

@@ -286,6 +286,29 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 вошедшим не-владельцем пишется в сигналы рекомендаций так же, как у адреса со slug бренда.
 Адрес со slug бренда остаётся алиасом (`D-07`): витрина заменяет его каноническим `/p/…`.
 
+### Карточка товара: доставка, продавец, налоги (этап 4.3)
+
+`GET /api/products/:id` и `GET /api/shops/:shopSlug/products/:slug` дополнительно отдают
+блоки доставки, возврата, бренда и пометку о налогах (`PDP-02`, `PDP-04`, `PDP-06…PDP-08`,
+`PDP-10`, `BRD-12`):
+
+| Поле | Примечание |
+|---|---|
+| `delivery.shippingPriceMinor`, `delivery.pickupAvailable` | стоимость доставки и самовывоз из профиля бренда (`PDP-07`) |
+| `delivery.estimate` | `{ minDate, maxDate, minDays, maxDays }` — расчётная дата доставки (`PDP-06`): срок изготовления или дата предзаказа + обработка бренда + транзит; отпуск бренда сдвигает диапазон |
+| `returns.policy` | текст условий возврата бренда (`PDP-08`), `null` — не заполнен |
+| `brand.verified` | значок «Бренд проверен ARTIMA» (`BRD-12`): KYC/KYB пройден (`VerificationCase.status = VERIFIED`) |
+| `brand.country` | страна бренда из одобренной заявки (`PDP-02`, `PDP-10`) |
+| `brand.seller` | `{ entityType, registrationData, country }` — юрлицо продавца из одобренной заявки; `null` — заявки нет или юридический блок не заполнен |
+| `taxNote` | пометка о налогах (`PDP-04`): «НДС включён в цену» (`brand`) или «НДС рассчитывается при оформлении» (`operator`) — гипотеза до решения `D-01`, конфиг `PAYMENT_LEGAL_MODEL` |
+| `shop.productionInfo` | как устроено производство бренда (`PDP-10`) |
+
+`delivery.estimate` считает порт логистики (`shared/kernel/logistics`, `DeliveryEstimator`):
+до этапа 6.2 работает заглушка `ST-16` — обработка 1 день и транзит 3–7 дней, без регионов и
+ФИАС. Диапазон отправки: наличие — «сейчас», изготовление на заказ — `productionDaysMin…Max`,
+предзаказ — `preorderShipDate`. Активный отпуск бренда переносит отправку на конец окна,
+запланированный — удлиняет срок, который в него попадает.
+
 ## Таксономия (этап 1.2 программы)
 
 | Метод | Путь | Примечание |
@@ -309,6 +332,7 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 |---|---|---|---|
 | `GET` | `/api/collections` | гость | только опубликованные, порядок `position` → `createdAt`; сводка `{ slug, title, description, isSponsored, position, publishedAt, itemCount }` |
 | `GET` | `/api/collections/:slug` | гость | опубликованная подборка с `items` (`ProductListItem[]` в заданном порядке); черновик — `404 COLLECTION_NOT_FOUND` |
+| `GET` | `/api/collections/product/:productId` | гость | метка редакции на PDP (`PDP-22`, этап 4.3): `{ collection: { slug, title } }` первой опубликованной подборки с товаром или `{ collection: null }`; скрытый товар метку не получает |
 | `GET` | `/api/admin/collections` | `ADMIN`, `EDITOR` | все подборки: `id`, `slug`, `status`, `itemIds`, превью видимых `items` |
 | `POST` | `/api/admin/collections` | `ADMIN`, `EDITOR` | `{ slug?, title, description?, isSponsored?, position? }` → `201`, черновик; без `slug` он строится из `title` (транслит, 3–120, при занятости суффикс `-2`, `-3`…); явный занятый `slug` — `409 COLLECTION_SLUG_TAKEN` |
 | `PATCH` | `/api/admin/collections/:id` | `ADMIN`, `EDITOR` | `title`, `description`, `isSponsored`, `position`; `slug` не меняется |
