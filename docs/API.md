@@ -619,7 +619,38 @@ slug опции строкой, `MULTISELECT` — массив slug'ов, `NUMBE
 |---|---|---|---|
 | `GET` | `/api/admin/shops?status=` | `ADMIN`, `MODERATOR` | очередь модерации, по умолчанию `PENDING_REVIEW`; элемент — бренд с заявкой и `owner { userId, email }` |
 | `GET` | `/api/admin/shops/:id` | `ADMIN`, `MODERATOR` | бренд, заявка и история решений (`events`); свой бренд — `403 OWN_SHOP_MODERATION` |
-| `POST` | `/api/admin/shops/:id/decision` | `ADMIN`, `MODERATOR` | `{ action, internalReason?, publicMessage?, reapplyAfterDays? }`: `APPROVE`, `REQUEST_CHANGES`, `REJECT`, `WAITLIST`, `SUSPEND`, `REINSTATE`, `RECHECK`; недопустимый переход — `412 INVALID_STATUS_TRANSITION`; внутренняя причина обязательна для всех действий, кроме `APPROVE` (`422 MODERATION_REASON_REQUIRED`), публичное сообщение — для `REQUEST_CHANGES`, `REJECT`, `WAITLIST`, `SUSPEND`, `RECHECK` (`422 MODERATION_MESSAGE_REQUIRED`). `APPROVE`/`REQUEST_CHANGES`/`REJECT`/`WAITLIST` в той же транзакции двигают стадию заявки, пишут сообщение куратора в переписку и ставят `decisionAt`; `REJECT` — ещё и `reapplyAfter` (срок `reapplyAfterDays`, по умолчанию 90 дней), `WAITLIST` — `waitlistReason` из публичного сообщения |
+| `POST` | `/api/admin/shops/:id/decision` | `ADMIN`, `MODERATOR` | `{ action, internalReason?, publicMessage?, reapplyAfterDays? }`: `APPROVE`, `REQUEST_CHANGES`, `REJECT`, `WAITLIST`, `SUSPEND`, `REINSTATE`, `RECHECK`; недопустимый переход — `412 INVALID_STATUS_TRANSITION`; внутренняя причина обязательна для всех действий, кроме `APPROVE` (`422 MODERATION_REASON_REQUIRED`), публичное сообщение — для `REQUEST_CHANGES`, `REJECT`, `WAITLIST`, `SUSPEND`, `RECHECK` (`422 MODERATION_MESSAGE_REQUIRED`). `APPROVE`/`REQUEST_CHANGES`/`REJECT`/`WAITLIST` в той же транзакции двигают стадию заявки, пишут сообщение куратора в переписку и ставят `decisionAt`; `REJECT` — ещё и `reapplyAfter` (срок `reapplyAfterDays`, по умолчанию 90 дней), `WAITLIST` — `waitlistReason` из публичного сообщения. С этапа 3.2 `APPROVE` создаёт онбординг-чек-лист бренда (идемпотентно), а каждое из четырёх решений заявки ставит письмо `application.decision` в outbox |
+
+### Заявки брендов (этап 3.2)
+
+Очередь куратора (`ADM-02`), рассмотрение с чек-листом (`ADM-03`) и Brand 360 (`ADM-05`).
+Доступно `ADMIN` и `MODERATOR`; покупатель или продавец без staff-роли получает `403 ROLE_REQUIRED`.
+
+| Метод | Путь | Примечание |
+|---|---|---|
+| `GET` | `/api/admin/applications?stage=&risk=&curator=` | очередь заявок: по умолчанию стадии `SUBMITTED` и `IN_REVIEW`, давно ожидающие — первыми; `stage` — любая стадия `ApplicationStage`; `risk` — `HIGH\|LOW`; `curator` — `me`, `none` или id сотрудника. Элемент — `{ application, shop, owner { userId, email }, curator { userId, email } \| null, risk, riskFlags, categories }`; `riskFlags` — `RISK_CATEGORY` (категория из `MODERATION_RISK_CATEGORY_SLUGS`) и `REAPPLY` (у бренда была отклонённая заявка); `categories` — `{ id, name, slug, risky }` |
+| `GET` | `/api/admin/applications/reasons` | словарь внутренних причин решения (`ADF-02`): `{ id, code, label, action, isActive }`; `action = null` — причина подходит к любому решению |
+| `GET` | `/api/admin/applications/:id` | карточка рассмотрения: `{ application (с перепиской), shop, owner, curator, risk, riskFlags, categories, events, notes }`; неизвестная заявка — `404 APPLICATION_NOT_FOUND` |
+| `POST` | `/api/admin/applications/:id/assign` | `{ curatorUserId? }`; без поля заявку берёт в работу сам сотрудник (`SUBMITTED → IN_REVIEW`, действие `TAKE`); повторное назначение стадию не меняет; не-staff — `422 ASSIGNEE_NOT_STAFF`, неизвестный аккаунт — `404 ACCOUNT_NOT_FOUND`, стадия вне `SUBMITTED\|IN_REVIEW` — `412 INVALID_STATUS_TRANSITION`; возвращает карточку рассмотрения |
+| `POST` | `/api/admin/applications/:id/decision` | `{ action, reasonCode, internalReason?, publicMessage?, reapplyAfterDays?, checklist }`: `action` — `APPROVE`, `REQUEST_CHANGES`, `REJECT`, `WAITLIST`; `checklist` — 8 критериев (`identity`, `authorship`, `imageRights`, `quality`, `assortment`, `categories`, `fulfillment`, `visualQuality`) со значениями `PASS\|FAIL`; `reasonCode` — код из словаря, обязателен всегда; `publicMessage` обязателен для `REQUEST_CHANGES`, `REJECT`, `WAITLIST`; возвращает карточку рассмотрения |
+
+Правила решения: незаполненный чек-лист — `422 CHECKLIST_INCOMPLETE` (`details.missing` — коды
+критериев); `APPROVE` при `FAIL` блокирующего критерия — `422 CHECKLIST_BLOCKED`
+(`details.criteria`; `visualQuality` не блокирует); причина не из словаря, неактивна или не
+подходит к действию — `422 APPLICATION_REASON_UNKNOWN`; нет причины —
+`422 MODERATION_REASON_REQUIRED`; нет публичного сообщения — `422 MODERATION_MESSAGE_REQUIRED`;
+свой бренд — `403 OWN_SHOP_MODERATION`. Причина и чек-лист сохраняются в событии истории
+(`ShopModerationEvent.reasonCode`, `checklist`), публичное сообщение уходит в переписку и в
+письмо `application.decision` (шаблон в `notifications."NotificationTemplate"`).
+
+### Brand 360 (этап 3.2)
+
+| Метод | Путь | Примечание |
+|---|---|---|
+| `GET` | `/api/admin/brands/:id` | `{ shop, owner, application, onboarding, products, orders, decisions, notes }`: `products` — `{ total, published, draft, archived, hidden }` (через kernel-порт `BrandCatalogPort`), `orders` — `{ total, paid, gmvMinor, lastOrderAt }` (через `BrandOrdersPort`), `onboarding` — чек-лист из 9 шагов (`null`, пока заявка не одобрена), `decisions` — история решений с причиной и чек-листом, `notes` — внутренние заметки staff; неизвестный бренд — `404 SHOP_NOT_FOUND` |
+| `POST` | `/api/admin/brands/:id/notes` | `{ body }` (1–2000 после trim) → `201`; внутренняя заметка staff (`ADF-03`), бренду не показывается; пустой текст — `422 VALIDATION_ERROR` |
+
+Финансы, здоровье бренда и команда в Brand 360 появятся вместе с этапами 9, 10.3 и 3.4.
 
 ### Товары
 
@@ -799,6 +830,7 @@ ATTRIBUTE_DEFINITION_NOT_FOUND` / `ATTRIBUTE_OPTION_NOT_FOUND`.
 `INVALID_STATUS_TRANSITION`, `INVALID_PAYMENT_STATUS`,
 `MODERATION_REASON_REQUIRED`, `MODERATION_MESSAGE_REQUIRED`, `MODERATION_REASON_UNKNOWN`,
 `MODERATION_REQUIRED`, `QUALITY_CHANGES_REQUIRED`,
+`CHECKLIST_INCOMPLETE`, `CHECKLIST_BLOCKED`, `APPLICATION_REASON_UNKNOWN`, `ASSIGNEE_NOT_STAFF`,
 `COLLECTION_NOT_FOUND`, `COLLECTION_SLUG_TAKEN`, `COLLECTION_ITEMS_LIMIT`,
 `COLLECTION_PRODUCT_UNAVAILABLE`,
 `USER_COLLECTION_NOT_FOUND`, `USER_COLLECTION_LIMIT`, `USER_COLLECTION_ITEMS_LIMIT`,

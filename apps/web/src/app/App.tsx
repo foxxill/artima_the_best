@@ -19,7 +19,8 @@ import { AdminIndex, AdminLayout } from '../features/admin/AdminLayout';
 import { AdminProductsPage } from '../features/admin/AdminProductsPage';
 import { ModerationProductPage } from '../features/admin/ModerationProductPage';
 import { ModerationQueuePage } from '../features/admin/ModerationQueuePage';
-import { BrandQueuePage } from '../features/admin/BrandQueuePage';
+import { ApplicationQueuePage } from '../features/admin/ApplicationQueuePage';
+import { Brand360Page } from '../features/admin/Brand360Page';
 import { BrandReviewPage } from '../features/admin/BrandReviewPage';
 import { CollectionsPage } from '../features/admin/CollectionsPage';
 import { CategoriesPage } from '../features/admin/CategoriesPage';
@@ -185,10 +186,18 @@ function AppRoutes() {
         >
           <Route index element={<AdminIndex />} />
           <Route
-            path="brands"
+            path="applications"
             element={
               <RequireRole roles={['ADMIN', 'MODERATOR']}>
-                <BrandQueuePage />
+                <ApplicationQueuePage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="applications/:id"
+            element={
+              <RequireRole roles={['ADMIN', 'MODERATOR']}>
+                <BrandReviewPage />
               </RequireRole>
             }
           />
@@ -196,10 +205,11 @@ function AppRoutes() {
             path="brands/:id"
             element={
               <RequireRole roles={['ADMIN', 'MODERATOR']}>
-                <BrandReviewPage />
+                <Brand360Page />
               </RequireRole>
             }
           />
+          <Route path="brands" element={<Navigate to="/admin/applications" replace />} />
           <Route
             path="products"
             element={

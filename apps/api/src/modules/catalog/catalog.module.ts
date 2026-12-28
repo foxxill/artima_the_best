@@ -65,6 +65,14 @@ import { TaxonomyController } from './presentation/taxonomy.controller.js';
     { provide: StockRepository, useExisting: PrismaStockRepository },
     { provide: TaxonomyRepository, useExisting: PrismaTaxonomyRepository },
   ],
-  exports: [CatalogService, ProductModerationService, ProductReviewService, TaxonomyService],
+  exports: [
+    CatalogService,
+    ProductModerationService,
+    ProductReviewService,
+    TaxonomyService,
+    // Репозитории нужны глобальному `CatalogPortsModule` (этап 3.2): порты Brand 360.
+    CategoryRepository,
+    ProductRepository,
+  ],
 })
 export class CatalogModule {}

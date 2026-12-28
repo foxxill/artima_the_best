@@ -231,6 +231,8 @@ export interface BrandApplication {
   readonly reapplyAfter: string | null;
   readonly waitlistReason: string | null;
   readonly reviewMessage: string | null;
+  /** Назначенный куратор (этап 3.2, ADM-02). */
+  readonly curatorUserId: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly messages: readonly ApplicationMessage[];
@@ -278,6 +280,10 @@ export interface ShopModerationEvent {
   readonly action: string;
   readonly internalReason: string | null;
   readonly publicMessage: string | null;
+  /** Код причины из словаря `ApplicationReason` (этап 3.2, ADF-02). */
+  readonly reasonCode: string | null;
+  /** Чек-лист критериев заявки на момент решения (этап 3.2, ADM-03). */
+  readonly checklist: ApplicationChecklist | null;
   readonly actorUserId: string;
   readonly createdAt: string;
 }
@@ -292,6 +298,128 @@ export interface BrandReview {
   readonly shop: Shop;
   readonly application: BrandApplication | null;
   readonly events: readonly ShopModerationEvent[];
+}
+
+/** Риск заявки в очереди куратора (этап 3.2, ADM-02). */
+export type ApplicationRisk = 'HIGH' | 'LOW';
+
+export type ApplicationRiskFlag = 'RISK_CATEGORY' | 'REAPPLY';
+
+/** Критерии чек-листа заявки (PRODUCT_MAP §4.1, ADM-03). */
+export type ApplicationChecklistCriterion =
+  | 'identity'
+  | 'authorship'
+  | 'imageRights'
+  | 'quality'
+  | 'assortment'
+  | 'categories'
+  | 'fulfillment'
+  | 'visualQuality';
+
+export type ChecklistResult = 'PASS' | 'FAIL';
+
+export type ApplicationChecklist = Readonly<Record<ApplicationChecklistCriterion, ChecklistResult>>;
+
+export interface ApplicationCategoryRef {
+  readonly id: string;
+  readonly name: string;
+  readonly slug: string;
+  readonly risky: boolean;
+}
+
+/** Заявка без переписки: элемент очереди куратора. */
+export type BrandApplicationSummary = Omit<BrandApplication, 'messages'>;
+
+export interface ApplicationQueueItem {
+  readonly application: BrandApplicationSummary;
+  readonly shop: Shop;
+  readonly owner: { readonly userId: string; readonly email: string | null };
+  readonly curator: { readonly userId: string; readonly email: string | null } | null;
+  readonly risk: ApplicationRisk;
+  readonly riskFlags: readonly ApplicationRiskFlag[];
+  readonly categories: readonly ApplicationCategoryRef[];
+}
+
+/** Карточка рассмотрения заявки (этап 3.2, ADM-03). */
+export interface ApplicationReview {
+  readonly application: BrandApplication;
+  readonly shop: Shop;
+  readonly owner: { readonly userId: string; readonly email: string | null };
+  readonly curator: { readonly userId: string; readonly email: string | null } | null;
+  readonly risk: ApplicationRisk;
+  readonly riskFlags: readonly ApplicationRiskFlag[];
+  readonly categories: readonly ApplicationCategoryRef[];
+  readonly events: readonly ShopModerationEvent[];
+  readonly notes: readonly BrandNote[];
+}
+
+export interface ApplicationReason {
+  readonly id: string;
+  readonly code: string;
+  readonly label: string;
+  readonly action: string | null;
+  readonly isActive: boolean;
+}
+
+export type ApplicationDecisionAction = 'APPROVE' | 'REQUEST_CHANGES' | 'REJECT' | 'WAITLIST';
+
+export interface ApplicationDecisionInput {
+  readonly action: ApplicationDecisionAction;
+  readonly reasonCode?: string;
+  readonly internalReason?: string;
+  readonly publicMessage?: string;
+  readonly reapplyAfterDays?: number;
+  readonly checklist?: Partial<Record<ApplicationChecklistCriterion, ChecklistResult>>;
+}
+
+/** Внутренняя заметка staff о бренде (этап 3.2, ADF-03). */
+export interface BrandNote {
+  readonly id: string;
+  readonly shopId: string;
+  readonly authorUserId: string;
+  readonly body: string;
+  readonly createdAt: string;
+}
+
+export interface OnboardingStep {
+  readonly code: string;
+  readonly title: string;
+  readonly status: 'PENDING' | 'DONE';
+}
+
+export interface OnboardingChecklist {
+  readonly id: string;
+  readonly shopId: string;
+  readonly steps: readonly OnboardingStep[];
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface BrandProductStats {
+  readonly total: number;
+  readonly published: number;
+  readonly draft: number;
+  readonly archived: number;
+  readonly hidden: number;
+}
+
+export interface BrandOrderStats {
+  readonly total: number;
+  readonly paid: number;
+  readonly gmvMinor: number;
+  readonly lastOrderAt: string | null;
+}
+
+/** Brand 360 (этап 3.2, ADM-05): полный контекст бренда для staff. */
+export interface Brand360 {
+  readonly shop: Shop;
+  readonly owner: { readonly userId: string; readonly email: string | null };
+  readonly application: BrandApplication | null;
+  readonly onboarding: OnboardingChecklist | null;
+  readonly products: BrandProductStats;
+  readonly orders: BrandOrderStats;
+  readonly decisions: readonly ShopModerationEvent[];
+  readonly notes: readonly BrandNote[];
 }
 
 /** Состояние проверки карточки (этапы 2.2–2.3): автопроверка и ручная очередь модерации. */

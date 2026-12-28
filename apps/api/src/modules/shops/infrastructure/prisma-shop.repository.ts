@@ -4,6 +4,7 @@ import { isUniqueViolationOn, uniqueViolationTargets } from '../../../shared/dat
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
 import type { DbTransaction } from '../../../shared/kernel/persistence/transaction.js';
+import { parseChecklist } from '../domain/application-checklist.js';
 import type {
   CreateShopData,
   Shop,
@@ -52,6 +53,8 @@ interface ModerationEventRow {
   action: string;
   internalReason: string | null;
   publicMessage: string | null;
+  reasonCode: string | null;
+  checklist: Prisma.JsonValue | null;
   actorUserId: string;
   createdAt: Date;
 }
@@ -188,6 +191,8 @@ export class PrismaShopRepository extends ShopRepository {
           action: input.action,
           internalReason: input.internalReason,
           publicMessage: input.publicMessage,
+          reasonCode: input.reasonCode ?? null,
+          checklist: input.checklist ? (input.checklist as Prisma.InputJsonValue) : undefined,
           actorUserId: input.actorUserId,
         },
       });
@@ -252,6 +257,8 @@ function toModerationEvent(row: ModerationEventRow): ShopModerationEvent {
     action: row.action,
     internalReason: row.internalReason,
     publicMessage: row.publicMessage,
+    reasonCode: row.reasonCode,
+    checklist: parseChecklist(row.checklist),
     actorUserId: row.actorUserId,
     createdAt: row.createdAt,
   };

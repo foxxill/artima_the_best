@@ -7,7 +7,9 @@ import type {
   ApplicationDecisionData,
   ApplicationMessage,
   ApplicationMessageAuthor,
+  ApplicationQueueFilter,
   ApplicationStage,
+  AssignApplicationData,
   BrandApplication,
   CreateApplicationData,
   SubmitApplicationData,
@@ -32,6 +34,7 @@ export interface ApplicationRow {
   reapplyAfter: Date | null;
   waitlistReason: string | null;
   reviewMessage: string | null;
+  curatorUserId: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -153,6 +156,40 @@ export class PrismaApplicationRepository extends ApplicationRepository {
     return toApplication(row);
   }
 
+  async listQueue(filter: ApplicationQueueFilter): Promise<BrandApplication[]> {
+    const rows = await this.prisma.brandApplication.findMany({
+      where: {
+        stage: { in: [...filter.stages] },
+        ...(filter.curatorUserId === undefined
+          ? {}
+          : { curatorUserId: filter.curatorUserId }),
+      },
+      // Давно ожидающие — первыми; черновики без `submittedAt` уходят в конец.
+      orderBy: [{ submittedAt: 'asc' }, { createdAt: 'asc' }],
+    });
+    return rows.map(toApplication);
+  }
+
+  async assign(data: AssignApplicationData, tx?: DbTransaction): Promise<BrandApplication> {
+    const db = tx ? asTransaction(tx) : this.prisma;
+    const row = await db.brandApplication.update({
+      where: { id: data.applicationId },
+      data: {
+        curatorUserId: data.curatorUserId,
+        ...(data.stage ? { stage: data.stage } : {}),
+      },
+    });
+    return toApplication(row);
+  }
+
+  async hasRejected(shopId: string): Promise<boolean> {
+    const row = await this.prisma.brandApplication.findFirst({
+      where: { shopId, stage: 'REJECTED' },
+      select: { id: true },
+    });
+    return row !== null;
+  }
+
   async listMessages(applicationId: string, tx?: DbTransaction): Promise<ApplicationMessage[]> {
     const db = tx ? asTransaction(tx) : this.prisma;
     const rows = await db.applicationMessage.findMany({
@@ -211,6 +248,7 @@ export function toApplication(row: ApplicationRow): BrandApplication {
     reapplyAfter: row.reapplyAfter,
     waitlistReason: row.waitlistReason,
     reviewMessage: row.reviewMessage,
+    curatorUserId: row.curatorUserId,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };

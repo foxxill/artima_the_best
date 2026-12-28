@@ -33,6 +33,24 @@ const TRANSITIONS: Readonly<Record<ApplicationAction, ApplicationTransition>> = 
   WAITLIST: { from: ['SUBMITTED', 'IN_REVIEW'], to: 'WAITLISTED' },
 };
 
+/** Решения куратора по заявке: двигают стадию заявки и статус бренда (этап 3.1). */
+export const APPLICATION_DECISION_ACTIONS = [
+  'APPROVE',
+  'REQUEST_CHANGES',
+  'REJECT',
+  'WAITLIST',
+] as const;
+
+export type ApplicationDecisionAction = (typeof APPLICATION_DECISION_ACTIONS)[number];
+
+/** Заголовки решения для письма и очереди (этап 3.2). */
+export const APPLICATION_DECISION_TITLES: Readonly<Record<ApplicationDecisionAction, string>> = {
+  APPROVE: 'Заявка одобрена',
+  REQUEST_CHANGES: 'Нужны уточнения по заявке',
+  REJECT: 'Заявка отклонена',
+  WAITLIST: 'Бренд в листе ожидания',
+};
+
 /** Активные стадии: вторая активная заявка запрещена частичным уникальным индексом. */
 export const ACTIVE_APPLICATION_STAGES: readonly ApplicationStage[] = [
   'DRAFT',

@@ -1,5 +1,6 @@
 export { IdentityModule } from './identity.module.js';
 export { AuthService } from './application/auth.service.js';
+export { isStaffRole, STAFF_ROLES } from './domain/account.entity.js';
 export {
   clearAuthCookie,
   clearAuthCookies,

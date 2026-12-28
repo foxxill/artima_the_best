@@ -7,12 +7,14 @@ import { UnitOfWork } from '../../../shared/kernel/persistence/unit-of-work.js';
 import { MediaService } from '../../media/index.js';
 import { applicationPayloadSchema } from './dto/brand-application.dto.js';
 import {
+  APPLICATION_DECISION_ACTIONS,
   assertCanReapply,
   computeReapplyAfter,
   DEFAULT_REAPPLY_DAYS,
   MESSAGE_ALLOWED_STAGES,
   nextApplicationStage,
   type ApplicationAction,
+  type ApplicationDecisionAction,
 } from '../domain/application-stage.js';
 import type {
   ApplicationMessage,
@@ -29,15 +31,11 @@ import { ShopsService } from './shops.service.js';
 /** Код события письма о приёме заявки: совпадает с `code` шаблона (этап 3.1). */
 export const APPLICATION_SUBMITTED_EVENT = 'application.submitted';
 
-/** Решения куратора, которые двигают стадию заявки вместе со статусом бренда. */
-export const APPLICATION_DECISION_ACTIONS = [
-  'APPROVE',
-  'REQUEST_CHANGES',
-  'REJECT',
-  'WAITLIST',
-] as const;
+/** Код события письма о решении по заявке: совпадает с `code` шаблона (этап 3.2). */
+export const APPLICATION_DECISION_EVENT = 'application.decision';
 
-export type ApplicationDecisionAction = (typeof APPLICATION_DECISION_ACTIONS)[number];
+/** Решения куратора по заявке: реэкспорт из домена для существующих импортов. */
+export { APPLICATION_DECISION_ACTIONS, type ApplicationDecisionAction };
 
 export interface MyApplicationView {
   readonly status: ShopStatus;

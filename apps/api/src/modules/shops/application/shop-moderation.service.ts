@@ -1,13 +1,21 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
+import { NotificationQueue } from '../../../shared/kernel/notifications/notification-queue.port.js';
+import type { DbTransaction } from '../../../shared/kernel/persistence/transaction.js';
 import { UnitOfWork } from '../../../shared/kernel/persistence/unit-of-work.js';
 import { AuthService } from '../../identity/index.js';
 import {
   APPLICATION_DECISION_ACTIONS,
+  APPLICATION_DECISION_EVENT,
   BrandApplicationService,
   type ApplicationDecisionAction,
 } from './brand-application.service.js';
 import type { ShopDecisionBody } from './dto/brand-application.dto.js';
+import type { ApplicationChecklist } from '../domain/application-checklist.js';
+import type { BrandApplicationView } from '../domain/application.entity.js';
+import { APPLICATION_DECISION_TITLES } from '../domain/application-stage.js';
+import { createOnboardingSteps } from '../domain/onboarding-checklist.js';
+import { OnboardingChecklistRepository } from '../domain/onboarding-checklist.repository.js';
 import { assertModerationNotes, nextShopStatus } from '../domain/shop-moderation.js';
 import type { Shop, ShopReview, ShopStatus, ShopWithApplication } from '../domain/shop.entity.js';
 import { ShopRepository } from '../domain/shop.repository.js';
@@ -22,13 +30,30 @@ export interface ModerationQueueItem extends ShopWithApplication {
   readonly owner: BrandOwnerSummary;
 }
 
-/** Допуск брендов: очередь заявок и решения куратора (этап 3.1 — машина заявки). */
+/**
+ * Решение куратора: поля старого эндпоинта `/api/admin/shops/:id/decision` плюс
+ * причина из словаря и чек-лист критериев (этап 3.2, `ADM-03`).
+ */
+export interface ShopDecisionInput {
+  readonly action: ShopDecisionBody['action'];
+  readonly internalReason?: string;
+  readonly publicMessage?: string;
+  readonly reapplyAfterDays?: number;
+  readonly reasonCode?: string;
+  readonly checklist?: ApplicationChecklist;
+}
+
+/** Допуск брендов: очередь заявок и решения куратора (этапы 3.1–3.2). */
 @Injectable()
 export class ShopModerationService {
+  private readonly logger = new Logger(ShopModerationService.name);
+
   constructor(
     private readonly shops: ShopRepository,
     private readonly applications: BrandApplicationService,
     private readonly identity: AuthService,
+    private readonly onboarding: OnboardingChecklistRepository,
+    private readonly notifications: NotificationQueue,
     private readonly uow: UnitOfWork,
   ) {}
 
@@ -57,19 +82,26 @@ export class ShopModerationService {
   }
 
   /**
-   * Решение куратора: статус бренда и стадия заявки меняются одной транзакцией.
+   * Решение куратора: статус бренда, стадия заявки, онбординг-чек-лист (на `APPROVE`)
+   * и письмо о решении (этап 3.2) меняются одной транзакцией.
    * `SUSPEND`/`REINSTATE`/`RECHECK` относятся только к жизненному циклу бренда.
    */
-  async decide(adminUserId: string, shopId: string, body: ShopDecisionBody): Promise<ShopReview> {
+  async decide(adminUserId: string, shopId: string, body: ShopDecisionInput): Promise<ShopReview> {
     const shop = await this.findShop(shopId);
     this.assertNotOwnShop(adminUserId, shop);
 
     const next = nextShopStatus(shop.status, body.action);
     const internalReason = body.internalReason ?? null;
     const publicMessage = body.publicMessage ?? null;
-    assertModerationNotes(body.action, { internalReason, publicMessage });
+    const reasonCode = body.reasonCode ?? null;
+    assertModerationNotes(body.action, { internalReason, publicMessage, reasonCode });
 
     const decisionAction = toApplicationDecision(body.action);
+    const application = decisionAction ? await this.applications.getForShop(shopId) : null;
+    if (decisionAction && !application) {
+      throw DomainError.notFound('APPLICATION_NOT_FOUND', 'У бренда нет активной заявки');
+    }
+    const decidedAt = new Date();
 
     await this.uow.run(async (tx) => {
       await this.shops.transition(
@@ -80,6 +112,8 @@ export class ShopModerationService {
           action: body.action,
           internalReason,
           publicMessage,
+          reasonCode,
+          checklist: body.checklist ?? null,
           actorUserId: adminUserId,
         },
         tx,
@@ -96,9 +130,68 @@ export class ShopModerationService {
           tx,
         );
       }
+      if (body.action === 'APPROVE') {
+        // Онбординг-чек-лист (STU-02): создаётся один раз, повторное одобрение его не сбрасывает.
+        await this.onboarding.createIfMissing(shop.id, createOnboardingSteps(), tx);
+      }
+      if (decisionAction && application) {
+        await this.enqueueDecisionEmail(
+          shop,
+          application,
+          decisionAction,
+          publicMessage,
+          decidedAt,
+          tx,
+        );
+      }
     });
 
     return this.getForReview(adminUserId, shopId);
+  }
+
+  /** Письмо о решении по заявке (этап 3.2): публичное сообщение куратора в шаблоне. */
+  private async enqueueDecisionEmail(
+    shop: Shop,
+    application: BrandApplicationView,
+    action: ApplicationDecisionAction,
+    publicMessage: string | null,
+    decidedAt: Date,
+    tx: DbTransaction,
+  ): Promise<void> {
+    const email =
+      application.contactEmail ?? (await this.identity.getAccount(shop.ownerUserId))?.email ?? null;
+    if (!email) {
+      this.logger.warn(`Письмо о решении по заявке ${application.id} не отправлено: нет email`);
+      return;
+    }
+    const contact = (application.submittedPayload?.contact ?? {}) as { name?: unknown };
+    const displayName =
+      typeof contact.name === 'string' && contact.name.trim().length > 0
+        ? contact.name
+        : shop.name;
+    try {
+      await this.notifications.enqueue(
+        {
+          eventType: APPLICATION_DECISION_EVENT,
+          recipientUserId: shop.ownerUserId,
+          recipientEmail: email,
+          data: {
+            displayName,
+            brandName: application.brandName ?? shop.name,
+            decisionTitle: APPLICATION_DECISION_TITLES[action],
+            publicMessage: publicMessage ?? '',
+            link: '/seller',
+          },
+          // Ключ привязан к решению: повтор запроса не создаст второе письмо.
+          idempotencyKey: `${APPLICATION_DECISION_EVENT}:${application.id}:${decidedAt.getTime()}`,
+        },
+        tx,
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Не удалось поставить письмо о решении по заявке ${application.id}: ${String(error)}`,
+      );
+    }
   }
 
   private async findShop(shopId: string): Promise<Shop> {

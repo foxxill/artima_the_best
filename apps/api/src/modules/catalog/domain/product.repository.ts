@@ -1,4 +1,5 @@
 import type { DbTransaction } from '../../../shared/kernel/persistence/transaction.js';
+import type { BrandProductStats } from '../../../shared/kernel/catalog/brand-catalog.port.js';
 import type { ProductAttributeRow } from './product-attributes.js';
 import type { QualityIssue } from './listing-quality.js';
 import type { ModerationAction, ModerationFieldReasons } from './moderation-queue.js';
@@ -226,6 +227,9 @@ export abstract class ProductRepository {
   /** Снимки для проекции поиска после stock-команд. */
   abstract findByIds(ids: readonly string[]): Promise<ProductWithVariants[]>;
   abstract listByShop(shopId: string): Promise<ProductWithVariants[]>;
+
+  /** Сводка товаров бренда для Brand 360 (этап 3.2): по статусам и скрытые модератором. */
+  abstract countByShop(shopId: string): Promise<BrandProductStats>;
 
   /** Число товаров (любого статуса) по категориям: админка и запрет удаления непустой. */
   abstract countByCategoryIds(ids: readonly string[]): Promise<ReadonlyMap<string, number>>;

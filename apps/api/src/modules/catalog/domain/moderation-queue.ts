@@ -85,7 +85,7 @@ export function requiresManualReview(input: ManualReviewInput): boolean {
 }
 
 /** Слаг из списка риска в пути категории: `/ukrasheniya/sergi/` → `ukrasheniya`. */
-function isRiskCategory(categoryPath: string, riskSlugs: readonly string[]): boolean {
+export function isRiskCategory(categoryPath: string, riskSlugs: readonly string[]): boolean {
   const segments = categoryPath
     .split('/')
     .map((segment) => segment.trim().toLowerCase())

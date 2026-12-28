@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { isUniqueViolation, isUniqueViolationOn } from '../../../shared/database/prisma-errors.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
+import type { BrandProductStats } from '../../../shared/kernel/catalog/brand-catalog.port.js';
 import { Prisma } from '../../../generated/prisma/client.js';
 import {
   encodeListingCursor,
@@ -378,6 +379,23 @@ export class PrismaProductRepository extends ProductRepository {
       include: { variants: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] }, images: { orderBy: { position: 'asc' }, select: { mediaId: true } } },
     });
     return rows.map(toProduct);
+  }
+
+  async countByShop(shopId: string): Promise<BrandProductStats> {
+    const [byStatus, hidden] = await Promise.all([
+      this.prisma.product.groupBy({
+        by: ['status'],
+        where: { shopId },
+        _count: { _all: true },
+      }),
+      this.prisma.product.count({ where: { shopId, moderationHiddenAt: { not: null } } }),
+    ]);
+    const count = (status: string): number =>
+      byStatus.find((row) => row.status === status)?._count._all ?? 0;
+    const published = count('PUBLISHED');
+    const draft = count('DRAFT');
+    const archived = count('ARCHIVED');
+    return { total: published + draft + archived, published, draft, archived, hidden };
   }
 
   async listByShopIds(shopIds: readonly string[]): Promise<ProductWithVariants[]> {

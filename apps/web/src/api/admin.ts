@@ -9,7 +9,15 @@ import type {
   AdminOrderListQuery,
   AdminProductItem,
   AdminProductReview,
+  ApplicationDecisionInput,
+  ApplicationQueueItem,
+  ApplicationReason,
+  ApplicationReview,
+  ApplicationRisk,
+  ApplicationStage,
+  Brand360,
   BrandDecisionInput,
+  BrandNote,
   BrandQueueItem,
   BrandReview,
   ModerationDecisionInput,
@@ -122,6 +130,75 @@ export function decideBrand(shopId: string, body: BrandDecisionInput): Promise<B
   return apiRequest<BrandReview>(`/admin/shops/${encodeURIComponent(shopId)}/decision`, {
     method: 'POST',
     body: JSON.stringify(body),
+  });
+}
+
+export interface ApplicationQueueQuery {
+  readonly stage?: ApplicationStage;
+  readonly risk?: ApplicationRisk;
+  /** `me` — мои заявки, `none` — неназначенные, иначе id сотрудника. */
+  readonly curator?: string;
+}
+
+/** Очередь заявок брендов (этап 3.2, ADM-02): по умолчанию ждущие решения. */
+export function listApplicationQueue(
+  query: ApplicationQueueQuery = {},
+): Promise<ApplicationQueueItem[]> {
+  const params = new URLSearchParams();
+  if (query.stage) {
+    params.set('stage', query.stage);
+  }
+  if (query.risk) {
+    params.set('risk', query.risk);
+  }
+  if (query.curator) {
+    params.set('curator', query.curator);
+  }
+  const search = params.toString();
+  return apiRequest<ApplicationQueueItem[]>(`/admin/applications${search ? `?${search}` : ''}`);
+}
+
+/** Словарь внутренних причин решения (ADF-02). */
+export function listApplicationReasons(): Promise<ApplicationReason[]> {
+  return apiRequest<ApplicationReason[]>('/admin/applications/reasons');
+}
+
+export function getApplicationReview(id: string): Promise<ApplicationReview> {
+  return apiRequest<ApplicationReview>(`/admin/applications/${encodeURIComponent(id)}`);
+}
+
+/** Взять заявку в работу или назначить другого сотрудника. */
+export function assignApplication(
+  id: string,
+  curatorUserId?: string,
+): Promise<ApplicationReview> {
+  return apiRequest<ApplicationReview>(`/admin/applications/${encodeURIComponent(id)}/assign`, {
+    method: 'POST',
+    body: JSON.stringify(curatorUserId ? { curatorUserId } : {}),
+  });
+}
+
+/** Решение по заявке: чек-лист, причина из словаря и публичное сообщение. */
+export function decideApplication(
+  id: string,
+  body: ApplicationDecisionInput,
+): Promise<ApplicationReview> {
+  return apiRequest<ApplicationReview>(`/admin/applications/${encodeURIComponent(id)}/decision`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+/** Brand 360 (этап 3.2, ADM-05): профиль, заявка, товары, заказы, решения, заметки. */
+export function getBrand360(shopId: string): Promise<Brand360> {
+  return apiRequest<Brand360>(`/admin/brands/${encodeURIComponent(shopId)}`);
+}
+
+/** Внутренняя заметка staff: бренду не показывается. */
+export function addBrandNote(shopId: string, body: string): Promise<BrandNote> {
+  return apiRequest<BrandNote>(`/admin/brands/${encodeURIComponent(shopId)}/notes`, {
+    method: 'POST',
+    body: JSON.stringify({ body }),
   });
 }
 

@@ -98,6 +98,14 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ??
   публикации, `take/request-changes` с `422`/`412`, письма бренду в outbox, скрытие из очереди,
   лимит 10 товаров и риск-категория, сортировка и фильтры `state`/`age`; web —
   `features/admin/ModerationQueuePage.test.tsx`, `features/seller/SellerChangesPage.test.tsx`;
+- очередь заявок, чек-лист и Brand 360 (этап 3.2): unit `shops/domain/application-checklist.spec.ts`
+  (8 критериев, `CHECKLIST_INCOMPLETE`/`CHECKLIST_BLOCKED`, неблокирующий визуал),
+  `application-risk.spec.ts` (`RISK_CATEGORY`/`REAPPLY`), `onboarding-checklist.spec.ts` (9 шагов
+  §4.2); e2e `brand-application-queue.e2e-spec.ts` — фильтры `stage`/`risk`/`curator`, словарь
+  причин, назначение куратора (`ASSIGNEE_NOT_STAFF`, `ACCOUNT_NOT_FOUND`), отказы валидации
+  решения, отказ с письмом `application.decision` в outbox, одобрение с онбординг-чек-листом,
+  Brand 360 и заметки staff; web — `features/admin/ApplicationQueuePage.test.tsx`,
+  `BrandReviewPage.test.tsx`, `Brand360Page.test.tsx`;
 - реальные внешние запросы в тестах запрещены.
 
 ## Что обязательно проверять перед демо
@@ -134,6 +142,6 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ??
 - `smoke:stage1/2` — ручные скрипты, не часть `npm run check`;
 - компонентные тесты web подменяют модули `src/api` через `vi.mock`, MSW не используется;
 - `global-setup.ts` перед прогоном очищает в том числе таблицы `reviews`, `community`,
-  `editorial`, `shops.ApplicationMessage`/`BrandApplication`/`ShopModerationEvent`,
-  `catalog.ProductModerationEvent`, `identity.RoleChangeEvent`, чтобы хвосты прошлых
-  запусков не влияли; каждый e2e-файл по-прежнему убирает свои данные в `afterAll`.
+  `editorial`, `shops.ApplicationMessage`/`BrandApplication`/`ShopModerationEvent`/`BrandNote`/
+  `OnboardingChecklist`, `catalog.ProductModerationEvent`, `identity.RoleChangeEvent`, чтобы
+  хвосты прошлых запусков не влияли; каждый e2e-файл по-прежнему убирает свои данные в `afterAll`.

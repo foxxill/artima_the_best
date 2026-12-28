@@ -40,6 +40,8 @@ export interface BrandApplication {
   readonly waitlistReason: string | null;
   /** Публичный текст последнего решения: его бренд видит в кабинете. */
   readonly reviewMessage: string | null;
+  /** Назначенный куратор (этап 3.2, ADM-02): staff-аккаунт, взявший заявку в работу. */
+  readonly curatorUserId: string | null;
   readonly createdAt: Date;
   readonly updatedAt: Date;
 }
@@ -93,6 +95,20 @@ export interface AddApplicationMessageData {
   readonly authorRole: ApplicationMessageAuthor;
   readonly authorUserId: string | null;
   readonly body: string;
+}
+
+/** Назначение куратора (этап 3.2): `stage` меняется только при взятии в работу. */
+export interface AssignApplicationData {
+  readonly applicationId: string;
+  readonly curatorUserId: string;
+  readonly stage?: ApplicationStage;
+}
+
+/** Фильтр очереди заявок: стадии и назначенный куратор. */
+export interface ApplicationQueueFilter {
+  readonly stages: readonly ApplicationStage[];
+  /** `undefined` — любой куратор, `null` — только неназначенные, строка — конкретный staff. */
+  readonly curatorUserId?: string | null;
 }
 
 /** Публичный статус заявки по токену из письма: без внутренних полей и id. */

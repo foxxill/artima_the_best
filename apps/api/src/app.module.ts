@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { CartModule } from './modules/cart/index.js';
-import { CatalogModule } from './modules/catalog/index.js';
+import { CatalogModule, CatalogPortsModule } from './modules/catalog/index.js';
 import { CommunityModule } from './modules/community/index.js';
 import { EditorialModule } from './modules/editorial/index.js';
 import { HealthModule } from './modules/health/index.js';
@@ -27,6 +27,7 @@ import { AppConfigModule } from './shared/kernel/config/index.js';
     MediaModule,
     SearchModule,
     CatalogModule,
+    CatalogPortsModule,
     CartModule,
     PaymentsModule,
     OrdersModule,

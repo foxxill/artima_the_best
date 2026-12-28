@@ -1,4 +1,5 @@
 import type { SlugRules } from '../../../shared/kernel/slug.js';
+import type { ApplicationChecklist } from './application-checklist.js';
 import type { BrandApplication, BrandApplicationView } from './application.entity.js';
 
 export const SHOP_STATUSES = [
@@ -106,6 +107,10 @@ export interface ShopModerationEvent {
   readonly action: string;
   readonly internalReason: string | null;
   readonly publicMessage: string | null;
+  /** Код причины из словаря `ApplicationReason` (этап 3.2, ADF-02). */
+  readonly reasonCode: string | null;
+  /** Чек-лист критериев заявки на момент решения (этап 3.2, ADM-03). */
+  readonly checklist: ApplicationChecklist | null;
   readonly actorUserId: string;
   readonly createdAt: Date;
 }
@@ -117,6 +122,8 @@ export interface ShopModerationTransitionInput {
   readonly action: string;
   readonly internalReason: string | null;
   readonly publicMessage: string | null;
+  readonly reasonCode?: string | null;
+  readonly checklist?: ApplicationChecklist | null;
   readonly actorUserId: string;
 }
 

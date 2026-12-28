@@ -16,6 +16,8 @@ import type {
   AddApplicationMessageData,
   ApplicationDecisionData,
   ApplicationMessage,
+  ApplicationQueueFilter,
+  AssignApplicationData,
   BrandApplication,
   CreateApplicationData,
   SubmitApplicationData,
@@ -81,6 +83,7 @@ function makeApplication(overrides: Partial<BrandApplication> = {}): BrandApplic
     reapplyAfter: null,
     waitlistReason: null,
     reviewMessage: null,
+    curatorUserId: null,
     createdAt: NOW,
     updatedAt: NOW,
     ...overrides,
@@ -191,6 +194,27 @@ class InMemoryApplicationRepository extends ApplicationRepository {
 
   override async withdraw(applicationId: string): Promise<BrandApplication> {
     return this.patch(applicationId, { stage: 'WITHDRAWN' });
+  }
+
+  override async listQueue(filter: ApplicationQueueFilter): Promise<BrandApplication[]> {
+    return [...this.items.values()].filter(
+      (item) =>
+        filter.stages.includes(item.stage) &&
+        (filter.curatorUserId === undefined || item.curatorUserId === filter.curatorUserId),
+    );
+  }
+
+  override async assign(data: AssignApplicationData): Promise<BrandApplication> {
+    return this.patch(data.applicationId, {
+      curatorUserId: data.curatorUserId,
+      ...(data.stage ? { stage: data.stage } : {}),
+    });
+  }
+
+  override async hasRejected(shopId: string): Promise<boolean> {
+    return [...this.items.values()].some(
+      (item) => item.shopId === shopId && item.stage === 'REJECTED',
+    );
   }
 
   override async listMessages(applicationId: string): Promise<ApplicationMessage[]> {

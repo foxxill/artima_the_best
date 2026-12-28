@@ -55,14 +55,17 @@ export function nextShopStatus(current: ShopStatus, action: ShopModerationAction
 export interface ModerationNotes {
   readonly internalReason?: string | null;
   readonly publicMessage?: string | null;
+  /** Код причины из словаря `ApplicationReason` (этап 3.2): заменяет свободный текст. */
+  readonly reasonCode?: string | null;
 }
 
 /**
- * Проверяет обязательность пояснений модератора: внутренняя причина нужна для
- * любого решения, кроме одобрения, а публичное сообщение — для отказов и приостановки.
+ * Проверяет обязательность пояснений модератора: внутренняя причина (текст или код
+ * из словаря) нужна для любого решения, кроме одобрения, а публичное сообщение —
+ * для отказов и приостановки.
  */
 export function assertModerationNotes(action: ShopModerationAction, notes: ModerationNotes): void {
-  if (action !== 'APPROVE' && !hasText(notes.internalReason)) {
+  if (action !== 'APPROVE' && !hasText(notes.internalReason) && !hasText(notes.reasonCode)) {
     throw DomainError.validation(
       'MODERATION_REASON_REQUIRED',
       'Укажите внутреннюю причину решения',

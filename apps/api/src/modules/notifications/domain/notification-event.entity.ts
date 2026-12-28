@@ -34,12 +34,16 @@ export const MODERATION_EVENT_TYPES = [
 export type ModerationEventType = (typeof MODERATION_EVENT_TYPES)[number];
 
 /**
- * Письма по заявке бренда (этап 3.1): их ставит `shops` через kernel-порт. В настройках
+ * Письма по заявке бренда (этапы 3.1–3.2): их ставит `shops` через kernel-порт. В настройках
  * пользователя они не показываются — это служебное письмо заявителю.
  */
 export const APPLICATION_SUBMITTED_EVENT = 'application.submitted';
+export const APPLICATION_DECISION_EVENT = 'application.decision';
 
-export const APPLICATION_EVENT_TYPES = [APPLICATION_SUBMITTED_EVENT] as const;
+export const APPLICATION_EVENT_TYPES = [
+  APPLICATION_SUBMITTED_EVENT,
+  APPLICATION_DECISION_EVENT,
+] as const;
 
 export type ApplicationEventType = (typeof APPLICATION_EVENT_TYPES)[number];
 

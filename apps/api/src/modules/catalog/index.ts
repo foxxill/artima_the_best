@@ -1,4 +1,5 @@
 export { CatalogModule } from './catalog.module.js';
+export { CatalogPortsModule } from './catalog-ports.module.js';
 export { CatalogService } from './application/catalog.service.js';
 export { AdminCategoryService } from './application/admin-category.service.js';
 export type {

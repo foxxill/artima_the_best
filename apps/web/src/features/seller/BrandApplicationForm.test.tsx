@@ -32,6 +32,7 @@ const application: BrandApplication = {
   reapplyAfter: null,
   waitlistReason: null,
   reviewMessage: null,
+  curatorUserId: null,
   createdAt: '2026-03-01T10:00:00.000Z',
   updatedAt: '2026-03-01T10:00:00.000Z',
   messages: [],

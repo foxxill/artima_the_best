@@ -3,6 +3,8 @@ import type {
   AddApplicationMessageData,
   ApplicationDecisionData,
   ApplicationMessage,
+  ApplicationQueueFilter,
+  AssignApplicationData,
   BrandApplication,
   CreateApplicationData,
   SubmitApplicationData,
@@ -40,6 +42,15 @@ export abstract class ApplicationRepository {
   ): Promise<BrandApplication>;
 
   abstract withdraw(applicationId: string, tx?: DbTransaction): Promise<BrandApplication>;
+
+  /** Очередь куратора (этап 3.2): заявки в указанных стадиях, старые — первыми. */
+  abstract listQueue(filter: ApplicationQueueFilter): Promise<BrandApplication[]>;
+
+  /** Назначение куратора: `curatorUserId` и, при взятии в работу, стадия `IN_REVIEW`. */
+  abstract assign(data: AssignApplicationData, tx?: DbTransaction): Promise<BrandApplication>;
+
+  /** Была ли у бренда отклонённая заявка: риск-флаг `REAPPLY` (этап 3.2). */
+  abstract hasRejected(shopId: string): Promise<boolean>;
 
   abstract listMessages(applicationId: string, tx?: DbTransaction): Promise<ApplicationMessage[]>;
 

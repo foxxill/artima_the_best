@@ -99,7 +99,7 @@ src/
 | `/maintenance` | страница обслуживания (`SYS-06`, этап 0.3): сообщение и время окончания из `GET /api/system/status`; сюда уводит событие `artima:maintenance` при `503` | `GET /api/system/status` |
 | `/seller`, `/seller/orders`, `/seller/reviews` | кабинет бренда: навигация, сводка, мастер заявки бренда (10 шагов, автосохранение) и статус с перепиской (этап 3.1), товары с правкой галереи и категории, массовые действия, копирование и отложенная публикация товара (этапы 6–7), удаление черновика с подтверждением (этап 2.5), заказы с деталями и сроками изготовления позиций, отправкой и отменой, отзывы с ответом (этап 8 «Кабинеты v1»), счётчик новых событий бренда в шапке (этап 4) | `/api/shops/me`, `/api/shops/me/application*`, `/api/seller/products*`, `POST /api/seller/products/bulk`, `POST /api/seller/products/:id/duplicate`, `POST|DELETE /api/seller/products/:id/schedule`, `DELETE /api/seller/products/:id`, `/api/seller/orders*`, `/api/seller/reviews*`, `GET /api/me/notifications`, `DELETE /api/media/:id` |
 | `/pay/sbp/:orderId`, `/dev/pay/:orderId` | демо-оплата (`PAYMENT_FAKE_UI=sbp\|dev`) | `POST /api/orders/:id/pay` |
-| `/admin`, `/admin/brands`, `/admin/brands/:id`, `/admin/products`, `/admin/reviews`, `/admin/buyers`, `/admin/orders`, `/admin/categories`, `/admin/taxonomy`, `/admin/collections`, `/admin/staff` | админка команды: заявки брендов, модерация товаров, отзывы (скрытые и возврат), покупатели (поиск, карточка, блокировка), заказы (поиск по номеру, карточка, read-only), категории (дерево, перенос, порядок, витринные поля), словарь характеристик (дерево категорий, определения и справочники значений), подборки ARTIMA SELECTS, роли сотрудников; вкладки и действия зависят от роли (`ADMIN`, `MODERATOR`, `EDITOR`) | `/api/admin/*`, `/api/taxonomy` |
+| `/admin`, `/admin/applications`, `/admin/applications/:id`, `/admin/brands/:id`, `/admin/products`, `/admin/reviews`, `/admin/buyers`, `/admin/orders`, `/admin/categories`, `/admin/taxonomy`, `/admin/collections`, `/admin/staff` | админка команды: очередь заявок брендов и рассмотрение с чек-листом, Brand 360, модерация товаров, отзывы (скрытые и возврат), покупатели (поиск, карточка, блокировка), заказы (поиск по номеру, карточка, read-only), категории (дерево, перенос, порядок, витринные поля), словарь характеристик (дерево категорий, определения и справочники значений), подборки ARTIMA SELECTS, роли сотрудников; вкладки и действия зависят от роли (`ADMIN`, `MODERATOR`, `EDITOR`) | `/api/admin/*`, `/api/taxonomy` |
 
 Старые пути `/profile`, `/orders`, `/favorites`, `/following` перенаправляют на `/account/profile`,
 `/account/orders`, `/account/favorites`, `/account/brands` — закладки и внешние ссылки работают.
@@ -206,8 +206,15 @@ src/
   его; `ApplicationStatus` показывает стадию, сообщение куратора, лист ожидания, срок повторной
   подачи, переписку, отправку сообщения и отзыв заявки; `SellerPage` выбирает статус и мастер по
   стадии (`canEditApplication`); публичная страница `/for-brands/application/:token`
-  (`PublicApplicationPage`, PUB-26) открывается без входа; в админке `BrandReviewPage` показывает
-  блоки заявки v2, действие «В лист ожидания» и срок повторной подачи при отказе;
+  (`PublicApplicationPage`, PUB-26) открывается без входа;
+- очередь заявок и Brand 360 (этап 3.2): `/admin/applications` (`ApplicationQueuePage`, ADM-02) —
+  фильтры этапа, риска и куратора, возраст заявки, категории, риск-бейджи и «Взять в работу»;
+  `/admin/applications/:id` (`BrandReviewPage`, ADM-03) — блоки заявки (`ApplicationDetails`),
+  переписка, чек-лист из 8 критериев, причина из словаря, шаблоны сообщения
+  (`applicationTemplates.ts`), срок повторной подачи, история решений (`BrandEventItem`) и
+  внутренние заметки (`BrandNotesSection`); `/admin/brands/:id` (`Brand360Page`, ADM-05) — профиль,
+  заявка, онбординг-чек-лист, сводка товаров и заказов, история решений, заметки и действия
+  жизненного цикла (`SUSPEND`/`REINSTATE`/`RECHECK`); `/admin/brands` ведёт на очередь заявок;
 - обратная связь (этап 1 «Демо v2»): успех — тост из `ui/Toaster` (`useToast`, `role="status"`,
   `aria-live="polite"`), ошибки — `ErrorBox` (`role="alert"`); локальные «saved»-блоки не добавляем;
 - статусные цвета заказов, предупреждений и успеха — только токены `--color-status-*` из

@@ -135,6 +135,15 @@
   `shops.ApplicationMessage` — переписка (`authorRole` `APPLICANT|CURATOR|SYSTEM`, непустой `body`,
   CHECK `ApplicationMessage_body_chk`), каскад по заявке; `ShopStatus` получил `WAITLISTED`
   (отдельная миграция `shop_status_waitlisted`);
+- `shops.BrandApplication.curatorUserId` (этап 3.2) — назначенный куратор (staff-аккаунт, без FK
+  на `identity`), индекс `BrandApplication_curatorUserId_idx`; `shops.ShopModerationEvent` +=
+  `reasonCode` (код из словаря `ApplicationReason`) и `checklist` (JSON-объект, CHECK
+  `ShopModerationEvent_checklist_chk`); `shops.ApplicationReason` — словарь внутренних причин
+  решения (`code @unique`, CHECK `_code_chk` — верхний регистр с подчёркиваниями, `_label_chk` —
+  непустая подпись), сид миграцией `application_queue_review`; `shops.BrandNote` — внутренние
+  заметки staff (непустой `body`, CHECK `BrandNote_body_chk`, каскад по бренду);
+  `shops.OnboardingChecklist` — один на бренд (`shopId @unique`), `steps` — JSON-массив шагов
+  (CHECK `OnboardingChecklist_steps_chk`), создаётся при одобрении заявки;
 - переходы статусов — условный `UPDATE` + `OrderStatusHistory`;
 - `ProductEmbedding.embedding` — `vector(1024)`, размерность сверяется с конфигом на старте;
 - `IdempotencyRecord` уникален по `(scope, key)`, TTL 24 часа, «выполняется» — `statusCode = 0`.

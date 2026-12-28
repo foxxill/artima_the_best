@@ -68,6 +68,8 @@ model Shop {
 
   applications     BrandApplication[]
   moderationEvents ShopModerationEvent[]
+  notes            BrandNote[]
+  onboarding       OnboardingChecklist?
 
   @@index([status, isHidden])
   @@schema("shops")
@@ -96,6 +98,8 @@ model BrandApplication {
   waitlistReason   String?
   /// Публичный текст последнего решения: его бренд видит в кабинете.
   reviewMessage    String?
+  /// Назначенный куратор (этап 3.2, ADM-02): staff-аккаунт, взявший заявку в работу.
+  curatorUserId    String?
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
 
@@ -104,6 +108,7 @@ model BrandApplication {
 
   @@index([shopId, createdAt])
   @@index([stage, submittedAt])
+  @@index([curatorUserId])
   @@schema("shops")
 }
 
@@ -131,11 +136,57 @@ model ShopModerationEvent {
   action         String
   internalReason String?
   publicMessage  String?
+  /// Код причины из словаря `ApplicationReason` (этап 3.2, ADF-02).
+  reasonCode     String?
+  /// Чек-лист критериев заявки на момент решения (этап 3.2, ADM-03).
+  checklist      Json?
   actorUserId    String
   createdAt      DateTime   @default(now())
 
   shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
 
   @@index([shopId, createdAt])
+  @@schema("shops")
+}
+
+/// Словарь внутренних причин решения по заявке (этап 3.2, ADF-02): код + подпись.
+model ApplicationReason {
+  id        String   @id @default(uuid(7))
+  code      String   @unique
+  label     String
+  /// Действие, для которого уместна причина; `null` — для любого решения.
+  action    String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@schema("shops")
+}
+
+/// Внутренняя заметка staff о бренде (этап 3.2, ADF-03): бренду не показывается.
+model BrandNote {
+  id           String   @id @default(uuid(7))
+  shopId       String
+  authorUserId String
+  body         String
+  createdAt    DateTime @default(now())
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([shopId, createdAt])
+  @@schema("shops")
+}
+
+/// Онбординг-чек-лист бренда (этап 3.2, STU-02): создаётся при одобрении заявки,
+/// шаги и прогресс ведёт этап 3.3.
+model OnboardingChecklist {
+  id        String   @id @default(uuid(7))
+  shopId    String   @unique
+  steps     Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
   @@schema("shops")
 }
