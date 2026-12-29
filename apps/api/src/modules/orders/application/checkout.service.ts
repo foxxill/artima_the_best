@@ -16,9 +16,11 @@ import {
   shopExtraLeadDays,
   type Shop,
 } from '../../shops/index.js';
+import type { CheckoutSessionRecord } from '../domain/checkout-session.entity.js';
 import type { CreateOrderData, CreateOrderItemData, SellerContacts } from '../domain/order.entity.js';
 import { OrderRepository } from '../domain/order.repository.js';
 import { PaymentProvider, type PaymentInitResult } from '../domain/ports/payment-provider.port.js';
+import { CheckoutSessionService } from './checkout-session.service.js';
 import type { CheckoutBody } from './dto/checkout.dto.js';
 
 export interface CheckoutOrderView {
@@ -47,6 +49,10 @@ export interface CheckoutResponse {
 interface DeliveryChoice {
   readonly method: 'pickup' | 'shipping';
   readonly address: string | null;
+  /** Метод из профиля доставки бренда (этап 6.2); `null` — старая цена бренда. */
+  readonly methodId: string | null;
+  readonly methodName: string | null;
+  readonly priceMinor: number | null;
 }
 
 interface PreparedItem {
@@ -84,6 +90,7 @@ export class CheckoutService {
     private readonly idempotency: IdempotencyService,
     private readonly paymentProvider: PaymentProvider,
     private readonly recommendations: RecommendationService,
+    private readonly sessions: CheckoutSessionService,
     private readonly uow: UnitOfWork,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
@@ -114,7 +121,23 @@ export class CheckoutService {
 
     let prepared: PreparedShop[];
     let cartCurrency = 'RUB';
+    let session: CheckoutSessionRecord | null = null;
     try {
+      session = body.sessionId
+        ? await this.sessions.requireSession(body.sessionId, buyerUserId)
+        : null;
+      if (session) {
+        // Обязательные согласия (`CRT-15`) и контакт проверяются до создания заказов.
+        if (!session.consents.offer || !session.consents.privacy) {
+          throw DomainError.validation(
+            'CONSENT_REQUIRED',
+            'Нужны согласия с офертой и обработкой персональных данных',
+          );
+        }
+        if (!session.contactName || !session.contactPhone) {
+          throw DomainError.validation('CONTACT_REQUIRED', 'Укажите имя и телефон');
+        }
+      }
       const cart = await this.carts.getCheckoutCart(buyerUserId);
       if (cart.items.length === 0) {
         throw new DomainError('CART_EMPTY', 'Корзина пуста');
@@ -133,7 +156,7 @@ export class CheckoutService {
         });
       }
       cartCurrency = cart.currency;
-      prepared = await this.prepare(cart, body, buyerUserId);
+      prepared = await this.prepare(cart, body, buyerUserId, session);
     } catch (error) {
       await this.idempotency.abort(began.recordId);
       throw error;
@@ -149,6 +172,7 @@ export class CheckoutService {
         cartCurrency,
         body,
         checkoutTotal,
+        session,
       );
     } catch (error) {
       await this.idempotency.abort(began.recordId);
@@ -157,6 +181,9 @@ export class CheckoutService {
 
     // Проекция поиска обновляется после commit, вне транзакции `orders`.
     await this.catalog.refreshSearch(run.productIds).catch(() => undefined);
+    if (session) {
+      await this.sessions.complete(session.id);
+    }
 
     const paidVariantIds = new Set<string>();
     const views: CheckoutOrderView[] = [];
@@ -218,12 +245,16 @@ export class CheckoutService {
     currency: string,
     body: CheckoutBody,
     checkoutTotal: number,
+    session: CheckoutSessionRecord | null,
   ) {
     return this.uow.run(async (tx) => {
       const checkoutId = randomUUID();
       const expiresAt = new Date(Date.now() + this.config.PAYMENT_TTL_MINUTES * 60_000);
       const orderDrafts: CreateOrderData[] = [];
       const now = new Date();
+      const contactName = session?.contactName ?? body.contactName ?? '';
+      const contactPhone = session?.contactPhone ?? body.contactPhone ?? '';
+      const notes = session?.notes ?? body.notes ?? null;
 
       for (const shop of prepared) {
         const orderId = randomUUID();
@@ -239,13 +270,15 @@ export class CheckoutService {
           commissionRateBps: shop.commissionRateBps,
           platformFeeMinor: shop.amounts.platformFeeMinor,
           sellerPayoutMinor: shop.amounts.sellerPayoutMinor,
-          shippingMethodId: null,
-          shippingMethodName: shop.delivery.method === 'pickup' ? 'Самовывоз' : 'Доставка',
+          shippingMethodId: shop.delivery.methodId,
+          shippingMethodName:
+            shop.delivery.methodName ??
+            (shop.delivery.method === 'pickup' ? 'Самовывоз' : 'Доставка'),
           isPickupSnapshot: shop.delivery.method === 'pickup',
           shippingAddress:
             shop.delivery.method === 'shipping' ? { line: shop.delivery.address } : null,
-          shippingNotes: body.notes ?? null,
-          buyerContacts: { name: body.contactName, phone: body.contactPhone },
+          shippingNotes: notes,
+          buyerContacts: { name: contactName, phone: contactPhone },
           sellerContacts: sellerContacts(shop.shop),
           items: shop.items.map((entry) => toOrderItem(orderId, entry, shop.shop, now)),
         });
@@ -262,6 +295,12 @@ export class CheckoutService {
         },
         tx,
       );
+
+      // Резерв сессии (этап 6.3) передаётся заказам в той же транзакции: сначала
+      // снимаем бронь сессии, затем бронируем позиции под конкретные заказы.
+      if (session) {
+        await this.catalog.releaseSessionReservations(session.id, tx);
+      }
 
       const reservation = await this.catalog.reserve(
         orderDrafts.flatMap((order) =>
@@ -293,6 +332,7 @@ export class CheckoutService {
     cart: CheckoutCart,
     body: CheckoutBody,
     buyerUserId: string,
+    session: CheckoutSessionRecord | null,
   ): Promise<PreparedShop[]> {
     const variants = await this.catalog.getSellableVariants([
       ...new Set(cart.items.map((item) => item.variantId)),
@@ -305,16 +345,45 @@ export class CheckoutService {
     const shopsById = new Map(shops.map((shop) => [shop.id, shop]));
 
     const deliveryByShop = new Map<string, DeliveryChoice>();
-    for (const choice of body.delivery) {
-      if (deliveryByShop.has(choice.shopId)) {
-        throw DomainError.validation('DUPLICATE_DELIVERY', 'Способ получения указан дважды', {
-          shopId: choice.shopId,
+    if (session) {
+      // Доставка из сессии (этап 6.2): метод и цена берутся из профиля бренда.
+      const quotes = await this.sessions.quotesForCart(
+        cart,
+        shopsById,
+        session.address?.region ?? null,
+      );
+      for (const choice of session.shipping) {
+        const quote = quotes.get(choice.shopId)?.find((item) => item.methodId === choice.methodId);
+        if (!quote || !quote.available) {
+          throw DomainError.validation(
+            'DELIVERY_NOT_AVAILABLE',
+            'Доставка по этому адресу недоступна',
+            { shopId: choice.shopId, methodId: choice.methodId },
+          );
+        }
+        deliveryByShop.set(choice.shopId, {
+          method: quote.isPickup ? 'pickup' : 'shipping',
+          address: choice.address,
+          methodId: quote.methodId,
+          methodName: quote.name,
+          priceMinor: quote.priceMinor,
         });
       }
-      deliveryByShop.set(choice.shopId, {
-        method: choice.method,
-        address: choice.address ?? null,
-      });
+    } else {
+      for (const choice of body.delivery ?? []) {
+        if (deliveryByShop.has(choice.shopId)) {
+          throw DomainError.validation('DUPLICATE_DELIVERY', 'Способ получения указан дважды', {
+            shopId: choice.shopId,
+          });
+        }
+        deliveryByShop.set(choice.shopId, {
+          method: choice.method,
+          address: choice.address ?? null,
+          methodId: null,
+          methodName: null,
+          priceMinor: null,
+        });
+      }
     }
 
     const groups = new Map<string, CheckoutCartItem[]>();
@@ -422,7 +491,8 @@ export class CheckoutService {
         });
       }
 
-      const shippingCostMinor = delivery.method === 'pickup' ? 0 : shop.shippingPriceMinor;
+      const shippingCostMinor =
+        delivery.method === 'pickup' ? 0 : (delivery.priceMinor ?? shop.shippingPriceMinor);
       prepared.push({
         shop,
         delivery,

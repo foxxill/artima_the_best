@@ -96,6 +96,16 @@ const schema = z.object({
   PAYMENT_EXPIRY_WORKER_ENABLED: z.enum(['true', 'false']).default('true'),
   /** Окно оплаты и срок резерва остатка после checkout — 15 минут. */
   PAYMENT_TTL_MINUTES: z.coerce.number().int().positive().max(24 * 60).default(15),
+  /**
+   * Срок жизни checkout-сессии (этап 6.2): черновик оформления живёт час,
+   * после чего воркер помечает его `EXPIRED` и снимает резервы.
+   */
+  CHECKOUT_SESSION_TTL_MINUTES: z.coerce.number().int().positive().max(24 * 60).default(60),
+  /**
+   * Ставка налога по умолчанию в базисных пунктах (этап 6.2, `D-01`, заглушка `ST-04`):
+   * 2000 = 20 % НДС. Правило с этой ставкой ищется в `logistics.TaxRule`.
+   */
+  TAX_RATE_BPS: z.coerce.number().int().min(0).max(10000).default(2000),
   COMMISSION_RATE_BPS: z.coerce.number().int().min(0).max(10000).default(1000),
   /** Зарезервировано под структурированные логи; сейчас Nest Logger уровнем не управляет. */
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),

@@ -106,9 +106,11 @@ export interface CheckoutDelivery {
 }
 
 export interface CheckoutInput {
-  readonly contactName: string;
-  readonly contactPhone: string;
-  readonly delivery: readonly CheckoutDelivery[];
+  /** Сессия оформления (этап 6.2): контакт, доставка и согласия берутся из неё. */
+  readonly sessionId?: string;
+  readonly contactName?: string;
+  readonly contactPhone?: string;
+  readonly delivery?: readonly CheckoutDelivery[];
   readonly notes?: string;
 }
 

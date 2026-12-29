@@ -1,6 +1,6 @@
 import type { DbTransaction } from '../../../shared/kernel/persistence/transaction.js';
 import type { ProductVariant } from './product.entity.js';
-import type { AdjustStockInput, ReserveItem } from './stock.entity.js';
+import type { AdjustStockInput, ReserveItem, SessionReservation } from './stock.entity.js';
 
 export abstract class StockRepository {
   /**
@@ -59,6 +59,18 @@ export abstract class StockRepository {
    * «снова в наличии», а отмена чужой покупки (ADR-0004).
    */
   abstract listManualRestocks(since: Date, limit: number): Promise<RestockedStockRow[]>;
+
+  /**
+   * Снятие резервов checkout-сессии (этап 6.3): возвращает `reservedQty` и
+   * помечает строки `RELEASED`. Идемпотентно, возвращает id товаров.
+   */
+  abstract releaseSessionReservations(
+    checkoutSessionId: string,
+    tx?: DbTransaction,
+  ): Promise<readonly string[]>;
+
+  /** Резервы сессии для `GET /api/checkout/session/review` (этап 6.3). */
+  abstract listSessionReservations(checkoutSessionId: string): Promise<SessionReservation[]>;
 }
 
 /** Строка восстановления остатка: товар и момент ручного пополнения. */

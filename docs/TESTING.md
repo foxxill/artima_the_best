@@ -243,6 +243,17 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ??
   подтверждение), `features/cart/MiniCartDrawer.test.tsx` (`NAV-04`: группы, итог, `Escape`),
   `features/catalog/QuickAddButton.test.tsx` и `features/home/HomePage.test.tsx` (гостевое
   добавление без входа);
+- checkout-сессия, доставка и налоги (этап 6.2): unit
+  `logistics/domain/shipping-calculator.spec.ts` (четыре типа тарифов, зоны РФ, самовывоз,
+  порог бесплатной доставки, сроки, налог включённый и сверху); e2e
+  `checkout-session.e2e-spec.ts` — сессия отдаёт группы по брендам и методы профиля, шаги
+  контакта/доставки/оплаты, `422 DELIVERY_NOT_AVAILABLE` для региона вне зоны, мультибрендовый
+  checkout по `sessionId` с разными методами и ценами доставки, `422 CONSENT_REQUIRED`; web —
+  `features/orders/CheckoutPage.test.tsx` (шаги, контакт из профиля, ошибка имени, методы
+  доставки, адресная книга);
+- резервы и гонки (этап 6.3): e2e `checkout-reservations.e2e-spec.ts` — эксклюзивный резерв
+  единственного экземпляра (`409 ITEM_RESERVED_BY_OTHER` второму покупателю), отмена сессии
+  снимает резерв, воркер `ReservationSweeper` закрывает истёкшую сессию и возвращает остаток;
 - реальные внешние запросы в тестах запрещены.
 
 ## Что обязательно проверять перед демо

@@ -1,5 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  cancelCheckoutSession,
+  openCheckoutSession,
+  reserveCheckoutSession,
+  updateCheckoutContact,
+  updateCheckoutPayment,
+  updateCheckoutShipping,
+} from '../../api/checkout';
+import type {
+  CheckoutContactInput,
+  CheckoutPaymentInput,
+  CheckoutSession,
+  CheckoutShippingInput,
+} from '../../api/checkout-types';
+import {
   cancelOrder,
   cancelSellerOrder,
   completeOrder,
@@ -19,6 +33,7 @@ export const ordersKey = ['orders'] as const;
 export const sellerOrdersKey = ['seller-orders'] as const;
 export const orderKey = (id: string) => ['order', id] as const;
 export const sellerOrderKey = (id: string) => ['seller-order', id] as const;
+export const checkoutSessionKey = ['checkout-session'] as const;
 
 export function useOrders() {
   return useQuery({
@@ -80,6 +95,55 @@ export function useCheckout() {
         client.invalidateQueries({ queryKey: ordersKey }),
         client.invalidateQueries({ queryKey: recommendationsKey }),
       ]);
+    },
+  });
+}
+
+/** Checkout-сессия (этап 6.2): открывается при входе на страницу оформления. */
+export function useCheckoutSession() {
+  return useQuery({
+    queryKey: checkoutSessionKey,
+    queryFn: openCheckoutSession,
+    retry: false,
+    staleTime: 0,
+    gcTime: 0,
+  });
+}
+
+function useSessionMutation<TInput>(
+  mutationFn: (input: TInput) => Promise<CheckoutSession>,
+) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: (session) => {
+      client.setQueryData(checkoutSessionKey, session);
+    },
+  });
+}
+
+export function useCheckoutContact() {
+  return useSessionMutation<CheckoutContactInput>(updateCheckoutContact);
+}
+
+export function useCheckoutShipping() {
+  return useSessionMutation<CheckoutShippingInput>(updateCheckoutShipping);
+}
+
+export function useCheckoutPayment() {
+  return useSessionMutation<CheckoutPaymentInput>(updateCheckoutPayment);
+}
+
+export function useCheckoutReserve() {
+  return useSessionMutation<void>(() => reserveCheckoutSession());
+}
+
+export function useCancelCheckoutSession() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: cancelCheckoutSession,
+    onSuccess: () => {
+      client.removeQueries({ queryKey: checkoutSessionKey });
     },
   });
 }

@@ -26,6 +26,55 @@ enum ActorType {
   @@schema("orders")
 }
 
+/// Шаг checkout-сессии (этап 6.2, `COM-02…COM-05`): контакт → доставка → оплата → проверка.
+enum CheckoutStep {
+  CONTACT
+  SHIPPING
+  PAYMENT
+  REVIEW
+
+  @@schema("orders")
+}
+
+/// Состояние сессии: `OPEN` — идёт оформление, `COMPLETED` — заказы созданы,
+/// `CANCELLED` — покупатель закрыл, `EXPIRED` — истёк срок жизни.
+enum CheckoutSessionStatus {
+  OPEN
+  COMPLETED
+  CANCELLED
+  EXPIRED
+
+  @@schema("orders")
+}
+
+/// Черновик оформления заказа (этап 6.2): контакт, адрес, выбранные методы доставки
+/// по брендам, способ оплаты, согласия и расчёт. Заказы создаёт `POST /api/checkout`.
+model CheckoutSession {
+  id            String                @id @default(uuid(7))
+  buyerUserId   String
+  status        CheckoutSessionStatus @default(OPEN)
+  step          CheckoutStep          @default(CONTACT)
+  contactName   String?
+  contactPhone  String?
+  notes         String?
+  /// Адрес доставки: `{ line, city, region }` (упрощённый справочник `ST-16`).
+  address       Json?
+  /// Выбранные методы по брендам: `[{ shopId, methodId, address }]`.
+  shipping      Json                  @default("[]")
+  paymentMethod String?
+  /// Последний расчёт: `{ itemsMinor, shippingMinor, taxMinor, totalMinor }`.
+  totals        Json?
+  /// Согласия (`CRT-15`): `{ offer: true, privacy: true }`.
+  consents      Json                  @default("{}")
+  expiresAt     DateTime
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+
+  @@index([buyerUserId, status])
+  @@index([status, expiresAt])
+  @@schema("orders")
+}
+
 /// Один checkout может породить несколько заказов: по одному на мастерскую.
 /// `idempotencyRecordId` — межмодульная ссылка без FK, владелец строки — `platform`.
 model Checkout {

@@ -1,13 +1,13 @@
 # Статус проекта ARTIMA
 
-**Срез:** 2026-12-29, HEAD `169f678` (этапы 5.3–6.1 — в рабочем дереве). Обновляется при закрытии этапа/цикла — один раз, вместе с журналом плана и отчётом этапа.
+**Срез:** 2026-12-29, HEAD `169f678` (этапы 5.3–6.3 — в рабочем дереве). Обновляется при закрытии этапа/цикла — один раз, вместе с журналом плана и отчётом этапа.
 Это единственный источник ответа «что уже есть и что дальше». Планы, README и ROADMAP на него ссылаются и не дублируют статусы.
 
 ## Активный цикл
 
 - **Программа реализации продуктовой карты** — [`product/product-map-plan-v1.md`](product/product-map-plan-v1.md).
-- Закрыты: `A` (Кабинеты 2–4, 6–8), `0.1–0.4`, `1.1–1.4`, `2.1`, `2.2`, `2.3`, `2.4`, `2.5`, `3.1`, `3.2`, `3.3`, `3.4`, `3.5`, `3.6`, `4.1`, `4.2`, `4.3`, `4.4`, `4.5`, `4.6`, `4.7` (цикл 4 «Витрина и discovery» закрыт), `5.1`, `5.2`, `5.3`, `5.4` (цикл 5 «ARTIMA AI» закрыт), `6.1`.
-- **Следующий этап: `6.2` — Checkout-сессии, доставка по брендам, налоги (цикл 6 «Корзина, checkout, платёж»).**
+- Закрыты: `A` (Кабинеты 2–4, 6–8), `0.1–0.4`, `1.1–1.4`, `2.1`, `2.2`, `2.3`, `2.4`, `2.5`, `3.1`, `3.2`, `3.3`, `3.4`, `3.5`, `3.6`, `4.1`, `4.2`, `4.3`, `4.4`, `4.5`, `4.6`, `4.7` (цикл 4 «Витрина и discovery» закрыт), `5.1`, `5.2`, `5.3`, `5.4` (цикл 5 «ARTIMA AI» закрыт), `6.1`, `6.2`, `6.3`.
+- **Следующий этап: `6.4` — Платёжный провайдер: порт, 3DS, вебхуки, split, аннулирование (цикл 6 «Корзина, checkout, платёж»).**
 - Продуктовый авторитет: [`product/PRODUCT_MAP.md`](product/PRODUCT_MAP.md).
 
 ## Закрытые циклы
@@ -32,6 +32,8 @@
 - бренды: заявка v2 (мастер из 10 шагов с автосохранением, машина стадий `DRAFT…WITHDRAWN`, переписка с куратором, публичный статус по токену из письма, повторная подача по `reapplyAfter`), допуск и решения куратора (`APPROVE/REQUEST_CHANGES/REJECT/WAITLIST`) с чек-листом из 8 критериев, словарём причин и письмом `application.decision`, очередь заявок с фильтрами `stage/risk/curator` и назначением куратора, Brand 360 (профиль, заявка, онбординг-чек-лист, товары, заказы, решения, внутренние заметки staff), кабинет бренда, массовые операции, копирование, отложенная публикация, ответы на отзывы;
 - корзина и mini-cart (этап 6.1): гостевая корзина по cookie `guest_cart` (в БД SHA-256 хеш, `cart.GuestCart`, TTL `GUEST_SESSION_TTL_DAYS`) и корзина вошедшего, `GET /api/cart` с группами по брендам (подитог, доставка, самовывоз, срок), предупреждением «Заказ будет разделён на N заказов…» (`CRT-07`) и списком изменений (`CRT-03`: цена, наличие, отпуск, приостановка), `POST /api/cart/merge` после входа (дубли суммируются в пределах остатка), `POST /api/cart/confirm-prices` (`E-04`), ошибки `409 QTY_EXCEEDS_STOCK`, `410 PRODUCT_GONE`, `410 SHOP_SUSPENDED`, `409 CART_ITEM_UNAVAILABLE`; web — `MiniCartDrawer` (`NAV-04`) из шапки, `/cart` без входа со старой и новой ценой, подтверждением и «в избранное», гостевое добавление в плитке и на PDP;
 - заказы: checkout по брендам с `Idempotency-Key` (неподтверждённое изменение цены — `409 PRICE_CHANGED`), fake-оплата (`auto`/`manual`, UI `dev`/`sbp`), сроки, отправка, получение, отмена;
+- checkout-сессия и доставка (этап 6.2): схема `logistics` (`ShippingProfile`, `ShippingMethod` с тарифами `FIX`/`PER_ITEM`/`WEIGHT`/`FREE_FROM`, зонами РФ и порогом бесплатной доставки, `TaxRule` со ставкой `TAX_RATE_BPS`), модуль `logistics` (`GET/PUT /api/studio/shipping`), `POST /api/checkout/session` + `PATCH …/contact|/shipping|/payment` + `GET …/review` + `DELETE` (одна открытая сессия на покупателя, срок `CHECKOUT_SESSION_TTL_MINUTES`), `POST /api/checkout` с `sessionId` (старый контракт сохранён), ошибки `422 DELIVERY_NOT_AVAILABLE`/`DELIVERY_ADDRESS_REQUIRED`/`CONSENT_REQUIRED`/`TAX_MODEL_UNAVAILABLE`, `409 CHECKOUT_SESSION_CLOSED|EXPIRED`, web — `CheckoutPage` на шагах `COM-02…COM-05` с адресной книгой, выбором метода по бренду и сводкой с продавцом, налогом и сроком;
+- резервы и гонки (этап 6.3): `StockReservation.kind` (`SOFT`/`EXCLUSIVE`) и `checkoutSessionId`, частичный уникальный индекс активной эксклюзивной брони, `POST /api/checkout/session/reserve` (мягкий резерв на `PAYMENT_TTL_MINUTES`, эксклюзивный для `ONE_OF_A_KIND`), `409 ITEM_RESERVED_BY_OTHER`, статус резерва в `groups[].reservation`, передача резерва заказам в одной транзакции, воркер `ReservationSweeper` (истечение сессий и снятие резервов);
 - онбординг бренда: чек-лист из 9 шагов с прогрессом и блокерами (`GET /api/studio/onboarding`), версионируемый договор продавца (`POST /api/studio/documents/:version/accept`), KYC/KYB через порт `VerificationProvider` с заглушкой `ST-03` (`POST /api/studio/verification/start|refresh`), go-live review с гейтом `409 ONBOARDING_INCOMPLETE` (`POST /api/studio/go-live`), экраны `/seller/onboarding`, `/seller/verification`, `/seller/documents`;
 - отпуск, приостановка и закрытие бренда: `POST /api/studio/vacation` (`HIDE_BUY`/`EXTEND_LEAD_TIME`, окно дат, сообщение покупателям, `cancel`), `POST /api/studio/close-request` (блокировка новых заказов сразу, `CLOSED` после исполнения открытых), публичные `vacation`/`acceptingOrders` в `GET /api/shops/:slug` и карточке товара, `409 SHOP_ON_VACATION`/`SHOP_CLOSING` в корзине и checkout, сдвиг расчётных дат и сроков на окно отпуска, публичное состояние `SYS-10` (`410 SHOP_SUSPENDED`) для приостановленного бренда, экран `/seller/vacation` и плашки на витрине;
 - команда бренда и права: 6 ролей (`SHOP_OWNER…SHOP_VIEWER`), приглашения по email на 7 дней (`/api/studio/team`, `/api/auth/invitations/:token[/accept|decline]`, письмо `team.invitation`, страница `/invite/:token`), матрица «роль × действие» PRODUCT_MAP §4.10 на API (`ShopPermissionGuard`, `403 ROLE_REQUIRED`) и в UI (`GET /api/studio/access`, скрытие разделов `SellerNav`), лимит P0 — владелец + два участника, экран `/seller/team`;
@@ -40,7 +42,7 @@
 - система: feature-флаги, баннер, окна обслуживания (`503 MAINTENANCE_ACTIVE`, `/maintenance`), статус `GET /api/system/status`; системные экраны 403/404/410/429/500/503 и офлайн-плашка (`ui/SystemPage`), cookie-баннер (`NAV-06`), хлебные крошки (`NAV-07`), skip-link (`NAV-09`), информационные разделы sitemap (`/about`, `/how-we-curate`, `/ai`, `/for-brands*`, `/help/*`, `/legal/*`, `/report*`, `/track`, `/new-brands`, `/status`);
 - письма: outbox + шаблоны + `FileMailSender` (`MAIL_TRANSPORT=file`, `.mail/*.eml`), воркер `NotificationOutboxWorker`;
 - безопасность: argon2id, access-JWT 15 мин, refresh-сессии с ротацией, CSRF double-submit, rate limit в памяти, security headers, двухфакторная проверка TOTP (`/2fa`, `/account/security`, вход вторым шагом, резервные коды, `403 MFA_REQUIRED` на `/api/admin/*` для ролей из `MFA_ENFORCED_ROLES`);
-- 9 фоновых воркеров (см. `references/artima-repo-facts.md`), 15 модулей API, 15 схем БД.
+- 10 фоновых воркеров (см. `references/artima-repo-facts.md`), 16 модулей API, 16 схем БД.
 
 ## Чего нет (осознанно)
 

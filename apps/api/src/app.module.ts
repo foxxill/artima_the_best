@@ -5,6 +5,7 @@ import { CommunityModule } from './modules/community/index.js';
 import { EditorialModule, EditorialPortsModule } from './modules/editorial/index.js';
 import { HealthModule } from './modules/health/index.js';
 import { IdentityModule } from './modules/identity/index.js';
+import { LogisticsModule } from './modules/logistics/index.js';
 import { MediaModule } from './modules/media/index.js';
 import { NotificationsModule } from './modules/notifications/index.js';
 import { OrdersModule, OrdersPortsModule } from './modules/orders/index.js';
@@ -30,6 +31,7 @@ import { AppConfigModule } from './shared/kernel/config/index.js';
     CatalogModule,
     CatalogPortsModule,
     CartModule,
+    LogisticsModule,
     PaymentsModule,
     OrdersModule,
     OrdersPortsModule,

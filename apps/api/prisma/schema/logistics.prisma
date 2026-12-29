@@ -1,0 +1,83 @@
+/// Тип тарифа доставки (этап 6.2, `CRT-08`): фиксированная цена, за позицию,
+/// за вес или бесплатно от суммы заказа.
+enum ShippingTariffKind {
+  FIX
+  PER_ITEM
+  WEIGHT
+  FREE_FROM
+
+  @@schema("logistics")
+}
+
+/// Вид получения: курьер, почта/перевозчик или самовывоз из мастерской.
+enum ShippingMethodKind {
+  COURIER
+  POST
+  PICKUP
+
+  @@schema("logistics")
+}
+
+/// Профиль доставки бренда (этап 6.2): один на бренд, задаёт время обработки,
+/// порог бесплатной доставки и набор методов. Зоны РФ — в `ShippingMethod.zones`.
+model ShippingProfile {
+  id           String   @id @default(uuid(7))
+  shopId       String   @unique
+  /// Время обработки заказа брендом, дней (заменяет заглушку `ST-16`).
+  handlingDays Int      @default(1)
+  /// Порог бесплатной доставки для всего профиля, `NULL` — нет порога.
+  freeFromMinor Int?
+  /// Минимальная сумма заказа бренда (`P2`-поле, проверка мягкая), `NULL` — нет порога.
+  minOrderMinor Int?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  methods      ShippingMethod[]
+
+  @@schema("logistics")
+}
+
+/// Метод доставки профиля: тариф, сроки и зоны РФ (упрощённый справочник `ST-16`).
+/// `zones` — коды регионов; пустой массив — вся Россия.
+model ShippingMethod {
+  id            String             @id @default(uuid(7))
+  profileId     String
+  code          String
+  name          String
+  kind          ShippingMethodKind @default(COURIER)
+  tariffKind    ShippingTariffKind @default(FIX)
+  /// Цена тарифа в копейках: `FIX` — за заказ, `PER_ITEM` — за позицию,
+  /// `WEIGHT` — за килограмм, `FREE_FROM` — 0 (порог задаёт `freeFromMinor`).
+  tariffMinor   Int                @default(0)
+  /// Порог бесплатной доставки метода, `NULL` — нет порога.
+  freeFromMinor Int?
+  minDays       Int                @default(0)
+  maxDays       Int                @default(0)
+  zones         String[]           @default([])
+  isActive      Boolean            @default(true)
+  position      Int                @default(0)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  profile       ShippingProfile    @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@unique([profileId, code])
+  @@index([profileId, position])
+  @@schema("logistics")
+}
+
+/// Налоговая ставка (этап 6.2, `D-01`): ставки — заглушка `ST-04` (конфиг),
+/// таблица хранит правило, по которому считается налог в чеке и в сессии checkout.
+model TaxRule {
+  id         String   @id @default(uuid(7))
+  code       String   @unique
+  name       String
+  /// Ставка в базисных пунктах: 2000 = 20 %.
+  rateBps    Int
+  /// Налог включён в цену (`brand`-модель) или начисляется сверху (`operator`).
+  isIncluded Boolean  @default(true)
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@schema("logistics")
+}

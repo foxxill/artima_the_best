@@ -15,6 +15,15 @@ enum ReservationStatus {
   @@schema("catalog")
 }
 
+/// Вид резерва (этап 6.3, `CRT-04`): `SOFT` — мягкий резерв на время оплаты,
+/// `EXCLUSIVE` — единственный экземпляр, второму покупателю недоступен.
+enum ReservationKind {
+  SOFT
+  EXCLUSIVE
+
+  @@schema("catalog")
+}
+
 enum StockMovementReason {
   ORDER_PAID
   ORDER_CANCELLED
@@ -248,10 +257,15 @@ model ProductVariant {
 model StockReservation {
   id          String            @id @default(uuid(7))
   variantId   String
-  orderId     String
-  orderItemId String
+  /// Заказ появляется только после `POST /api/checkout`: резерв сессии живёт без него.
+  orderId     String?
+  orderItemId String?
   qty         Int
   status      ReservationStatus @default(ACTIVE)
+  /// Вид резерва (этап 6.3): мягкий или эксклюзивный для единственного экземпляра.
+  kind        ReservationKind   @default(SOFT)
+  /// Сессия checkout, создавшая резерв до появления заказов (этап 6.3).
+  checkoutSessionId String?
   expiresAt   DateTime
   createdAt   DateTime          @default(now())
   committedAt DateTime?
@@ -261,6 +275,7 @@ model StockReservation {
   @@index([variantId, status])
   @@index([orderId])
   @@index([status, expiresAt])
+  @@index([checkoutSessionId])
   @@schema("catalog")
 }
 

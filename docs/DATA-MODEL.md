@@ -347,6 +347,32 @@ cookie `guest_cart`; в БД лежит только SHA-256 хеш, проср�
 Слияние при входе (`POST /api/cart/merge`) суммирует дубли в пределах остатка
 (`min(10, остаток, 1 для ONE_OF_A_KIND)`) и удаляет гостевую корзину в одной транзакции.
 
+## Checkout-сессия, доставка и налоги (этап 6.2)
+
+Схема `logistics` (миграция `checkout_sessions_logistics_reservations`):
+
+- `ShippingProfile` (`shopId @unique`, `handlingDays`, `freeFromMinor`, `minOrderMinor`,
+  `isActive`) — профиль доставки бренда; CHECK: неотрицательные сроки и суммы.
+- `ShippingMethod` (`profileId`, `code`, `name`, `kind COURIER|POST|PICKUP`,
+  `tariffKind FIX|PER_ITEM|WEIGHT|FREE_FROM`, `tariffMinor`, `freeFromMinor`, `minDays`,
+  `maxDays`, `zones[]`, `isActive`, `position`; `@@unique([profileId, code])`) — метод доставки;
+  CHECK: `tariffMinor >= 0`, `maxDays >= minDays`.
+- `TaxRule` (`code @unique`, `name`, `rateBps`, `isIncluded`, `isActive`) — правило налога
+  (`D-01`, ставки — заглушка `ST-04`); миграция заводит `VAT_20` (2000 bps, включён в цену);
+  CHECK: `rateBps BETWEEN 0 AND 10000`.
+
+Схема `orders`: `CheckoutSession` (`buyerUserId`, `status OPEN|COMPLETED|CANCELLED|EXPIRED`,
+`step CONTACT|SHIPPING|PAYMENT|REVIEW`, `contactName`, `contactPhone`, `notes`, `address Json?`,
+`shipping Json` — выбранные методы по брендам, `paymentMethod`, `totals Json?`,
+`consents Json` — `{ offer, privacy }`, `expiresAt`; индексы `[buyerUserId, status]` и
+`[status, expiresAt]`; CHECK `expiresAt > createdAt`). Одна открытая сессия на покупателя.
+
+Схема `catalog`: `StockReservation.kind` (`SOFT|EXCLUSIVE`, по умолчанию `SOFT`),
+`StockReservation.checkoutSessionId` (резерв сессии до появления заказов), `orderId`/`orderItemId`
+стали nullable. Частичный уникальный индекс `StockReservation_exclusive_active_key`
+(`variantId` WHERE `kind = 'EXCLUSIVE' AND status = 'ACTIVE'`) — не более одной активной
+эксклюзивной брони на вариант (этап 6.3, `CRT-04`).
+
 ## Избранное и подписки
 
 Схема `community` (этап 8 «Демо v1»): `Favorite` (`@@id([userId, productId])`,

@@ -1,11 +1,17 @@
 import { Injectable } from '@nestjs/common';
-import { violatesConstraint } from '../../../shared/database/prisma-errors.js';
+import { isUniqueViolation, violatesConstraint } from '../../../shared/database/prisma-errors.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import { Prisma } from '../../../generated/prisma/client.js';
 import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
 import type { DbTransaction } from '../../../shared/kernel/persistence/transaction.js';
 import type { ProductVariant } from '../domain/product.entity.js';
-import { RESERVATION_TTL_MS, type AdjustStockInput, type ReserveItem } from '../domain/stock.entity.js';
+import {
+  RESERVATION_TTL_MS,
+  type AdjustStockInput,
+  type ReservationKind,
+  type ReserveItem,
+  type SessionReservation,
+} from '../domain/stock.entity.js';
 import { StockRepository, type RestockedStockRow } from '../domain/stock.repository.js';
 
 const MTO_CONSTRAINT = 'ProductVariant_mto_no_reserve_chk';
@@ -104,12 +110,46 @@ export class PrismaStockRepository extends StockRepository {
       for (const item of items) {
         const variant = await tx.productVariant.findUnique({
           where: { id: item.variantId },
-          select: { productId: true, stockQty: true, isActive: true },
+          select: {
+            productId: true,
+            stockQty: true,
+            isActive: true,
+            product: { select: { availabilityMode: true } },
+          },
         });
         if (!variant || !variant.isActive) {
           throw DomainError.conflict('OUT_OF_STOCK', 'Товар недоступен', {
             variantId: item.variantId,
           });
+        }
+
+        // Единственный экземпляр бронируется эксклюзивно (этап 6.3, `CRT-04`).
+        const kind: ReservationKind =
+          item.kind ?? (variant.product.availabilityMode === 'ONE_OF_A_KIND' ? 'EXCLUSIVE' : 'SOFT');
+        if (kind === 'EXCLUSIVE') {
+          const ownFilters: Prisma.StockReservationWhereInput[] = [];
+          if (item.checkoutSessionId) {
+            ownFilters.push({ checkoutSessionId: item.checkoutSessionId });
+          }
+          if (item.orderId) {
+            ownFilters.push({ orderId: item.orderId });
+          }
+          const taken = await tx.stockReservation.findFirst({
+            where: {
+              variantId: item.variantId,
+              kind: 'EXCLUSIVE',
+              status: 'ACTIVE',
+              ...(ownFilters.length > 0 ? { NOT: { OR: ownFilters } } : {}),
+            },
+            select: { id: true },
+          });
+          if (taken) {
+            throw DomainError.conflict(
+              'ITEM_RESERVED_BY_OTHER',
+              'Экземпляр сейчас оформляет другой покупатель',
+              { variantId: item.variantId },
+            );
+          }
         }
 
         // Безлимит (MTO) не меняет reservedQty, но строка резерва нужна для salesCount.
@@ -125,21 +165,40 @@ export class PrismaStockRepository extends StockRepository {
               AND "stockQty" - "reservedQty" >= ${item.qty}
           `;
           if (updated === 0) {
-            throw DomainError.conflict('OUT_OF_STOCK', 'Товара не хватает', {
-              variantId: item.variantId,
-            });
+            throw DomainError.conflict(
+              kind === 'EXCLUSIVE' ? 'ITEM_RESERVED_BY_OTHER' : 'OUT_OF_STOCK',
+              kind === 'EXCLUSIVE'
+                ? 'Экземпляр сейчас оформляет другой покупатель'
+                : 'Товара не хватает',
+              { variantId: item.variantId },
+            );
           }
         }
 
-        await tx.stockReservation.create({
-          data: {
-            variantId: item.variantId,
-            orderId: item.orderId,
-            orderItemId: item.orderItemId,
-            qty: item.qty,
-            expiresAt,
-          },
-        });
+        try {
+          await tx.stockReservation.create({
+            data: {
+              variantId: item.variantId,
+              orderId: item.orderId ?? null,
+              orderItemId: item.orderItemId ?? null,
+              qty: item.qty,
+              kind,
+              checkoutSessionId: item.checkoutSessionId ?? null,
+              expiresAt,
+            },
+          });
+        } catch (error) {
+          // Частичный уникальный индекс `StockReservation_exclusive_active_key`:
+          // вторая эксклюзивная бронь того же варианта не создаётся.
+          if (kind === 'EXCLUSIVE' && isUniqueViolation(error)) {
+            throw DomainError.conflict(
+              'ITEM_RESERVED_BY_OTHER',
+              'Экземпляр сейчас оформляет другой покупатель',
+              { variantId: item.variantId },
+            );
+          }
+          throw error;
+        }
         productIds.add(variant.productId);
       }
 
@@ -376,6 +435,61 @@ export class PrismaStockRepository extends StockRepository {
     return transaction
       ? execute(asTransaction(transaction))
       : this.prisma.$transaction(execute);
+  }
+
+  async releaseSessionReservations(
+    checkoutSessionId: string,
+    transaction?: DbTransaction,
+  ): Promise<readonly string[]> {
+    const execute = async (tx: Prisma.TransactionClient): Promise<readonly string[]> => {
+      const reservations = await tx.stockReservation.findMany({
+        where: { checkoutSessionId, status: 'ACTIVE' },
+        include: { variant: { select: { productId: true, stockQty: true } } },
+      });
+      if (reservations.length === 0) {
+        return [];
+      }
+
+      const productIds = new Set<string>();
+      for (const reservation of reservations) {
+        if (reservation.variant.stockQty !== null) {
+          await tx.$executeRaw`
+            UPDATE "catalog"."ProductVariant"
+            SET "reservedQty" = "reservedQty" - ${reservation.qty},
+                "version" = "version" + 1
+            WHERE "id" = ${reservation.variantId}
+              AND "reservedQty" >= ${reservation.qty}
+          `;
+        }
+        productIds.add(reservation.variant.productId);
+      }
+
+      await tx.stockReservation.updateMany({
+        where: { checkoutSessionId, status: 'ACTIVE' },
+        data: { status: 'RELEASED', releasedAt: new Date() },
+      });
+
+      return [...productIds];
+    };
+
+    return transaction
+      ? execute(asTransaction(transaction))
+      : this.prisma.$transaction(execute);
+  }
+
+  async listSessionReservations(checkoutSessionId: string): Promise<SessionReservation[]> {
+    const rows = await this.prisma.stockReservation.findMany({
+      where: { checkoutSessionId },
+      orderBy: { createdAt: 'asc' },
+      select: { variantId: true, qty: true, kind: true, status: true, expiresAt: true },
+    });
+    return rows.map((row) => ({
+      variantId: row.variantId,
+      qty: row.qty,
+      kind: row.kind,
+      status: row.status,
+      expiresAt: row.expiresAt,
+    }));
   }
 }
 

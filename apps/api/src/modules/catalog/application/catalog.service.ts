@@ -58,7 +58,7 @@ import type {
 import { ProductRepository, type SitemapProductEntry } from '../domain/product.repository.js';
 import { TaxonomyRepository } from '../domain/taxonomy.repository.js';
 import { MAX_VARIANTS_PER_ORDER_ITEM } from '../domain/slug.js';
-import type { ReserveItem } from '../domain/stock.entity.js';
+import type { ReserveItem, SessionReservation } from '../domain/stock.entity.js';
 import { StockRepository } from '../domain/stock.repository.js';
 import type { ListProductsQueryBody } from './dto/list-products.query.js';
 import type { ListingsQueryBody } from './dto/listings.query.js';
@@ -763,6 +763,23 @@ export class CatalogService {
 
   async release(orderId: string, tx?: DbTransaction): Promise<readonly string[]> {
     return this.stock.releaseReservation(orderId, tx);
+  }
+
+  /** Снятие резервов checkout-сессии (этап 6.3): отмена, истечение, передача заказу. */
+  async releaseSessionReservations(
+    checkoutSessionId: string,
+    tx?: DbTransaction,
+  ): Promise<readonly string[]> {
+    const productIds = await this.stock.releaseSessionReservations(checkoutSessionId, tx);
+    if (!tx && productIds.length > 0) {
+      await this.refreshSearch(productIds).catch(() => undefined);
+    }
+    return productIds;
+  }
+
+  /** Резервы сессии для `GET /api/checkout/session/review` (этап 6.3). */
+  listSessionReservations(checkoutSessionId: string): Promise<SessionReservation[]> {
+    return this.stock.listSessionReservations(checkoutSessionId);
   }
 
   /** Отмена оплаченного заказа: вернуть остаток и уменьшить `salesCount`. */

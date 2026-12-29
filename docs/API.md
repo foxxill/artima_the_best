@@ -1283,6 +1283,61 @@ ATTRIBUTE_DEFINITION_NOT_FOUND` / `ATTRIBUTE_OPTION_NOT_FOUND`.
 
 ## Checkout и заказы
 
+### Checkout-сессия, доставка по брендам, налоги (этап 6.2)
+
+Черновик оформления живёт `CHECKOUT_SESSION_TTL_MINUTES` (60 минут), одна открытая сессия на
+покупателя. Шаги `COM-02…COM-05`: контакт → доставка → оплата → проверка.
+
+| Метод | Путь | Примечание |
+|---|---|---|
+| `POST` | `/api/checkout/session` | открыть или продолжить сессию, `200` |
+| `PATCH` | `/api/checkout/session/contact` | `{ contactName, contactPhone, notes? }` |
+| `PATCH` | `/api/checkout/session/shipping` | `{ address?, delivery: [{ shopId, methodId, address? }] }` |
+| `PATCH` | `/api/checkout/session/payment` | `{ paymentMethod, consents: { offer, privacy } }` |
+| `GET` | `/api/checkout/session/review` | сводка: группы, доставка, налог, блокеры, резерв |
+| `POST` | `/api/checkout/session/reserve` | резерв остатка на время оплаты (этап 6.3) |
+| `DELETE` | `/api/checkout/session` | закрыть сессию и снять резервы, `204` |
+
+`CheckoutSessionView`: `id`, `status`, `step`, `expiresAt`, `contact`, `address`, `paymentMethod`,
+`consents`, `groups[]` (бренд, продавец, позиции, `deliveryOptions[]`, `selectedMethodId`,
+`deliveryAvailable`, `deliveryError`, `shippingCostMinor`, `minOrderMinor`,
+`minOrderShortfallMinor`, `leadTimeDays`, `reservation`), `totals` (`itemsMinor`, `shippingMinor`,
+`taxMinor`, `totalMinor`), `tax` (`code`, `rateBps`, `isIncluded`, `taxMinor`, `note`), `blockers[]`
+и `canSubmit`.
+
+Доставка считается по профилю бренда (`logistics.ShippingProfile`/`ShippingMethod`): тарифы
+`FIX`, `PER_ITEM`, `WEIGHT`, `FREE_FROM`, порог бесплатной доставки, зоны РФ (упрощённый
+справочник `ST-16`). Бренд без профиля получает методы `legacy:<shopId>:shipping` и
+`legacy:<shopId>:pickup` по старой цене `Shop.shippingPriceMinor`. Налог — по `logistics.TaxRule`
+со ставкой `TAX_RATE_BPS` (`D-01`, заглушка `ST-04`): при `PAYMENT_LEGAL_MODEL=brand` НДС включён
+в цену, при `operator` — начисляется при оформлении.
+
+Профиль доставки бренда: `GET /api/studio/shipping` (`SELLER`, право `ORDERS:READ`) и
+`PUT /api/studio/shipping` (`ORDERS:FULL`) — `{ handlingDays, freeFromMinor?, minOrderMinor?,
+methods: [{ code, name, kind, tariffKind, tariffMinor, freeFromMinor?, minDays, maxDays, zones[],
+isActive }] }`.
+
+Ошибки сессии: `404 CHECKOUT_SESSION_NOT_FOUND`, `409 CHECKOUT_SESSION_CLOSED`,
+`409 CHECKOUT_SESSION_EXPIRED`, `422 DELIVERY_NOT_AVAILABLE` (регион вне зоны),
+`422 DELIVERY_ADDRESS_REQUIRED`, `422 DELIVERY_METHOD_NOT_FOUND`, `422 DELIVERY_SHOP_MISMATCH`,
+`422 CONSENT_REQUIRED`, `422 TAX_MODEL_UNAVAILABLE`, `422 CONTACT_REQUIRED`.
+Блокеры `MIN_ORDER_NOT_REACHED` (мягкая проверка `P2`) и `DELIVERY_NOT_AVAILABLE` показываются в
+`blockers[]` и снимаются удалением группы из корзины (`E-03`).
+
+`POST /api/checkout` принимает `{ sessionId }` — контакт, доставка и согласия берутся из сессии;
+старый контракт с `contactName`/`contactPhone`/`delivery` сохранён. Резервы сессии передаются
+заказам в одной транзакции, сессия закрывается как `COMPLETED`.
+
+### Резервы и гонки (этап 6.3)
+
+`POST /api/checkout/session/reserve` бронирует позиции корзины на `PAYMENT_TTL_MINUTES` (15 минут):
+мягкий резерв `SOFT`, для единственного экземпляра (`ONE_OF_A_KIND`) — эксклюзивный `EXCLUSIVE`
+(частичный уникальный индекс «не более одной активной эксклюзивной брони на вариант»).
+Второй покупатель получает `409 ITEM_RESERVED_BY_OTHER`; статус резерва виден в
+`groups[].reservation` (`NONE|ACTIVE|EXPIRED`, `expiresAt`, `conflicts[]`).
+Истёкшие сессии закрывает воркер `ReservationSweeper` (флаг `PAYMENT_EXPIRY_WORKER_ENABLED`):
+сессия становится `EXPIRED`, резервы — `RELEASED`, `reservedQty` возвращается.
+
 `POST /api/checkout` требует заголовок `Idempotency-Key`.
 
 ```json

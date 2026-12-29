@@ -13,20 +13,38 @@ const optionalText = (max: number) =>
     .pipe(z.string().max(max))
     .transform((value) => (value.length === 0 ? null : value));
 
-export const checkoutSchema = z.object({
-  contactName: trimmed(2, 100),
-  contactPhone: trimmed(5, 30),
-  delivery: z
-    .array(
-      z.object({
-        shopId: z.string().min(1),
-        method: z.enum(['pickup', 'shipping']),
-        address: optionalText(500).optional(),
-      }),
-    )
-    .min(1),
-  notes: optionalText(500).optional(),
-});
+export const checkoutSchema = z
+  .object({
+    /** Сессия оформления (этап 6.2): контакт, доставка и согласия берутся из неё. */
+    sessionId: z.string().min(1).optional(),
+    contactName: trimmed(2, 100).optional(),
+    contactPhone: trimmed(5, 30).optional(),
+    delivery: z
+      .array(
+        z.object({
+          shopId: z.string().min(1),
+          method: z.enum(['pickup', 'shipping']),
+          address: optionalText(500).optional(),
+        }),
+      )
+      .min(1)
+      .optional(),
+    notes: optionalText(500).optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.sessionId) {
+      return;
+    }
+    if (!value.contactName) {
+      ctx.addIssue({ code: 'custom', path: ['contactName'], message: 'Укажите имя' });
+    }
+    if (!value.contactPhone) {
+      ctx.addIssue({ code: 'custom', path: ['contactPhone'], message: 'Укажите телефон' });
+    }
+    if (!value.delivery || value.delivery.length === 0) {
+      ctx.addIssue({ code: 'custom', path: ['delivery'], message: 'Укажите способ получения' });
+    }
+  });
 
 export type CheckoutBody = z.infer<typeof checkoutSchema>;
 

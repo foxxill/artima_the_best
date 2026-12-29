@@ -84,4 +84,4 @@ export type {
   ProductWithVariants,
   SellableVariant,
 } from './domain/product.entity.js';
-export type { ReserveItem } from './domain/stock.entity.js';
+export type { ReserveItem, SessionReservation } from './domain/stock.entity.js';
