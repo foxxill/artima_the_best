@@ -58,6 +58,10 @@ docker compose ps
   (30) — срок cookie `guest_session` (анонимный поиск по фото). Файлы референсов лежат под
   `media/private/*`: политика бакета (`npm run media:init`) отдаёт публично только
   `media/public/*`, локальный режим отдаёт `GET /api/media/files/*` только для `media/public/*`;
+- история AI и приватность (этап 5.4, `D-15`): `AI_HISTORY_TTL_DAYS` (180) — срок жизни
+  запросов и референсов вошедшего пользователя (у гостя — `AI_SEARCH_QUERY_TTL_DAYS` и
+  `AI_IMAGE_REFERENCE_TTL_DAYS`), `AI_TRAINING_OPT_IN_DEFAULT` (`false`) — согласие на обучение
+  моделей по умолчанию: opt-in выключен, пока пользователь не включил его в кабинете;
 - оплата на стенде — канон: `PAYMENT_PROVIDER=fake`, `PAYMENT_FAKE_MODE=manual`,
   `PAYMENT_FAKE_UI=sbp`; `auto` — только тесты/CI, `dev` — локальная отладка
   (`/dev/pay/:id`); после смены режима перезапустите API. В БД провайдер всегда `fake`;

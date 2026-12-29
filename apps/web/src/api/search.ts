@@ -1,5 +1,6 @@
 import { apiRequest } from './client';
 import type {
+  SearchFeedbackInput,
   SearchMeta,
   SearchResponse,
   SearchSuggestResponse,
@@ -87,4 +88,12 @@ export function getImageSearch(refId: string): Promise<VisualSearchResponse> {
 /** Удаление референса (`AI-F05`, §6.4): файл и вектор уходят вместе. */
 export function deleteImageSearch(refId: string): Promise<void> {
   return apiRequest<void>(`/search/image/${encodeURIComponent(refId)}`, { method: 'DELETE' });
+}
+
+/** Обратная связь по выдаче (`AI-F10`, этап 5.3): «полезно / не то» + причина. */
+export function sendSearchFeedback(input: SearchFeedbackInput): Promise<{ readonly id: string }> {
+  return apiRequest<{ readonly id: string }>('/search/feedback', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
 }

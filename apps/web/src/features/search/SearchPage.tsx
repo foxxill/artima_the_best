@@ -7,6 +7,7 @@ import { Seo } from '../../ui/Seo';
 import { ProductGrid } from '../catalog/ProductGrid';
 import { SystemErrorPage } from '../system/SystemErrorPage';
 import { useSearchProducts } from './queries';
+import { SearchFeedback } from './SearchFeedback';
 import { VisualSearchPanel } from './VisualSearchPanel';
 import { VisualSearchResults } from './VisualSearchResults';
 
@@ -137,6 +138,8 @@ export function SearchPage() {
               {/* Плитки — `<h3>`, поэтому выдаче нужен свой `<h2>` для порядка заголовков. */}
               <h2 className="sr-only">Найденные товары</h2>
               <ProductGrid items={items} />
+              {/* Обратная связь по выдаче (`AI-F10`, этап 5.3). */}
+              <SearchFeedback query={q} queryId={search.data?.queryId ?? null} />
             </>
           ) : null}
 

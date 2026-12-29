@@ -17,6 +17,7 @@ import {
   type SearchChip,
 } from '../domain/attribute-extraction.js';
 import { EmbeddingProvider } from '../domain/ports/embedding-provider.port.js';
+import { applyFairExposure } from '../domain/fair-exposure.js';
 import {
   applySynonyms,
   normalizeQuery,
@@ -68,6 +69,14 @@ interface ParsedQuery {
   readonly taxonomy: SearchTaxonomySnapshot;
 }
 
+/** Контекст вызова поиска: владелец истории AI (этап 5.4) и запись метрик (этап 5.3). */
+export interface SearchOptions {
+  /** Вошедший пользователь: запрос попадает в историю AI (`ACC-22`). */
+  readonly userId?: string;
+  /** `false` — не писать `ai.SearchQuery` (оценка golden set в консоли качества). */
+  readonly record?: boolean;
+}
+
 /**
  * Публичный API `search` (MVP §7.5, этап 5.1): разбор запроса (нормализация, транслит,
  * синонимы, опечатки, намерение, чипы атрибутов), гибрид FTS + вектор через RRF,
@@ -88,7 +97,10 @@ export class SearchService {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
-  async searchProducts(query: SearchQueryBody): Promise<SearchResult> {
+  async searchProducts(
+    query: SearchQueryBody,
+    options: SearchOptions = {},
+  ): Promise<SearchResult> {
     if (query.q.length === 0) {
       throw new DomainError('VALIDATION_ERROR', 'Введите поисковый запрос', undefined, 400);
     }
@@ -97,10 +109,10 @@ export class SearchService {
     const filters = await this.buildFilters(query, parsed);
     const shopIds = await this.shops.listActiveShopIds();
     const sections = await this.buildSections(parsed, shopIds);
-    await this.recordQuery(parsed);
 
     if (shopIds.length === 0) {
-      return { items: [], degraded: false, meta: parsed.meta, sections };
+      const queryId = await this.recordQuery(parsed, [], options);
+      return { items: [], degraded: false, meta: parsed.meta, sections, queryId };
     }
 
     const vector = await this.embedQuery(parsed.meta.normalized);
@@ -120,12 +132,34 @@ export class SearchService {
       rows = mergeHybridResults(vectorRows, textRows, filters.limit);
     }
 
+    // Fair exposure (`CAT-07`, `AI-F20`, этап 5.3): диверсификация брендов и квота
+    // новых брендов. Поиск по названию бренда ограничения не применяет.
+    const diversified = await this.diversify(rows, parsed.meta.intent === 'BRAND');
+    const queryId = await this.recordQuery(parsed, diversified, options);
+
     return {
-      items: await toSearchItems(rows, this.shops),
+      items: await toSearchItems(diversified, this.shops),
       degraded: vector === null,
       meta: parsed.meta,
       sections,
+      queryId,
     };
+  }
+
+  /**
+   * Диверсификация выдачи (`CAT-07`, `AI-F20`, §6.3): не больше 2 товаров бренда
+   * подряд и 4 в топ-24, квота 15–20 % позиций новым брендам (одобренным за 90 дней).
+   * Режим наличия не штрафуется, продвижение на органику не влияет.
+   */
+  private async diversify(rows: readonly SearchRow[], skipBrandCaps: boolean): Promise<SearchRow[]> {
+    if (rows.length <= 1) {
+      return [...rows];
+    }
+    const newBrandShopIds = await this.brands.listNewBrandIds();
+    return applyFairExposure(rows, {
+      newBrandShopIds: new Set(newBrandShopIds),
+      skipBrandCaps,
+    });
   }
 
   /** Чипы с уверенностью без выдачи (`AI-F04`, этап 5.1): `GET /api/search/meta`. */
@@ -332,19 +366,41 @@ export class SearchService {
     };
   }
 
-  /** Разбор запроса сохраняется с TTL (`ai.SearchQuery`, `D-15`); сбой не ломает выдачу. */
-  private async recordQuery(parsed: ParsedQuery): Promise<void> {
+  /**
+   * Разбор запроса сохраняется с TTL (`ai.SearchQuery`, `D-15`); сбой не ломает выдачу.
+   * Вошедшему запрос живёт дольше (`AI_HISTORY_TTL_DAYS`, этап 5.4) и попадает в историю AI;
+   * итог выдачи (`resultCount`, бренды) пишется для метрик `ADM-33` (этап 5.3).
+   */
+  private async recordQuery(
+    parsed: ParsedQuery,
+    rows: readonly SearchRow[],
+    options: SearchOptions,
+  ): Promise<string | null> {
+    if (options.record === false) {
+      return null;
+    }
     try {
-      await this.search.saveSearchQuery({
+      const ttlDays = options.userId
+        ? this.config.AI_HISTORY_TTL_DAYS
+        : this.config.AI_SEARCH_QUERY_TTL_DAYS;
+      const id = await this.search.saveSearchQuery({
+        userId: options.userId ?? null,
         raw: parsed.meta.raw,
         normalized: parsed.meta.normalized,
         intent: parsed.meta.intent,
         attributes: parsed.meta.chips,
         confidence: parsed.meta.confidence,
-        expiresAt: new Date(Date.now() + this.config.AI_SEARCH_QUERY_TTL_DAYS * DAY_MS),
+        expiresAt: new Date(Date.now() + ttlDays * DAY_MS),
       });
+      await this.search.recordQueryResults(
+        id,
+        rows.length,
+        rows.map((row) => row.shopId),
+      );
+      return id;
     } catch (error) {
       this.logger.warn(`не удалось сохранить разбор запроса: ${describe(error)}`);
+      return null;
     }
   }
 

@@ -115,6 +115,8 @@ export interface SearchResult {
   readonly degraded: boolean;
   readonly meta: SearchMeta;
   readonly sections: SearchSections;
+  /** Сохранённый разбор запроса (`ai.SearchQuery`): на него ссылается обратная связь (этап 5.3). */
+  readonly queryId: string | null;
 }
 
 export interface SimilarResult {
@@ -142,6 +144,8 @@ export interface SearchSynonymRecord {
 
 /** Сохранённый разбор запроса (`ai.SearchQuery`): TTL задаёт вызывающий код. */
 export interface SaveSearchQueryInput {
+  /** Владелец истории AI (`ACC-22`, этап 5.4); у гостя `null`. */
+  readonly userId?: string | null;
   readonly raw: string;
   readonly normalized: string;
   readonly intent: SearchIntent;

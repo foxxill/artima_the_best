@@ -73,6 +73,8 @@ export interface SearchResponse {
   readonly degraded: boolean;
   readonly meta: SearchMeta;
   readonly sections: SearchSections;
+  /** Сохранённый разбор запроса: на него ссылается обратная связь (этап 5.3). */
+  readonly queryId: string | null;
 }
 
 export interface SimilarResponse {
@@ -109,4 +111,116 @@ export interface SearchSuggestResponse {
     readonly slug: string;
     readonly value: string;
   }[];
+}
+
+/** Оценка выдачи покупателем (`AI-F10`, этап 5.3). */
+export type SearchFeedbackVerdict = 'USEFUL' | 'NOT_RELEVANT';
+
+export interface SearchFeedbackInput {
+  readonly queryId?: string;
+  readonly query: string;
+  readonly verdict: SearchFeedbackVerdict;
+  readonly reason?: string;
+  readonly productId?: string;
+}
+
+/** Распределение показов по брендам (`ADM-33`, этап 5.3). */
+export interface SearchQualityBrandShare {
+  readonly shopId: string;
+  readonly impressions: number;
+  readonly share: number;
+  readonly isNewBrand: boolean;
+}
+
+export interface SearchQualityTopQuery {
+  readonly query: string;
+  readonly count: number;
+  readonly zeroResult: number;
+}
+
+export interface SearchQualityReasonShare {
+  readonly reason: string;
+  readonly count: number;
+}
+
+/** Метрики качества поиска за период (`ADM-33`, PRODUCT_MAP §6.5, этап 5.3). */
+export interface SearchQualityMetrics {
+  readonly queries: number;
+  readonly zeroResultQueries: number;
+  readonly zeroResultRate: number;
+  readonly feedbackTotal: number;
+  readonly feedbackUseful: number;
+  readonly feedbackNotRelevant: number;
+  readonly notRelevantRate: number;
+  readonly impressions: number;
+  readonly newBrandShare: number;
+  readonly concentration: number;
+  readonly brands: readonly SearchQualityBrandShare[];
+  readonly topQueries: readonly SearchQualityTopQuery[];
+  readonly topReasons: readonly SearchQualityReasonShare[];
+}
+
+/** Срез качества за период (`ai.SearchQualitySnapshot`, этап 5.3). */
+export interface SearchQualitySnapshot {
+  readonly id: string;
+  readonly periodStart: string;
+  readonly periodEnd: string;
+  readonly queries: number;
+  readonly zeroResultQueries: number;
+  readonly zeroResultRate: number;
+  readonly feedbackTotal: number;
+  readonly feedbackNotRelevant: number;
+  readonly notRelevantRate: number;
+  readonly impressions: number;
+  readonly newBrandShare: number;
+  readonly concentration: number;
+  readonly ndcg: number | null;
+  readonly brands: readonly SearchQualityBrandShare[];
+  readonly topQueries: readonly SearchQualityTopQuery[];
+  readonly createdAt: string;
+}
+
+/** Ответ консоли качества (`GET /api/admin/search-quality`, этап 5.3). */
+export interface SearchQualityView {
+  readonly period: { readonly from: string; readonly to: string; readonly days: number };
+  readonly metrics: SearchQualityMetrics;
+  readonly snapshot: SearchQualitySnapshot | null;
+  readonly goldenSet: {
+    readonly total: number;
+    readonly active: number;
+    readonly threshold: number;
+    readonly lastNdcg: number | null;
+  };
+}
+
+/** Запись golden set (`AI-A04`, этап 5.3). */
+export interface GoldenQuery {
+  readonly id: string;
+  readonly query: string;
+  readonly expectedIds: readonly string[];
+  readonly note: string | null;
+  readonly isActive: boolean;
+  readonly updatedAt: string;
+}
+
+export interface GoldenQueryInput {
+  readonly query: string;
+  readonly expectedIds: readonly string[];
+  readonly note?: string;
+  readonly isActive?: boolean;
+}
+
+/** Запись словаря синонимов (`ST-17`, этап 5.3). */
+export interface SearchSynonym {
+  readonly term: string;
+  readonly canonical: string;
+  readonly kind: 'SYNONYM' | 'TRANSLIT' | 'TYPO';
+  readonly isActive: boolean;
+}
+
+export interface SearchSynonymInput {
+  readonly term: string;
+  readonly canonical: string;
+  readonly kind?: 'SYNONYM' | 'TRANSLIT' | 'TYPO';
+  readonly isActive?: boolean;
 }

@@ -23,6 +23,18 @@ import type {
   TextSearchInput,
   VectorSearchInput,
 } from './search-result.entity.js';
+import type {
+  AdminSynonymRecord,
+  AiHistoryImageRecord,
+  AiHistoryQueryRecord,
+  GoldenQueryInput,
+  GoldenQueryRecord,
+  SaveSearchFeedbackInput,
+  SearchQualityRawMetrics,
+  SearchQualitySnapshotInput,
+  SearchQualitySnapshotRecord,
+  SynonymInput,
+} from './search-quality.entity.js';
 
 export interface ClaimedEmbeddingJob {
   readonly id: string;
@@ -147,7 +159,53 @@ export abstract class SearchRepository {
   ): Promise<ReadonlyMap<string, string>>;
 
   /** Сохранённый разбор запроса (`ai.SearchQuery`, этап 5.1): TTL задаёт вызывающий. */
-  abstract saveSearchQuery(input: SaveSearchQueryInput): Promise<void>;
+  abstract saveSearchQuery(input: SaveSearchQueryInput): Promise<string>;
+
+  /**
+   * Итог выдачи для метрик `ADM-33` (этап 5.3): сколько товаров показано и каких
+   * брендов. Пишется после поиска, сбой не ломает выдачу.
+   */
+  abstract recordQueryResults(
+    id: string,
+    resultCount: number,
+    shopIds: readonly string[],
+  ): Promise<void>;
+
+  /** История AI пользователя (`ACC-22`, этап 5.4): его запросы, свежие первыми. */
+  abstract findUserSearchQueries(userId: string, limit: number): Promise<AiHistoryQueryRecord[]>;
+
+  /** Удаление истории запросов пользователя (`DELETE /api/me/ai-history`). */
+  abstract deleteUserSearchQueries(userId: string): Promise<number>;
+
+  /** Удаление одного запроса истории: `false` — запроса нет или он чужой. */
+  abstract deleteUserSearchQuery(id: string, userId: string): Promise<boolean>;
+
+  /** Референсы пользователя для истории AI (`ACC-22`, этап 5.4). */
+  abstract findUserImageReferences(userId: string): Promise<AiHistoryImageRecord[]>;
+
+  /** Обратная связь по выдаче (`AI-F10`, этап 5.3): возвращает id записи. */
+  abstract saveSearchFeedback(input: SaveSearchFeedbackInput): Promise<string>;
+
+  /** Сырые счётчики периода для консоли качества (`ADM-33`, этап 5.3). */
+  abstract findSearchQualityMetrics(from: Date, to: Date): Promise<SearchQualityRawMetrics>;
+
+  /** Срез качества за период: повторный срез за тот же период перезаписывается. */
+  abstract saveQualitySnapshot(input: SearchQualitySnapshotInput): Promise<SearchQualitySnapshotRecord>;
+
+  /** Последний срез качества: с ним сравнивают текущие метрики. */
+  abstract findLatestQualitySnapshot(): Promise<SearchQualitySnapshotRecord | null>;
+
+  /** Golden set (`AI-A04`, этап 5.3): все записи или только активные. */
+  abstract findGoldenQueries(activeOnly?: boolean): Promise<GoldenQueryRecord[]>;
+
+  /** Разметка golden set: запросы добавляются и обновляются по `query`. */
+  abstract upsertGoldenQueries(items: readonly GoldenQueryInput[]): Promise<GoldenQueryRecord[]>;
+
+  /** Словарь синонимов глазами админки (`ST-17`, этап 5.3): включая неактивные. */
+  abstract findAllSynonyms(): Promise<AdminSynonymRecord[]>;
+
+  /** Правка словаря синонимов (`PUT /api/admin/search-quality/synonyms`). */
+  abstract upsertSynonyms(items: readonly SynonymInput[]): Promise<AdminSynonymRecord[]>;
 
   /** Популярные запросы для подсказок (`AI-F02`): свежие и не истёкшие, по началу строки. */
   abstract findPopularQueries(prefix: string, limit: number): Promise<string[]>;

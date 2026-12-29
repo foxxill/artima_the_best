@@ -29,6 +29,22 @@ import type {
   TextSearchInput,
   VectorSearchInput,
 } from '../domain/search-result.entity.js';
+import type {
+  AdminSynonymRecord,
+  AiHistoryImageRecord,
+  AiHistoryQueryRecord,
+  GoldenQueryInput,
+  GoldenQueryRecord,
+  SaveSearchFeedbackInput,
+  SearchQualityRawMetrics,
+  SearchQualitySnapshotInput,
+  SearchQualitySnapshotRecord,
+  SynonymInput,
+} from '../domain/search-quality.entity.js';
+import type {
+  SearchQualityBrandShare,
+  SearchQualityTopQuery,
+} from '../domain/search-quality.js';
 import {
   SearchRepository,
   type ClaimedEmbeddingJob,
@@ -683,9 +699,10 @@ export class PrismaSearchRepository extends SearchRepository {
     return new Map(rows.map((row) => [row.term, row.canonical]));
   }
 
-  async saveSearchQuery(input: SaveSearchQueryInput): Promise<void> {
-    await this.prisma.searchQuery.create({
+  async saveSearchQuery(input: SaveSearchQueryInput): Promise<string> {
+    const row = await this.prisma.searchQuery.create({
       data: {
+        userId: input.userId ?? null,
         raw: input.raw,
         normalized: input.normalized,
         intent: input.intent,
@@ -693,7 +710,244 @@ export class PrismaSearchRepository extends SearchRepository {
         confidence: input.confidence,
         expiresAt: input.expiresAt,
       },
+      select: { id: true },
     });
+    return row.id;
+  }
+
+  async recordQueryResults(
+    id: string,
+    resultCount: number,
+    shopIds: readonly string[],
+  ): Promise<void> {
+    await this.prisma.searchQuery.updateMany({
+      where: { id },
+      data: { resultCount, shownShopIds: [...new Set(shopIds)] },
+    });
+  }
+
+  async findUserSearchQueries(userId: string, limit: number): Promise<AiHistoryQueryRecord[]> {
+    const rows = await this.prisma.searchQuery.findMany({
+      where: { userId, expiresAt: { gt: new Date() } },
+      select: {
+        id: true,
+        raw: true,
+        normalized: true,
+        intent: true,
+        createdAt: true,
+        expiresAt: true,
+      },
+      orderBy: { createdAt: 'desc' },
+      take: limit,
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      raw: row.raw,
+      normalized: row.normalized,
+      intent: row.intent,
+      createdAt: row.createdAt,
+      expiresAt: row.expiresAt,
+    }));
+  }
+
+  async deleteUserSearchQueries(userId: string): Promise<number> {
+    const result = await this.prisma.searchQuery.deleteMany({ where: { userId } });
+    return result.count;
+  }
+
+  async deleteUserSearchQuery(id: string, userId: string): Promise<boolean> {
+    const result = await this.prisma.searchQuery.deleteMany({ where: { id, userId } });
+    return result.count > 0;
+  }
+
+  async findUserImageReferences(userId: string): Promise<AiHistoryImageRecord[]> {
+    const rows = await this.prisma.imageReference.findMany({
+      where: { userId },
+      select: {
+        id: true,
+        mediaId: true,
+        features: true,
+        status: true,
+        createdAt: true,
+        expiresAt: true,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      mediaId: row.mediaId,
+      features: toImageFeatures(row.features).map((feature) => ({
+        code: feature.code,
+        name: feature.name,
+        value: feature.value,
+      })),
+      status: row.status,
+      createdAt: row.createdAt,
+      expiresAt: row.expiresAt,
+    }));
+  }
+
+  async saveSearchFeedback(input: SaveSearchFeedbackInput): Promise<string> {
+    const row = await this.prisma.searchFeedback.create({
+      data: {
+        queryId: input.queryId ?? null,
+        userId: input.userId ?? null,
+        query: input.query,
+        verdict: input.verdict,
+        reason: input.reason ?? null,
+        productId: input.productId ?? null,
+      },
+      select: { id: true },
+    });
+    return row.id;
+  }
+
+  async findSearchQualityMetrics(from: Date, to: Date): Promise<SearchQualityRawMetrics> {
+    const [queryRows, feedbackRows, reasonRows, topQueryRows, impressionRows] = await Promise.all([
+      this.prisma.$queryRaw<{ queries: number; zeroResultQueries: number }[]>`
+        SELECT count(*)::int AS "queries",
+               count(*) FILTER (WHERE "resultCount" = 0)::int AS "zeroResultQueries"
+          FROM "ai"."SearchQuery"
+         WHERE "createdAt" >= ${from} AND "createdAt" < ${to}
+      `,
+      this.prisma.$queryRaw<{ useful: number; notRelevant: number }[]>`
+        SELECT count(*) FILTER (WHERE "verdict" = 'USEFUL'::"ai"."SearchFeedbackVerdict")::int AS "useful",
+               count(*) FILTER (WHERE "verdict" = 'NOT_RELEVANT'::"ai"."SearchFeedbackVerdict")::int AS "notRelevant"
+          FROM "ai"."SearchFeedback"
+         WHERE "createdAt" >= ${from} AND "createdAt" < ${to}
+      `,
+      this.prisma.$queryRaw<{ reason: string; count: number }[]>`
+        SELECT COALESCE(NULLIF("reason", ''), 'без причины') AS "reason", count(*)::int AS "count"
+          FROM "ai"."SearchFeedback"
+         WHERE "verdict" = 'NOT_RELEVANT'::"ai"."SearchFeedbackVerdict"
+           AND "createdAt" >= ${from} AND "createdAt" < ${to}
+         GROUP BY 1
+         ORDER BY 2 DESC, 1 ASC
+         LIMIT 5
+      `,
+      this.prisma.$queryRaw<{ query: string; count: number; zeroResult: number }[]>`
+        SELECT "normalized" AS "query",
+               count(*)::int AS "count",
+               count(*) FILTER (WHERE "resultCount" = 0)::int AS "zeroResult"
+          FROM "ai"."SearchQuery"
+         WHERE "createdAt" >= ${from} AND "createdAt" < ${to}
+         GROUP BY 1
+         ORDER BY 2 DESC, 1 ASC
+         LIMIT 10
+      `,
+      this.prisma.$queryRaw<{ shopId: string; impressions: number }[]>`
+        SELECT "shopId", count(*)::int AS "impressions"
+          FROM "ai"."SearchQuery" q
+          CROSS JOIN LATERAL unnest(q."shownShopIds") AS "shopId"
+         WHERE q."createdAt" >= ${from} AND q."createdAt" < ${to}
+         GROUP BY 1
+         ORDER BY 2 DESC, 1 ASC
+      `,
+    ]);
+
+    return {
+      queries: queryRows[0]?.queries ?? 0,
+      zeroResultQueries: queryRows[0]?.zeroResultQueries ?? 0,
+      feedbackUseful: feedbackRows[0]?.useful ?? 0,
+      feedbackNotRelevant: feedbackRows[0]?.notRelevant ?? 0,
+      topReasons: reasonRows.map((row) => ({ reason: row.reason, count: row.count })),
+      topQueries: topQueryRows.map((row) => ({
+        query: row.query,
+        count: row.count,
+        zeroResult: row.zeroResult,
+      })),
+      impressionsByShop: impressionRows.map((row) => ({
+        shopId: row.shopId,
+        impressions: row.impressions,
+      })),
+    };
+  }
+
+  async saveQualitySnapshot(
+    input: SearchQualitySnapshotInput,
+  ): Promise<SearchQualitySnapshotRecord> {
+    const data = {
+      queries: input.queries,
+      zeroResultQueries: input.zeroResultQueries,
+      zeroResultRate: input.zeroResultRate,
+      feedbackTotal: input.feedbackTotal,
+      feedbackNotRelevant: input.feedbackNotRelevant,
+      notRelevantRate: input.notRelevantRate,
+      impressions: input.impressions,
+      newBrandShare: input.newBrandShare,
+      concentration: input.concentration,
+      ndcg: input.ndcg,
+      brands: input.brands as unknown as Prisma.InputJsonValue,
+      topQueries: input.topQueries as unknown as Prisma.InputJsonValue,
+    };
+    const row = await this.prisma.searchQualitySnapshot.upsert({
+      where: {
+        periodStart_periodEnd: { periodStart: input.periodStart, periodEnd: input.periodEnd },
+      },
+      create: { periodStart: input.periodStart, periodEnd: input.periodEnd, ...data },
+      update: data,
+    });
+    return toQualitySnapshot(row);
+  }
+
+  async findLatestQualitySnapshot(): Promise<SearchQualitySnapshotRecord | null> {
+    const row = await this.prisma.searchQualitySnapshot.findFirst({
+      orderBy: { createdAt: 'desc' },
+    });
+    return row ? toQualitySnapshot(row) : null;
+  }
+
+  async findGoldenQueries(activeOnly = false): Promise<GoldenQueryRecord[]> {
+    const rows = await this.prisma.searchGoldenQuery.findMany({
+      where: activeOnly ? { isActive: true } : {},
+      orderBy: { query: 'asc' },
+    });
+    return rows.map(toGoldenQuery);
+  }
+
+  async upsertGoldenQueries(items: readonly GoldenQueryInput[]): Promise<GoldenQueryRecord[]> {
+    for (const item of items) {
+      const data = {
+        expectedIds: [...item.expectedIds],
+        note: item.note ?? null,
+        isActive: item.isActive ?? true,
+      };
+      await this.prisma.searchGoldenQuery.upsert({
+        where: { query: item.query },
+        create: { query: item.query, ...data },
+        update: data,
+      });
+    }
+    return this.findGoldenQueries();
+  }
+
+  async findAllSynonyms(): Promise<AdminSynonymRecord[]> {
+    const rows = await this.prisma.searchSynonym.findMany({
+      select: { term: true, canonical: true, kind: true, isActive: true },
+      orderBy: { term: 'asc' },
+    });
+    return rows.map((row) => ({
+      term: row.term,
+      canonical: row.canonical,
+      kind: row.kind,
+      isActive: row.isActive,
+    }));
+  }
+
+  async upsertSynonyms(items: readonly SynonymInput[]): Promise<AdminSynonymRecord[]> {
+    for (const item of items) {
+      const data = {
+        canonical: item.canonical,
+        kind: item.kind ?? 'SYNONYM',
+        isActive: item.isActive ?? true,
+      };
+      await this.prisma.searchSynonym.upsert({
+        where: { term: item.term },
+        create: { term: item.term, ...data },
+        update: data,
+      });
+    }
+    return this.findAllSynonyms();
   }
 
   async findPopularQueries(prefix: string, limit: number): Promise<string[]> {
@@ -981,6 +1235,110 @@ function toStringRecord(value: unknown): Record<string, string> {
 
 function truncateError(error: string): string {
   return error.length > 1000 ? `${error.slice(0, 1000)}…` : error;
+}
+
+/** Строка `ai.SearchQualitySnapshot` → доменная запись: JSON-поля разбираются безопасно. */
+function toQualitySnapshot(row: {
+  id: string;
+  periodStart: Date;
+  periodEnd: Date;
+  queries: number;
+  zeroResultQueries: number;
+  zeroResultRate: number;
+  feedbackTotal: number;
+  feedbackNotRelevant: number;
+  notRelevantRate: number;
+  impressions: number;
+  newBrandShare: number;
+  concentration: number;
+  ndcg: number | null;
+  brands: Prisma.JsonValue;
+  topQueries: Prisma.JsonValue;
+  createdAt: Date;
+}): SearchQualitySnapshotRecord {
+  return {
+    id: row.id,
+    periodStart: row.periodStart,
+    periodEnd: row.periodEnd,
+    queries: row.queries,
+    zeroResultQueries: row.zeroResultQueries,
+    zeroResultRate: row.zeroResultRate,
+    feedbackTotal: row.feedbackTotal,
+    feedbackNotRelevant: row.feedbackNotRelevant,
+    notRelevantRate: row.notRelevantRate,
+    impressions: row.impressions,
+    newBrandShare: row.newBrandShare,
+    concentration: row.concentration,
+    ndcg: row.ndcg,
+    brands: toBrandShares(row.brands),
+    topQueries: toTopQueries(row.topQueries),
+    createdAt: row.createdAt,
+  };
+}
+
+function toBrandShares(value: Prisma.JsonValue): SearchQualityBrandShare[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const result: SearchQualityBrandShare[] = [];
+  for (const item of value) {
+    if (item === null || typeof item !== 'object' || Array.isArray(item)) {
+      continue;
+    }
+    const record = item as Record<string, unknown>;
+    const shopId = typeof record.shopId === 'string' ? record.shopId : '';
+    if (shopId.length === 0) {
+      continue;
+    }
+    result.push({
+      shopId,
+      impressions: typeof record.impressions === 'number' ? record.impressions : 0,
+      share: typeof record.share === 'number' ? record.share : 0,
+      isNewBrand: record.isNewBrand === true,
+    });
+  }
+  return result;
+}
+
+function toTopQueries(value: Prisma.JsonValue): SearchQualityTopQuery[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const result: SearchQualityTopQuery[] = [];
+  for (const item of value) {
+    if (item === null || typeof item !== 'object' || Array.isArray(item)) {
+      continue;
+    }
+    const record = item as Record<string, unknown>;
+    const query = typeof record.query === 'string' ? record.query : '';
+    if (query.length === 0) {
+      continue;
+    }
+    result.push({
+      query,
+      count: typeof record.count === 'number' ? record.count : 0,
+      zeroResult: typeof record.zeroResult === 'number' ? record.zeroResult : 0,
+    });
+  }
+  return result;
+}
+
+function toGoldenQuery(row: {
+  id: string;
+  query: string;
+  expectedIds: string[];
+  note: string | null;
+  isActive: boolean;
+  updatedAt: Date;
+}): GoldenQueryRecord {
+  return {
+    id: row.id,
+    query: row.query,
+    expectedIds: row.expectedIds,
+    note: row.note,
+    isActive: row.isActive,
+    updatedAt: row.updatedAt,
+  };
 }
 
 /** Экранирует спецсимволы `LIKE`: запрос приходит от пользователя. */

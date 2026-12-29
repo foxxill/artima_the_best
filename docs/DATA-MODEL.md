@@ -47,7 +47,20 @@
   истёкшие строки удаляет `SearchMaintenanceWorker`. `SearchSynonym` — словарь `term → canonical`
   (`kind`: `SYNONYM|TRANSLIT|TYPO`, CHECK `SearchSynonym_term_chk`: непустые), `term` уникален и
   хранится нормализованным; опечатки ищутся по `pg_trgm` (`similarity()`). `SearchFeedback` —
-  «полезно / не то» + причина (`AI-F10`; API — этап 5.3), CHECK `SearchFeedback_query_chk`;
+  «полезно / не то» + причина (`AI-F10`, API — этап 5.3), CHECK `SearchFeedback_query_chk`;
+- метрики и история AI (этапы 5.3–5.4, схема `ai`): `SearchQuery.userId` — владелец истории
+  (`ACC-22`, у гостя `NULL`), `resultCount` и `shownShopIds` — итог выдачи для zero-result rate
+  и распределения показов (CHECK `SearchQuery_result_chk`: `resultCount >= 0`).
+  `SearchQualitySnapshot` — срез качества за период (`periodStart`/`periodEnd` уникальны,
+  CHECK `SearchQualitySnapshot_period_chk`: период не пустой и не перевёрнут,
+  `SearchQualitySnapshot_rates_chk`: доли и `ndcg` в 0…1, `SearchQualitySnapshot_counts_chk`:
+  счётчики не отрицательные и не больше целого), `brands`/`topQueries` — JSONB-распределения.
+  `SearchGoldenQuery` — golden set (`query` уникален, CHECK `SearchGoldenQuery_query_chk`:
+  непустой, `expectedIds` — id товаров по порядку убывания релевантности, без FK); порог
+  `NDCG@10` — `platform.PlatformSetting.search_ndcg_threshold` (0.7);
+- согласие на обучение моделей (этап 5.4, `ACC-20`, §6.4): `identity.Account.aiTrainingOptIn`
+  — `NULL` (выбор не сделан, действует `AI_TRAINING_OPT_IN_DEFAULT=false`), `true` или `false`;
+  opt-in по умолчанию выключен;
 - `search.ProductSearchDoc.attributes` (этап 5.1) — значения словаря характеристик
   (`{ "material": ["keramika"] }`, GIN-индекс): фильтр `attr[<код>]` в поиске работает по
   проекции, `search` не читает `catalog.ProductAttribute`; снимок отдаёт `catalog`
@@ -60,7 +73,9 @@
   `expiresAt` (TTL `D-15`, CHECK `ImageReference_expires_chk`: позже `createdAt`). Истёкшие
   строки удаляет `SearchMaintenanceWorker` вместе с файлом и привязкой `media.MediaUsage`
   (`ownerType = SEARCH_REFERENCE`); файл референса лежит под `media/private/*` и публично не
-  раздаётся;
+  раздаётся. У вошедшего TTL референса — `AI_HISTORY_TTL_DAYS` (180 дней, этап 5.4), у гостя —
+  `AI_IMAGE_REFERENCE_TTL_DAYS` (30); удаление истории AI (`DELETE /api/me/ai-history*`) удаляет
+  строку, вектор, привязку и файл;
 - `Product.priceFromMinor` — минимум по активным вариантам, пересчитывается при правке;
 - `ProductVariant.axisValues` (этап 2.4) — JSON-объект осей (`{ "Цвет": "Белый" }`, не больше
   трёх осей, один набор осей на товар — проверяет домен `variant-axes`), CHECK

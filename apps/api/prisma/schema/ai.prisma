@@ -30,19 +30,26 @@ enum SearchFeedbackVerdict {
 /// Разобранный поисковый запрос (этап 5.1, `AI-F03`/`AI-F04`): нормализованный текст,
 /// намерение, извлечённые атрибуты и уверенность. `expiresAt` — TTL (`D-15`): строки
 /// старше срока удаляет `SearchMaintenanceWorker`. `raw` хранится для разбора метрик.
+/// `userId` (этап 5.4) — владелец истории AI (`ACC-22`); у гостя `null`.
+/// `resultCount`/`shownShopIds` (этап 5.3) — сколько товаров показано и каких брендов:
+/// из них считаются zero-result rate и распределение показов (`ADM-33`).
 model SearchQuery {
-  id         String       @id @default(uuid(7))
-  raw        String
-  normalized String
-  intent     SearchIntent @default(PRODUCT)
+  id           String       @id @default(uuid(7))
+  userId       String?
+  raw          String
+  normalized   String
+  intent       SearchIntent @default(PRODUCT)
   /// Извлечённые чипы: `[{ code, name, values: [{ slug, value }], confidence }]`.
-  attributes Json         @default("[]")
-  confidence Float        @default(0)
-  expiresAt  DateTime
-  createdAt  DateTime     @default(now())
+  attributes   Json         @default("[]")
+  confidence   Float        @default(0)
+  resultCount  Int          @default(0)
+  shownShopIds String[]     @default([])
+  expiresAt    DateTime
+  createdAt    DateTime     @default(now())
 
   @@index([normalized])
   @@index([expiresAt])
+  @@index([userId])
   @@schema("ai")
 }
 
@@ -115,5 +122,49 @@ model SearchFeedback {
 
   @@index([createdAt])
   @@index([query])
+  @@schema("ai")
+}
+
+/// Срез качества поиска за период (`ADM-33`, `AI-A04`, этап 5.3): метрики §6.5
+/// (zero-result rate, доля «не то», доля новых брендов, концентрация показов, NDCG@10
+/// на golden set). Создаётся консолью качества, чтобы сравнивать версии ранжирования.
+model SearchQualitySnapshot {
+  id                  String   @id @default(uuid(7))
+  periodStart         DateTime
+  periodEnd           DateTime
+  queries             Int      @default(0)
+  zeroResultQueries   Int      @default(0)
+  zeroResultRate      Float    @default(0)
+  feedbackTotal       Int      @default(0)
+  feedbackNotRelevant Int      @default(0)
+  notRelevantRate     Float    @default(0)
+  impressions         Int      @default(0)
+  newBrandShare       Float    @default(0)
+  concentration       Float    @default(0)
+  /// `NDCG@10` на golden set; `null` — golden set пуст или не размечен.
+  ndcg                Float?
+  /// Распределение показов: `[{ shopId, impressions, share, isNewBrand }]`.
+  brands              Json     @default("[]")
+  /// Топ-запросы периода: `[{ query, count, zeroResult }]`.
+  topQueries          Json     @default("[]")
+  createdAt           DateTime @default(now())
+
+  @@unique([periodStart, periodEnd])
+  @@index([createdAt])
+  @@schema("ai")
+}
+
+/// Golden set поиска (`AI-A04`, `ADM-33`, этап 5.3): запрос и размеченные релевантные
+/// товары в порядке убывания релевантности. `expectedIds` — id товаров без FK.
+/// Порог NDCG живёт в `platform.PlatformSetting` (`search_ndcg_threshold`).
+model SearchGoldenQuery {
+  id          String   @id @default(uuid(7))
+  query       String   @unique
+  expectedIds String[] @default([])
+  note        String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
   @@schema("ai")
 }

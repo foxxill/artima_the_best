@@ -79,7 +79,12 @@ export class VisualSearchService {
     const model = vector ? this.provider.model : '';
     const items = await this.findItems(vector, description.fallbackQuery, model);
 
-    const expiresAt = new Date(Date.now() + this.config.AI_IMAGE_REFERENCE_TTL_DAYS * DAY_MS);
+    // TTL референса (`D-15`): у гостя — `AI_IMAGE_REFERENCE_TTL_DAYS`, у вошедшего —
+    // история AI (`AI_HISTORY_TTL_DAYS`, этап 5.4): референс живёт до удаления пользователем.
+    const ttlDays = owner.userId
+      ? this.config.AI_HISTORY_TTL_DAYS
+      : this.config.AI_IMAGE_REFERENCE_TTL_DAYS;
+    const expiresAt = new Date(Date.now() + ttlDays * DAY_MS);
     const refId = await this.search.saveImageReference({
       owner,
       mediaId: input.mediaId,

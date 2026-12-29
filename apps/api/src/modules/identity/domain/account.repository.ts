@@ -95,4 +95,13 @@ export abstract class AccountRepository {
 
   /** Отметка требования 2FA по роли: повторно не переписывается. */
   abstract markMfaRequired(accountId: string, at: Date): Promise<void>;
+
+  /**
+   * Согласие на обучение моделей (этап 5.4, `ACC-20`): `null` — выбор не сделан
+   * (действует значение по умолчанию из конфига), `null`-аккаунт — тоже `null`.
+   */
+  abstract findAiTrainingOptIn(accountId: string): Promise<boolean | null>;
+
+  /** Записывает явный выбор согласия на обучение моделей (этап 5.4). */
+  abstract setAiTrainingOptIn(accountId: string, optIn: boolean): Promise<void>;
 }

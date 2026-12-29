@@ -56,7 +56,7 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 | `notifications` | `notifications` | лента событий на чтении (подписки, статусы заказов, пополнение остатка, оплата заказа бренда), настройки; транзакционные письма через outbox (ADR-0010) | `NotificationService`, `NotificationOutboxWorker`, kernel-порт `NotificationQueue`, типы `NotificationItem`/`NotificationFeed`/`NotificationPreferencesView` |
 | `orders` | `orders` | checkout по мастерским, заказы, статусы, история, резервы, воркеры срока, админский список и карточка заказов (read-only) | `CheckoutService`, `OrderService`, `AdminOrderService`, порт `PaymentProvider`, типы `OrderDetails`, `AdminOrderSummary` |
 | `payments` | `payments` | **только** fake-провайдер (`@Global()` композиционный корень) | `FakePaymentProvider` |
-| `search` | `search`, `ai` | read-model `ProductSearchDoc` (включая `attributes` словаря), эмбеддинги, гибридный поиск (FTS + вектор, RRF), разбор запроса и чипы атрибутов (этап 5.1), подсказки, «похожие» с диверсификацией брендов (этап 5.2), визуальный поиск по фото (этап 5.2: признаки кадра, эмбеддинг, референс с TTL), рекомендации, сигналы; `SearchCategory` с активностью/порядком — скрытые ветки исключены из выдачи (1.3); схема `ai`: `SearchQuery` (TTL), `SearchSynonym`, `SearchFeedback`, `ImageReference` | `SearchService`, `VisualSearchService`, `SearchProjection`, `RecommendationService`, `EmbeddingQueue`, `EmbeddingWorker`, `SearchMaintenanceWorker`, порты `ImageAnalyzer`/`ImageModerationPort` |
+| `search` | `search`, `ai` | read-model `ProductSearchDoc` (включая `attributes` словаря), эмбеддинги, гибридный поиск (FTS + вектор, RRF), разбор запроса и чипы атрибутов (этап 5.1), подсказки, «похожие» с диверсификацией брендов (этап 5.2), визуальный поиск по фото (этап 5.2: признаки кадра, эмбеддинг, референс с TTL), fair exposure и обратная связь (этап 5.3: диверсификация брендов, квота новых брендов, консоль качества с метриками, срезами, golden set и словарём синонимов), история AI и приватность (этап 5.4: запросы и референсы пользователя, согласие на обучение), рекомендации, сигналы; `SearchCategory` с активностью/порядком — скрытые ветки исключены из выдачи (1.3); схема `ai`: `SearchQuery` (TTL, владелец, итог выдачи), `SearchSynonym`, `SearchFeedback`, `ImageReference`, `SearchQualitySnapshot`, `SearchGoldenQuery` | `SearchService`, `SearchQualityService`, `AiHistoryService`, `VisualSearchService`, `SearchProjection`, `RecommendationService`, `EmbeddingQueue`, `EmbeddingWorker`, `SearchMaintenanceWorker`, порты `ImageAnalyzer`/`ImageModerationPort` |
 | `platform` | `platform` | настройки без релиза (`PlatformSetting`), идемпотентность (`IdempotencyRecord`) | `PlatformSettingsService`, `IdempotencyService` |
 | `health` | — | liveness/readiness (`SELECT 1`) | `HealthService` |
 
@@ -67,7 +67,8 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 `notifications` → `catalog`, `community`, `orders` (только публичные порты, ADR-0004);
 `orders` → `cart`, `catalog`, `platform`, `search`, `shops` (+ `PaymentProvider` из глобального
 `payments`); `search` → `platform`, `shops`, `media` (+ kernel-порты `SearchTaxonomyPort` и
-`CollectionSearchPort`, этап 5.1); `shops` → `identity`, `media`; `identity` → `users`.
+`CollectionSearchPort`, этап 5.1; `AuthService` из глобального `identity` — согласие на обучение
+моделей, этап 5.4); `shops` → `identity`, `media`; `identity` → `users`.
 Постановка писем идёт через kernel-порт `shared/kernel/notifications` (`NotificationQueue`):
 модуль `notifications` реализует его и помечен `@Global()`, поэтому `identity` (и позже
 `orders`) не импортируют `notifications` — иначе получился бы цикл
@@ -133,6 +134,17 @@ kernel-порт `shared/kernel/editorial` (`EditorialLabelPort`): реализа
 референса живёт в том же пространстве, что `search.ProductEmbedding`, поэтому выдача идёт
 существующим `searchByVector`, а при недоступном провайдере — `searchByText` по цвету
 (`degraded: true`). Гостевая сессия — kernel-хелпер `shared/kernel/web/guest-session.ts`
+
+Fair exposure (этап 5.3) — чистый домен `search/domain/fair-exposure.ts`: после гибридного
+ранжирования `SearchService` применяет ограничения по бренду (≤2 подряд, ≤4 в топ-24) и квоту
+новых брендов (15–20 % топ-24; id новых брендов даёт `shops.BrandDirectoryService.listNewBrandIds`).
+Режим наличия не штрафуется, продвижение на органику не влияет, поиск по названию бренда
+ограничения не применяет. Метрики `ADM-33` считает `SearchQualityService` по `ai.SearchQuery`
+(`resultCount`, `shownShopIds`) и `ai.SearchFeedback`; `NDCG@10` — домен `search/domain/ndcg.ts`
+по golden set в БД (`ai.SearchGoldenQuery`), срезы — `ai.SearchQualitySnapshot`. История AI
+(этап 5.4) — `AiHistoryService`: запросы и референсы пользователя, удаление вместе с файлом и
+вектором через `MediaService`; согласие на обучение хранит `identity.Account.aiTrainingOptIn`
+(читается через публичный `AuthService`).
 (cookie `guest_session`, `httpOnly`, `SameSite=Lax`); владелец файла у гостя —
 `guest:<sessionId>` в `media.MediaAsset.ownerUserId`.
 

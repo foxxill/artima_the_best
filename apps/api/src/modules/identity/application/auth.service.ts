@@ -24,6 +24,21 @@ export class AuthService {
     return this.accounts.findById(accountId);
   }
 
+  /**
+   * Согласие на обучение моделей (этап 5.4, `ACC-20`, §6.4): явный выбор пользователя,
+   * а без него — значение по умолчанию из конфига (`AI_TRAINING_OPT_IN_DEFAULT`, `false`).
+   */
+  async getAiTrainingOptIn(accountId: string): Promise<boolean> {
+    const stored = await this.accounts.findAiTrainingOptIn(accountId);
+    return stored ?? this.config.AI_TRAINING_OPT_IN_DEFAULT;
+  }
+
+  /** `PATCH /api/me/privacy/ai-training`: сохраняет явный выбор согласия. */
+  async setAiTrainingOptIn(accountId: string, optIn: boolean): Promise<boolean> {
+    await this.accounts.setAiTrainingOptIn(accountId, optIn);
+    return optIn;
+  }
+
   /** Поиск аккаунта по email: нужен приглашению в команду бренда (этап 3.4). */
   findAccountByEmail(email: string): Promise<Account | null> {
     return this.accounts.findByEmail(email);

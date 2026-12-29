@@ -6,6 +6,7 @@ import { RequireRole } from './RequireRole';
 import { SystemFlagsProvider } from './SystemFlagsProvider';
 import { ToastProvider } from '../ui/Toaster';
 import { AccountAddressesPage } from '../features/account/AddressesPage';
+import { AiHistoryPage } from '../features/account/AiHistoryPage';
 import { AccountBrandsPage } from '../features/account/AccountBrandsPage';
 import { AccountCollectionPage } from '../features/account/CollectionDetailPage';
 import { AccountCollectionsPage } from '../features/account/CollectionsPage';
@@ -26,6 +27,7 @@ import { Brand360Page } from '../features/admin/Brand360Page';
 import { BrandReviewPage } from '../features/admin/BrandReviewPage';
 import { CollectionsPage } from '../features/admin/CollectionsPage';
 import { SelectionsPage } from '../features/admin/SelectionsPage';
+import { SearchQualityPage } from '../features/admin/SearchQualityPage';
 import { StorefrontsPage } from '../features/admin/StorefrontsPage';
 import { CategoriesPage } from '../features/admin/CategoriesPage';
 import { BuyersPage } from '../features/admin/BuyersPage';
@@ -191,6 +193,7 @@ function AppRoutes() {
           <Route path="favorites" element={<AccountFavoritesPage />} />
           <Route path="brands" element={<AccountBrandsPage />} />
           <Route path="reviews" element={<AccountReviewsPage />} />
+          <Route path="ai-history" element={<AiHistoryPage />} />
         </Route>
         <Route path="orders" element={<Navigate to="/account/orders" replace />} />
         <Route
@@ -421,6 +424,14 @@ function AppRoutes() {
             element={
               <RequireRole roles={['ADMIN', 'EDITOR']}>
                 <StorefrontsPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="search-quality"
+            element={
+              <RequireRole roles={['ADMIN', 'EDITOR']}>
+                <SearchQualityPage />
               </RequireRole>
             }
           />

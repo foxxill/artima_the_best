@@ -117,6 +117,17 @@ const schema = z.object({
   AI_IMAGE_REFERENCE_TTL_DAYS: z.coerce.number().int().positive().max(3650).default(30),
   /** Сколько референсов удаляет один проход maintenance-воркера. */
   AI_IMAGE_CLEANUP_BATCH: z.coerce.number().int().positive().max(500).default(50),
+  /**
+   * TTL истории AI вошедшего пользователя (этап 5.4, `ACC-22`, `D-15`): запросы
+   * `ai.SearchQuery` и референсы `ai.ImageReference` живут дольше гостевых и удаляются
+   * пользователем раньше срока. У гостя сроки прежние (`AI_IMAGE_REFERENCE_TTL_DAYS`).
+   */
+  AI_HISTORY_TTL_DAYS: z.coerce.number().int().positive().max(3650).default(180),
+  /**
+   * Согласие на обучение моделей по умолчанию (этап 5.4, §6.4, `D-15`): opt-in
+   * выключен, пока пользователь не включил его в кабинете (`ACC-20`).
+   */
+  AI_TRAINING_OPT_IN_DEFAULT: z.enum(['true', 'false']).default('false'),
   /** Срок жизни cookie гостевой сессии (этап 5.2): анонимный визуальный поиск. */
   GUEST_SESSION_TTL_DAYS: z.coerce.number().int().positive().max(3650).default(30),
 
@@ -205,6 +216,7 @@ export interface AppConfig
     | 'PLATFORM_WORKER_ENABLED'
     | 'EDITORIAL_WORKER_ENABLED'
     | 'NOTIFICATION_WORKER_ENABLED'
+    | 'AI_TRAINING_OPT_IN_DEFAULT'
     | 'JWT_ACCESS_SECRET'
     | 'JWT_ACCESS_TTL'
     | 'AUTH_DEV_JWT_SECRET'
@@ -225,6 +237,8 @@ export interface AppConfig
   readonly PLATFORM_WORKER_ENABLED: boolean;
   readonly EDITORIAL_WORKER_ENABLED: boolean;
   readonly NOTIFICATION_WORKER_ENABLED: boolean;
+  /** Согласие на обучение моделей по умолчанию (этап 5.4): `false` — opt-in выключен. */
+  readonly AI_TRAINING_OPT_IN_DEFAULT: boolean;
   /** Какое хранилище выбрано: `s3`, `local` или `null` (медиа выключено, эндпоинты дают `503`). */
   readonly mediaStorage: 's3' | 'local' | null;
   /** Хранилище готово принимать файлы: без него медиа-эндпоинты отвечают `503 MEDIA_UNAVAILABLE`. */
@@ -279,6 +293,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     PLATFORM_WORKER_ENABLED: config.PLATFORM_WORKER_ENABLED === 'true',
     EDITORIAL_WORKER_ENABLED: config.EDITORIAL_WORKER_ENABLED === 'true',
     NOTIFICATION_WORKER_ENABLED: config.NOTIFICATION_WORKER_ENABLED === 'true',
+    AI_TRAINING_OPT_IN_DEFAULT: config.AI_TRAINING_OPT_IN_DEFAULT === 'true',
     mediaStorage,
     isMediaConfigured: mediaStorage !== null,
     isEmbeddingConfigured:

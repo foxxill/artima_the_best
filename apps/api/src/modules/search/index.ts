@@ -4,7 +4,11 @@ export { EmbeddingQueue } from './application/embedding-queue.js';
 export { EmbeddingWorker } from './application/embedding.worker.js';
 export { RecommendationService } from './application/recommendation.service.js';
 export { SearchProjection } from './application/search-projection.js';
+export { SearchQualityService } from './application/search-quality.service.js';
+export type { SearchQualityView } from './application/search-quality.service.js';
 export { SearchService } from './application/search.service.js';
+export type { SearchOptions } from './application/search.service.js';
+export { AiHistoryService } from './application/ai-history.service.js';
 export { VisualSearchService } from './application/visual-search.service.js';
 export { EmbeddingProvider } from './domain/ports/embedding-provider.port.js';
 export type { EmbedOptions } from './domain/ports/embedding-provider.port.js';
@@ -76,3 +80,33 @@ export type {
   ProductSearchSnapshot,
 } from './domain/product-search-snapshot.js';
 export type { EmbeddingJobStatus } from './domain/embedding-job.entity.js';
+export {
+  applyFairExposure,
+  FAIR_EXPOSURE_BRAND_LIMIT,
+  FAIR_EXPOSURE_CONSECUTIVE_LIMIT,
+  FAIR_EXPOSURE_TOP_WINDOW,
+  NEW_BRAND_QUOTA_RATIO,
+} from './domain/fair-exposure.js';
+export type { FairExposureOptions } from './domain/fair-exposure.js';
+export { averageNdcg, ndcgAtK, NDCG_K } from './domain/ndcg.js';
+export type {
+  SearchQualityBrandShare,
+  SearchQualityMetrics,
+  SearchQualityReasonShare,
+  SearchQualityTopQuery,
+} from './domain/search-quality.js';
+export type {
+  AdminSynonymRecord,
+  AiHistoryImageRecord,
+  AiHistoryItem,
+  AiHistoryQueryRecord,
+  AiHistoryView,
+  GoldenQueryInput,
+  GoldenQueryRecord,
+  SaveSearchFeedbackInput,
+  SearchFeedbackVerdict,
+  SearchQualityRawMetrics,
+  SearchQualitySnapshotInput,
+  SearchQualitySnapshotRecord,
+  SynonymInput,
+} from './domain/search-quality.entity.js';

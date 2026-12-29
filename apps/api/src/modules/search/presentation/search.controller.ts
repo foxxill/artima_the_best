@@ -34,6 +34,11 @@ import {
   type SimilarQueryBody,
   type SuggestQueryBody,
 } from '../application/dto/search.query.js';
+import {
+  searchFeedbackSchema,
+  type SearchFeedbackBody,
+} from '../application/dto/search-quality.dto.js';
+import { SearchQualityService } from '../application/search-quality.service.js';
 import { SearchService } from '../application/search.service.js';
 import { VisualSearchService } from '../application/visual-search.service.js';
 import type { ImageReferenceOwner } from '../domain/image-reference.entity.js';
@@ -54,14 +59,31 @@ export class SearchController {
   constructor(
     private readonly search: SearchService,
     private readonly visualSearch: VisualSearchService,
+    private readonly quality: SearchQualityService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
   @Get('search')
+  @UseGuards(OptionalAuthGuard)
   find(
+    @CurrentPrincipalOptional() principal: AuthenticatedPrincipal | undefined,
     @Query(new ZodValidationPipe(searchQuerySchema)) query: SearchQueryBody,
   ): Promise<SearchResult> {
-    return this.search.searchProducts(query);
+    // Вошедшему запрос попадает в историю AI (`ACC-22`, этап 5.4); гостю — нет.
+    return this.search.searchProducts(query, principal ? { userId: principal.userId } : {});
+  }
+
+  /**
+   * Обратная связь по выдаче (`AI-F10`, этап 5.3): «полезно / не то» + причина.
+   * Доступна и гостю: оценка выдачи не требует входа.
+   */
+  @Post('search/feedback')
+  @UseGuards(OptionalAuthGuard)
+  feedback(
+    @CurrentPrincipalOptional() principal: AuthenticatedPrincipal | undefined,
+    @Body(new ZodValidationPipe(searchFeedbackSchema)) body: SearchFeedbackBody,
+  ): Promise<{ readonly id: string }> {
+    return this.quality.submitFeedback(body, principal?.userId);
   }
 
   /** Подсказки строки поиска (`AI-F02`, этап 5.1). */

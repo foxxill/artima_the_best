@@ -117,6 +117,16 @@ export class BrandDirectoryService {
   }
 
   /**
+   * id новых брендов (одобрены за 90 дней) для квоты exploration в поиске
+   * (`CAT-07`, `AI-F20`, этап 5.3): без мини-витрин и категорий — только идентификаторы.
+   */
+  async listNewBrandIds(now: Date = new Date()): Promise<string[]> {
+    const since = new Date(now.getTime() - NEW_BRANDS_WINDOW_DAYS * DAY_MS);
+    const shops = await this.shops.findPublicApprovedSince(since);
+    return shops.map((shop) => shop.id);
+  }
+
+  /**
    * Бренды для секции поиска и подсказок (`AI-F21`, `AI-F02`, этап 5.1): совпадение
    * по названию — слово запроса внутри названия или название внутри запроса.
    * Мини-витрина не собирается — секции нужны только имя, город и значок проверки.

@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getImageSearch, searchProducts } from '../../api/search';
+import { getImageSearch, searchProducts, sendSearchFeedback } from '../../api/search';
 import type { SearchItem, SearchResponse, VisualSearchResponse } from '../../api/search-types';
 import { SearchPage } from './SearchPage';
 
@@ -14,6 +14,7 @@ vi.mock('../../api/search', () => ({
   getImageSearch: vi.fn(),
   searchByImage: vi.fn(),
   deleteImageSearch: vi.fn(),
+  sendSearchFeedback: vi.fn(),
 }));
 
 vi.mock('../../api/media', () => ({
@@ -46,6 +47,7 @@ vi.mock('../../api/community', () => ({
 
 const searchProductsMock = vi.mocked(searchProducts);
 const getImageSearchMock = vi.mocked(getImageSearch);
+const sendSearchFeedbackMock = vi.mocked(sendSearchFeedback);
 
 const found: SearchItem = {
   id: 'p1',
@@ -66,6 +68,7 @@ function response(overrides: Partial<SearchResponse> = {}): SearchResponse {
     degraded: false,
     meta: { raw: '', normalized: '', intent: 'PRODUCT', confidence: 0, chips: [] },
     sections: { brands: [], collections: [], materials: [] },
+    queryId: null,
     ...overrides,
   };
 }
@@ -84,6 +87,7 @@ function renderAt(path: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   searchProductsMock.mockResolvedValue(response());
+  sendSearchFeedbackMock.mockResolvedValue({ id: 'feedback-1' });
 });
 
 describe('SearchPage', () => {
@@ -196,6 +200,44 @@ describe('SearchPage', () => {
     expect(screen.getByRole('heading', { name: 'Поиск по фото' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Выбрать фото' })).toBeInTheDocument();
     expect(screen.getByLabelText('Фото для поиска')).toHaveAttribute('type', 'file');
+  });
+
+  it('обратная связь по выдаче: «полезно» и «не то» с причиной (этап 5.3)', async () => {
+    searchProductsMock.mockResolvedValue(response({ items: [found], queryId: 'query-1' }));
+
+    renderAt('/search?q=плед');
+
+    expect(await screen.findByRole('heading', { name: 'Выдача полезной?' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Полезно' }));
+    await waitFor(() =>
+      expect(sendSearchFeedbackMock).toHaveBeenCalledWith({
+        query: 'плед',
+        verdict: 'USEFUL',
+        queryId: 'query-1',
+      }),
+    );
+    expect(await screen.findByText(/Спасибо! Оценка выдачи/)).toBeInTheDocument();
+  });
+
+  it('«Не то» спрашивает причину и отправляет её', async () => {
+    searchProductsMock.mockResolvedValue(response({ items: [found], queryId: 'query-2' }));
+
+    renderAt('/search?q=плед');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Не то' }));
+    fireEvent.change(screen.getByPlaceholderText(/Что не так/), {
+      target: { value: 'не тот цвет' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
+
+    await waitFor(() =>
+      expect(sendSearchFeedbackMock).toHaveBeenCalledWith({
+        query: 'плед',
+        verdict: 'NOT_RELEVANT',
+        queryId: 'query-2',
+        reason: 'не тот цвет',
+      }),
+    );
   });
 
   it('визуальная выдача показывает признаки «предположительно» и товары', async () => {

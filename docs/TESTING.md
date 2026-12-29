@@ -84,6 +84,21 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ??
   IMAGE_REJECTED`, удаление вектора вместе с файлом, очистка истёкших); e2e
   `visual-search.e2e-spec.ts` — загрузка референса гостем, приватный файл `media/private/*`,
   чужой референс `404`, удаление, недопустимый файл, «похожие» без исходного бренда в топ-4;
+- fair exposure, обратная связь и консоль качества (этап 5.3): unit `fair-exposure.spec.ts`
+  (6 товаров одного бренда: ≤2 подряд и ≤4 в топ-24, квота новых брендов, поиск по бренду без
+  ограничений), `ndcg.spec.ts` (`NDCG@10`, средний по golden set), `search-quality.spec.ts`
+  (доли, концентрация топ-10 %, доля новых брендов), `search-quality.service.spec.ts` (метрики
+  периода, срез с NDCG без записи запросов, нормализация синонимов, разметка golden set);
+  integration `search-quality.integration-spec.ts` — сырые счётчики периода (zero-result,
+  оценки, топ-запросы, показы брендов), метрики и сохранение среза; e2e
+  `search-feedback.e2e-spec.ts` — `queryId` и итог выдачи, `POST /api/search/feedback` гостем и
+  вошедшим, `422`, `403 ROLE_REQUIRED` покупателю и модератору, метрики редактору, правка
+  синонимов, golden set и срез с NDCG;
+- история AI и приватность (этап 5.4): unit `ai-history.service.spec.ts` (история запросов и
+  референсов, opt-in по умолчанию `false`, удаление файла и вектора, чужой референс `404`);
+  e2e `ai-history.e2e-spec.ts` — гостю `401`, история запросов и референсов, включение
+  согласия, бренд не видит референсы покупателя, удаление элемента и всей истории уносит файл
+  (`mediaAsset.status = DELETED`) и вектор;
 - характеристики в карточке и редакторе (этап 1.4): unit `describeProductAttributes` и e2e
   `listing-attributes.e2e-spec.ts` (карточка отдаёт `material: "Хлопок"`, `god: 2021`, у товара
   без значений — пустой массив); web — `features/taxonomy/{applicable,draft}.test.ts` (зеркало

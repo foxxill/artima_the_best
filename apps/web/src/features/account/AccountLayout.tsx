@@ -17,6 +17,7 @@ export const ACCOUNT_TABS: readonly AccountTab[] = [
   { to: '/account/favorites', label: 'Избранное' },
   { to: '/account/brands', label: 'Бренды' },
   { to: '/account/reviews', label: 'Отзывы' },
+  { to: '/account/ai-history', label: 'История AI' },
 ];
 
 /**

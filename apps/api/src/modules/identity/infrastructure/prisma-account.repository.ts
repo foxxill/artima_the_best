@@ -283,6 +283,18 @@ export class PrismaAccountRepository extends AccountRepository {
       data: { mfaRequiredAt: at },
     });
   }
+
+  async findAiTrainingOptIn(accountId: string): Promise<boolean | null> {
+    const row = await this.prisma.account.findUnique({
+      where: { id: accountId },
+      select: { aiTrainingOptIn: true },
+    });
+    return row?.aiTrainingOptIn ?? null;
+  }
+
+  async setAiTrainingOptIn(accountId: string, optIn: boolean): Promise<void> {
+    await this.prisma.account.update({ where: { id: accountId }, data: { aiTrainingOptIn: optIn } });
+  }
 }
 
 function toAccount(row: AccountRow): Account {

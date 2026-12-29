@@ -151,7 +151,10 @@ function setup(
         : { allowed: true as const },
     ),
   };
-  const config = { AI_IMAGE_REFERENCE_TTL_DAYS: 30 } as unknown as AppConfig;
+  const config = {
+    AI_IMAGE_REFERENCE_TTL_DAYS: 30,
+    AI_HISTORY_TTL_DAYS: 180,
+  } as unknown as AppConfig;
 
   const service = new VisualSearchService(
     repository as unknown as SearchRepository,
@@ -197,14 +200,14 @@ describe('VisualSearchService.createReference', () => {
       | undefined;
     expect(saved?.owner).toEqual({ userId: 'u1' });
     expect(saved?.vector).toEqual([1, 0, 0]);
-    // TTL референса — 30 дней (`D-15`).
+    // TTL референса вошедшего — история AI (`AI_HISTORY_TTL_DAYS`, этап 5.4).
     const ttlDays = ((saved?.expiresAt.getTime() ?? 0) - Date.now()) / DAY_MS;
-    expect(ttlDays).toBeGreaterThan(29.9);
-    expect(ttlDays).toBeLessThanOrEqual(30);
+    expect(ttlDays).toBeGreaterThan(179.9);
+    expect(ttlDays).toBeLessThanOrEqual(180);
     expect(media.syncReferenceMedia).toHaveBeenCalledWith('u1', 'ref-1', ['media-1']);
   });
 
-  it('гостю владелец файла — гостевая сессия', async () => {
+  it('гостю владелец файла — гостевая сессия, TTL — 30 дней (`D-15`)', async () => {
     const { service, media, repository } = setup();
 
     await service.createReference({ guestSessionId: 'session-1' }, { mediaId: 'media-1' });
@@ -213,6 +216,12 @@ describe('VisualSearchService.createReference', () => {
     expect(repository.saveImageReference).toHaveBeenCalledWith(
       expect.objectContaining({ owner: { guestSessionId: 'session-1' } }),
     );
+    const saved = repository.saveImageReference.mock.calls[0]?.[0] as
+      | { expiresAt: Date }
+      | undefined;
+    const ttlDays = ((saved?.expiresAt.getTime() ?? 0) - Date.now()) / DAY_MS;
+    expect(ttlDays).toBeGreaterThan(29.9);
+    expect(ttlDays).toBeLessThanOrEqual(30);
   });
 
   it('недоступный провайдер — выдача по словам и degraded: true', async () => {

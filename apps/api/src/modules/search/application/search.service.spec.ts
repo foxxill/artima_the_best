@@ -127,6 +127,7 @@ function setup(
     brandHits?: BrandSearchHit[];
     collections?: { slug: string; title: string; description: string; coverUrl: string | null }[];
     trigram?: Map<string, string>;
+    newBrandIds?: string[];
   } = {},
 ) {
   const repository = {
@@ -141,7 +142,8 @@ function setup(
     findProductShopId: vi.fn(async (): Promise<string | null> => 'shop-1'),
     findSynonyms: vi.fn(async () => synonyms),
     findTrigramSynonyms: vi.fn(async () => options.trigram ?? new Map<string, string>()),
-    saveSearchQuery: vi.fn(async (_input: unknown) => undefined),
+    saveSearchQuery: vi.fn(async (_input: unknown) => 'query-1'),
+    recordQueryResults: vi.fn(async () => undefined),
     findPopularQueries: vi.fn(async () => ['керамика ваза']),
     findSuggestCategories: vi.fn(async () => [{ slug: 'keramika', name: 'Керамика' }]),
     deleteExpiredSearchQueries: vi.fn(async () => 0),
@@ -159,7 +161,10 @@ function setup(
     getShopsByIds: vi.fn(async () => options.shops ?? [shop]),
   };
   const settings = { getNumber: vi.fn(async () => 0.75) };
-  const brands = { searchBrands: vi.fn(async () => options.brandHits ?? []) };
+  const brands = {
+    searchBrands: vi.fn(async () => options.brandHits ?? []),
+    listNewBrandIds: vi.fn(async () => options.newBrandIds ?? []),
+  };
   const taxonomyPort = { snapshot: vi.fn(async () => taxonomy) };
   const collections = {
     listPublished: vi.fn(
@@ -177,6 +182,7 @@ function setup(
   const config = {
     AI_SEARCH_QUERY_TTL_DAYS: 30,
     AI_SEARCH_TYPO_THRESHOLD: 0.4,
+    AI_HISTORY_TTL_DAYS: 180,
   } as unknown as AppConfig;
 
   const service = new SearchService(

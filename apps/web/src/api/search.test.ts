@@ -8,6 +8,7 @@ import {
   getSimilarProducts,
   searchByImage,
   searchProducts,
+  sendSearchFeedback,
 } from './search';
 
 afterEach(() => {
@@ -138,6 +139,34 @@ describe('getSimilarProducts', () => {
       '/api/products/p%2F1/similar?limit=6',
       expect.anything(),
     );
+  });
+});
+
+describe('обратная связь по выдаче (этап 5.3)', () => {
+  it('sendSearchFeedback отправляет оценку, причину и queryId', async () => {
+    const fetchMock = vi.fn(async () => json({ id: 'feedback-1' }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await sendSearchFeedback({
+      query: 'плед',
+      verdict: 'NOT_RELEVANT',
+      reason: 'не тот цвет',
+      queryId: 'query-1',
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/search/feedback',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({
+          query: 'плед',
+          verdict: 'NOT_RELEVANT',
+          reason: 'не тот цвет',
+          queryId: 'query-1',
+        }),
+      }),
+    );
+    expect(result).toEqual({ id: 'feedback-1' });
   });
 });
 

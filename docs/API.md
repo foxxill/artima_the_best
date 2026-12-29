@@ -86,9 +86,10 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 | `GET` | `/api/products/:id` | карточка по id (этап 4.1): публичный адрес `/p/{slug}-{id}` не несёт slug бренда; ответ тот же, что у карточки по slug бренда; правила витрины те же — `404 PRODUCT_NOT_FOUND`, `410 PRODUCT_GONE`, `410 SHOP_SUSPENDED` |
 | `GET` | `/api/archive/:id` | архивная страница `PUB-30` (этап 2.5): проданный или снятый с продажи товар; публичная |
 | `GET` | `/api/products/:productId/similar` | «похожие» по сохранённому вектору, `limit ≤ 24` (6); исходный бренд уступает первые 4 позиции альтернативам (этап 5.2) |
-| `GET` | `/api/search` | `q`, `category`, `minPriceMinor`, `maxPriceMinor`, `inStock`, `limit ≤ 48`, `attr[<код>]`, `skip` (этап 5.1); пустой `q` → `400`; ответ `{ items, degraded, meta, sections }` |
+| `GET` | `/api/search` | `q`, `category`, `minPriceMinor`, `maxPriceMinor`, `inStock`, `limit ≤ 48`, `attr[<код>]`, `skip` (этап 5.1); пустой `q` → `400`; ответ `{ items, degraded, meta, sections, queryId }`; fair exposure (этап 5.3) |
 | `GET` | `/api/search/suggest` | подсказки строки поиска (этап 5.1): `q`, `limit ≤ 10`; `{ queries, categories, brands, materials }` |
 | `GET` | `/api/search/meta` | разбор запроса без выдачи (этап 5.1): `q`, `skip`; `{ raw, normalized, intent, confidence, chips }` |
+| `POST` | `/api/search/feedback` | обратная связь по выдаче (этап 5.3, `AI-F10`): `{ queryId?, query, verdict: USEFUL\|NOT_RELEVANT, reason?, productId? }` → `201 { id }`; доступна гостю |
 | `POST` | `/api/search/image` | визуальный поиск (этап 5.2): `{ mediaId, crop? }` → `{ refId, status, features, items, degraded, expiresAt }`; доступен гостю (гостевая сессия-cookie) |
 | `GET` | `/api/search/image/:refId` | выдача по сохранённому референсу (этап 5.2): только владельцу, иначе `404 IMAGE_REFERENCE_NOT_FOUND` |
 | `DELETE` | `/api/search/image/:refId` | удаление референса (этап 5.2): `204`, файл и вектор уходят вместе |
@@ -208,6 +209,85 @@ FTS и вектор складываются через RRF (`k = 60`), при �
 (`inStock`), порог `platform.PlatformSetting.similar_threshold`; исходный бренд исключается
 из первых четырёх позиций, если есть релевантные альтернативы (порядок остальных товаров
 сохраняется). Ответ `{ items }` без изменений.
+
+### Fair exposure, обратная связь и консоль качества (этап 5.3)
+
+**Fair exposure (`CAT-07`, `AI-F20`, PRODUCT_MAP §6.3)** применяется к выдаче `GET /api/search`
+после гибридного ранжирования:
+
+- не больше 2 товаров одного бренда подряд и не больше 4 в топ-24 (лишнее уходит в хвост;
+  ограничения мягкие — если альтернатив в выдаче нет, окно добирается ими);
+- квота exploration: `ceil(0.15 × 24) = 4` позиции топ-24 отдаются новым брендам (одобрены
+  за 90 дней, `PUB-14`), если они уже прошли порог релевантности — то есть попали в выдачу;
+- режим наличия не штрафуется (единственные экземпляры и «под заказ» не понижаются),
+  продвижение на органику не влияет (платных слотов в органике нет);
+- поиск по названию бренда (`intent = BRAND`) ограничения не применяет.
+
+**`POST /api/search/feedback`** (`AI-F10`) — «полезно / не то» + причина:
+
+```json
+{ "queryId": "0193…", "query": "синяя ваза", "verdict": "NOT_RELEVANT", "reason": "не тот цвет" }
+```
+
+- `verdict`: `USEFUL` | `NOT_RELEVANT`; `query` обязателен (1…200), `reason` — до 200 символов;
+- `queryId` — `queryId` из ответа `GET /api/search` (необязателен); вошедшему оценка
+  привязывается к `userId`, гостю — нет; ответ `201 { id }`;
+- запись ложится в `ai.SearchFeedback` и попадает в метрики консоли качества.
+
+**`GET /api/admin/search-quality?days=30`** (`ADM-33`, `AI-A04`, роли `ADMIN`/`EDITOR`, 2FA) —
+метрики периода (1…90 дней), последний срез и состояние golden set:
+
+```json
+{ "period": { "from": "…", "to": "…", "days": 30 },
+  "metrics": { "queries": 40, "zeroResultQueries": 2, "zeroResultRate": 0.05,
+               "feedbackTotal": 10, "feedbackUseful": 8, "feedbackNotRelevant": 2,
+               "notRelevantRate": 0.2, "impressions": 120, "newBrandShare": 0.25,
+               "concentration": 0.4,
+               "brands": [{ "shopId": "…", "impressions": 30, "share": 0.25, "isNewBrand": true }],
+               "topQueries": [{ "query": "керамика", "count": 12, "zeroResult": 1 }],
+               "topReasons": [{ "reason": "не тот цвет", "count": 2 }] },
+  "snapshot": { "id": "…", "ndcg": 0.82, "…": "метрики среза" },
+  "goldenSet": { "total": 3, "active": 2, "threshold": 0.7, "lastNdcg": 0.82 } }
+```
+
+- zero-result rate и распределение показов считаются по `ai.SearchQuery` (`resultCount`,
+  `shownShopIds` — пишутся после каждой выдачи); доля «не то» — по `ai.SearchFeedback`;
+- `newBrandShare` — доля показов брендов, одобренных за 90 дней; `concentration` — доля
+  топ-10 % брендов в показах (§6.3);
+- `POST /api/admin/search-quality/snapshots?days=30` — зафиксировать срез периода
+  (`ai.SearchQualitySnapshot`, повторный срез за тот же период перезаписывается): считает
+  метрики и `NDCG@10` по активным размеченным запросам golden set (поиск идёт без записи
+  запросов); порог NDCG — `platform.PlatformSetting.search_ndcg_threshold` (0.7);
+- `GET /api/admin/search-quality/golden` и `PUT /api/admin/search-quality/golden`
+  (`{ items: [{ query, expectedIds, note?, isActive? }] }`) — golden set в БД: запрос и
+  релевантные товары по порядку убывания релевантности (upsert по `query`);
+- `GET /api/admin/search-quality/synonyms` и `PUT /api/admin/search-quality/synonyms`
+  (`{ items: [{ term, canonical, kind?, isActive? }] }`) — словарь `ST-17`: термины и
+  канонические значения нормализуются (нижний регистр, `ё` → `е`, пунктуация → пробел);
+  пустой термин — `422 VALIDATION_ERROR` (`details.synonyms[].reason = EMPTY`).
+
+### История AI и приватность (этап 5.4)
+
+`AI-F17`, `ACC-22`, PRODUCT_MAP §6.4. Только для вошедшего: гостю история недоступна
+(`401 UNAUTHORIZED`) — у него текущая сессия-cookie.
+
+| Метод | Путь | Примечание |
+|---|---|---|
+| `GET` | `/api/me/ai-history` | `{ items, aiTrainingOptIn, retentionDays }`: запросы (`kind: QUERY`) и референсы (`kind: IMAGE`) свежими первыми, до 50 элементов |
+| `DELETE` | `/api/me/ai-history` | `204`: удаляет все запросы, референсы, их файлы и векторы |
+| `DELETE` | `/api/me/ai-history/:id` | `204`: один элемент; чужой или неизвестный — `404 AI_HISTORY_NOT_FOUND` |
+| `PATCH` | `/api/me/privacy/ai-training` | `{ optIn: boolean }` → `{ aiTrainingOptIn }`: согласие на обучение моделей (`ACC-20`) |
+
+- запросы вошедшего хранятся `AI_HISTORY_TTL_DAYS` (180 дней, `D-15`) и привязаны к `userId`;
+  у гостя — `AI_SEARCH_QUERY_TTL_DAYS` (30 дней) без владельца;
+- референс вошедшего живёт `AI_HISTORY_TTL_DAYS`, гостя — `AI_IMAGE_REFERENCE_TTL_DAYS` (30);
+- удаление элемента-референса удаляет строку `ai.ImageReference` (вместе с вектором),
+  привязку `media.MediaUsage` и файл (`media/private/*`); удаление запроса убирает строку
+  `ai.SearchQuery`;
+- согласие на обучение по умолчанию выключено (`AI_TRAINING_OPT_IN_DEFAULT=false`):
+  `aiTrainingOptIn` в ответе — явный выбор пользователя, а без него значение из конфига;
+- бренды референсы не видят: `GET /api/search/image/:refId` и `DELETE /api/me/ai-history/:id`
+  чужого референса отвечают `404` (неотличимо от несуществующего).
 
 ### Фильтры по характеристикам (этап 1.3)
 
@@ -1053,6 +1133,17 @@ slug опции строкой, `MULTISELECT` — массив slug'ов, `NUMBE
 (по умолчанию staff) без включённой 2FA получает `403 MFA_REQUIRED` на любом `/api/admin/*`
 (этап 3.5) — 2FA включается в `/2fa`, а не в админке.
 
+### Качество поиска (этап 5.3)
+
+| Метод | Путь | Роль | Примечание |
+|---|---|---|---|
+| `GET` | `/api/admin/search-quality` | `ADMIN`, `EDITOR` | метрики периода `?days=1…90` (30), последний срез и golden set — см. «Fair exposure, обратная связь и консоль качества» |
+| `POST` | `/api/admin/search-quality/snapshots` | `ADMIN`, `EDITOR` | срез периода с `NDCG@10` на golden set (`ai.SearchQualitySnapshot`) |
+| `GET` | `/api/admin/search-quality/golden` | `ADMIN`, `EDITOR` | golden set: запросы с разметкой релевантных товаров |
+| `PUT` | `/api/admin/search-quality/golden` | `ADMIN`, `EDITOR` | разметка golden set (upsert по `query`) |
+| `GET` | `/api/admin/search-quality/synonyms` | `ADMIN`, `EDITOR` | словарь синонимов `ST-17` включая неактивные записи |
+| `PUT` | `/api/admin/search-quality/synonyms` | `ADMIN`, `EDITOR` | правка словаря: термины нормализуются, пустой — `422 VALIDATION_ERROR` |
+
 ### Команда
 
 | Метод | Путь | Роль | Примечание |
@@ -1327,7 +1418,7 @@ ATTRIBUTE_DEFINITION_NOT_FOUND` / `ATTRIBUTE_OPTION_NOT_FOUND`.
 `PURCHASE_REQUIRED`, `REVIEW_NOT_FOUND`,
 `MEDIA_NOT_FOUND`, `MEDIA_IN_USE`, `MEDIA_UNAVAILABLE`, `MEDIA_TOO_LARGE`,
 `MEDIA_INVALID_IMAGE`, `MEDIA_UPLOAD_MISSING`, `MEDIA_UPLOAD_INVALID`, `MEDIA_NOT_READY`,
-`IMAGE_REJECTED`, `IMAGE_REFERENCE_NOT_FOUND`,
+`IMAGE_REJECTED`, `IMAGE_REFERENCE_NOT_FOUND`, `AI_HISTORY_NOT_FOUND`,
 `MAINTENANCE_ACTIVE`, `FLAG_NOT_FOUND`,
 `TRANSACTIONAL_TYPE_LOCKED`, `MARKETING_CONSENT_REQUIRED`,
 `EMBEDDING_DIMENSIONS_MISMATCH`, `INTERNAL_ERROR`.
@@ -1411,6 +1502,8 @@ ATTRIBUTE_DEFINITION_NOT_FOUND` / `ATTRIBUTE_OPTION_NOT_FOUND`.
   меньше 64 px по стороне или пропорции больше 8:1 (`details.reason`: `TOO_SMALL`,
   `ASPECT_RATIO`, `UNSUPPORTED_FORMAT`); сообщение нейтральное, причина не раскрывается;
   `404 IMAGE_REFERENCE_NOT_FOUND` — чужой, истёкший или несуществующий референс;
+- `404 AI_HISTORY_NOT_FOUND` (этап 5.4) — элемент истории AI не найден у пользователя
+  (чужой запрос или референс неотличим от несуществующего);
 - `409 EMAIL_TAKEN` — занятый email при регистрации; `401 INVALID_CREDENTIALS` — неверная
   пара email/пароль; `403 OWN_SHOP_CHECKOUT` — попытка купить у своей мастерской;
   `422 TOO_MANY_IMAGES` — больше 10 фото; `404 PAYMENT_NOT_FOUND` — платёж не найден;

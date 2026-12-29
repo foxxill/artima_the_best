@@ -39,6 +39,9 @@ model Account {
   totpEnabledAt DateTime?
   /// Когда аккаунту вменено требование 2FA по роли (`MFA_ENFORCED_ROLES`, `D-16`).
   mfaRequiredAt DateTime?
+  /// Согласие на обучение моделей на данных пользователя (этап 5.4, `ACC-20`, §6.4):
+  /// `null` — выбор не сделан (действует значение по умолчанию из конфига, `false`).
+  aiTrainingOptIn Boolean?
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
 

@@ -2,11 +2,13 @@ import { Module } from '@nestjs/common';
 import { MediaModule } from '../media/index.js';
 import { PlatformModule } from '../platform/index.js';
 import { ShopsModule } from '../shops/index.js';
+import { AiHistoryService } from './application/ai-history.service.js';
 import { EmbeddingQueue } from './application/embedding-queue.js';
 import { EmbeddingWorker } from './application/embedding.worker.js';
 import { RecommendationService } from './application/recommendation.service.js';
 import { SearchMaintenanceWorker } from './application/search-maintenance.worker.js';
 import { SearchProjection } from './application/search-projection.js';
+import { SearchQualityService } from './application/search-quality.service.js';
 import { SearchService } from './application/search.service.js';
 import { VisualSearchService } from './application/visual-search.service.js';
 import { EmbeddingProvider } from './domain/ports/embedding-provider.port.js';
@@ -18,6 +20,8 @@ import { FakeImageModeration } from './infrastructure/fake-image-moderation.js';
 import { PrismaSearchRepository } from './infrastructure/prisma-search.repository.js';
 import { SearchSchemaGuard } from './infrastructure/search-schema.guard.js';
 import { SharpImageAnalyzer } from './infrastructure/sharp-image-analyzer.js';
+import { AdminSearchQualityController } from './presentation/admin-search-quality.controller.js';
+import { MeAiHistoryController } from './presentation/me-ai-history.controller.js';
 import { RecommendationsController } from './presentation/recommendations.controller.js';
 import { SearchController } from './presentation/search.controller.js';
 
@@ -31,7 +35,12 @@ import { SearchController } from './presentation/search.controller.js';
  */
 @Module({
   imports: [PlatformModule, ShopsModule, MediaModule],
-  controllers: [SearchController, RecommendationsController],
+  controllers: [
+    SearchController,
+    RecommendationsController,
+    AdminSearchQualityController,
+    MeAiHistoryController,
+  ],
   providers: [
     PrismaSearchRepository,
     AiTunnelEmbeddingProvider,
@@ -43,6 +52,8 @@ import { SearchController } from './presentation/search.controller.js';
     EmbeddingQueue,
     SearchProjection,
     SearchService,
+    SearchQualityService,
+    AiHistoryService,
     VisualSearchService,
     RecommendationService,
     { provide: SearchRepository, useExisting: PrismaSearchRepository },
@@ -55,6 +66,7 @@ import { SearchController } from './presentation/search.controller.js';
     SearchProjection,
     EmbeddingWorker,
     SearchService,
+    SearchQualityService,
     VisualSearchService,
     RecommendationService,
     SearchRepository,
