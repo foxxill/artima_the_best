@@ -5,8 +5,15 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getMe } from '../../api/auth';
 import { listCategories, listProducts } from '../../api/catalog';
-import { listCollections } from '../../api/collections';
-import type { Category, CollectionSummary, ProductListItem } from '../../api/types';
+import { getHome } from '../../api/home';
+import type {
+  BrandDirectoryItem,
+  Category,
+  CollectionSummary,
+  HomeView,
+  ProductListItem,
+  PublicShop,
+} from '../../api/types';
 import { HomePage } from './HomePage';
 
 vi.mock('../../api/auth', () => ({
@@ -35,14 +42,14 @@ vi.mock('../../api/recommendations', () => ({
   getRecommendations: vi.fn(),
 }));
 
-vi.mock('../../api/collections', () => ({
-  listCollections: vi.fn(),
+vi.mock('../../api/home', () => ({
+  getHome: vi.fn(),
 }));
 
 const getMeMock = vi.mocked(getMe);
 const listCategoriesMock = vi.mocked(listCategories);
 const listProductsMock = vi.mocked(listProducts);
-const listCollectionsMock = vi.mocked(listCollections);
+const getHomeMock = vi.mocked(getHome);
 
 const selects: CollectionSummary = {
   slug: 'limit',
@@ -102,6 +109,48 @@ const listed: ProductListItem = {
   category: { slug: 'dom', name: 'Товары для дома и рабочего пространства' },
 };
 
+const brandShop: PublicShop = {
+  id: 's1',
+  slug: 'anna',
+  name: 'Мастерская Анны',
+  description: null,
+  story: null,
+  specialization: 'Керамика',
+  productionInfo: null,
+  productionTerms: null,
+  websiteUrl: null,
+  coverUrl: null,
+  socialLinks: [],
+  city: 'Тверь',
+  logoUrl: null,
+  returnPolicy: null,
+  shippingPriceMinor: 0,
+  pickupAvailable: true,
+  vacation: null,
+  acceptingOrders: true,
+};
+
+const brandItem: BrandDirectoryItem = {
+  shop: brandShop,
+  verified: true,
+  categories: [],
+  showcase: [],
+  isNew: true,
+  approvedAt: '2026-01-01T00:00:00.000Z',
+};
+
+function homeView(overrides: Partial<HomeView> = {}): HomeView {
+  return {
+    slots: [],
+    fallback: {
+      newProducts: [listed],
+      newBrands: [brandItem],
+      collections: [selects],
+    },
+    ...overrides,
+  };
+}
+
 function renderHome(path = '/') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -121,14 +170,15 @@ function renderHome(path = '/') {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.clear();
   getMeMock.mockResolvedValue(null);
   listCategoriesMock.mockResolvedValue(tree);
   listProductsMock.mockResolvedValue({ items: [listed], nextCursor: null });
-  listCollectionsMock.mockResolvedValue([selects]);
+  getHomeMock.mockResolvedValue(homeView());
 });
 
 describe('HomePage', () => {
-  it('показывает слоган, плитки категорий и блок «Новое»', async () => {
+  it('показывает слоган, плитки категорий и фолбэк: новинки, новые бренды, подборки', async () => {
     renderHome();
 
     expect(
@@ -148,27 +198,90 @@ describe('HomePage', () => {
       'href',
       '/new',
     );
-  });
-
-  it('показывает баннеры подборок и приглашения брендам', async () => {
-    renderHome();
-
+    expect(await screen.findByRole('heading', { name: 'NEW NAMES' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Все новые бренды/ })).toHaveAttribute(
+      'href',
+      '/new-brands',
+    );
     expect(await screen.findByRole('heading', { name: /ARTIMA SELECTS/ })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /JOIN ARTIMA/ })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Стать брендом/ })).toHaveAttribute('href', '/seller');
     expect(await screen.findByRole('link', { name: 'Лимит' })).toHaveAttribute(
       'href',
       '/selects/limit',
     );
-    expect(screen.getByRole('link', { name: /Все подборки/ })).toHaveAttribute('href', '/selects');
+    expect(screen.getByRole('heading', { name: /JOIN ARTIMA/ })).toBeInTheDocument();
   });
 
-  it('без опубликованных подборок баннер ARTIMA SELECTS скрыт', async () => {
-    listCollectionsMock.mockResolvedValue([]);
+  it('слоты редакции идут в заданном порядке и заменяют фолбэк', async () => {
+    getHomeMock.mockResolvedValue(
+      homeView({
+        slots: [
+          {
+            id: 's1',
+            position: 0,
+            source: 'EDITORIAL',
+            title: 'Выбор недели',
+            startsAt: null,
+            endsAt: null,
+            target: { type: 'COLLECTION', collection: selects },
+          },
+          {
+            id: 's2',
+            position: 1,
+            source: 'EDITORIAL',
+            title: null,
+            startsAt: null,
+            endsAt: null,
+            target: { type: 'PRODUCT', product: listed },
+          },
+          {
+            id: 's3',
+            position: 2,
+            source: 'EDITORIAL',
+            title: null,
+            startsAt: null,
+            endsAt: null,
+            target: { type: 'BRAND', brand: brandShop },
+          },
+          {
+            id: 's4',
+            position: 3,
+            source: 'EDITORIAL',
+            title: null,
+            startsAt: null,
+            endsAt: null,
+            target: { type: 'CATEGORY', category: { slug: 'dom', name: 'Дом и объекты' } },
+          },
+        ],
+      }),
+    );
     renderHome();
 
+    await screen.findByRole('heading', { name: 'Выбор недели' });
+    const headings = screen.getAllByRole('heading', { level: 2 });
+    const texts = headings.map((heading) => heading.textContent ?? '');
+    const expected = ['Выбор недели', 'Товар недели', 'Мастерская Анны', 'Дом и объекты'];
+    const positions = expected.map((name) => texts.indexOf(name));
+    expect(positions.every((index) => index >= 0)).toBe(true);
+    expect(positions).toEqual([...positions].sort((left, right) => left - right));
+    expect(screen.queryByRole('heading', { name: 'NEW IN' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'NEW NAMES' })).not.toBeInTheDocument();
+  });
+
+  it('пустой слот не ломает страницу: остаются hero, категории и приглашение брендам', async () => {
+    getHomeMock.mockResolvedValue(
+      homeView({ fallback: { newProducts: [], newBrands: [], collections: [] } }),
+    );
+    renderHome();
+
+    expect(
+      screen.getByRole('heading', { level: 1, name: /NOT FOR EVERYONE\./ }),
+    ).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Дом и объекты' })).toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: /JOIN ARTIMA/ })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: /ARTIMA SELECTS/ })).not.toBeInTheDocument();
+    expect(
+      await screen.findByText(/Авторы ещё не опубликовали товары/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'NEW NAMES' })).not.toBeInTheDocument();
   });
 
   it('старые ссылки с параметрами перенаправляет на канонический адрес', async () => {

@@ -393,6 +393,31 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 - Правка и снятие неактивной метки — `412 INVALID_STATUS_TRANSITION`. Модератор получает
   `403 ROLE_REQUIRED`.
 
+### Главная и витринные слоты (этап 4.6)
+
+`PUB-01`, `ADM-27`: главная наполняется из админки без деплоя. Слот ссылается на подборку,
+товар, бренд или категорию, живёт в периоде и имеет порядок; слоты «продвижение» не
+создаются (`D-14`).
+
+| Метод | Путь | Роль | Примечание |
+|---|---|---|---|
+| `GET` | `/api/home` | гость | `{ slots, fallback }`: активные слоты главной по порядку (`id`, `position`, `source`, `title`, `startsAt`, `endsAt`, `target`) и фолбэк `{ newProducts, newBrands, collections }` — новинки за 30 дней (до 5), новые бренды за 90 дней (до 3), опубликованные подборки (до 3); фолбэк заполняется, только когда слотов нет |
+| `GET` | `/api/admin/storefronts/:place` | `ADMIN`, `EDITOR` | слоты места: `:place` — `home` или `category` (для категории нужен `?category=<slug>`); ответ `{ place, categorySlug, slots }`, у слота `targetTitle` (`null` — объект недоступен) и `isActive` |
+| `PUT` | `/api/admin/storefronts/:place` | `ADMIN`, `EDITOR` | `{ slots: [{ source?, targetType, targetId, title?, startsAt?, endsAt? }] }` — полная замена слотов места, порядок массива = порядок блоков; до 12 слотов |
+
+- `target` слота в `GET /api/home` — размеченный объект: `{ type: 'COLLECTION', collection }`,
+  `{ type: 'PRODUCT', product }`, `{ type: 'BRAND', brand }`, `{ type: 'CATEGORY', category }`.
+  Скрытый товар, скрытый или приостановленный бренд, черновик подборки и неизвестный раздел
+  выпадают из выдачи; если слотов не осталось — включается фолбэк (пустой слот не ломает
+  страницу).
+- `source`: допустим только `EDITORIAL`; `PROMO` и `AUTO` — `422 SLOT_SOURCE_INVALID`
+  (`D-14`: коммерческие слоты не создаются, `AUTO` — вычисляемый фолбэк, а не запись).
+- Недоступный объект при сохранении — `422 SLOT_TARGET_UNAVAILABLE` (`details`: `targetType`,
+  `targetId`); неизвестное место — `404 STOREFRONT_PLACE_NOT_FOUND`; неизвестный раздел —
+  `404 CATEGORY_NOT_FOUND`; для места `category` без `?category=` — `422 VALIDATION_ERROR`.
+- Период слота: `startsAt` включительно, `endsAt` не включительно; `endsAt` не позже
+  `startsAt` — `422 VALIDATION_ERROR`. Модератор получает `403 ROLE_REQUIRED`.
+
 ## Избранное и подписки (нужен вход)
 
 | Метод | Путь | Примечание |
@@ -1157,6 +1182,7 @@ ATTRIBUTE_DEFINITION_NOT_FOUND` / `ATTRIBUTE_OPTION_NOT_FOUND`.
 `COLLECTION_NOT_FOUND`, `COLLECTION_SLUG_TAKEN`, `COLLECTION_ITEMS_LIMIT`,
 `COLLECTION_PRODUCT_UNAVAILABLE`,
 `SELECTION_NOT_FOUND`, `SELECTION_ALREADY_ACTIVE`, `SELECTION_TARGET_UNAVAILABLE`,
+`SLOT_SOURCE_INVALID`, `SLOT_TARGET_UNAVAILABLE`, `STOREFRONT_PLACE_NOT_FOUND`,
 `USER_COLLECTION_NOT_FOUND`, `USER_COLLECTION_LIMIT`, `USER_COLLECTION_ITEMS_LIMIT`,
 `PURCHASE_REQUIRED`, `REVIEW_NOT_FOUND`,
 `MEDIA_NOT_FOUND`, `MEDIA_IN_USE`, `MEDIA_UNAVAILABLE`, `MEDIA_TOO_LARGE`,
@@ -1236,6 +1262,10 @@ ATTRIBUTE_DEFINITION_NOT_FOUND` / `ATTRIBUTE_OPTION_NOT_FOUND`.
   редакции» (`details`: `selectionId`, `expiresAt`); `404 SELECTION_NOT_FOUND` — метки нет;
   `422 SELECTION_TARGET_UNAVAILABLE` — метка на скрытый товар или бренд (`details`:
   `targetType`, `targetId`);
+- `422 SLOT_SOURCE_INVALID` (этап 4.6) — источник слота витрины недопустим (`details`:
+  `source`): слоты «продвижение» не создаются (`D-14`), `AUTO` — вычисляемый фолбэк;
+  `422 SLOT_TARGET_UNAVAILABLE` — объект слота недоступен (`details`: `targetType`,
+  `targetId`); `404 STOREFRONT_PLACE_NOT_FOUND` — место витрины не `home` и не `category`;
 - `409 EMAIL_TAKEN` — занятый email при регистрации; `401 INVALID_CREDENTIALS` — неверная
   пара email/пароль; `403 OWN_SHOP_CHECKOUT` — попытка купить у своей мастерской;
   `422 TOO_MANY_IMAGES` — больше 10 фото; `404 PAYMENT_NOT_FOUND` — платёж не найден;

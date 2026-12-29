@@ -94,6 +94,6 @@ import { StudioController } from './presentation/studio.controller.js';
     { provide: TeamRepository, useExisting: PrismaTeamRepository },
     { provide: VerificationProvider, useExisting: FakeVerificationProvider },
   ],
-  exports: [ShopsService, BrandPublicService, ShopAccessService],
+  exports: [ShopsService, BrandPublicService, BrandDirectoryService, ShopAccessService],
 })
 export class ShopsModule {}

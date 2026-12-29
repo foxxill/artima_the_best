@@ -1535,6 +1535,78 @@ export interface NewBrandsResponse {
   readonly items: readonly BrandDirectoryItem[];
 }
 
+/** Место витрины (`ADM-27`, этап 4.6): главная или страница категории. */
+export type StorefrontPlace = 'HOME' | 'CATEGORY';
+
+/** Источник слота: редакция, продвижение (`D-14` — не создаётся) или авто-фолбэк. */
+export type StorefrontSlotSource = 'EDITORIAL' | 'PROMO' | 'AUTO';
+
+/** Объект слота витрины: подборка, товар, бренд или категория. */
+export type StorefrontSlotTarget = 'COLLECTION' | 'PRODUCT' | 'BRAND' | 'CATEGORY';
+
+/** Объект слота в публичной выдаче `GET /api/home`: скрытые объекты выпадают. */
+export type HomeSlotTarget =
+  | { readonly type: 'COLLECTION'; readonly collection: CollectionSummary }
+  | { readonly type: 'PRODUCT'; readonly product: ProductListItem }
+  | { readonly type: 'BRAND'; readonly brand: PublicShop }
+  | {
+      readonly type: 'CATEGORY';
+      readonly category: { readonly slug: string; readonly name: string };
+    };
+
+/** Слот главной (`PUB-01`, этап 4.6): порядок задаёт `position`. */
+export interface HomeSlot {
+  readonly id: string;
+  readonly position: number;
+  readonly source: StorefrontSlotSource;
+  readonly title: string | null;
+  readonly startsAt: string | null;
+  readonly endsAt: string | null;
+  readonly target: HomeSlotTarget;
+}
+
+/** Ответ `GET /api/home`: слоты редакции и фолбэк, когда слотов нет. */
+export interface HomeView {
+  readonly slots: readonly HomeSlot[];
+  readonly fallback: {
+    readonly newProducts: readonly ProductListItem[];
+    readonly newBrands: readonly BrandDirectoryItem[];
+    readonly collections: readonly CollectionSummary[];
+  };
+}
+
+/** Слот в админке (`ADM-27`): объект, период и признак активности. */
+export interface AdminStorefrontSlot {
+  readonly id: string;
+  readonly position: number;
+  readonly source: StorefrontSlotSource;
+  readonly targetType: StorefrontSlotTarget;
+  readonly targetId: string;
+  /** Название объекта; `null` — объект недоступен на витрине. */
+  readonly targetTitle: string | null;
+  readonly title: string | null;
+  readonly startsAt: string | null;
+  readonly endsAt: string | null;
+  readonly isActive: boolean;
+}
+
+/** Ответ `GET/PUT /api/admin/storefronts/:place`. */
+export interface AdminStorefront {
+  readonly place: StorefrontPlace;
+  readonly categorySlug: string | null;
+  readonly slots: readonly AdminStorefrontSlot[];
+}
+
+/** Слот в теле `PUT /api/admin/storefronts/:place`: порядок массива = порядок блоков. */
+export interface StorefrontSlotInput {
+  readonly source?: StorefrontSlotSource;
+  readonly targetType: StorefrontSlotTarget;
+  readonly targetId: string;
+  readonly title?: string | null;
+  readonly startsAt?: string | null;
+  readonly endsAt?: string | null;
+}
+
 /** Ответ `GET /api/me/follows`: бренды подписки и их новинки (этап 8 «Демо v1»). */
 export interface FollowsView {
   readonly shops: readonly PublicShop[];

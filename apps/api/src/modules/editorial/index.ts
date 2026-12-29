@@ -12,6 +12,24 @@ export type {
   AdminSelectionView,
   EditorialMaintenanceResult,
 } from './application/selection.service.js';
+export { StorefrontService } from './application/storefront.service.js';
+export type {
+  AdminStorefrontSlotView,
+  AdminStorefrontView,
+  HomeFallbackView,
+  HomeSlotTargetView,
+  HomeSlotView,
+  HomeView,
+} from './application/storefront.service.js';
+export type { StorefrontSlotsBody } from './application/dto/storefront.dto.js';
+export type {
+  StorefrontPlace,
+  StorefrontSlot,
+  StorefrontSlotInput,
+  StorefrontSlotSource,
+  StorefrontSlotTarget,
+} from './domain/storefront.entity.js';
+export { MAX_STOREFRONT_SLOTS } from './domain/storefront.entity.js';
 export type {
   CreateCollectionBody,
   UpdateCollectionBody,

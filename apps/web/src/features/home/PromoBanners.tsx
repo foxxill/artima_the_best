@@ -1,6 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import { listCollections } from '../../api/collections';
+import type { CollectionSummary } from '../../api/types';
 import { buttonClass } from '../../ui/Button';
 import { ArrowRightIcon } from '../../ui/icons';
 
@@ -8,11 +7,15 @@ import { ArrowRightIcon } from '../../ui/icons';
  * Два баннера как в макете: тёмный — редакционные подборки ARTIMA SELECTS
  * (скрыт, пока нет опубликованных подборок), лаймовый — приглашение авторам
  * (единственное место, где лайм используется). Фото — плейсхолдеры из
- * `public/design/` (см. `CREDITS.md`).
+ * `public/design/` (см. `CREDITS.md`). Подборки приходят из фолбэка `GET /api/home`
+ * (этап 4.6): когда на главной есть слоты редакции, баннер подборок не дублируется.
  */
-export function PromoBanners() {
-  const collections = useQuery({ queryKey: ['collections'], queryFn: () => listCollections() });
-  const published = collections.data ?? [];
+export function PromoBanners({
+  collections,
+}: {
+  readonly collections: readonly CollectionSummary[];
+}) {
+  const published = collections;
   const hasSelects = published.length > 0;
 
   return (

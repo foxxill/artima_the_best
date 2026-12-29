@@ -281,6 +281,23 @@ FK: владелец — `catalog` или `shops`), `collectionId?` (FK на `Co
 в той же транзакции, что и смена статуса; «новые бренды» — `approvedAt` за 90 дней. Отпуск и
 приостановка поле не сбрасывают.
 
+### Витринные слоты (этап 4.6)
+
+`StorefrontSlot` (`PUB-01`, `ADM-27`): `place HOME|CATEGORY`, `categorySlug?` (только у
+`CATEGORY`), `position`, `source EDITORIAL|PROMO|AUTO`, `targetType COLLECTION|PRODUCT|BRAND|CATEGORY`,
+`targetId` (id подборки/товара/бренда или слаг раздела — без FK), `title?`, `startsAt?`,
+`endsAt?`, `createdByUserId`. Инварианты: CHECK `StorefrontSlot_place_chk`
+(`place = 'CATEGORY'` ⇔ `categorySlug IS NOT NULL`), `StorefrontSlot_target_chk`
+(`length(targetId) > 0`), `StorefrontSlot_position_chk` (`position >= 0`),
+`StorefrontSlot_period_chk` (`endsAt > startsAt`, если обе даты заданы),
+`StorefrontSlot_title_chk` (≤ 120); позиция слота в месте уникальна — частичные уникальные
+индексы `StorefrontSlot_home_position_uq` (`position WHERE place = 'HOME'`) и
+`StorefrontSlot_category_position_uq` (`categorySlug, position WHERE place = 'CATEGORY'`).
+Слоты «продвижение» не создаются (`D-14`): источник `PROMO` отклоняется сервисом
+(`422 SLOT_SOURCE_INVALID`), `AUTO` — вычисляемый фолбэк `GET /api/home`, а не запись.
+Скрытый объект остаётся в слоте, но выпадает из публичной выдачи; пустой слот заменяется
+фолбэком (новинки, новые бренды, подборки).
+
 ## Избранное и подписки
 
 Схема `community` (этап 8 «Демо v1»): `Favorite` (`@@id([userId, productId])`,

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
 import type {
   AttributeDimensions,
@@ -17,6 +17,7 @@ import {
 } from '../../app/paths';
 import { useSession } from '../../app/session';
 import { formatMinor } from '../../lib/money';
+import { rememberViewed } from '../../lib/recentlyViewed';
 import { parseSlugId } from '../../lib/slugId';
 import { Breadcrumbs, type BreadcrumbItem } from '../../ui/Breadcrumbs';
 import { Button } from '../../ui/Button';
@@ -92,6 +93,23 @@ function ProductView({ productId, shopSlug, productSlug }: ProductViewProps) {
   const similar = useSimilarProducts(card.data?.id ?? '', SIMILAR_LIMIT);
   const brandProducts = useBrandProducts(card.data?.shop.slug ?? '', card.data?.id ?? '');
   const editorialLabel = useEditorialLabel(card.data?.id ?? '');
+
+  // «Недавно просмотренные» (`NAV-10`, этап 4.6): история живёт только в браузере.
+  useEffect(() => {
+    const product = card.data;
+    if (!product) {
+      return;
+    }
+    rememberViewed({
+      id: product.id,
+      slug: product.slug,
+      shopSlug: product.shop.slug,
+      shopName: product.shop.name,
+      title: product.title,
+      priceFromMinor: product.priceFromMinor,
+      imageUrls: product.imageUrls,
+    });
+  }, [card.data]);
 
   if (card.isPending) {
     return <PageLoading />;

@@ -88,3 +88,55 @@ model EditorialSelection {
   @@index([status, expiresAt])
   @@schema("editorial")
 }
+
+/// Место витрины для слотов (`ADM-27`, этап 4.6): главная или страница категории.
+enum StorefrontPlace {
+  HOME
+  CATEGORY
+
+  @@schema("editorial")
+}
+
+/// Источник слота витрины: редакция, продвижение (`D-14` — не создаётся) или авто-фолбэк.
+enum StorefrontSlotSource {
+  EDITORIAL
+  PROMO
+  AUTO
+
+  @@schema("editorial")
+}
+
+/// Объект слота витрины: подборка, товар, бренд или категория.
+enum StorefrontSlotTarget {
+  COLLECTION
+  PRODUCT
+  BRAND
+  CATEGORY
+
+  @@schema("editorial")
+}
+
+/// Слот витрины (`PUB-01`, `ADM-27`, этап 4.6): место, источник, объект, период и порядок.
+/// Слоты «продвижение» не создаются (`D-14`): источник `PROMO` отклоняется `422 SLOT_SOURCE_INVALID`.
+/// `categorySlug` заполнен только для места `CATEGORY` (CHECK `StorefrontSlot_place_chk`).
+model StorefrontSlot {
+  id              String               @id @default(uuid(7))
+  place           StorefrontPlace
+  /// Слаг раздела для места `CATEGORY`; для `HOME` — `null`.
+  categorySlug    String?
+  position        Int                  @default(0)
+  source          StorefrontSlotSource @default(EDITORIAL)
+  targetType      StorefrontSlotTarget
+  /// Межмодульная ссылка без `@relation`: id подборки/товара/бренда или слаг категории.
+  targetId        String
+  /// Заголовок блока на витрине; `null` — заголовок по умолчанию.
+  title           String?
+  startsAt        DateTime?
+  endsAt          DateTime?
+  createdByUserId String
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+
+  @@index([place, categorySlug, position])
+  @@schema("editorial")
+}

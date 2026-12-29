@@ -26,6 +26,7 @@ import { Brand360Page } from '../features/admin/Brand360Page';
 import { BrandReviewPage } from '../features/admin/BrandReviewPage';
 import { CollectionsPage } from '../features/admin/CollectionsPage';
 import { SelectionsPage } from '../features/admin/SelectionsPage';
+import { StorefrontsPage } from '../features/admin/StorefrontsPage';
 import { CategoriesPage } from '../features/admin/CategoriesPage';
 import { BuyersPage } from '../features/admin/BuyersPage';
 import { AdminOrdersPage } from '../features/admin/AdminOrdersPage';
@@ -412,6 +413,14 @@ function AppRoutes() {
             element={
               <RequireRole roles={['ADMIN', 'EDITOR']}>
                 <SelectionsPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="storefronts"
+            element={
+              <RequireRole roles={['ADMIN', 'EDITOR']}>
+                <StorefrontsPage />
               </RequireRole>
             }
           />
