@@ -3,6 +3,13 @@ import { Prisma } from '../../../generated/prisma/client.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import type { DbTransaction } from '../../../shared/kernel/persistence/transaction.js';
 import type { DocumentVariant, EmbeddingSource } from '../domain/document-source.js';
+import type { ImageFeature } from '../domain/image-features.js';
+import type {
+  ExpiredImageReference,
+  ImageReferenceRecord,
+  ImageReferenceStatus,
+  SaveImageReferenceInput,
+} from '../domain/image-reference.entity.js';
 import type {
   ApplyProductSearchOptions,
   CategorySearchSnapshot,
@@ -42,6 +49,18 @@ interface RawSearchRow {
   readonly imageThumbUrls: string[];
   readonly publishedAt: Date | null;
   readonly score: number | null;
+}
+
+interface RawImageReferenceRow {
+  readonly id: string;
+  readonly userId: string | null;
+  readonly guestSessionId: string | null;
+  readonly mediaId: string;
+  readonly model: string;
+  readonly features: Prisma.JsonValue;
+  readonly status: string;
+  readonly expiresAt: Date;
+  readonly embedding: string | null;
 }
 
 @Injectable()
@@ -715,6 +734,72 @@ export class PrismaSearchRepository extends SearchRepository {
     return result.count;
   }
 
+  async saveImageReference(input: SaveImageReferenceInput): Promise<string> {
+    // Вектор пишется сырым SQL: Prisma не принимает `vector` в параметрах (MVP §7.5).
+    const vector = input.vector ? toVectorLiteral(input.vector) : null;
+    const rows = await this.prisma.$queryRaw<{ id: string }[]>`
+      INSERT INTO "ai"."ImageReference"
+        ("id", "userId", "guestSessionId", "mediaId", "model", "embedding", "features",
+         "status", "expiresAt", "createdAt", "updatedAt")
+      VALUES
+        (gen_random_uuid()::text,
+         ${input.owner.userId ?? null},
+         ${input.owner.guestSessionId ?? null},
+         ${input.mediaId},
+         ${input.model},
+         ${vector}::vector,
+         ${JSON.stringify(input.features)}::jsonb,
+         'READY'::"ai"."ImageReferenceStatus",
+         ${input.expiresAt},
+         now(),
+         now())
+      RETURNING "id"
+    `;
+    const id = rows[0]?.id;
+    if (!id) {
+      throw new Error('IMAGE_REFERENCE_NOT_SAVED');
+    }
+    return id;
+  }
+
+  async findImageReference(id: string): Promise<ImageReferenceRecord | null> {
+    const rows = await this.prisma.$queryRaw<RawImageReferenceRow[]>`
+      SELECT "id", "userId", "guestSessionId", "mediaId", "model", "features", "status",
+             "expiresAt", "embedding"::text AS "embedding"
+        FROM "ai"."ImageReference"
+       WHERE "id" = ${id}
+    `;
+    const row = rows[0];
+    if (!row) {
+      return null;
+    }
+    return {
+      id: row.id,
+      userId: row.userId,
+      guestSessionId: row.guestSessionId,
+      mediaId: row.mediaId,
+      model: row.model,
+      features: toImageFeatures(row.features),
+      status: row.status as ImageReferenceStatus,
+      expiresAt: row.expiresAt,
+      vector: parseVector(row.embedding),
+    };
+  }
+
+  async deleteImageReference(id: string): Promise<void> {
+    await this.prisma.imageReference.deleteMany({ where: { id } });
+  }
+
+  async findExpiredImageReferences(before: Date, limit: number): Promise<ExpiredImageReference[]> {
+    const rows = await this.prisma.imageReference.findMany({
+      where: { expiresAt: { lt: before } },
+      select: { id: true, mediaId: true },
+      orderBy: { expiresAt: 'asc' },
+      take: limit,
+    });
+    return rows.map((row) => ({ id: row.id, mediaId: row.mediaId }));
+  }
+
   async findCategoryPath(slug: string): Promise<string | null> {
     const row = await this.prisma.searchCategory.findUnique({
       where: { slug },
@@ -732,23 +817,41 @@ export class PrismaSearchRepository extends SearchRepository {
     return row !== null;
   }
 
+  async findProductShopId(productId: string): Promise<string | null> {
+    const row = await this.prisma.productSearchDoc.findUnique({
+      where: { productId },
+      select: { shopId: true },
+    });
+    return row?.shopId ?? null;
+  }
+
   async assertEmbeddingDimensions(expected: number): Promise<void> {
+    // Проверяются обе векторные колонки: товарный вектор и вектор референса
+    // визуального поиска (этап 5.2) обязаны жить в одном пространстве.
     const rows = await this.prisma.$queryRaw<DimensionRow[]>`
       SELECT a."atttypmod" AS "dims"
         FROM pg_attribute a
         JOIN pg_class c ON c."oid" = a."attrelid"
         JOIN pg_namespace n ON n."oid" = c."relnamespace"
-       WHERE n."nspname" = 'search'
-         AND c."relname" = 'ProductEmbedding'
+       WHERE a."attnum" > 0
          AND a."attname" = 'embedding'
-         AND a."attnum" > 0
+         AND (
+           (n."nspname" = 'search' AND c."relname" = 'ProductEmbedding')
+           OR (n."nspname" = 'ai' AND c."relname" = 'ImageReference')
+         )
     `;
 
-    const actual = rows[0]?.dims ?? null;
-    if (actual !== expected) {
+    if (rows.length !== 2) {
       throw new Error(
-        `EMBEDDING_DIMENSIONS_MISMATCH: в БД vector(${String(actual)}), в конфиге ${expected}`,
+        `EMBEDDING_DIMENSIONS_MISMATCH: ожидались колонки vector в search.ProductEmbedding и ai.ImageReference, найдено ${rows.length}`,
       );
+    }
+    for (const row of rows) {
+      if (row.dims !== expected) {
+        throw new Error(
+          `EMBEDDING_DIMENSIONS_MISMATCH: в БД vector(${String(row.dims)}), в конфиге ${expected}`,
+        );
+      }
     }
   }
 }
@@ -806,6 +909,42 @@ function toVectorLiteral(vector: readonly number[]): string {
     throw new Error('EMBEDDING_INVALID_VECTOR: вектор пуст или содержит NaN');
   }
   return `[${vector.join(',')}]`;
+}
+
+/** `embedding::text` из pgvector (`[0.1,0.2,…]`) → числа; `null` — вектора нет. */
+function parseVector(text: string | null): number[] | null {
+  if (text === null || text.length === 0) {
+    return null;
+  }
+  const values = text
+    .replace(/^\[|\]$/g, '')
+    .split(',')
+    .map((value) => Number.parseFloat(value));
+  return values.every((value) => Number.isFinite(value)) ? values : null;
+}
+
+/** Признаки изображения из JSONB: только записи ожидаемой формы. */
+function toImageFeatures(value: Prisma.JsonValue): ImageFeature[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const features: ImageFeature[] = [];
+  for (const item of value) {
+    if (item === null || typeof item !== 'object' || Array.isArray(item)) {
+      continue;
+    }
+    const record = item as Record<string, unknown>;
+    const code = typeof record.code === 'string' ? record.code : '';
+    const name = typeof record.name === 'string' ? record.name : '';
+    const featureValue = typeof record.value === 'string' ? record.value : '';
+    const slug = typeof record.slug === 'string' ? record.slug : '';
+    const confidence = typeof record.confidence === 'number' ? record.confidence : 0;
+    if (code.length === 0 || featureValue.length === 0) {
+      continue;
+    }
+    features.push({ code, name, value: featureValue, slug, confidence });
+  }
+  return features;
 }
 
 function toDocumentVariants(value: Prisma.JsonValue): DocumentVariant[] {

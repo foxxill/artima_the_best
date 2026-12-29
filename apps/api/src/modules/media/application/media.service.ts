@@ -6,15 +6,18 @@ import { ObjectStorage } from '../../../shared/kernel/storage/object-storage.js'
 import type {
   AllowedImageContentType,
   CompletedMedia,
+  CompletedReferenceMedia,
   MediaAsset,
   MediaDerivativeKind,
   MediaImageFacts,
   MediaPublicUrls,
+  MediaPurpose,
+  ReferenceImage,
   UploadIntent,
 } from '../domain/media.entity.js';
 import { MediaRepository } from '../domain/media.repository.js';
 import { ImageProcessor } from '../domain/ports/image-processor.port.js';
-import { derivativeKey, sourceKey } from '../domain/storage-key.js';
+import { derivativeKey, privateDerivativeKey, sourceKey } from '../domain/storage-key.js';
 
 /**
  * Публичный API модуля `media` (MVP §4): presigned загрузка, подтверждение,
@@ -33,7 +36,12 @@ export class MediaService {
 
   async createUploadIntent(
     ownerUserId: string,
-    input: { readonly contentType: AllowedImageContentType; readonly sizeBytes: number },
+    input: {
+      readonly contentType: AllowedImageContentType;
+      readonly sizeBytes: number;
+      /** Назначение файла (этап 5.2): по умолчанию — фото товара. */
+      readonly purpose?: MediaPurpose;
+    },
   ): Promise<UploadIntent> {
     const bucket = this.requireBucket();
     if (input.sizeBytes > this.config.MEDIA_MAX_BYTES) {
@@ -42,7 +50,7 @@ export class MediaService {
 
     const asset = await this.media.createPending({
       ownerUserId,
-      purpose: 'PRODUCT',
+      purpose: input.purpose ?? 'PRODUCT',
       bucket,
       // Ключ не зависит от id: id генерирует Prisma при вставке.
       storageKey: sourceKey(randomUUID()),
@@ -63,16 +71,21 @@ export class MediaService {
     };
   }
 
-  async completeUpload(ownerUserId: string, mediaId: string): Promise<CompletedMedia> {
+  async completeUpload(
+    ownerUserId: string,
+    mediaId: string,
+  ): Promise<CompletedMedia | CompletedReferenceMedia> {
     this.requireBucket();
 
     const asset = await this.media.findById(mediaId);
     // Чужой файл неотличим от несуществующего: не раскрываем id (MVP §10).
-    if (!asset || asset.ownerUserId !== ownerUserId || asset.purpose !== 'PRODUCT') {
+    if (!asset || asset.ownerUserId !== ownerUserId) {
       throw DomainError.notFound('MEDIA_NOT_FOUND', 'Файл не найден');
     }
     if (asset.status === 'READY') {
-      return toCompleted(asset, this.storage);
+      return asset.purpose === 'SEARCH_REFERENCE'
+        ? toCompletedReference(asset)
+        : toCompleted(asset, this.storage);
     }
     if (asset.status === 'DELETED') {
       throw DomainError.notFound('MEDIA_NOT_FOUND', 'Файл удалён');
@@ -98,8 +111,16 @@ export class MediaService {
       throw error;
     }
 
-    for (const variant of processed.variants) {
-      await this.storage.put(derivativeKey(asset.id, variant.kind), {
+    const isReference = asset.purpose === 'SEARCH_REFERENCE';
+    const keyOf = (kind: MediaDerivativeKind): string =>
+      isReference ? privateDerivativeKey(asset.id, kind) : derivativeKey(asset.id, kind);
+    // Референсу нужен только нормализованный webp: остальные проекции — публичные.
+    const variants = isReference
+      ? processed.variants.filter((variant) => variant.kind === 'full')
+      : processed.variants;
+
+    for (const variant of variants) {
+      await this.storage.put(keyOf(variant.kind), {
         body: variant.body,
         contentType: 'image/webp',
       });
@@ -111,9 +132,9 @@ export class MediaService {
       width: processed.width,
       height: processed.height,
       checksumSha256: processed.checksumSha256,
-      derivatives: processed.variants.map((variant) => ({
+      derivatives: variants.map((variant) => ({
         kind: variant.kind,
-        storageKey: derivativeKey(asset.id, variant.kind),
+        storageKey: keyOf(variant.kind),
         width: variant.width,
         height: variant.height,
         sizeBytes: variant.sizeBytes,
@@ -128,7 +149,67 @@ export class MediaService {
       this.logger.warn(`Не удалось удалить исходник медиа ${asset.id}: ${String(error)}`);
     }
 
-    return toCompleted(ready, this.storage);
+    return isReference ? toCompletedReference(ready) : toCompleted(ready, this.storage);
+  }
+
+  /**
+   * Байты приватного файла референса (этап 5.2): `search` не читает `media.*`
+   * и не знает ключей хранилища — анализ изображения идёт по этому методу.
+   */
+  async readReference(ownerUserId: string, mediaId: string): Promise<ReferenceImage> {
+    this.requireBucket();
+
+    const asset = await this.media.findById(mediaId);
+    if (!asset || asset.ownerUserId !== ownerUserId || asset.purpose !== 'SEARCH_REFERENCE') {
+      throw DomainError.notFound('MEDIA_NOT_FOUND', 'Файл не найден');
+    }
+    if (asset.status !== 'READY') {
+      throw DomainError.validation('MEDIA_NOT_READY', 'Файл ещё не обработан');
+    }
+    const full = asset.derivatives.find((derivative) => derivative.kind === 'full');
+    if (!full) {
+      throw new Error(`MEDIA_DERIVATIVE_MISSING: ${asset.id}`);
+    }
+    const object = await this.storage.get(full.storageKey);
+    return {
+      id: asset.id,
+      body: object.body,
+      width: full.width,
+      height: full.height,
+      mimeType: asset.mimeType,
+      sizeBytes: full.sizeBytes,
+    };
+  }
+
+  /**
+   * Удаление приватного файла референса (этап 5.2): идемпотентно и без проверки
+   * использований — владелец референса проверен в `search`, а файл живёт ровно
+   * столько же, сколько строка `ai.ImageReference`.
+   */
+  async deleteReference(mediaId: string): Promise<void> {
+    const asset = await this.media.findById(mediaId);
+    if (!asset || asset.purpose !== 'SEARCH_REFERENCE' || asset.status === 'DELETED') {
+      return;
+    }
+    await this.deleteObjects(asset);
+    await this.media.markDeleted(mediaId);
+  }
+
+  /**
+   * Привязка файла к референсу (этап 5.2): пока референс жив, файл не считается
+   * осиротевшим и не удаляется `MediaCleanupWorker` раньше TTL.
+   */
+  async syncReferenceMedia(
+    ownerUserId: string,
+    referenceId: string,
+    mediaIds: readonly string[],
+  ): Promise<void> {
+    await this.media.syncUsages(ownerUserId, 'SEARCH_REFERENCE', referenceId, [...new Set(mediaIds)]);
+  }
+
+  /** Снять привязку файла к референсу: вызывается при удалении референса. */
+  async detachReferenceMedia(referenceId: string): Promise<void> {
+    await this.media.deleteUsagesForOwner('SEARCH_REFERENCE', referenceId);
   }
 
   /**
@@ -348,6 +429,19 @@ export class MediaService {
     }
     return this.config.S3_BUCKET ?? 'local';
   }
+}
+
+function toCompletedReference(asset: MediaAsset): CompletedReferenceMedia {
+  const full = asset.derivatives.find((derivative) => derivative.kind === 'full');
+  if (!full) {
+    throw new Error(`MEDIA_DERIVATIVE_MISSING: ${asset.id}`);
+  }
+  return {
+    id: asset.id,
+    status: 'READY',
+    width: asset.width ?? full.width,
+    height: asset.height ?? full.height,
+  };
 }
 
 function toCompleted(asset: MediaAsset, storage: ObjectStorage): CompletedMedia {

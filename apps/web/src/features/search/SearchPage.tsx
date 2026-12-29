@@ -7,6 +7,8 @@ import { Seo } from '../../ui/Seo';
 import { ProductGrid } from '../catalog/ProductGrid';
 import { SystemErrorPage } from '../system/SystemErrorPage';
 import { useSearchProducts } from './queries';
+import { VisualSearchPanel } from './VisualSearchPanel';
+import { VisualSearchResults } from './VisualSearchResults';
 
 /** Коды снятых чипов из адреса: `?skip=price,color` (этап 5.1). */
 function parseSkip(value: string | null): string[] {
@@ -27,11 +29,13 @@ function parseSkip(value: string | null): string[] {
  * Выдача поиска (`PUB-05`, этап 5.1): `/search?q=`. AI показывает распознанные чипы
  * (категория, материал, цвет, цена) — их можно снять одним касанием; рядом с товарами
  * идут секции «Бренды» и «Подборки и материалы» (`AI-F21`).
+ * Визуальный поиск (`AI-F05`, этап 5.2) живёт на том же адресе: `/search?image={refId}`.
  */
 export function SearchPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const q = (params.get('q') ?? '').trim();
+  const imageRef = (params.get('image') ?? '').trim();
   const skip = parseSkip(params.get('skip'));
   const search = useSearchProducts({ q, inStock: false, skip });
   const items = search.data?.items ?? [];
@@ -55,15 +59,18 @@ export function SearchPage() {
       />
       <Breadcrumbs items={[{ label: 'Главная', to: '/' }, { label: 'Поиск' }]} />
 
-      {q.length === 0 ? (
+      {imageRef.length > 0 ? (
+        <VisualSearchResults refId={imageRef} />
+      ) : q.length === 0 ? (
         <section className="space-y-4">
           <h1 className="font-display text-3xl font-extrabold tracking-[-0.03em]">
             Поиск по витрине
           </h1>
           <p className="max-w-2xl text-sm text-muted">
             Введите запрос в строке поиска сверху — например, «синяя керамическая ваза до 100».
-            Ищем по смыслу описаний, понимаем опечатки и транслит; поиск по фото появится позже.
+            Ищем по смыслу описаний, понимаем опечатки и транслит. Можно искать и по фото.
           </p>
+          <VisualSearchPanel />
           <p className="text-sm">
             <Link to={categoriesPath()}>Все категории →</Link>
           </p>

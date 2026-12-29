@@ -1,5 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
-import { getSearchMeta, getSearchSuggest, getSimilarProducts, searchProducts } from '../../api/search';
+import {
+  getImageSearch,
+  getSearchMeta,
+  getSearchSuggest,
+  getSimilarProducts,
+  searchProducts,
+} from '../../api/search';
 
 /** Поиск — top-N по RRF: пагинации нет (MVP §7.5). */
 const SEARCH_LIMIT = 24;
@@ -55,6 +61,17 @@ export function useSimilarProducts(productId: string, limit?: number) {
     queryKey: ['similar', productId, limit ?? 'default'] as const,
     queryFn: () => (limit === undefined ? getSimilarProducts(productId) : getSimilarProducts(productId, limit)),
     enabled: productId !== '',
+    retry: false,
+    staleTime: 60_000,
+  });
+}
+
+/** Визуальный поиск (`AI-F05`, этап 5.2): выдача по сохранённому референсу. */
+export function useImageSearch(refId: string) {
+  return useQuery({
+    queryKey: ['search-image', refId] as const,
+    queryFn: () => getImageSearch(refId),
+    enabled: refId !== '',
     retry: false,
     staleTime: 60_000,
   });

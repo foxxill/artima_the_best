@@ -77,6 +77,13 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ??
   чипы, включая «ceramika» → «керамика»), выдача по чипам, `skip`, `attr[...]`, `suggest`;
   e2e `search.e2e-spec.ts` — фолбэк на FTS при выключенном провайдере, `meta`, `suggest`,
   `422` на неизвестный код `attr[...]`;
+- визуальный поиск и похожие (этап 5.2): unit `image-features.spec.ts` (цвет, тон,
+  насыщенность, форма кадра, текст описания), `similar-diversification.spec.ts` (исходный
+  бренд вне первых 4 позиций), `sharp-image-analyzer.spec.ts` (средний цвет и кадрирование),
+  `visual-search.service.spec.ts` (TTL референса, гостевая сессия, `degraded`, `422
+  IMAGE_REJECTED`, удаление вектора вместе с файлом, очистка истёкших); e2e
+  `visual-search.e2e-spec.ts` — загрузка референса гостем, приватный файл `media/private/*`,
+  чужой референс `404`, удаление, недопустимый файл, «похожие» без исходного бренда в топ-4;
 - характеристики в карточке и редакторе (этап 1.4): unit `describeProductAttributes` и e2e
   `listing-attributes.e2e-spec.ts` (карточка отдаёт `material: "Хлопок"`, `god: 2021`, у товара
   без значений — пустой массив); web — `features/taxonomy/{applicable,draft}.test.ts` (зеркало

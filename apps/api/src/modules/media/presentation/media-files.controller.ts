@@ -3,6 +3,7 @@ import type { IncomingMessage } from 'node:http';
 import { APP_CONFIG, type AppConfig } from '../../../shared/kernel/config/index.js';
 import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
 import { LocalMedia } from '../../../shared/kernel/storage/local-media.js';
+import { PUBLIC_KEY_PREFIX } from '../domain/storage-key.js';
 
 /** Минимум от Express Response, нужный раздаче файла. */
 interface FileResponse {
@@ -41,14 +42,18 @@ export class MediaFilesController {
     await this.local.acceptUpload({ key, contentType, expiresAt, signature, body });
   }
 
-  /** Публичная раздача производных: ключ — путь внутри хранилища (`media/public/...`). */
+  /**
+   * Публичная раздача производных: ключ — путь внутри хранилища (`media/public/...`).
+   * Приватные ключи (`media/private/*` — референсы визуального поиска, этап 5.2)
+   * не отдаются: снаружи они неотличимы от несуществующих.
+   */
   @Get('files/*path')
   async file(
     @Param('path') path: string | string[],
     @Res() response: FileResponse,
   ): Promise<void> {
     const key = Array.isArray(path) ? path.join('/') : path;
-    const file = await this.local.readFile(key);
+    const file = key.startsWith(`${PUBLIC_KEY_PREFIX}/`) ? await this.local.readFile(key) : null;
     if (!file) {
       throw DomainError.notFound('MEDIA_NOT_FOUND', 'Файл не найден');
     }

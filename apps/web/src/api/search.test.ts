@@ -1,6 +1,14 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getSearchMeta, getSearchSuggest, getSimilarProducts, searchProducts } from './search';
+import {
+  deleteImageSearch,
+  getImageSearch,
+  getSearchMeta,
+  getSearchSuggest,
+  getSimilarProducts,
+  searchByImage,
+  searchProducts,
+} from './search';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -129,6 +137,39 @@ describe('getSimilarProducts', () => {
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/products/p%2F1/similar?limit=6',
       expect.anything(),
+    );
+  });
+});
+
+describe('визуальный поиск (этап 5.2)', () => {
+  it('searchByImage отправляет mediaId и кадрирование', async () => {
+    const fetchMock = vi.fn(async () =>
+      json({ refId: 'ref-1', status: 'READY', features: [], items: [], degraded: true }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await searchByImage({ mediaId: 'media-1', crop: { x: 0, y: 0, width: 0.5, height: 1 } });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/search/image',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ mediaId: 'media-1', crop: { x: 0, y: 0, width: 0.5, height: 1 } }),
+      }),
+    );
+  });
+
+  it('getImageSearch и deleteImageSearch кодируют refId', async () => {
+    const fetchMock = vi.fn(async () => json({ refId: 'ref/1', features: [], items: [] }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await getImageSearch('ref/1');
+    expect(fetchMock).toHaveBeenCalledWith('/api/search/image/ref%2F1', expect.anything());
+
+    await deleteImageSearch('ref/1');
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/search/image/ref%2F1',
+      expect.objectContaining({ method: 'DELETE' }),
     );
   });
 });

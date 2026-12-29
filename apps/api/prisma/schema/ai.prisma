@@ -61,6 +61,46 @@ model SearchSynonym {
   @@schema("ai")
 }
 
+/// Статус референса визуального поиска (этап 5.2, `AI-F05`): `PENDING` — файл
+/// загружен, вектор ещё не посчитан; `REJECTED` — файл не прошёл проверку.
+enum ImageReferenceStatus {
+  PENDING
+  READY
+  REJECTED
+  DELETED
+
+  @@schema("ai")
+}
+
+/// Референс визуального поиска (`AI-F05`, `AI-03`, этап 5.2): приватный файл,
+/// вектор в пространстве `search.ProductEmbedding` и признаки изображения.
+/// Владелец — пользователь или сессия гостя (ровно одно из двух, CHECK
+/// `ImageReference_owner_chk`). `expiresAt` — TTL (`D-15`): истёкшие референсы
+/// удаляет `SearchMaintenanceWorker` вместе с файлом и вектором.
+model ImageReference {
+  id             String               @id @default(uuid(7))
+  /// Владелец-пользователь; `null` у гостя.
+  userId         String?
+  /// Сессия гостя (cookie `guest_session`); `null` у вошедшего.
+  guestSessionId String?
+  /// Файл в `media` (межмодульная ссылка без FK).
+  mediaId        String
+  /// Модель эмбеддинга: вектор лежит в том же пространстве, что `search.ProductEmbedding`.
+  model          String               @default("")
+  embedding      Unsupported("vector(1024)")?
+  /// Признаки изображения: `[{ code, name, value, slug, confidence }]` — чипы «предположительно».
+  features       Json                 @default("[]")
+  status         ImageReferenceStatus @default(PENDING)
+  expiresAt      DateTime
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  @@index([userId])
+  @@index([guestSessionId])
+  @@index([expiresAt])
+  @@schema("ai")
+}
+
 /// Обратная связь по выдаче (`AI-F10`, этап 5.1 — данные; API — этап 5.3):
 /// «полезно / не то» + причина. `userId`/`productId` — межмодульные ссылки без FK.
 model SearchFeedback {

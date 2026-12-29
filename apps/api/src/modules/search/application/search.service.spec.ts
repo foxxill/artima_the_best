@@ -138,6 +138,7 @@ function setup(
     findEmbeddingModel: vi.fn(async (): Promise<string | null> => 'fake-model'),
     findCategoryPath: vi.fn(async (): Promise<string | null> => '/dom-i-interier/tekstil/'),
     productExists: vi.fn(async () => true),
+    findProductShopId: vi.fn(async (): Promise<string | null> => 'shop-1'),
     findSynonyms: vi.fn(async () => synonyms),
     findTrigramSynonyms: vi.fn(async () => options.trigram ?? new Map<string, string>()),
     saveSearchQuery: vi.fn(async (_input: unknown) => undefined),
@@ -556,15 +557,49 @@ describe('SearchService.getSimilar', () => {
 
     expect(provider.embed).not.toHaveBeenCalled();
     expect(settings.getNumber).toHaveBeenCalledWith('similar_threshold', 0.55);
+    // Кандидатов берётся с запасом: исходный бренд уступает первые 4 позиции (этап 5.2).
     expect(repository.findSimilar).toHaveBeenCalledWith({
       productId: 'p1',
       model: 'fake-model',
       threshold: 0.75,
       shopIds: ['shop-1'],
       inStock: true,
-      limit: 6,
+      limit: 10,
     });
     expect(result.items.map((item) => item.id)).toEqual(['p2']);
+  });
+
+  it('исходный бренд уходит из первых четырёх позиций, если есть альтернативы', async () => {
+    const { service, repository, shops: shopsService } = setup();
+    repository.findSimilar.mockResolvedValueOnce([
+      row({ productId: 'own-1', shopId: 'shop-1' }),
+      row({ productId: 'own-2', shopId: 'shop-1' }),
+      row({ productId: 'alt-1', shopId: 'shop-2' }),
+      row({ productId: 'own-3', shopId: 'shop-1' }),
+      row({ productId: 'alt-2', shopId: 'shop-3' }),
+      row({ productId: 'alt-3', shopId: 'shop-4' }),
+      row({ productId: 'alt-4', shopId: 'shop-5' }),
+      row({ productId: 'alt-5', shopId: 'shop-6' }),
+    ]);
+    shopsService.getShopsByIds.mockResolvedValue([
+      shop,
+      { ...shop, id: 'shop-2', slug: 'shop-2' },
+      { ...shop, id: 'shop-3', slug: 'shop-3' },
+      { ...shop, id: 'shop-4', slug: 'shop-4' },
+      { ...shop, id: 'shop-5', slug: 'shop-5' },
+      { ...shop, id: 'shop-6', slug: 'shop-6' },
+    ]);
+
+    const result = await service.getSimilar('p1', 6);
+
+    expect(result.items.map((item) => item.id)).toEqual([
+      'alt-1',
+      'alt-2',
+      'alt-3',
+      'alt-4',
+      'own-1',
+      'own-2',
+    ]);
   });
 
   it('порог ограничивается диапазоном [0, 1]', async () => {

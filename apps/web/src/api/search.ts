@@ -4,6 +4,7 @@ import type {
   SearchResponse,
   SearchSuggestResponse,
   SimilarResponse,
+  VisualSearchResponse,
 } from './search-types';
 
 export interface SearchQuery {
@@ -54,4 +55,36 @@ export function getSimilarProducts(
   return apiRequest<SimilarResponse>(
     `/products/${encodeURIComponent(productId)}/similar?limit=${String(limit)}`,
   );
+}
+
+/** Область интереса на фото (`AI-03`, этап 5.2): доли кадра 0…1. */
+export interface ImageCrop {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface ImageSearchInput {
+  /** Файл, загруженный двухфазно с `purpose: SEARCH_REFERENCE`. */
+  readonly mediaId: string;
+  readonly crop?: ImageCrop;
+}
+
+/** Визуальный поиск (`AI-F05`, этап 5.2): признаки кадра и похожие товары. */
+export function searchByImage(input: ImageSearchInput): Promise<VisualSearchResponse> {
+  return apiRequest<VisualSearchResponse>('/search/image', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+/** Выдача по сохранённому референсу: пересчитывается на сервере при каждом открытии. */
+export function getImageSearch(refId: string): Promise<VisualSearchResponse> {
+  return apiRequest<VisualSearchResponse>(`/search/image/${encodeURIComponent(refId)}`);
+}
+
+/** Удаление референса (`AI-F05`, §6.4): файл и вектор уходят вместе. */
+export function deleteImageSearch(refId: string): Promise<void> {
+  return apiRequest<void>(`/search/image/${encodeURIComponent(refId)}`, { method: 'DELETE' });
 }

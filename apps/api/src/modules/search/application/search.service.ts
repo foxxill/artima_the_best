@@ -26,6 +26,10 @@ import {
 } from '../domain/query-normalization.js';
 import { mergeHybridResults } from '../domain/rrf.js';
 import { detectIntent } from '../domain/search-intent.js';
+import {
+  diversifySimilar,
+  SIMILAR_PROTECTED_POSITIONS,
+} from '../domain/similar-diversification.js';
 import type {
   SearchAttributeFilter,
   SearchFilters,
@@ -246,16 +250,20 @@ export class SearchService {
       0,
       1,
     );
+    // Берём с запасом: исходный бренд уступает первые 4 позиции альтернативам
+    // (`PDP-15`, этап 5.2), поэтому кандидатов нужно больше, чем в ответе.
     const rows = await this.search.findSimilar({
       productId,
       model,
       threshold,
       shopIds,
       inStock: true,
-      limit,
+      limit: limit + SIMILAR_PROTECTED_POSITIONS,
     });
+    const sourceShopId = await this.search.findProductShopId(productId);
+    const diversified = sourceShopId ? diversifySimilar(rows, sourceShopId) : rows;
 
-    return { items: await toSearchItems(rows, this.shops) };
+    return { items: await toSearchItems(diversified.slice(0, limit), this.shops) };
   }
 
   /**

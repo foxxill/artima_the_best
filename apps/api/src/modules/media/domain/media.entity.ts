@@ -1,5 +1,10 @@
 export type MediaStatus = 'PENDING' | 'UPLOADED' | 'READY' | 'FAILED' | 'DELETED';
-export type MediaPurpose = 'PRODUCT';
+/**
+ * Назначение файла: `PRODUCT` — публичные фото товаров, брендов и заявок;
+ * `SEARCH_REFERENCE` — приватный референс визуального поиска (этап 5.2):
+ * производные не раздаются публично и живут до TTL референса.
+ */
+export type MediaPurpose = 'PRODUCT' | 'SEARCH_REFERENCE';
 export type MediaDerivativeKind = 'full' | 'card' | 'thumb';
 
 /** Порядок важен: `full` — публичный оригинал, с него берётся публичный URL товара. */
@@ -56,6 +61,27 @@ export interface CompletedMedia {
   readonly urls: Readonly<Record<MediaDerivativeKind, string>>;
 }
 
+/**
+ * Готовый приватный файл референса (этап 5.2): публичных URL нет — файл
+ * читает только `search` через `MediaService.readReference`.
+ */
+export interface CompletedReferenceMedia {
+  readonly id: string;
+  readonly status: 'READY';
+  readonly width: number;
+  readonly height: number;
+}
+
+/** Байты приватного файла референса для анализа изображения. */
+export interface ReferenceImage {
+  readonly id: string;
+  readonly body: Buffer;
+  readonly width: number;
+  readonly height: number;
+  readonly mimeType: string;
+  readonly sizeBytes: number;
+}
+
 export interface UploadIntent {
   readonly mediaId: string;
   readonly uploadUrl: string;
@@ -67,7 +93,7 @@ export interface UploadIntent {
 export type MediaPublicUrls = Readonly<Record<MediaDerivativeKind, string>>;
 
 /** Владелец использования файла. Строка владельца живёт в чужом модуле. */
-export type MediaOwnerType = 'PRODUCT' | 'SHOP' | 'APPLICATION';
+export type MediaOwnerType = 'PRODUCT' | 'SHOP' | 'APPLICATION' | 'SEARCH_REFERENCE';
 
 export interface MediaUsage {
   readonly mediaId: string;

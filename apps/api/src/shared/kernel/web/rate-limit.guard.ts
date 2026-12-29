@@ -113,6 +113,16 @@ export class RateLimitGuard implements CanActivate {
         windowMs: MINUTE_MS,
       };
     }
+    // Визуальный поиск (этап 5.2): загрузка референса и выдача считаются как поиск —
+    // каждый запрос может уйти в модель эмбеддингов.
+    if (path.includes('/search/image')) {
+      return {
+        name: 'search',
+        key: ip,
+        limit: this.config.RATE_LIMIT_SEARCH_PER_MINUTE,
+        windowMs: MINUTE_MS,
+      };
+    }
     return {
       name: 'global',
       key: ip,

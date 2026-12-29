@@ -5,13 +5,36 @@ export { EmbeddingWorker } from './application/embedding.worker.js';
 export { RecommendationService } from './application/recommendation.service.js';
 export { SearchProjection } from './application/search-projection.js';
 export { SearchService } from './application/search.service.js';
+export { VisualSearchService } from './application/visual-search.service.js';
 export { EmbeddingProvider } from './domain/ports/embedding-provider.port.js';
 export type { EmbedOptions } from './domain/ports/embedding-provider.port.js';
+export { ImageAnalyzer } from './domain/ports/image-analyzer.port.js';
+export type { ImageAnalyzerInput } from './domain/ports/image-analyzer.port.js';
+export { ImageModerationPort } from './domain/ports/image-moderation.port.js';
+export type {
+  ImageModerationInput,
+  ImageModerationReason,
+  ImageModerationVerdict,
+} from './domain/ports/image-moderation.port.js';
 export { SearchRepository } from './domain/search.repository.js';
 export type {
   ClaimedEmbeddingJob,
   SaveEmbeddingInput,
 } from './domain/search.repository.js';
+export type {
+  ImageAnalysis,
+  ImageDescription,
+  ImageFeature,
+} from './domain/image-features.js';
+export type {
+  ExpiredImageReference,
+  ImageCrop,
+  ImageReferenceOwner,
+  ImageReferenceRecord,
+  ImageReferenceStatus,
+  SaveImageReferenceInput,
+  VisualSearchResult,
+} from './domain/image-reference.entity.js';
 export type {
   InteractionKind,
   PopularRecommendationsInput,

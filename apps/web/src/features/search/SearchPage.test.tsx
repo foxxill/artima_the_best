@@ -2,8 +2,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { searchProducts } from '../../api/search';
-import type { SearchItem, SearchResponse } from '../../api/search-types';
+import { getImageSearch, searchProducts } from '../../api/search';
+import type { SearchItem, SearchResponse, VisualSearchResponse } from '../../api/search-types';
 import { SearchPage } from './SearchPage';
 
 vi.mock('../../api/search', () => ({
@@ -11,6 +11,21 @@ vi.mock('../../api/search', () => ({
   getSimilarProducts: vi.fn(),
   getSearchMeta: vi.fn(),
   getSearchSuggest: vi.fn(),
+  getImageSearch: vi.fn(),
+  searchByImage: vi.fn(),
+  deleteImageSearch: vi.fn(),
+}));
+
+vi.mock('../../api/media', () => ({
+  uploadReferenceImage: vi.fn(),
+  uploadImage: vi.fn(),
+  requestUploadIntent: vi.fn(),
+  completeUpload: vi.fn(),
+  deleteMedia: vi.fn(),
+  isAllowedImageType: vi.fn(() => true),
+  MAX_PRODUCT_IMAGES: 10,
+  MAX_IMAGE_BYTES: 10 * 1024 * 1024,
+  ALLOWED_IMAGE_TYPES: ['image/jpeg', 'image/png', 'image/webp', 'image/avif'],
 }));
 
 vi.mock('../../api/auth', () => ({
@@ -30,6 +45,7 @@ vi.mock('../../api/community', () => ({
 }));
 
 const searchProductsMock = vi.mocked(searchProducts);
+const getImageSearchMock = vi.mocked(getImageSearch);
 
 const found: SearchItem = {
   id: 'p1',
@@ -171,6 +187,41 @@ describe('SearchPage', () => {
       'href',
       '/categories',
     );
+    expect(searchProductsMock).not.toHaveBeenCalled();
+  });
+
+  it('без q предлагает поиск по фото (этап 5.2)', () => {
+    renderAt('/search');
+
+    expect(screen.getByRole('heading', { name: 'Поиск по фото' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Выбрать фото' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Фото для поиска')).toHaveAttribute('type', 'file');
+  });
+
+  it('визуальная выдача показывает признаки «предположительно» и товары', async () => {
+    const visual: VisualSearchResponse = {
+      refId: 'ref-1',
+      status: 'READY',
+      features: [
+        { code: 'color', name: 'Цвет', value: 'Синий', slug: 'sinij', confidence: 0.55 },
+        { code: 'shape', name: 'Форма кадра', value: 'Вертикальный', slug: 'vertikalnyj', confidence: 0.55 },
+      ],
+      items: [found],
+      degraded: true,
+      expiresAt: '2026-02-01T00:00:00.000Z',
+    };
+    getImageSearchMock.mockResolvedValue(visual);
+
+    renderAt('/search?image=ref-1');
+
+    expect(await screen.findByText('Плед крупной вязки')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Поиск по фото' })).toBeInTheDocument();
+    expect(screen.getByText('AI предположил:')).toBeInTheDocument();
+    expect(screen.getByText(/Цвет: Синий/)).toBeInTheDocument();
+    expect(screen.getAllByText('· предположительно')).toHaveLength(2);
+    expect(screen.getByRole('status')).toHaveTextContent('AI-поиск недоступен');
+    expect(screen.getByRole('button', { name: 'Удалить фото' })).toBeInTheDocument();
+    expect(getImageSearchMock).toHaveBeenCalledWith('ref-1');
     expect(searchProductsMock).not.toHaveBeenCalled();
   });
 });

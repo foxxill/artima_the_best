@@ -33,10 +33,14 @@ export function isAllowedImageType(type: string): boolean {
   return (ALLOWED_IMAGE_TYPES as readonly string[]).includes(type);
 }
 
-export function requestUploadIntent(contentType: string, sizeBytes: number): Promise<UploadIntent> {
+export function requestUploadIntent(
+  contentType: string,
+  sizeBytes: number,
+  purpose: 'PRODUCT' | 'SEARCH_REFERENCE' = 'PRODUCT',
+): Promise<UploadIntent> {
   return apiRequest<UploadIntent>('/media/uploads', {
     method: 'POST',
-    body: JSON.stringify({ contentType, sizeBytes }),
+    body: JSON.stringify({ contentType, sizeBytes, purpose }),
   });
 }
 
@@ -86,4 +90,29 @@ export async function uploadImage(file: File): Promise<UploadedImage> {
     width: completed.width,
     height: completed.height,
   };
+}
+
+/**
+ * Приватный референс визуального поиска (`AI-F05`, этап 5.2): та же двухфазная
+ * загрузка, но с `purpose: SEARCH_REFERENCE` — файл не получает публичных URL,
+ * а подтверждение и разбор делает `POST /api/search/image`.
+ */
+export async function uploadReferenceImage(file: File): Promise<string> {
+  if (!isAllowedImageType(file.type)) {
+    throw new Error('Поддерживаются JPEG, PNG, WebP и AVIF');
+  }
+  if (file.size > MAX_IMAGE_BYTES) {
+    throw new Error('Файл больше 10 МБ');
+  }
+
+  const intent = await requestUploadIntent(file.type, file.size, 'SEARCH_REFERENCE');
+  const response = await fetch(intent.uploadUrl, {
+    method: 'PUT',
+    headers: { 'content-type': file.type },
+    body: file,
+  });
+  if (!response.ok) {
+    throw new Error(`Не удалось загрузить файл (${response.status})`);
+  }
+  return intent.mediaId;
 }

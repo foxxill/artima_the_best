@@ -1,12 +1,12 @@
 # ARTIMA — проверенные факты репозитория
 
-Снимок: 2026-12-29, HEAD `0274605` (этап 5.1 — в рабочем дереве). Если сомнение — сверяйся с `package.json`, структурой и `docs/STATUS.md`.
+Снимок: 2026-12-29, HEAD `169f678` (этап 5.2 — в рабочем дереве). Если сомнение — сверяйся с `package.json`, структурой и `docs/STATUS.md`.
 
 ## Структура
 - `apps/api` — NestJS 12.6, ESM (`"type": "module"`), Prisma 7.10.1 (`@prisma/adapter-pg`), TS 6.0.3, Vitest 5.1.1, dependency-cruiser 18.9, ESLint 9, zod 4.6.
   - `src/modules/<name>/{domain,application,infrastructure,presentation}` + `index.ts` + `<name>.module.ts`;
   - `src/shared/{database,kernel,storage}`; `src/generated/prisma` (генерируется, в git не входит);
-  - `prisma/schema/*.prisma` (15 схем + `base.prisma`), `prisma/migrations/*` (51 миграция), `scripts/*.mjs`;
+  - `prisma/schema/*.prisma` (15 схем + `base.prisma`), `prisma/migrations/*` (52 миграции), `scripts/*.mjs`;
   - `test/{e2e,integration,support}` + `test/env.ts`, `global-setup.ts`, `setup.ts`.
 - `apps/web` — React 19.3, Vite 8, Tailwind 4, TanStack Query 5, react-hook-form + zod, react-router 8, Vitest 5 + Testing Library.
   - `src/{api,app,features,ui,lib,test}`.
@@ -19,7 +19,7 @@
 
 ## Схемы БД (15)
 `identity`, `users`, `media`, `shops`, `catalog`, `cart`, `orders`, `payments`, `search`, `ai`, `platform`, `editorial`, `community`, `reviews`, `notifications`.
-`ai` (этап 5.1): `SearchQuery` (разбор запроса с TTL), `SearchSynonym` (словарь `ST-17`), `SearchFeedback` (API — этап 5.3); расширение `pg_trgm`.
+`ai` (этап 5.1): `SearchQuery` (разбор запроса с TTL), `SearchSynonym` (словарь `ST-17`), `SearchFeedback` (API — этап 5.3); расширение `pg_trgm`. `ai` (этап 5.2): `ImageReference` (референс визуального поиска: владелец или гостевая сессия, `mediaId`, `vector(1024)`, признаки, TTL); `media.MediaPurpose` — `PRODUCT | SEARCH_REFERENCE`.
 
 ## Воркеры (9) и флаги
 | Воркер | Модуль | Env |
@@ -64,7 +64,7 @@
 Postgres `pgvector/pgvector:pg18` на 5433; `PAYMENT_PROVIDER=fake`, `PAYMENT_FAKE_MODE=auto`, воркеры выключены; `JWT_ACCESS_TTL: 7d` в CI-окружении.
 
 ## Env и оплата
-- Шаблон — `apps/api/.env.example`. Группы: `AI_*`, `S3_*`/`MEDIA_*`, `RATE_LIMIT_*`, `MAIL_*` (`MAIL_TRANSPORT=file`), `NOTIFICATION_*`, `PLATFORM_*`, `PRODUCT_PUBLISH_WORKER_ENABLED`.
+- Шаблон — `apps/api/.env.example`. Группы: `AI_*` (`AI_SEARCH_QUERY_TTL_DAYS`, `AI_SEARCH_TYPO_THRESHOLD`, `AI_IMAGE_REFERENCE_TTL_DAYS`, `AI_IMAGE_CLEANUP_BATCH`), `GUEST_SESSION_TTL_DAYS`, `S3_*`/`MEDIA_*`, `RATE_LIMIT_*`, `MAIL_*` (`MAIL_TRANSPORT=file`), `NOTIFICATION_*`, `PLATFORM_*`, `PRODUCT_PUBLISH_WORKER_ENABLED`.
 - `MAINTENANCE_AUTO_ENABLED` и `SYSTEM_BANNER_CACHE_SECONDS` описаны как план (ADR-0009/план 0.3), в конфиге сейчас отсутствуют.
 - Оплата: `PAYMENT_PROVIDER=fake`, `PAYMENT_FAKE_MODE=auto|manual`, `PAYMENT_FAKE_UI=dev|sbp`; в БД провайдер всегда `fake`; `NODE_ENV=production` с fake не стартует.
 

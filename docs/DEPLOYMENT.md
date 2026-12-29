@@ -52,6 +52,12 @@ docker compose ps
 - разбор поискового запроса (этап 5.1): `AI_SEARCH_QUERY_TTL_DAYS` (по умолчанию 30) —
   срок жизни `ai.SearchQuery`, `AI_SEARCH_TYPO_THRESHOLD` (0.4) — порог сходства триграмм
   `pg_trgm` для исправления опечаток; расширение `pg_trgm` создаёт миграция `ai_search_queries`;
+- визуальный поиск (этап 5.2): `AI_IMAGE_REFERENCE_TTL_DAYS` (30, `D-15`) — срок жизни
+  референса `ai.ImageReference` и его файла, `AI_IMAGE_CLEANUP_BATCH` (50) — сколько
+  истёкших референсов удаляет один проход `SearchMaintenanceWorker`, `GUEST_SESSION_TTL_DAYS`
+  (30) — срок cookie `guest_session` (анонимный поиск по фото). Файлы референсов лежат под
+  `media/private/*`: политика бакета (`npm run media:init`) отдаёт публично только
+  `media/public/*`, локальный режим отдаёт `GET /api/media/files/*` только для `media/public/*`;
 - оплата на стенде — канон: `PAYMENT_PROVIDER=fake`, `PAYMENT_FAKE_MODE=manual`,
   `PAYMENT_FAKE_UI=sbp`; `auto` — только тесты/CI, `dev` — локальная отладка
   (`/dev/pay/:id`); после смены режима перезапустите API. В БД провайдер всегда `fake`;

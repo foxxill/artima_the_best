@@ -1,6 +1,11 @@
 import type { DbTransaction } from '../../../shared/kernel/persistence/transaction.js';
 import type { EmbeddingSource } from './document-source.js';
 import type {
+  ExpiredImageReference,
+  ImageReferenceRecord,
+  SaveImageReferenceInput,
+} from './image-reference.entity.js';
+import type {
   ApplyProductSearchOptions,
   CategorySearchSnapshot,
   ProductSearchProjectionInput,
@@ -98,6 +103,9 @@ export abstract class SearchRepository {
   /** Существование товара: `similar` отвечает `404` только на неизвестный id. */
   abstract productExists(productId: string): Promise<boolean>;
 
+  /** Бренд товара: «похожие» освобождают первые 4 позиции от исходного бренда (этап 5.2). */
+  abstract findProductShopId(productId: string): Promise<string | null>;
+
   /** Запись сигналов интереса. Дубликаты допустимы: это история, а не счётчик. */
   abstract recordInteractions(input: RecordInteractionsInput): Promise<void>;
 
@@ -152,4 +160,16 @@ export abstract class SearchRepository {
 
   /** Maintenance: удаляет истёкшие разборы запросов (`ai.SearchQuery`). */
   abstract deleteExpiredSearchQueries(before: Date): Promise<number>;
+
+  /** Сохранение референса визуального поиска (`ai.ImageReference`, этап 5.2). */
+  abstract saveImageReference(input: SaveImageReferenceInput): Promise<string>;
+
+  /** Референс по id: владелец проверяется в сервисе, а не в SQL. */
+  abstract findImageReference(id: string): Promise<ImageReferenceRecord | null>;
+
+  /** Удаление референса вместе с вектором (этап 5.2). */
+  abstract deleteImageReference(id: string): Promise<void>;
+
+  /** Истёкшие референсы для maintenance-воркера (`D-15`): строка и её файл. */
+  abstract findExpiredImageReferences(before: Date, limit: number): Promise<ExpiredImageReference[]>;
 }

@@ -134,3 +134,26 @@ export const metaQuerySchema = z.object({
 });
 
 export type MetaQueryBody = z.infer<typeof metaQuerySchema>;
+
+/** Область интереса на фото (`AI-03`, этап 5.2): доли кадра 0…1. */
+const cropSchema = z
+  .object({
+    x: z.coerce.number().min(0).max(1),
+    y: z.coerce.number().min(0).max(1),
+    width: z.coerce.number().min(0.05).max(1),
+    height: z.coerce.number().min(0.05).max(1),
+  })
+  .refine((value) => value.x + value.width <= 1.0001 && value.y + value.height <= 1.0001, {
+    message: 'Область интереса выходит за границы кадра',
+  });
+
+/**
+ * Визуальный поиск (`AI-F05`, этап 5.2): `mediaId` приватного референса,
+ * загруженного двухфазно с `purpose: SEARCH_REFERENCE`, и необязательное кадрирование.
+ */
+export const imageSearchSchema = z.object({
+  mediaId: z.string().trim().min(1).max(64),
+  crop: cropSchema.optional(),
+});
+
+export type ImageSearchBody = z.infer<typeof imageSearchSchema>;

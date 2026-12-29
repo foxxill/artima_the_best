@@ -110,6 +110,15 @@ const schema = z.object({
   AI_SEARCH_QUERY_TTL_DAYS: z.coerce.number().int().positive().max(3650).default(30),
   /** Порог сходства триграмм для исправления опечаток (`AI-F08`, этап 5.1). */
   AI_SEARCH_TYPO_THRESHOLD: z.coerce.number().min(0).max(1).default(0.4),
+  /**
+   * TTL референса визуального поиска `ai.ImageReference` (этап 5.2, `D-15`):
+   * гипотеза из карты §6.4 — 30 дней для гостя и для вошедшего без истории.
+   */
+  AI_IMAGE_REFERENCE_TTL_DAYS: z.coerce.number().int().positive().max(3650).default(30),
+  /** Сколько референсов удаляет один проход maintenance-воркера. */
+  AI_IMAGE_CLEANUP_BATCH: z.coerce.number().int().positive().max(500).default(50),
+  /** Срок жизни cookie гостевой сессии (этап 5.2): анонимный визуальный поиск. */
+  GUEST_SESSION_TTL_DAYS: z.coerce.number().int().positive().max(3650).default(30),
 
   // Медиа: файлы грузятся напрямую в S3/MinIO по presigned URL. Группа опциональна,
   // чтобы приложение стартовало без хранилища (тесты, окружения без картинок).

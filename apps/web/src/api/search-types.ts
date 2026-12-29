@@ -79,6 +79,26 @@ export interface SimilarResponse {
   readonly items: readonly SearchItem[];
 }
 
+/** Признак изображения (`AI-03`, этап 5.2): показывается чипом «предположительно». */
+export interface ImageFeature {
+  readonly code: string;
+  readonly name: string;
+  readonly value: string;
+  readonly slug: string;
+  readonly confidence: number;
+}
+
+/** Ответ визуального поиска (`AI-F05`, этап 5.2). */
+export interface VisualSearchResponse {
+  readonly refId: string;
+  readonly status: 'PENDING' | 'READY' | 'REJECTED' | 'DELETED';
+  readonly features: readonly ImageFeature[];
+  readonly items: readonly SearchItem[];
+  /** `true` — вектор недоступен, выдача построена по словам. */
+  readonly degraded: boolean;
+  readonly expiresAt: string;
+}
+
 /** Подсказки строки поиска (`AI-F02`, этап 5.1). */
 export interface SearchSuggestResponse {
   readonly queries: readonly string[];

@@ -8,14 +8,14 @@
 |---|---|---|
 | `identity` | `Account`, `AccountRole` | аккаунт по email, argon2id-хеш пароля, роли `BUYER`/`SELLER`/`ADMIN`/`MODERATOR`/`EDITOR` |
 | `users` | `Profile`, `Address` | имя, телефон, аватар; адресная книга покупателя |
-| `media` | `MediaAsset`, `MediaDerivative` | исходник и webp-производные `full/card/thumb` |
+| `media` | `MediaAsset`, `MediaDerivative` | исходник и webp-производные `full/card/thumb`; `purpose` — `PRODUCT` (публичные) или `SEARCH_REFERENCE` (приватный референс визуального поиска) |
 | `shops` | `Shop`, `BrandApplication`, `ApplicationMessage`, `ShopModerationEvent`, `ApplicationReason`, `BrandNote`, `OnboardingChecklist`, `AgreementDocument`, `SellerAgreement`, `VerificationCase`, `ShopMember`, `ShopInvitation`, `ShopBlock`, `ShopBlockRevision` | мастерская, доставка/самовывоз, контакты; заявка бренда и её решения; онбординг, договор продавца и KYC/KYB; команда бренда и приглашения; отпуск и закрытие бренда; блоки Brand Space и правки на модерацию |
 | `catalog` | `Category`, `AttributeDefinition`, `AttributeOption`, `Product`, `ProductVariant`, `ProductAttribute`, `ProductImage`, `StockReservation`, `StockMovement` | каталог, словарь характеристик, остатки, резервы, галерея |
 | `cart` | `Cart`, `CartItem` | корзина и снимки для рендера |
 | `orders` | `Checkout`, `Order`, `OrderItem`, `OrderStatusHistory` | checkout, заказы по мастерским, история |
 | `payments` | `PaymentDeal`, `Payment` | сделка и платёж (fake-провайдер) |
 | `search` | `ProductSearchDoc`, `ProductEmbedding`, `EmbeddingJob`, `SearchCategory`, `UserInteraction`, `UserProductSignal` | поиск, векторы, категории (активность и порядок) и сигналы рекомендаций |
-| `ai` | `SearchQuery`, `SearchSynonym`, `SearchFeedback` | разбор поисковых запросов (намерение, чипы, TTL), словарь синонимов и транслитерации, обратная связь по выдаче |
+| `ai` | `SearchQuery`, `SearchSynonym`, `SearchFeedback`, `ImageReference` | разбор поисковых запросов (намерение, чипы, TTL), словарь синонимов и транслитерации, обратная связь по выдаче, референсы визуального поиска (файл, вектор, признаки, TTL) |
 | `platform` | `PlatformSetting`, `IdempotencyRecord`, `FeatureFlag`, `SystemBanner`, `MaintenanceWindow` | настройки без релиза, идемпотентность, флаги, баннер, окна обслуживания |
 | `editorial` | `Collection`, `CollectionItem` | редакционные подборки ARTIMA SELECTS и их состав |
 | `community` | `Favorite`, `BrandFollow`, `UserCollection`, `UserCollectionItem` | избранные товары, подписки на бренды и персональные подборки покупателя |
@@ -52,6 +52,15 @@
   (`{ "material": ["keramika"] }`, GIN-индекс): фильтр `attr[<код>]` в поиске работает по
   проекции, `search` не читает `catalog.ProductAttribute`; снимок отдаёт `catalog`
   (`toSearchAttributes`);
+- референс визуального поиска (этап 5.2, схема `ai`): `ImageReference` хранит владельца
+  (`userId` **или** `guestSessionId` — ровно одно, CHECK `ImageReference_owner_chk`),
+  `mediaId` файла в `media` (ссылка без FK), `model` и `embedding vector(1024)` в том же
+  пространстве, что `search.ProductEmbedding` (размерность сверяет `SearchSchemaGuard`),
+  `features` (JSON-чипы «предположительно»), `status` (`PENDING|READY|REJECTED|DELETED`) и
+  `expiresAt` (TTL `D-15`, CHECK `ImageReference_expires_chk`: позже `createdAt`). Истёкшие
+  строки удаляет `SearchMaintenanceWorker` вместе с файлом и привязкой `media.MediaUsage`
+  (`ownerType = SEARCH_REFERENCE`); файл референса лежит под `media/private/*` и публично не
+  раздаётся;
 - `Product.priceFromMinor` — минимум по активным вариантам, пересчитывается при правке;
 - `ProductVariant.axisValues` (этап 2.4) — JSON-объект осей (`{ "Цвет": "Белый" }`, не больше
   трёх осей, один набор осей на товар — проверяет домен `variant-axes`), CHECK
@@ -357,6 +366,8 @@ keyset-курсором `(updatedAt, id)` и последним событием
 | `OrderStatus` | `PENDING_PAYMENT`, `PAID`, `SHIPPED`, `COMPLETED`, `CANCELLED`, `REFUNDED` |
 | `PaymentStatus` | `CREATED`, `REQUIRES_ACTION`, `SUCCEEDED`, `FAILED`, `CANCELLED` |
 | `EmbeddingJobStatus` | `PENDING`, `RUNNING`, `DONE`, `FAILED` |
+| `ImageReferenceStatus` | `PENDING`, `READY`, `REJECTED`, `DELETED` |
+| `MediaPurpose` | `PRODUCT`, `SEARCH_REFERENCE` |
 | `CollectionStatus` | `DRAFT`, `PUBLISHED` |
 | `ReviewStatus` | `VISIBLE`, `HIDDEN` |
 

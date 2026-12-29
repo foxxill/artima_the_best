@@ -28,6 +28,11 @@ export function searchPath(query: string): string {
   return query.length > 0 ? `/search?q=${encodeURIComponent(query)}` : '/search';
 }
 
+/** Визуальный поиск (`AI-F05`, этап 5.2): выдача по сохранённому референсу. */
+export function searchImagePath(refId: string): string {
+  return `/search?image=${encodeURIComponent(refId)}`;
+}
+
 export function productPath(slug: string, id: string): string {
   return `/p/${encodeURIComponent(slug)}-${id}`;
 }

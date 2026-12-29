@@ -10,6 +10,8 @@ enum MediaStatus {
 
 enum MediaPurpose {
   PRODUCT
+  /// Приватный референс визуального поиска (этап 5.2): производные не раздаются публично.
+  SEARCH_REFERENCE
 
   @@schema("media")
 }

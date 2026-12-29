@@ -48,7 +48,7 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 | `users` | `users` | профиль покупателя (имя, телефон, аватар) и адресная книга | `UsersService`, `AddressService`, `Profile`, `Address` |
 | `shops` | `shops` | мастерская: создание, настройки, витринные мастерские, роли `SELLER`; заявка бренда v2 (мастер, машина стадий, переписка, публичный статус по токену), очередь заявок с чек-листом и Brand 360 (этап 3.2), решения куратора, онбординг-чек-лист и внутренние заметки staff; онбординг до первой продажи (этап 3.3): договор продавца, KYC/KYB через порт `VerificationProvider`, go-live review; команда бренда и права (этап 3.4): участники, приглашения, матрица «роль × действие»; отпуск, приостановка и закрытие бренда (этап 3.6); публичные сведения о бренде для PDP (этап 4.3): юрлицо, страна, значок проверки | `ShopsService`, `BrandPublicService`, `BrandApplicationService`, `ShopModerationService`, `ApplicationReviewService`, `Brand360Service`, `OnboardingService`, `ShopAccessService`, `TeamService`, `VacationService`, `Shop`, `ShopVacationView`, `BrandPublicInfo` |
 | `catalog` | `catalog` | категории (дерево и CRUD из админки, витринные поля), словарь характеристик (`AttributeDefinition`/`AttributeOption`/`ProductAttribute`, этапы 1.1–1.2: публичная таксономия, админ-CRUD, валидация значений товара), фильтры листинга `attr[...]` (1.3), товары, варианты, остатки и резервы, жизненный цикл товара | `CatalogService` (карточка, листинг, `refreshSearch`), `AdminCategoryService`, `TaxonomyService`, `AdminTaxonomyService`, DTO, типы |
-| `media` | `media` | presigned-загрузка, `sharp` → webp, производные `full/card/thumb`, `MediaUsage`, очистка сирот | `MediaService` (в т.ч. `syncProductMedia`) |
+| `media` | `media` | presigned-загрузка, `sharp` → webp, производные `full/card/thumb`, `MediaUsage`, очистка сирот; приватные референсы визуального поиска (`purpose: SEARCH_REFERENCE`, этап 5.2) | `MediaService` (в т.ч. `syncProductMedia`, `readReference`, `deleteReference`) |
 | `cart` | `cart` | корзина в БД, снимки для рендера, пересчёт доступности | `CartService`, типы `CartView`/`CheckoutCart` |
 | `editorial` | `editorial` | редакционные подборки ARTIMA SELECTS: ручной состав, черновик и публикация; метки редакции на PDP (этап 4.3); метки «Выбор редакции» со сроком, воркер автоснятия и автоскрытия товаров из подборок (этап 4.5); витринные слоты главной и категорий с фолбэком `GET /api/home` (этап 4.6); `sitemap.xml` и `robots.txt` из БД (этап 4.7) | `EditorialService`, `SelectionService`, `StorefrontService`, `SitemapService`, `EditorialLabelService`, `EditorialMaintenanceWorker`, типы `CollectionSummary`/`CollectionView`/`AdminCollectionView`/`ProductEditorialLabel`/`AdminSelectionView`/`HomeView`/`AdminStorefrontView` |
 | `community` | `community` | избранное, подписки и персональные подборки покупателя | `CommunityService`, `UserCollectionService`, `USER_COLLECTION_LIMITS`, типы `FollowsFeed`/`UserCollectionSummary`/`UserCollectionView` |
@@ -56,7 +56,7 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 | `notifications` | `notifications` | лента событий на чтении (подписки, статусы заказов, пополнение остатка, оплата заказа бренда), настройки; транзакционные письма через outbox (ADR-0010) | `NotificationService`, `NotificationOutboxWorker`, kernel-порт `NotificationQueue`, типы `NotificationItem`/`NotificationFeed`/`NotificationPreferencesView` |
 | `orders` | `orders` | checkout по мастерским, заказы, статусы, история, резервы, воркеры срока, админский список и карточка заказов (read-only) | `CheckoutService`, `OrderService`, `AdminOrderService`, порт `PaymentProvider`, типы `OrderDetails`, `AdminOrderSummary` |
 | `payments` | `payments` | **только** fake-провайдер (`@Global()` композиционный корень) | `FakePaymentProvider` |
-| `search` | `search`, `ai` | read-model `ProductSearchDoc` (включая `attributes` словаря), эмбеддинги, гибридный поиск (FTS + вектор, RRF), разбор запроса и чипы атрибутов (этап 5.1), подсказки, «похожие», рекомендации, сигналы; `SearchCategory` с активностью/порядком — скрытые ветки исключены из выдачи (1.3); схема `ai`: `SearchQuery` (TTL), `SearchSynonym`, `SearchFeedback` | `SearchService`, `SearchProjection`, `RecommendationService`, `EmbeddingQueue`, `EmbeddingWorker`, `SearchMaintenanceWorker` |
+| `search` | `search`, `ai` | read-model `ProductSearchDoc` (включая `attributes` словаря), эмбеддинги, гибридный поиск (FTS + вектор, RRF), разбор запроса и чипы атрибутов (этап 5.1), подсказки, «похожие» с диверсификацией брендов (этап 5.2), визуальный поиск по фото (этап 5.2: признаки кадра, эмбеддинг, референс с TTL), рекомендации, сигналы; `SearchCategory` с активностью/порядком — скрытые ветки исключены из выдачи (1.3); схема `ai`: `SearchQuery` (TTL), `SearchSynonym`, `SearchFeedback`, `ImageReference` | `SearchService`, `VisualSearchService`, `SearchProjection`, `RecommendationService`, `EmbeddingQueue`, `EmbeddingWorker`, `SearchMaintenanceWorker`, порты `ImageAnalyzer`/`ImageModerationPort` |
 | `platform` | `platform` | настройки без релиза (`PlatformSetting`), идемпотентность (`IdempotencyRecord`) | `PlatformSettingsService`, `IdempotencyService` |
 | `health` | — | liveness/readiness (`SELECT 1`) | `HealthService` |
 
@@ -66,7 +66,7 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 `reviews` → `orders`, `users`, `catalog`, `shops`;
 `notifications` → `catalog`, `community`, `orders` (только публичные порты, ADR-0004);
 `orders` → `cart`, `catalog`, `platform`, `search`, `shops` (+ `PaymentProvider` из глобального
-`payments`); `search` → `platform`, `shops` (+ kernel-порты `SearchTaxonomyPort` и
+`payments`); `search` → `platform`, `shops`, `media` (+ kernel-порты `SearchTaxonomyPort` и
 `CollectionSearchPort`, этап 5.1); `shops` → `identity`, `media`; `identity` → `users`.
 Постановка писем идёт через kernel-порт `shared/kernel/notifications` (`NotificationQueue`):
 модуль `notifications` реализует его и помечен `@Global()`, поэтому `identity` (и позже
@@ -123,6 +123,18 @@ kernel-порт `shared/kernel/editorial` (`EditorialLabelPort`): реализа
 Поэтому `search` не импортирует `catalog` и `editorial` — иначе получились бы циклы
 `catalog → search` и `editorial → catalog → search`. Бренды для секции и подсказок даёт
 публичный `shops.BrandDirectoryService.searchBrands` (модуль `shops` уже в зависимостях `search`).
+
+Визуальный поиск (этап 5.2) файлы не читает сам: `search` вызывает публичный `MediaService`
+(`completeUpload`, `readReference`, `syncReferenceMedia`, `deleteReference`) — циклов нет,
+`media` не зависит ни от одного модуля. Признаки кадра считает порт `ImageAnalyzer`
+(`SharpImageAnalyzer`: средний цвет, яркость, насыщенность, ориентация), проверку файла —
+порт `ImageModerationPort` (заглушка `FakeImageModeration`, `ST-12`: формат, минимальная
+сторона, пропорции; ML-детект контента появится с сервисом модерации, `D-09`). Вектор
+референса живёт в том же пространстве, что `search.ProductEmbedding`, поэтому выдача идёт
+существующим `searchByVector`, а при недоступном провайдере — `searchByText` по цвету
+(`degraded: true`). Гостевая сессия — kernel-хелпер `shared/kernel/web/guest-session.ts`
+(cookie `guest_session`, `httpOnly`, `SameSite=Lax`); владелец файла у гостя —
+`guest:<sessionId>` в `media.MediaAsset.ownerUserId`.
 
 ## 4. Владение данными
 
@@ -235,7 +247,7 @@ kernel-порт `shared/kernel/editorial` (`EditorialLabelPort`): реализа
 | Воркер | Модуль | Что делает | Env |
 |---|---|---|---|
 | `EmbeddingWorker` | `search` | забирает `EmbeddingJob` (`SKIP LOCKED`, пачка 5, интервал 2 с), считает эмбеддинг, 5 попыток → `FAILED` | `EMBEDDING_WORKER_ENABLED` |
-| `SearchMaintenanceWorker` | `search` | TTL сигналов интереса и завершённых задач эмбеддинга | `SEARCH_MAINTENANCE_WORKER_ENABLED`, `MAINTENANCE_INTERVAL_MINUTES` |
+| `SearchMaintenanceWorker` | `search` | TTL сигналов интереса, завершённых задач эмбеддинга, разборов запросов (`ai.SearchQuery`) и референсов визуального поиска (`ai.ImageReference` вместе с файлом, этап 5.2) | `SEARCH_MAINTENANCE_WORKER_ENABLED`, `MAINTENANCE_INTERVAL_MINUTES`, `AI_IMAGE_CLEANUP_BATCH` |
 | `OrderExpiryWorker` | `orders` | отменяет `PENDING_PAYMENT` старше `PAYMENT_TTL_MINUTES` (15 минут), освобождает резервы | `PAYMENT_EXPIRY_WORKER_ENABLED` |
 | `OrderMaintenanceWorker` | `orders` | чистит старые `Checkout` без заказов | `ORDER_MAINTENANCE_WORKER_ENABLED` |
 | `MediaCleanupWorker` | `media` | удаляет незавершённые и осиротевшие файлы | `MEDIA_CLEANUP_WORKER_ENABLED` |

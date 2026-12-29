@@ -85,10 +85,13 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 | `GET` | `/api/shops/:shopSlug/products/:slug` | карточка; публичная, `OptionalAuthGuard` пишет `VIEW`; `attributes[]` — разрешённые характеристики (этап 1.4); `variants[]` — оси, SKU и фото варианта (этап 2.4); недоступный товар — `410 PRODUCT_GONE` (этап 2.5) |
 | `GET` | `/api/products/:id` | карточка по id (этап 4.1): публичный адрес `/p/{slug}-{id}` не несёт slug бренда; ответ тот же, что у карточки по slug бренда; правила витрины те же — `404 PRODUCT_NOT_FOUND`, `410 PRODUCT_GONE`, `410 SHOP_SUSPENDED` |
 | `GET` | `/api/archive/:id` | архивная страница `PUB-30` (этап 2.5): проданный или снятый с продажи товар; публичная |
-| `GET` | `/api/products/:productId/similar` | «похожие» по сохранённому вектору, `limit ≤ 24` (6) |
+| `GET` | `/api/products/:productId/similar` | «похожие» по сохранённому вектору, `limit ≤ 24` (6); исходный бренд уступает первые 4 позиции альтернативам (этап 5.2) |
 | `GET` | `/api/search` | `q`, `category`, `minPriceMinor`, `maxPriceMinor`, `inStock`, `limit ≤ 48`, `attr[<код>]`, `skip` (этап 5.1); пустой `q` → `400`; ответ `{ items, degraded, meta, sections }` |
 | `GET` | `/api/search/suggest` | подсказки строки поиска (этап 5.1): `q`, `limit ≤ 10`; `{ queries, categories, brands, materials }` |
 | `GET` | `/api/search/meta` | разбор запроса без выдачи (этап 5.1): `q`, `skip`; `{ raw, normalized, intent, confidence, chips }` |
+| `POST` | `/api/search/image` | визуальный поиск (этап 5.2): `{ mediaId, crop? }` → `{ refId, status, features, items, degraded, expiresAt }`; доступен гостю (гостевая сессия-cookie) |
+| `GET` | `/api/search/image/:refId` | выдача по сохранённому референсу (этап 5.2): только владельцу, иначе `404 IMAGE_REFERENCE_NOT_FOUND` |
+| `DELETE` | `/api/search/image/:refId` | удаление референса (этап 5.2): `204`, файл и вектор уходят вместе |
 | `GET` | `/api/recommendations` | только для вошедшего; до 12 товаров; `degraded: true` — популярное |
 
 Листинг — keyset-курсор по ключу сортировки. Ответ `{ items, nextCursor }`; элемент содержит
@@ -151,6 +154,60 @@ FTS и вектор складываются через RRF (`k = 60`), при �
 - `GET /api/search/meta` отдаёт только `meta` (без выдачи и без вызова модели);
 - `GET /api/search/suggest` — подсказки по началу слова: популярные запросы (`ai.SearchQuery`),
   категории (`search.SearchCategory`), бренды и материалы; пустой `q` — пустые списки.
+
+### Визуальный поиск и похожие (этап 5.2)
+
+Поиск по фото (`AI-F05`, `AI-03`, PRODUCT_MAP §6.2) и «похожие» (`AI-F06`, `PDP-15`).
+
+**Загрузка референса** — тот же двухфазный механизм `media`, но с приватным назначением:
+
+1. `POST /api/media/uploads` `{ contentType, sizeBytes, purpose: "SEARCH_REFERENCE" }` →
+   `{ mediaId, uploadUrl, expiresAt, maxBytes }`. Гость получает cookie `guest_session`
+   (`httpOnly`, `SameSite=Lax`, срок `GUEST_SESSION_TTL_DAYS`); без входа `purpose: "PRODUCT"`
+   по-прежнему `401 UNAUTHORIZED`;
+2. `PUT <uploadUrl>` с файлом и тем же `content-type`;
+3. `POST /api/search/image` `{ mediaId, crop? }` — подтверждает загрузку, считает признаки и выдачу.
+
+**`POST /api/search/image`** — ответ:
+
+```json
+{ "refId": "0193…", "status": "READY",
+  "features": [
+    { "code": "color", "name": "Цвет", "value": "Синий", "slug": "sinij", "confidence": 0.55 },
+    { "code": "tone", "name": "Тон", "value": "Тёмный", "slug": "temnyj", "confidence": 0.55 },
+    { "code": "saturation", "name": "Насыщенность", "value": "Яркий", "slug": "yarkij", "confidence": 0.55 },
+    { "code": "shape", "name": "Форма кадра", "value": "Вертикальный", "slug": "vertikalnyj", "confidence": 0.55 }
+  ],
+  "items": [ /* как у /api/search */ ], "degraded": false,
+  "expiresAt": "2027-01-28T10:00:00.000Z" }
+```
+
+- `crop` — область интереса `{ x, y, width, height }` в долях кадра 0…1 (сумма `x + width`
+  и `y + height` не больше 1); анализ идёт только по вырезанному фрагменту;
+- признаки — эвристика по пикселям (средний цвет, яркость, насыщенность, ориентация),
+  в UI показываются с пометкой «предположительно»; лица и личности не распознаются,
+  материал по фото не угадывается;
+- описание признаков эмбеддится той же моделью, что и товары (`EMBEDDING_MODEL`), и ищется
+  по вектору `search.ProductEmbedding`; при недоступном провайдере — FTS по цвету и
+  `degraded: true`;
+- файл референса хранится приватно (`media/private/*`, публично не раздаётся), EXIF и
+  геоданные снимаются перекодированием в webp при загрузке;
+- недопустимый файл (битый, меньше 64 px по стороне, пропорции больше 8:1) — нейтральный
+  отказ `422 IMAGE_REJECTED` с сообщением «Не удалось обработать изображение. Попробуйте
+  другое фото.»; причина в `details.reason` (`TOO_SMALL`, `ASPECT_RATIO`, `UNSUPPORTED_FORMAT`);
+- референс принадлежит пользователю или гостевой сессии; `GET`/`DELETE` чужого референса —
+  `404 IMAGE_REFERENCE_NOT_FOUND` (неотличимо от несуществующего);
+- `GET /api/search/image/:refId` пересчитывает выдачу по сохранённому вектору (цена и наличие
+  всегда свежие); истёкший референс — `404`;
+- `DELETE /api/search/image/:refId` → `204`: строка `ai.ImageReference` (вместе с вектором),
+  привязка файла и сам файл удаляются; повторное удаление — тоже `204`;
+- TTL референса — `AI_IMAGE_REFERENCE_TTL_DAYS` (30 дней, `D-15`); истёкшие удаляет
+  `SearchMaintenanceWorker` вместе с файлами.
+
+**`GET /api/products/:productId/similar`** — «похожие» (`PDP-15`): только доставляемые
+(`inStock`), порог `platform.PlatformSetting.similar_threshold`; исходный бренд исключается
+из первых четырёх позиций, если есть релевантные альтернативы (порядок остальных товаров
+сохраняется). Ответ `{ items }` без изменений.
 
 ### Фильтры по характеристикам (этап 1.3)
 
@@ -1192,21 +1249,26 @@ ATTRIBUTE_DEFINITION_NOT_FOUND` / `ATTRIBUTE_OPTION_NOT_FOUND`.
 сразу, `manual` ждёт `/pay/sbp/:orderId` (`PAYMENT_FAKE_UI=sbp`) или `/dev/pay/:orderId`
 (`PAYMENT_FAKE_UI=dev`). В БД провайдер всегда `fake`.
 
-## Медиа (нужен вход)
+## Медиа (нужен вход; референс визуального поиска — и гостю)
 
 Двухфазная загрузка, файл не идёт через API:
 
-1. `POST /api/media/uploads` `{ contentType, sizeBytes }` →
-   `{ mediaId, uploadUrl, expiresAt, maxBytes }`;
+1. `POST /api/media/uploads` `{ contentType, sizeBytes, purpose? }` →
+   `{ mediaId, uploadUrl, expiresAt, maxBytes }`; `purpose` — `PRODUCT` (по умолчанию, нужен
+   вход) или `SEARCH_REFERENCE` (этап 5.2: приватный референс визуального поиска, доступен
+   гостю по cookie `guest_session`);
 2. `PUT <uploadUrl>` с файлом и тем же `content-type`;
 3. `POST /api/media/:mediaId/complete` →
-   `{ id, status: "READY", width, height, urls: { full, card, thumb } }`;
+   `{ id, status: "READY", width, height, urls: { full, card, thumb } }`; у референса
+   `SEARCH_REFERENCE` публичных URL нет — ответ `{ id, status, width, height }`;
 4. `DELETE /api/media/:mediaId` → `204`. Привязанный к товару файл — `409 MEDIA_IN_USE`:
    сначала уберите его из галереи.
 
 Сервер проверяет реальный формат через `sharp`, перекодирует в webp и удаляет исходник.
 Лимиты: 10 МБ, 10 фото на товар, JPEG/PNG/WebP/AVIF. Привязка файлов к товару хранится в
-`media.MediaUsage`; `media` не читает `catalog.*`.
+`media.MediaUsage`; `media` не читает `catalog.*`. Производные референсов лежат под
+`media/private/*` и публично не раздаются (`GET /api/media/files/*` отдаёт только
+`media/public/*`).
 
 Хранилище выбирается `MEDIA_STORAGE=auto|s3|local`: в `auto` — S3, если задан полный набор
 `S3_*` и `MEDIA_PUBLIC_BASE_URL`, иначе локальный диск (`MEDIA_LOCAL_DIR`, по умолчанию `.media`
@@ -1265,6 +1327,7 @@ ATTRIBUTE_DEFINITION_NOT_FOUND` / `ATTRIBUTE_OPTION_NOT_FOUND`.
 `PURCHASE_REQUIRED`, `REVIEW_NOT_FOUND`,
 `MEDIA_NOT_FOUND`, `MEDIA_IN_USE`, `MEDIA_UNAVAILABLE`, `MEDIA_TOO_LARGE`,
 `MEDIA_INVALID_IMAGE`, `MEDIA_UPLOAD_MISSING`, `MEDIA_UPLOAD_INVALID`, `MEDIA_NOT_READY`,
+`IMAGE_REJECTED`, `IMAGE_REFERENCE_NOT_FOUND`,
 `MAINTENANCE_ACTIVE`, `FLAG_NOT_FOUND`,
 `TRANSACTIONAL_TYPE_LOCKED`, `MARKETING_CONSENT_REQUIRED`,
 `EMBEDDING_DIMENSIONS_MISMATCH`, `INTERNAL_ERROR`.
@@ -1344,6 +1407,10 @@ ATTRIBUTE_DEFINITION_NOT_FOUND` / `ATTRIBUTE_OPTION_NOT_FOUND`.
   `source`): слоты «продвижение» не создаются (`D-14`), `AUTO` — вычисляемый фолбэк;
   `422 SLOT_TARGET_UNAVAILABLE` — объект слота недоступен (`details`: `targetType`,
   `targetId`); `404 STOREFRONT_PLACE_NOT_FOUND` — место витрины не `home` и не `category`;
+- `422 IMAGE_REJECTED` (этап 5.2) — фото не подошло для визуального поиска: битый файл,
+  меньше 64 px по стороне или пропорции больше 8:1 (`details.reason`: `TOO_SMALL`,
+  `ASPECT_RATIO`, `UNSUPPORTED_FORMAT`); сообщение нейтральное, причина не раскрывается;
+  `404 IMAGE_REFERENCE_NOT_FOUND` — чужой, истёкший или несуществующий референс;
 - `409 EMAIL_TAKEN` — занятый email при регистрации; `401 INVALID_CREDENTIALS` — неверная
   пара email/пароль; `403 OWN_SHOP_CHECKOUT` — попытка купить у своей мастерской;
   `422 TOO_MANY_IMAGES` — больше 10 фото; `404 PAYMENT_NOT_FOUND` — платёж не найден;
