@@ -229,7 +229,7 @@ describe('Корзина не бронирует: доступность реш�
       .post('/api/cart/items')
       .send({ variantId: variant1Id, qty: 1 })
       .expect(409);
-    expect(reAdd.body.code).toBe('OUT_OF_STOCK');
+    expect(reAdd.body.code).toBe('QTY_EXCEEDS_STOCK');
 
     await buyerA.delete('/api/cart').expect(204);
   });

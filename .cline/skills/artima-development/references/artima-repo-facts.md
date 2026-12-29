@@ -1,12 +1,12 @@
 # ARTIMA — проверенные факты репозитория
 
-Снимок: 2026-12-29, HEAD `169f678` (этапы 5.3–5.4 — в рабочем дереве). Если сомнение — сверяйся с `package.json`, структурой и `docs/STATUS.md`.
+Снимок: 2026-12-29, HEAD `169f678` (этапы 5.3–6.1 — в рабочем дереве). Если сомнение — сверяйся с `package.json`, структурой и `docs/STATUS.md`.
 
 ## Структура
 - `apps/api` — NestJS 12.6, ESM (`"type": "module"`), Prisma 7.10.1 (`@prisma/adapter-pg`), TS 6.0.3, Vitest 5.1.1, dependency-cruiser 18.9, ESLint 9, zod 4.6.
   - `src/modules/<name>/{domain,application,infrastructure,presentation}` + `index.ts` + `<name>.module.ts`;
   - `src/shared/{database,kernel,storage}`; `src/generated/prisma` (генерируется, в git не входит);
-  - `prisma/schema/*.prisma` (15 схем + `base.prisma`), `prisma/migrations/*` (53 миграции), `scripts/*.mjs`;
+  - `prisma/schema/*.prisma` (15 схем + `base.prisma`), `prisma/migrations/*` (54 миграции), `scripts/*.mjs`;
   - `test/{e2e,integration,support}` + `test/env.ts`, `global-setup.ts`, `setup.ts`.
 - `apps/web` — React 19.3, Vite 8, Tailwind 4, TanStack Query 5, react-hook-form + zod, react-router 8, Vitest 5 + Testing Library.
   - `src/{api,app,features,ui,lib,test}`.
@@ -19,7 +19,7 @@
 
 ## Схемы БД (15)
 `identity`, `users`, `media`, `shops`, `catalog`, `cart`, `orders`, `payments`, `search`, `ai`, `platform`, `editorial`, `community`, `reviews`, `notifications`.
-`ai` (этап 5.1): `SearchQuery` (разбор запроса с TTL, с 5.3 — `userId`, `resultCount`, `shownShopIds`), `SearchSynonym` (словарь `ST-17`), `SearchFeedback` (API — этап 5.3); расширение `pg_trgm`. `ai` (этап 5.2): `ImageReference` (референс визуального поиска: владелец или гостевая сессия, `mediaId`, `vector(1024)`, признаки, TTL); `media.MediaPurpose` — `PRODUCT | SEARCH_REFERENCE`. `ai` (этап 5.3): `SearchQualitySnapshot` (срез качества за период), `SearchGoldenQuery` (golden set с разметкой). `identity.Account.aiTrainingOptIn` (этап 5.4, `NULL` — значение из конфига).
+`ai` (этап 5.1): `SearchQuery` (разбор запроса с TTL, с 5.3 — `userId`, `resultCount`, `shownShopIds`), `SearchSynonym` (словарь `ST-17`), `SearchFeedback` (API — этап 5.3); расширение `pg_trgm`. `ai` (этап 5.2): `ImageReference` (референс визуального поиска: владелец или гостевая сессия, `mediaId`, `vector(1024)`, признаки, TTL); `media.MediaPurpose` — `PRODUCT | SEARCH_REFERENCE`. `ai` (этап 5.3): `SearchQualitySnapshot` (срез качества за период), `SearchGoldenQuery` (golden set с разметкой). `identity.Account.aiTrainingOptIn` (этап 5.4, `NULL` — значение из конфига). `cart` (этап 6.1): `GuestCart` (`tokenHash @unique`, `expiresAt`), `GuestCartItem`, `CartItem.priceMinorAdded`/`personalization`.
 
 ## Воркеры (9) и флаги
 | Воркер | Модуль | Env |

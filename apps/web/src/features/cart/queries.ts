@@ -2,7 +2,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   addCartItem,
   clearCart,
+  confirmCartPrices,
   getCart,
+  mergeCart,
   removeCartItem,
   updateCartItemQty,
 } from '../../api/cart';
@@ -10,7 +12,8 @@ import { recommendationsKey } from '../recommendations/queries';
 
 export const cartKey = ['cart'] as const;
 
-export function useCart(enabled: boolean) {
+/** Корзина работает и для гостя (cookie `guest_cart`), и для вошедшего (этап 6.1). */
+export function useCart(enabled = true) {
   return useQuery({
     queryKey: cartKey,
     queryFn: getCart,
@@ -77,6 +80,29 @@ export function useClearCart() {
         client.invalidateQueries({ queryKey: cartKey }),
         client.invalidateQueries({ queryKey: recommendationsKey }),
       ]);
+    },
+  });
+}
+
+/** Слияние гостевой корзины после входа (`CRT-05`). */
+export function useMergeCart() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: mergeCart,
+    onSuccess: async (cart) => {
+      client.setQueryData(cartKey, cart);
+      await client.invalidateQueries({ queryKey: recommendationsKey });
+    },
+  });
+}
+
+/** Подтверждение новых цен (`E-04`). */
+export function useConfirmCartPrices() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (itemIds?: readonly string[]) => confirmCartPrices(itemIds),
+    onSuccess: (cart) => {
+      client.setQueryData(cartKey, cart);
     },
   });
 }

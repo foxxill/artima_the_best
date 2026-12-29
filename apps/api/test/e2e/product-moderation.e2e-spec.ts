@@ -160,8 +160,9 @@ describe('Этап 4: скрытие товаров модератором', () 
 
     expect(await searchIds()).not.toContain(productId);
 
-    const cart = await buyer.post('/api/cart/items').send({ variantId, qty: 1 }).expect(404);
-    expect(cart.body.code).toBe('VARIANT_NOT_FOUND');
+    // Скрытый модератором товар в корзину не добавить: `410 PRODUCT_GONE` (этап 6.1).
+    const cart = await buyer.post('/api/cart/items').send({ variantId, qty: 1 }).expect(410);
+    expect(cart.body.code).toBe('PRODUCT_GONE');
 
     const sellerList = await brand.get('/api/seller/products').expect(200);
     const own = (

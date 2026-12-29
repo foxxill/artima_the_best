@@ -49,7 +49,7 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 | `shops` | `shops` | мастерская: создание, настройки, витринные мастерские, роли `SELLER`; заявка бренда v2 (мастер, машина стадий, переписка, публичный статус по токену), очередь заявок с чек-листом и Brand 360 (этап 3.2), решения куратора, онбординг-чек-лист и внутренние заметки staff; онбординг до первой продажи (этап 3.3): договор продавца, KYC/KYB через порт `VerificationProvider`, go-live review; команда бренда и права (этап 3.4): участники, приглашения, матрица «роль × действие»; отпуск, приостановка и закрытие бренда (этап 3.6); публичные сведения о бренде для PDP (этап 4.3): юрлицо, страна, значок проверки | `ShopsService`, `BrandPublicService`, `BrandApplicationService`, `ShopModerationService`, `ApplicationReviewService`, `Brand360Service`, `OnboardingService`, `ShopAccessService`, `TeamService`, `VacationService`, `Shop`, `ShopVacationView`, `BrandPublicInfo` |
 | `catalog` | `catalog` | категории (дерево и CRUD из админки, витринные поля), словарь характеристик (`AttributeDefinition`/`AttributeOption`/`ProductAttribute`, этапы 1.1–1.2: публичная таксономия, админ-CRUD, валидация значений товара), фильтры листинга `attr[...]` (1.3), товары, варианты, остатки и резервы, жизненный цикл товара | `CatalogService` (карточка, листинг, `refreshSearch`), `AdminCategoryService`, `TaxonomyService`, `AdminTaxonomyService`, DTO, типы |
 | `media` | `media` | presigned-загрузка, `sharp` → webp, производные `full/card/thumb`, `MediaUsage`, очистка сирот; приватные референсы визуального поиска (`purpose: SEARCH_REFERENCE`, этап 5.2) | `MediaService` (в т.ч. `syncProductMedia`, `readReference`, `deleteReference`) |
-| `cart` | `cart` | корзина в БД, снимки для рендера, пересчёт доступности | `CartService`, типы `CartView`/`CheckoutCart` |
+| `cart` | `cart` | корзина в БД (вошедшего и гостевая по cookie `guest_cart`), снимки для рендера, валидация доступности и цены, группы по брендам, слияние после входа (этап 6.1) | `CartService`, типы `CartView`/`CartGroupView`/`CartOwner`/`CheckoutCart` |
 | `editorial` | `editorial` | редакционные подборки ARTIMA SELECTS: ручной состав, черновик и публикация; метки редакции на PDP (этап 4.3); метки «Выбор редакции» со сроком, воркер автоснятия и автоскрытия товаров из подборок (этап 4.5); витринные слоты главной и категорий с фолбэком `GET /api/home` (этап 4.6); `sitemap.xml` и `robots.txt` из БД (этап 4.7) | `EditorialService`, `SelectionService`, `StorefrontService`, `SitemapService`, `EditorialLabelService`, `EditorialMaintenanceWorker`, типы `CollectionSummary`/`CollectionView`/`AdminCollectionView`/`ProductEditorialLabel`/`AdminSelectionView`/`HomeView`/`AdminStorefrontView` |
 | `community` | `community` | избранное, подписки и персональные подборки покупателя | `CommunityService`, `UserCollectionService`, `USER_COLLECTION_LIMITS`, типы `FollowsFeed`/`UserCollectionSummary`/`UserCollectionView` |
 | `reviews` | `reviews` | отзывы покупателей: только после получения заказа, скрытие модератором, список для возврата и ответ бренда | `ReviewService`, типы `ReviewView`/`ReviewReplyView`/`ReviewList`/`ReviewEligibility`/`AdminReviewList`/`SellerReviewList` |
@@ -197,6 +197,13 @@ Fair exposure (этап 5.3) — чистый домен `search/domain/fair-exp
   Корзина остатки не бронирует — резерв создаётся только на checkout. Просрочка
   (`PAYMENT_TTL_MINUTES`, 15 минут) отменяет заказ и снимает резерв; пока резерв активен,
   товар недоступен другим покупателям, а позиция в их корзине помечается `isAvailable: false`.
+- **Корзина** (этап 6.1) — владелец это `CartOwner`: вошедший (`Cart`) или гость по токену из
+  cookie `guest_cart` (`GuestCart`, в БД только SHA-256 хеш, срок `GUEST_SESSION_TTL_DAYS`).
+  `GET /api/cart` валидирует позиции по каталогу и брендам (`CRT-03`): доступность, изменение
+  цены (`priceMinorAdded` против текущего снимка, `E-04`), отпуск и приостановка бренда; ответ
+  несёт группы по брендам, предупреждение о разделении заказа (`CRT-07`) и список изменений.
+  После входа `POST /api/cart/merge` суммирует дубли в пределах остатка и удаляет гостевую
+  корзину; неподтверждённое изменение цены блокирует checkout (`409 PRICE_CHANGED`).
 - **Оплата** — `PAYMENT_PROVIDER=fake`: `PAYMENT_FAKE_MODE=auto|manual`, UI-режим
   `PAYMENT_FAKE_UI=dev|sbp` (`/dev/pay/:id`, `/pay/sbp/:id`); в БД провайдер всегда `fake`.
   `NODE_ENV=production` с fake-оплатой не стартует (`loadConfig`).

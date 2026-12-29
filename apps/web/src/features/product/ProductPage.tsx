@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
+import { Link, Navigate, useLocation, useParams } from 'react-router';
 import type {
   AttributeDimensions,
   ProductCardAttribute,
@@ -15,7 +15,6 @@ import {
   reportProductPath,
   tagPath,
 } from '../../app/paths';
-import { useSession } from '../../app/session';
 import { formatMinor } from '../../lib/money';
 import { rememberViewed } from '../../lib/recentlyViewed';
 import { parseSlugId } from '../../lib/slugId';
@@ -86,9 +85,7 @@ function ProductView({ productId, shopSlug, productSlug }: ProductViewProps) {
   const [activeImage, setActiveImage] = useState(0);
   const [cartError, setCartError] = useState<unknown>(null);
   const [added, setAdded] = useState(false);
-  const session = useSession();
   const addToCart = useAddToCart();
-  const navigate = useNavigate();
   const location = useLocation();
   // Хук вызывается до ранних возвратов: `id` появится после загрузки карточки.
   const similar = useSimilarProducts(card.data?.id ?? '', SIMILAR_LIMIT);
@@ -159,12 +156,6 @@ function ProductView({ productId, shopSlug, productSlug }: ProductViewProps) {
 
   async function addSelected() {
     if (!selected) {
-      return;
-    }
-    if (!session.data) {
-      void navigate('/login', {
-        state: { from: `${location.pathname}${location.search}` },
-      });
       return;
     }
 
@@ -341,7 +332,6 @@ function ProductView({ productId, shopSlug, productSlug }: ProductViewProps) {
                 !selected ||
                 !product.availability.canBuyNow ||
                 addToCart.isPending ||
-                session.isPending ||
                 (selected.availableQty !== null && selected.availableQty <= 0)
               }
               onClick={() => void addSelected()}
@@ -356,9 +346,7 @@ function ProductView({ productId, shopSlug, productSlug }: ProductViewProps) {
               </p>
             ) : (
               <p className="text-xs text-muted">
-                {session.data
-                  ? 'Можно добавить несколько штук — количество меняется в корзине.'
-                  : 'Войдите, чтобы добавить товар в корзину.'}
+                Можно добавить несколько штук — количество меняется в корзине.
               </p>
             )}
             {/* Единственный экземпляр не резервируется в корзине (`PDP-12`, §3.3). */}

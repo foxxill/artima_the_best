@@ -1,7 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { MAINTENANCE_EVENT } from '../api/client';
 import { categoriesPath, categoryPath } from './paths';
+import { MiniCartDrawer } from '../features/cart/MiniCartDrawer';
 import { useCart } from '../features/cart/queries';
 import { shortCategoryName } from '../features/catalog/categories';
 import { MegaMenu } from '../features/catalog/MegaMenu';
@@ -34,7 +35,9 @@ const footerLinkClass = 'text-muted no-underline hover:text-ink';
 
 export function AppLayout() {
   const { data: session, isPending } = useSession();
-  const { data: cart } = useCart(Boolean(session));
+  // Корзина работает и для гостя (cookie `guest_cart`, этап 6.1).
+  const { data: cart } = useCart(true);
+  const [cartOpen, setCartOpen] = useState(false);
   const cartCount = cart?.items.reduce((sum, item) => sum + item.qty, 0) ?? 0;
   const unseenNotifications = useUnseenNotifications();
   const logout = useLogout();
@@ -132,11 +135,14 @@ export function AppLayout() {
                     ) : null}
                   </Link>
                 ) : null}
-                <Link
-                  to="/cart"
+                <button
+                  type="button"
                   aria-label={
                     cartCount > 0 ? `Корзина: ${String(cartCount)} товаров` : 'Корзина'
                   }
+                  aria-haspopup="dialog"
+                  aria-expanded={cartOpen}
+                  onClick={() => setCartOpen(true)}
                   className="relative text-ink no-underline hover:text-muted"
                 >
                   <CartIcon />
@@ -145,7 +151,7 @@ export function AppLayout() {
                       {cartCount}
                     </span>
                   ) : null}
-                </Link>
+                </button>
                 {session ? (
                   <button
                     type="button"
@@ -257,6 +263,7 @@ export function AppLayout() {
       </footer>
 
       <CookieConsent />
+      <MiniCartDrawer open={cartOpen} onClose={() => setCartOpen(false)} />
     </div>
   );
 }

@@ -16,6 +16,8 @@ vi.mock('../../api/cart', () => ({
   updateCartItemQty: vi.fn(),
   removeCartItem: vi.fn(),
   clearCart: vi.fn(),
+  mergeCart: vi.fn(),
+  confirmCartPrices: vi.fn(),
 }));
 
 vi.mock('../../api/orders', () => ({
@@ -91,14 +93,23 @@ const cart: CartView = {
       title: 'Плед крупной вязки',
       variantTitle: 'Серый',
       priceMinorSnapshot: 100_000,
+      priceMinorAdded: 100_000,
+      priceMinorCurrent: 100_000,
+      priceChanged: false,
       qty: 2,
       coverUrl: null,
       availableQty: 5,
       isAvailable: true,
+      change: null,
     },
   ],
+  groups: [],
   itemsTotalMinor: 200_000,
   hasUnavailable: false,
+  ordersCount: 1,
+  ordersWarning: null,
+  changes: [],
+  requiresPriceConfirmation: false,
 };
 
 function renderPage() {

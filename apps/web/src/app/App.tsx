@@ -158,14 +158,8 @@ function AppRoutes() {
           }
         />
         <Route path="register" element={<RegisterPage />} />
-        <Route
-          path="cart"
-          element={
-            <RequireAuth>
-              <CartPage />
-            </RequireAuth>
-          }
-        />
+        {/* Корзина доступна и гостю (этап 6.1): вход нужен только на checkout. */}
+        <Route path="cart" element={<CartPage />} />
         <Route
           path="checkout"
           element={

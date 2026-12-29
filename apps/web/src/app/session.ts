@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { challengeMfa, getMe, login, logout, register } from '../api/auth';
+import { mergeCart } from '../api/cart';
 import type { MeResponse } from '../api/types';
 
 export const sessionKey = ['session'] as const;
@@ -20,6 +21,8 @@ function useAuthMutation<TInput, TResult>(
   return useMutation({
     mutationFn,
     onSuccess: async () => {
+      // Гостевая корзина сливается в пользовательскую (`CRT-05`, этап 6.1).
+      await mergeCart().catch(() => undefined);
       await Promise.all([
         client.invalidateQueries({ queryKey: sessionKey }),
         client.invalidateQueries({ queryKey: ['cart'] }),

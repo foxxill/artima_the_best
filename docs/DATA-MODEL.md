@@ -11,7 +11,7 @@
 | `media` | `MediaAsset`, `MediaDerivative` | исходник и webp-производные `full/card/thumb`; `purpose` — `PRODUCT` (публичные) или `SEARCH_REFERENCE` (приватный референс визуального поиска) |
 | `shops` | `Shop`, `BrandApplication`, `ApplicationMessage`, `ShopModerationEvent`, `ApplicationReason`, `BrandNote`, `OnboardingChecklist`, `AgreementDocument`, `SellerAgreement`, `VerificationCase`, `ShopMember`, `ShopInvitation`, `ShopBlock`, `ShopBlockRevision` | мастерская, доставка/самовывоз, контакты; заявка бренда и её решения; онбординг, договор продавца и KYC/KYB; команда бренда и приглашения; отпуск и закрытие бренда; блоки Brand Space и правки на модерацию |
 | `catalog` | `Category`, `AttributeDefinition`, `AttributeOption`, `Product`, `ProductVariant`, `ProductAttribute`, `ProductImage`, `StockReservation`, `StockMovement` | каталог, словарь характеристик, остатки, резервы, галерея |
-| `cart` | `Cart`, `CartItem` | корзина и снимки для рендера |
+| `cart` | `Cart`, `CartItem`, `GuestCart`, `GuestCartItem` | корзина вошедшего и гостевая (хеш токена, TTL), снимки для рендера, цена добавления |
 | `orders` | `Checkout`, `Order`, `OrderItem`, `OrderStatusHistory` | checkout, заказы по мастерским, история |
 | `payments` | `PaymentDeal`, `Payment` | сделка и платёж (fake-провайдер) |
 | `search` | `ProductSearchDoc`, `ProductEmbedding`, `EmbeddingJob`, `SearchCategory`, `UserInteraction`, `UserProductSignal` | поиск, векторы, категории (активность и порядок) и сигналы рекомендаций |
@@ -333,6 +333,19 @@ FK: владелец — `catalog` или `shops`), `collectionId?` (FK на `Co
 (`422 SLOT_SOURCE_INVALID`), `AUTO` — вычисляемый фолбэк `GET /api/home`, а не запись.
 Скрытый объект остаётся в слоте, но выпадает из публичной выдачи; пустой слот заменяется
 фолбэком (новинки, новые бренды, подборки).
+
+## Корзина (этап 6.1)
+
+Схема `cart`: `Cart` (`userId @unique`) + `CartItem` и `GuestCart` (`tokenHash @unique`,
+`expiresAt`, `@@index([expiresAt])`) + `GuestCartItem`. Гостевая корзина принадлежит токену из
+cookie `guest_cart`; в БД лежит только SHA-256 хеш, просроченная строка удаляется лениво при
+чтении. Позиции обеих корзин хранят снимки названия, варианта, цены и обложки для рендера;
+`priceMinorAdded` — цена в момент добавления (`E-04`), `priceMinorSnapshot` — текущая цена,
+обновляемая валидацией `GET /api/cart`; `personalization Json?` — задел персонализации
+(`ST-14`, публикация выключена). CHECK-инварианты: `qty BETWEEN 1 AND 10`, положительные
+`priceMinorSnapshot`/`priceMinorAdded`, непустой `tokenHash`, `expiresAt > createdAt`.
+Слияние при входе (`POST /api/cart/merge`) суммирует дубли в пределах остатка
+(`min(10, остаток, 1 для ONE_OF_A_KIND)`) и удаляет гостевую корзину в одной транзакции.
 
 ## Избранное и подписки
 

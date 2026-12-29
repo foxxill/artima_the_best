@@ -113,6 +113,9 @@ describe('Этап 5: корзина', () => {
   });
 
   afterAll(async () => {
+    await prisma.guestCart.deleteMany({
+      where: { items: { some: { variantId: { in: [variant1Id, variant2Id] } } } },
+    });
     await prisma.cart.deleteMany({ where: { userId: { in: accountIds } } });
     await prisma.embeddingJob.deleteMany({ where: { productId: { in: productIds } } });
     await prisma.productSearchDoc.deleteMany({ where: { productId: { in: productIds } } });
@@ -130,17 +133,73 @@ describe('Этап 5: корзина', () => {
     await app?.close();
   });
 
-  it('гость получает 401 на чтение и изменение корзины', async () => {
-    const read = await request(server).get('/api/cart').expect(401);
-    expect(read.body.code).toBe('UNAUTHORIZED');
+  it('гость собирает корзину без входа по cookie гостевой корзины', async () => {
+    const empty = await request(server).get('/api/cart').expect(200);
+    expect(empty.body).toMatchObject({
+      items: [],
+      groups: [],
+      itemsTotalMinor: 0,
+      hasUnavailable: false,
+      ordersCount: 0,
+      ordersWarning: null,
+      changes: [],
+      requiresPriceConfirmation: false,
+    });
 
-    const write = await request(server)
+    const guest = request.agent(server);
+    const added = await guest
       .post('/api/cart/items')
       .send({ variantId: variant1Id, qty: 1 })
-      .expect(401);
-    expect(write.body.code).toBe('UNAUTHORIZED');
+      .expect(200);
+    expect(added.body.items).toHaveLength(1);
+    expect(added.body.items[0]).toMatchObject({
+      variantId: variant1Id,
+      qty: 1,
+      priceMinorAdded: 450_000,
+      priceChanged: false,
+    });
+
+    const again = await guest.get('/api/cart').expect(200);
+    expect(again.body.items).toHaveLength(1);
+
+    // Без cookie гостевой корзины чужие позиции не видны.
+    const stranger = await request(server).get('/api/cart').expect(200);
+    expect(stranger.body.items).toEqual([]);
   });
-it('добавляет товар со снимками и увеличивает количество повторным добавлением', async () => {
+
+  it('после входа гостевая корзина сливается с пользовательской в пределах остатка', async () => {
+    const guest = request.agent(server);
+    await guest.post('/api/cart/items').send({ variantId: variant1Id, qty: 2 }).expect(200);
+    await guest.post('/api/cart/items').send({ variantId: variant2Id, qty: 1 }).expect(200);
+
+    const merged = await registerUser(guest, `e2e-cart-merge${suffix}@example.com`);
+    accountIds.push(merged.userId);
+
+    // У пользователя уже была одна штука первого товара: дубли суммируются.
+    await guest.post('/api/cart/items').send({ variantId: variant1Id, qty: 1 }).expect(200);
+    const result = await guest.post('/api/cart/merge').expect(200);
+
+    const first = result.body.items.find(
+      (item: { variantId: string }) => item.variantId === variant1Id,
+    );
+    const second = result.body.items.find(
+      (item: { variantId: string }) => item.variantId === variant2Id,
+    );
+    expect(first).toMatchObject({ qty: 3 });
+    expect(second).toMatchObject({ qty: 1 });
+    expect(result.body.ordersCount).toBe(2);
+    expect(result.body.ordersWarning).toContain('2 заказа от 2 брендов');
+
+    // Гостевая корзина удалена: повторное слияние ничего не добавляет.
+    const repeated = await guest.post('/api/cart/merge').expect(200);
+    expect(
+      repeated.body.items.find((item: { variantId: string }) => item.variantId === variant1Id),
+    ).toMatchObject({ qty: 3 });
+
+    await guest.delete('/api/cart').expect(204);
+  });
+
+  it('добавляет товар со снимками и увеличивает количество повторным добавлением', async () => {
     const added = await buyer
       .post('/api/cart/items')
       .send({ variantId: variant1Id, qty: 2 })
@@ -229,8 +288,11 @@ it('добавляет товар со снимками и увеличивае�
       const first = hidden.body.items.find(
         (item: { productId: string }) => item.productId === product1Id,
       );
-      expect(first).toMatchObject({ isAvailable: false });
+      expect(first).toMatchObject({ isAvailable: false, change: 'PRODUCT_GONE' });
       expect(hidden.body.hasUnavailable).toBe(true);
+      expect(hidden.body.changes.map((change: { kind: string }) => change.kind)).toContain(
+        'PRODUCT_GONE',
+      );
 
       const again = await buyer.get('/api/cart').expect(200);
       expect(
@@ -243,14 +305,54 @@ it('добавляет товар со снимками и увеличивае�
     const restored = await buyer.get('/api/cart').expect(200);
     expect(
       restored.body.items.find((item: { productId: string }) => item.productId === product1Id),
-    ).toMatchObject({ isAvailable: true });
+    ).toMatchObject({ isAvailable: true, change: null });
   });
-it('не даёт добавить больше остатка', async () => {
+
+  it('показывает изменение цены и требует подтверждения (E-04)', async () => {
+    await prisma.productVariant.update({
+      where: { id: variant1Id },
+      data: { priceMinor: 500_000 },
+    });
+    try {
+      const changed = await buyer.get('/api/cart').expect(200);
+      const first = changed.body.items.find(
+        (item: { variantId: string }) => item.variantId === variant1Id,
+      );
+      expect(first).toMatchObject({
+        priceMinorAdded: 450_000,
+        priceMinorSnapshot: 500_000,
+        priceMinorCurrent: 500_000,
+        priceChanged: true,
+        change: 'PRICE_CHANGED',
+      });
+      expect(changed.body.requiresPriceConfirmation).toBe(true);
+      expect(changed.body.changes).toContainEqual(
+        expect.objectContaining({
+          kind: 'PRICE_CHANGED',
+          priceMinorAdded: 450_000,
+          priceMinorCurrent: 500_000,
+        }),
+      );
+
+      const confirmed = await buyer.post('/api/cart/confirm-prices').send({}).expect(200);
+      expect(confirmed.body.requiresPriceConfirmation).toBe(false);
+      expect(
+        confirmed.body.items.find((item: { variantId: string }) => item.variantId === variant1Id),
+      ).toMatchObject({ priceMinorAdded: 500_000, priceChanged: false });
+    } finally {
+      await prisma.productVariant.update({
+        where: { id: variant1Id },
+        data: { priceMinor: 450_000 },
+      });
+    }
+  });
+
+  it('не даёт добавить больше остатка', async () => {
     const response = await buyer
       .post('/api/cart/items')
       .send({ variantId: variant1Id, qty: 5 })
       .expect(409);
-    expect(response.body.code).toBe('OUT_OF_STOCK');
+    expect(response.body.code).toBe('QTY_EXCEEDS_STOCK');
 
     const cart = await buyer.get('/api/cart').expect(200);
     expect(cart.body.items.find((item: { id: string }) => item.id === item1Id).qty).toBe(1);
@@ -280,8 +382,13 @@ it('не даёт добавить больше остатка', async () => {
     expect(empty.body).toEqual({
       currency: 'RUB',
       items: [],
+      groups: [],
       itemsTotalMinor: 0,
       hasUnavailable: false,
+      ordersCount: 0,
+      ordersWarning: null,
+      changes: [],
+      requiresPriceConfirmation: false,
     });
   });
 });

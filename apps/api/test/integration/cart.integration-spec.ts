@@ -21,6 +21,7 @@ function itemData(qty: number, priceMinorSnapshot = 100_000) {
     titleSnapshot: 'Плед',
     variantTitleSnapshot: 'Серый',
     priceMinorSnapshot,
+    priceMinorAdded: priceMinorSnapshot,
     coverUrlSnapshot: null,
   };
 }
@@ -60,8 +61,9 @@ describe('cart: ограничения БД и конкурентное доба
   });
 
   it('десять параллельных добавлений дают ровно qty 10', async () => {
+    const owner = { kind: 'user', userId } as const;
     await Promise.all(
-      Array.from({ length: 10 }, () => carts.addItem(userId, itemData(1))),
+      Array.from({ length: 10 }, () => carts.addItem(owner, itemData(1))),
     );
 
     const cart = await prisma.cart.findUniqueOrThrow({

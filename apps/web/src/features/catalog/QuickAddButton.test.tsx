@@ -23,6 +23,8 @@ vi.mock('../../api/cart', () => ({
   updateCartItemQty: vi.fn(),
   removeCartItem: vi.fn(),
   clearCart: vi.fn(),
+  mergeCart: vi.fn(),
+  confirmCartPrices: vi.fn(),
 }));
 
 vi.mock('../../api/catalog', () => ({
@@ -145,21 +147,26 @@ beforeEach(() => {
   addCartItemMock.mockResolvedValue({
     currency: 'RUB',
     items: [],
+    groups: [],
     itemsTotalMinor: 0,
     hasUnavailable: false,
+    ordersCount: 0,
+    ordersWarning: null,
+    changes: [],
+    requiresPriceConfirmation: false,
   });
 });
 
 describe('QuickAddButton', () => {
-  it('гостя отправляет на вход и не трогает корзину', async () => {
+  it('гость тоже добавляет товар в корзину без входа (этап 6.1)', async () => {
     getMeMock.mockResolvedValue(null);
     renderButton();
 
     await clickEnabled();
 
-    expect(await screen.findByText('страница входа')).toBeInTheDocument();
-    expect(getProductCardMock).not.toHaveBeenCalled();
-    expect(addCartItemMock).not.toHaveBeenCalled();
+    expect(await screen.findByText('Добавлено ✓')).toBeInTheDocument();
+    expect(addCartItemMock).toHaveBeenCalledWith('v1', 1);
+    expect(screen.queryByText('страница входа')).not.toBeInTheDocument();
   });
 
   it('добавляет вариант по умолчанию и показывает подтверждение', async () => {

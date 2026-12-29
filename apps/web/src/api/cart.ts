@@ -28,3 +28,16 @@ export function removeCartItem(itemId: string): Promise<CartView> {
 export function clearCart(): Promise<void> {
   return apiRequest<void>('/cart', { method: 'DELETE' });
 }
+
+/** Слияние гостевой корзины после входа (`CRT-05`). */
+export function mergeCart(): Promise<CartView> {
+  return apiRequest<CartView>('/cart/merge', { method: 'POST' });
+}
+
+/** Подтверждение новых цен (`E-04`): без `itemIds` — все позиции. */
+export function confirmCartPrices(itemIds?: readonly string[]): Promise<CartView> {
+  return apiRequest<CartView>('/cart/confirm-prices', {
+    method: 'POST',
+    body: JSON.stringify(itemIds ? { itemIds } : {}),
+  });
+}

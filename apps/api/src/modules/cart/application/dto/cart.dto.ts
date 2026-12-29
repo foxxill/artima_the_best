@@ -19,3 +19,10 @@ export const updateCartItemSchema = z.object({
 });
 
 export type UpdateCartItemBody = z.infer<typeof updateCartItemSchema>;
+
+/** Подтверждение новых цен (`E-04`): без `itemIds` подтверждаются все позиции. */
+export const confirmPricesSchema = z.object({
+  itemIds: z.array(z.string().trim().min(1).max(100)).max(100).optional(),
+});
+
+export type ConfirmPricesBody = z.infer<typeof confirmPricesSchema>;

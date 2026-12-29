@@ -118,8 +118,7 @@ describe('CSRF: double-submit cookie + x-csrf-token', () => {
 
   it('гость без cookie входа получает 401, а не CSRF-ошибку', async () => {
     const response = await request(server)
-      .post('/api/cart/items')
-      .send({ variantId: UNAVAILABLE_VARIANT, qty: 1 })
+      .put(`/api/me/favorites/${UNAVAILABLE_VARIANT}`)
       .expect(401);
 
     expect(response.body.code).toBe('UNAUTHORIZED');

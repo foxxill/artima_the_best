@@ -1,29 +1,45 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import type { CartItemView } from '../../api/cart-types';
+import type {
+  CartChangeView,
+  CartGroupView,
+  CartItemChange,
+  CartItemView,
+} from '../../api/cart-types';
 import { brandPath, categoriesPath, productPath } from '../../app/paths';
 import { formatMinor } from '../../lib/money';
 import { EmptyState, ErrorBox, PageLoading } from '../../ui/PageState';
 import { buttonClass } from '../../ui/Button';
+import { FavoriteButton } from '../community/FavoriteButton';
 import {
   useCart,
   useClearCart,
+  useConfirmCartPrices,
   useRemoveCartItem,
   useUpdateCartQty,
 } from './queries';
 
-interface CartGroup {
-  readonly shopId: string;
-  readonly shopSlug: string | null;
-  readonly shopName: string;
-  readonly items: CartItemView[];
-}
+const CHANGE_LABEL: Record<CartItemChange, string> = {
+  PRICE_CHANGED: 'Цена изменилась',
+  PRODUCT_GONE: 'Товар больше не продаётся',
+  UNAVAILABLE: 'Недостаточно остатка',
+  SHOP_ON_VACATION: 'Бренд в отпуске',
+  SHOP_CLOSING: 'Бренд закрывается',
+  SHOP_SUSPENDED: 'Бренд приостановлен',
+};
+
+const GROUP_REASON_LABEL: Record<string, string> = {
+  SHOP_ON_VACATION: 'Бренд в отпуске и временно не принимает заказы.',
+  SHOP_CLOSING: 'Бренд закрывается и не принимает новые заказы.',
+  SHOP_SUSPENDED: 'Бренд приостановлен — заказы недоступны.',
+};
 
 export function CartPage() {
-  const cart = useCart(true);
+  const cart = useCart();
   const updateQty = useUpdateCartQty();
   const removeItem = useRemoveCartItem();
   const clear = useClearCart();
+  const confirmPrices = useConfirmCartPrices();
   const [error, setError] = useState<unknown>(null);
 
   if (cart.isPending) {
@@ -45,8 +61,9 @@ export function CartPage() {
     );
   }
 
-  const groups = groupByShop(data.items);
-  const pending = updateQty.isPending || removeItem.isPending || clear.isPending;
+  const pending =
+    updateQty.isPending || removeItem.isPending || clear.isPending || confirmPrices.isPending;
+  const blocked = data.hasUnavailable || data.requiresPriceConfirmation;
 
   async function changeQty(item: CartItemView, qty: number) {
     if (qty < 1 || qty > 10) {
@@ -78,6 +95,15 @@ export function CartPage() {
     }
   }
 
+  async function confirmNewPrices() {
+    try {
+      await confirmPrices.mutateAsync(undefined);
+      setError(null);
+    } catch (mutationError) {
+      setError(mutationError);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -93,116 +119,43 @@ export function CartPage() {
       </div>
 
       {error ? <ErrorBox error={error} /> : null}
-      {data.hasUnavailable ? (
+
+      {data.ordersWarning ? (
         <div
           role="status"
           className="rounded-card border border-status-pending-border bg-status-pending-bg px-4 py-3 text-sm text-status-pending-text"
         >
-          Некоторые товары стали недоступны. Удалите их, чтобы перейти к оформлению.
+          {data.ordersWarning}
         </div>
       ) : null}
 
+      {data.changes.length > 0 ? (
+        <section
+          aria-label="Изменения в корзине"
+          className="space-y-2 rounded-card border border-status-pending-border bg-status-pending-bg px-4 py-3 text-sm text-status-pending-text"
+        >
+          <h2 className="font-semibold">Что изменилось</h2>
+          <ul className="space-y-1">
+            {data.changes.map((change) => (
+              <li key={`${change.itemId}-${change.kind}`}>{describeChange(change)}</li>
+            ))}
+          </ul>
+          {data.requiresPriceConfirmation ? (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => void confirmNewPrices()}
+              className={buttonClass('outline', 'sm')}
+            >
+              Подтвердить новые цены
+            </button>
+          ) : null}
+        </section>
+      ) : null}
+
       <div className="space-y-5">
-        {groups.map((group) => (
-          <section
-            key={group.shopId}
-            className="space-y-3 rounded-card border border-line bg-paper p-4"
-          >
-            <header className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="font-semibold">
-                {group.shopSlug ? (
-                  <Link to={brandPath(group.shopSlug)}>{group.shopName}</Link>
-                ) : (
-                  group.shopName
-                )}
-              </h2>
-              <span className="text-sm text-muted">
-                {formatMinor(
-                  group.items.reduce(
-                    (sum, item) => sum + item.priceMinorSnapshot * item.qty,
-                    0,
-                  ),
-                )}
-              </span>
-            </header>
-
-            <ul className="divide-y divide-line">
-              {group.items.map((item) => (
-                <li key={item.id} className="flex flex-wrap items-center gap-4 py-3">
-                  <div className="h-20 w-20 shrink-0 overflow-hidden rounded-card bg-line/40">
-                    {item.coverUrl ? (
-                      <img
-                        src={item.coverUrl}
-                        alt={item.title}
-                        width={160}
-                        height={160}
-                        loading="lazy"
-                        decoding="async"
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-full items-center justify-center text-xs text-muted">
-                        Без фото
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="min-w-48 flex-1 space-y-1">
-                    <div className="font-medium">
-                      {item.isAvailable && item.shopSlug && item.productSlug ? (
-                        <Link to={productPath(item.productSlug, item.productId)}>
-                          {item.title}
-                        </Link>
-                      ) : (
-                        item.title
-                      )}
-                    </div>
-                    <div className="text-sm text-muted">{item.variantTitle}</div>
-                    {!item.isAvailable ? (
-                      <div className="text-xs text-amber-700">
-                        Недоступен: товар скрыт, снят или закончился
-                      </div>
-                    ) : null}
-                  </div>
-
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      aria-label="Уменьшить количество"
-                      disabled={pending || item.qty <= 1}
-                      onClick={() => void changeQty(item, item.qty - 1)}
-                      className="h-8 w-8 rounded-card border border-line text-ink hover:bg-line/30 disabled:opacity-40"
-                    >
-                      −
-                    </button>
-                    <span className="w-8 text-center text-sm tabular-nums">{item.qty}</span>
-                    <button
-                      type="button"
-                      aria-label="Увеличить количество"
-                      disabled={pending || item.qty >= 10}
-                      onClick={() => void changeQty(item, item.qty + 1)}
-                      className="h-8 w-8 rounded-card border border-line text-ink hover:bg-line/30 disabled:opacity-40"
-                    >
-                      +
-                    </button>
-                  </div>
-
-                  <div className="w-28 text-right font-medium">
-                    {formatMinor(item.priceMinorSnapshot * item.qty)}
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={pending}
-                    onClick={() => void remove(item)}
-                    className="text-sm text-muted underline hover:text-ink disabled:opacity-50"
-                  >
-                    Удалить
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
+        {data.groups.map((group) => (
+          <CartGroup key={group.shopId} group={group} pending={pending} onChangeQty={changeQty} onRemove={remove} />
         ))}
       </div>
 
@@ -212,7 +165,7 @@ export function CartPage() {
           <div className="text-2xl font-semibold">{formatMinor(data.itemsTotalMinor)}</div>
         </div>
         <div className="text-right">
-          {data.hasUnavailable ? (
+          {blocked ? (
             <span
               aria-disabled="true"
               className={buttonClass('primary', 'md', 'pointer-events-none opacity-50')}
@@ -227,12 +180,173 @@ export function CartPage() {
           <p className="mt-1 text-xs text-muted">
             {data.hasUnavailable
               ? 'Сначала удалите недоступные товары.'
-              : 'Один заказ на каждый бренд.'}
+              : data.requiresPriceConfirmation
+                ? 'Подтвердите новые цены, чтобы продолжить.'
+                : 'Один заказ на каждый бренд.'}
           </p>
         </div>
       </section>
     </div>
   );
+}
+
+interface CartGroupProps {
+  readonly group: CartGroupView;
+  readonly pending: boolean;
+  readonly onChangeQty: (item: CartItemView, qty: number) => Promise<void>;
+  readonly onRemove: (item: CartItemView) => Promise<void>;
+}
+
+/** Группа корзины = бренд (`CRT-01`): подитог, доставка, срок и доступность. */
+function CartGroup({ group, pending, onChangeQty, onRemove }: CartGroupProps) {
+  return (
+    <section className="space-y-3 rounded-card border border-line bg-paper p-4">
+      <header className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-semibold">
+          {group.shopSlug ? (
+            <Link to={brandPath(group.shopSlug)}>{group.shopName}</Link>
+          ) : (
+            (group.shopName ?? 'Бренд недоступен')
+          )}
+        </h2>
+        <span className="text-sm text-muted">{formatMinor(group.itemsTotalMinor)}</span>
+      </header>
+
+      <p className="text-xs text-muted">
+        {group.shippingPriceMinor === null
+          ? 'Доставка рассчитывается на оформлении.'
+          : group.shippingPriceMinor === 0
+            ? 'Доставка бесплатно.'
+            : `Доставка от ${formatMinor(group.shippingPriceMinor)}.`}
+        {group.pickupAvailable ? ' Доступен самовывоз.' : ''}
+        {group.leadTimeDays !== null ? ` Срок изготовления до ${group.leadTimeDays} дн.` : ''}
+      </p>
+
+      {group.unavailableReason ? (
+        <p role="status" className="text-xs text-signal-strong">
+          {GROUP_REASON_LABEL[group.unavailableReason]}
+        </p>
+      ) : null}
+
+      <ul className="divide-y divide-line">
+        {group.items.map((item) => (
+          <CartItemRow
+            key={item.id}
+            item={item}
+            pending={pending}
+            onChangeQty={onChangeQty}
+            onRemove={onRemove}
+          />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+interface CartItemRowProps {
+  readonly item: CartItemView;
+  readonly pending: boolean;
+  readonly onChangeQty: (item: CartItemView, qty: number) => Promise<void>;
+  readonly onRemove: (item: CartItemView) => Promise<void>;
+}
+
+function CartItemRow({ item, pending, onChangeQty, onRemove }: CartItemRowProps) {
+  return (
+    <li className="flex flex-wrap items-center gap-4 py-3">
+      <div className="h-20 w-20 shrink-0 overflow-hidden rounded-card bg-line/40">
+        {item.coverUrl ? (
+          <img
+            src={item.coverUrl}
+            alt={item.title}
+            width={160}
+            height={160}
+            loading="lazy"
+            decoding="async"
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          <div className="flex h-full items-center justify-center text-xs text-muted">Без фото</div>
+        )}
+      </div>
+
+      <div className="min-w-48 flex-1 space-y-1">
+        <div className="font-medium">
+          {item.isAvailable && item.shopSlug && item.productSlug ? (
+            <Link to={productPath(item.productSlug, item.productId)}>{item.title}</Link>
+          ) : (
+            item.title
+          )}
+        </div>
+        <div className="text-sm text-muted">{item.variantTitle}</div>
+        {item.change ? (
+          <div className="text-xs text-amber-700">{CHANGE_LABEL[item.change]}</div>
+        ) : null}
+      </div>
+
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          aria-label="Уменьшить количество"
+          disabled={pending || item.qty <= 1}
+          onClick={() => void onChangeQty(item, item.qty - 1)}
+          className="h-8 w-8 rounded-card border border-line text-ink hover:bg-line/30 disabled:opacity-40"
+        >
+          −
+        </button>
+        <span className="w-8 text-center text-sm tabular-nums">{item.qty}</span>
+        <button
+          type="button"
+          aria-label="Увеличить количество"
+          disabled={pending || item.qty >= 10}
+          onClick={() => void onChangeQty(item, item.qty + 1)}
+          className="h-8 w-8 rounded-card border border-line text-ink hover:bg-line/30 disabled:opacity-40"
+        >
+          +
+        </button>
+      </div>
+
+      <div className="w-32 text-right">
+        {item.priceChanged ? (
+          <>
+            <div className="text-xs text-muted line-through">
+              {formatMinor(item.priceMinorAdded * item.qty)}
+            </div>
+            <div className="font-medium">{formatMinor(item.priceMinorSnapshot * item.qty)}</div>
+          </>
+        ) : (
+          <div className="font-medium">{formatMinor(item.priceMinorSnapshot * item.qty)}</div>
+        )}
+      </div>
+
+      <FavoriteButton productId={item.productId} />
+
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() => void onRemove(item)}
+        className="text-sm text-muted underline hover:text-ink disabled:opacity-50"
+      >
+        Удалить
+      </button>
+    </li>
+  );
+}
+
+function describeChange(change: CartChangeView): string {
+  switch (change.kind) {
+    case 'PRICE_CHANGED':
+      return `«${change.title}»: цена изменилась с ${formatMinor(change.priceMinorAdded ?? 0)} на ${formatMinor(change.priceMinorCurrent ?? 0)}.`;
+    case 'PRODUCT_GONE':
+      return `«${change.title}» больше не продаётся — удалите позицию.`;
+    case 'UNAVAILABLE':
+      return `«${change.title}»: недостаточно остатка.`;
+    case 'SHOP_ON_VACATION':
+      return `«${change.title}»: бренд в отпуске и временно не принимает заказы.`;
+    case 'SHOP_CLOSING':
+      return `«${change.title}»: бренд закрывается и не принимает новые заказы.`;
+    case 'SHOP_SUSPENDED':
+      return `«${change.title}»: бренд приостановлен.`;
+  }
 }
 
 function CartHeading() {
@@ -242,22 +356,4 @@ function CartHeading() {
       <h1 className="mt-1 font-display text-3xl font-extrabold tracking-[-0.03em]">Корзина</h1>
     </div>
   );
-}
-
-function groupByShop(items: readonly CartItemView[]): CartGroup[] {
-  const groups = new Map<string, CartGroup>();
-  for (const item of items) {
-    const current = groups.get(item.shopId);
-    if (current) {
-      current.items.push(item);
-      continue;
-    }
-    groups.set(item.shopId, {
-      shopId: item.shopId,
-      shopSlug: item.shopSlug,
-      shopName: item.shopName ?? 'Бренд недоступен',
-      items: [item],
-    });
-  }
-  return [...groups.values()];
 }

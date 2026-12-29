@@ -393,6 +393,15 @@ export class CheckoutService {
             variantId: item.variantId,
           });
         }
+        // Цена изменилась после добавления и не подтверждена в корзине (`E-04`, этап 6.1).
+        if (item.priceMinorAdded !== item.priceMinorSnapshot) {
+          priceChanges.push({
+            variantId: item.variantId,
+            expected: item.priceMinorAdded,
+            actual: variant.priceMinor,
+          });
+          continue;
+        }
         if (variant.priceMinor !== item.priceMinorSnapshot) {
           priceChanges.push({
             variantId: item.variantId,

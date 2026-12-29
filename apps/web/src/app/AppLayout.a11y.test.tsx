@@ -23,6 +23,8 @@ vi.mock('../api/cart', () => ({
   updateCartItemQty: vi.fn(),
   removeCartItem: vi.fn(),
   clearCart: vi.fn(),
+  mergeCart: vi.fn(),
+  confirmCartPrices: vi.fn(),
 }));
 
 vi.mock('../api/catalog', () => ({
@@ -100,8 +102,13 @@ beforeEach(() => {
   getCartMock.mockResolvedValue({
     currency: 'RUB',
     items: [],
+    groups: [],
     itemsTotalMinor: 0,
     hasUnavailable: false,
+    ordersCount: 0,
+    ordersWarning: null,
+    changes: [],
+    requiresPriceConfirmation: false,
   });
   listCategoriesMock.mockResolvedValue(tree);
   listListingsMock.mockResolvedValue(emptyListing);
@@ -157,7 +164,7 @@ describe('AppLayout: доступность каркаса (этап 4.7)', () =
     );
   });
 
-  it('счётчик корзины озвучивается в подписи ссылки', async () => {
+  it('счётчик корзины озвучивается в подписи кнопки mini-cart', async () => {
     getCartMock.mockResolvedValue({
       currency: 'RUB',
       items: [
@@ -176,14 +183,23 @@ describe('AppLayout: доступность каркаса (этап 4.7)', () =
           title: 'Плед',
           variantTitle: 'Серый',
           priceMinorSnapshot: 100_000,
+          priceMinorAdded: 100_000,
+          priceMinorCurrent: 100_000,
+          priceChanged: false,
           qty: 2,
           coverUrl: null,
           availableQty: 5,
           isAvailable: true,
+          change: null,
         },
       ],
+      groups: [],
       itemsTotalMinor: 200_000,
       hasUnavailable: false,
+      ordersCount: 1,
+      ordersWarning: null,
+      changes: [],
+      requiresPriceConfirmation: false,
     });
     getMeMock.mockResolvedValue({
       userId: 'u1',
@@ -194,9 +210,7 @@ describe('AppLayout: доступность каркаса (этап 4.7)', () =
     });
     renderLayout();
 
-    expect(await screen.findByRole('link', { name: 'Корзина: 2 товаров' })).toHaveAttribute(
-      'href',
-      '/cart',
-    );
+    const button = await screen.findByRole('button', { name: 'Корзина: 2 товаров' });
+    expect(button).toHaveAttribute('aria-haspopup', 'dialog');
   });
 });

@@ -229,6 +229,20 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ??
   `features/product/ProductPage.test.tsx` (canonical, `og:image`, `og:type`), `app/AppLayout.a11y.test.tsx`
   (skip-link, земли, `aria-current`, подпись корзины со счётчиком), `features/product/ProductGallery.test.tsx`
   (alt и `aria-pressed`, фокус в zoom, `Esc` с возвратом фокуса, ловушка `Tab`, стрелки);
+- гостевая корзина, mini-cart и валидация (этап 6.1): unit `cart/domain/cart-merge.spec.ts`
+  (суммирование дублей в пределах остатка, пропуск позиций без остатка, предел единственного
+  экземпляра) и `cart/application/cart.service.spec.ts` (владелец-гость без сигналов
+  рекомендаций, `QTY_EXCEEDS_STOCK`, `PRODUCT_GONE`/`SHOP_SUSPENDED`, группы по брендам и
+  `ordersWarning`, изменение цены и подтверждение, слияние гостевой корзины); e2e
+  `cart.e2e-spec.ts` — гость собирает корзину по cookie `guest_cart`, слияние после входа
+  суммирует дубли и удаляет гостевую корзину, изменение цены (`priceChanged`,
+  `requiresPriceConfirmation`, `POST /api/cart/confirm-prices`), скрытый товар
+  (`isAvailable: false`, `hasUnavailable: true`, `PRODUCT_GONE`); integration
+  `cart.integration-spec.ts` — CHECK и десять параллельных добавлений; web —
+  `features/cart/CartPage.test.tsx` (группы, предупреждение `CRT-07`, старая и новая цена,
+  подтверждение), `features/cart/MiniCartDrawer.test.tsx` (`NAV-04`: группы, итог, `Escape`),
+  `features/catalog/QuickAddButton.test.tsx` и `features/home/HomePage.test.tsx` (гостевое
+  добавление без входа);
 - реальные внешние запросы в тестах запрещены.
 
 ## Что обязательно проверять перед демо

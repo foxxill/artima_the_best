@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router';
 import { getProductCard } from '../../api/catalog';
 import { ApiError } from '../../api/client';
 import type { ProductCardVariant } from '../../api/types';
-import { useSession } from '../../app/session';
 import { Button } from '../../ui/Button';
 import { useAddToCart } from '../cart/queries';
 
@@ -14,13 +12,11 @@ interface QuickAddButtonProps {
 
 /**
  * Быстрое «В корзину» из плитки: вариант выбирается автоматически (по умолчанию или первый
- * доступный), точный выбор — на странице товара. Гостя отправляем на вход с возвратом.
+ * доступный), точный выбор — на странице товара. Гость тоже добавляет в корзину (этап 6.1):
+ * корзина живёт в cookie `guest_cart` и сливается после входа.
  */
 export function QuickAddButton({ shopSlug, productSlug }: QuickAddButtonProps) {
-  const session = useSession();
   const addToCart = useAddToCart();
-  const navigate = useNavigate();
-  const location = useLocation();
   const [added, setAdded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const resetTimer = useRef<number | null>(null);
@@ -35,13 +31,6 @@ export function QuickAddButton({ shopSlug, productSlug }: QuickAddButtonProps) {
   );
 
   async function handleAdd() {
-    if (!session.data) {
-      void navigate('/login', {
-        state: { from: `${location.pathname}${location.search}` },
-      });
-      return;
-    }
-
     setError(null);
     try {
       const card = await getProductCard(shopSlug, productSlug);
@@ -62,7 +51,7 @@ export function QuickAddButton({ shopSlug, productSlug }: QuickAddButtonProps) {
     }
   }
 
-  const busy = addToCart.isPending || session.isPending;
+  const busy = addToCart.isPending;
 
   return (
     <div className="space-y-1">

@@ -101,7 +101,7 @@ src/
 | `/for-brands/application/:token` | публичный статус заявки бренда `PUB-26` (этап 3.1, без входа): стадия, сообщение куратора, лист ожидания, срок повторной подачи и переписка; неизвестный токен — понятное сообщение вместо ошибки | `GET /api/applications/:token` |
 | `/login`, `/register` | вход и регистрация по email+паролю; при включённой 2FA вход идёт вторым шагом — экран «Двухфакторная проверка» с кодом приложения или резервным кодом (`AUTH-06`, этап 3.5) | `POST /api/auth/login`, `/api/auth/2fa/challenge`, `/api/auth/register` |
 | `/2fa` | двухфакторная проверка аккаунта (`AUTH-06`, `ACCF-04`, этап 3.5): подключение приложения по `otpauth://`-ссылке и секрету, подтверждение кода, показ 10 резервных кодов один раз, отключение по коду; для обязательной роли отключение закрыто | `POST /api/auth/2fa/setup`, `/api/auth/2fa/verify`, `/api/auth/2fa/disable`, `GET /api/auth/me` |
-| `/cart` | корзина: группировка по мастерским | `GET/POST/PATCH/DELETE /api/cart*` |
+| `/cart` | корзина (этап 6.1, доступна и гостю): группы по брендам с подитогами, доставкой и сроком, предупреждение о разделении заказа (`CRT-07`), блок «Что изменилось» (цена, наличие, отпуск, приостановка) со старой и новой ценой и кнопкой «Подтвердить новые цены» (`E-04`), «в избранное» у позиции; вход нужен только на checkout | `GET/POST/PATCH/DELETE /api/cart*`, `POST /api/cart/confirm-prices`, `POST /api/cart/merge` |
 | `/checkout` | контакты, доставка (выбор из адресной книги, основной адрес подставляется автоматически), итог | `POST /api/checkout` (`Idempotency-Key`), `GET /api/me/addresses` |
 | `/orders/:id` | заказ: история, действия покупателя | `GET /api/orders/:id`, `POST .../complete`, `.../cancel` |
 | `/account`, `/account/profile`, `/account/security`, `/account/notifications`, `/account/addresses`, `/account/collections`, `/account/collections/:id`, `/account/orders`, `/account/favorites`, `/account/brands`, `/account/reviews`, `/account/ai-history` | личный кабинет покупателя (этапы 1–4 «Кабинеты v1»): вкладки профиля, безопасности аккаунта (состояние 2FA и переход к `/2fa`, `ACC-19`, этап 3.5), ленты уведомлений (события за 30 дней, отметка просмотра, переключатели типов, счётчик в колокольчике шапки), адресной книги (создание, правка, «сделать основным», удаление с подтверждением), персональных подборок (создание, переименование, удаление товара и коллекции), заказов («Текущие» и «Завершённые»), избранного, любимых брендов и своих отзывов (включая скрытые), истории ARTIMA AI (`AI-F17`, `ACC-22`, этап 5.4: запросы и фото поиска, «Повторить поиск», удаление элемента и всей истории, согласие на обучение моделей — по умолчанию выключено); `/account` открывает профиль | `GET/PATCH /api/profile`, `GET /api/auth/me`, `GET /api/me/notifications`, `POST /api/me/notifications/seen`, `PATCH /api/me/notifications/preferences`, `GET/POST/PATCH/DELETE /api/me/addresses*`, `GET/POST/PATCH/DELETE /api/me/collections*`, `GET /api/orders`, `/api/me/favorites`, `/api/me/follows`, `/api/me/reviews`, `GET/DELETE /api/me/ai-history*`, `PATCH /api/me/privacy/ai-training` |
@@ -121,6 +121,12 @@ src/
 
 ## Что важно помнить
 
+- mini-cart (`features/cart/MiniCartDrawer.tsx`, `NAV-04`, этап 6.1) открывается кнопкой корзины
+  в шапке: группы по брендам, подитоги, предупреждение `CRT-07`, «Перейти в корзину» и
+  «Оформить заказ» (недоступно при `hasUnavailable` или `requiresPriceConfirmation`); `Escape`
+  закрывает, `Tab` зациклен, фокус возвращается на кнопку;
+- корзина работает без входа: гость получает cookie `guest_cart`, а после входа
+  `useAuthMutation` вызывает `POST /api/cart/merge` — дубли суммируются в пределах остатка;
 - листинг витрины (`ListingPage`, этап 4.2) — один компонент для `/c/…`, `/tag/…` и `/new`:
   `CatalogPage` оставлен тонкой обёрткой; фильтры и сортировка читаются из query и пишутся
   в него (`CAT-01`), панель `ListingFilters` работает на нативных полях формы, фасеты и

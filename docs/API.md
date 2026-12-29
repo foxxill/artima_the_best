@@ -1312,6 +1312,8 @@ ATTRIBUTE_DEFINITION_NOT_FOUND` / `ATTRIBUTE_OPTION_NOT_FOUND`.
 
 Один checkout создаёт один заказ на мастерскую. Позиции и цены перечитываются из каталога:
 `409 PRICE_CHANGED`, `409 OUT_OF_STOCK`, `409 CART_ITEM_UNAVAILABLE` блокируют оформление.
+Изменение цены, не подтверждённое в корзине (`POST /api/cart/confirm-prices`, этап 6.1), тоже
+даёт `409 PRICE_CHANGED` (`E-04`).
 Отпуск `HIDE_BUY` (этап 3.6) — `409 SHOP_ON_VACATION`, запрошенное закрытие бренда — `409 SHOP_CLOSING`
 (обе ошибки приходят и из корзины при добавлении товара).
 Единственный экземпляр (`ONE_OF_A_KIND`) принимается только в количестве 1: и корзина, и checkout
@@ -1392,7 +1394,7 @@ ATTRIBUTE_DEFINITION_NOT_FOUND` / `ATTRIBUTE_OPTION_NOT_FOUND`.
 `ATTRIBUTE_IN_USE`,
 `PROFILE_NOT_FOUND`, `ACCOUNT_NOT_FOUND`, `ADDRESS_NOT_FOUND`, `ADDRESS_LIMIT`,
 `OWN_SHOP_CHECKOUT`, `OWN_SHOP_MODERATION`, `TOO_MANY_IMAGES`,
-`CART_ITEM_NOT_FOUND`, `CART_ITEM_UNAVAILABLE`, `CART_EMPTY`,
+`CART_ITEM_NOT_FOUND`, `CART_ITEM_UNAVAILABLE`, `CART_EMPTY`, `QTY_EXCEEDS_STOCK`,
 `ORDER_NOT_FOUND`, `OUT_OF_STOCK`, `MTO_WITH_ACTIVE_RESERVATIONS`, `STOCK_BELOW_RESERVED`,
 `PRICE_CHANGED`, `IDEMPOTENCY_KEY_REQUIRED`,
 `IDEMPOTENCY_IN_PROGRESS`, `IDEMPOTENCY_KEY_REUSED`, `UNPAID_ORDER_EXISTS`,
@@ -1425,6 +1427,9 @@ ATTRIBUTE_DEFINITION_NOT_FOUND` / `ATTRIBUTE_OPTION_NOT_FOUND`.
 
 Пояснения к отдельным кодам:
 
+- `409 QTY_EXCEEDS_STOCK` (этап 6.1) — количество в корзине больше остатка (`details`: `variantId`,
+  `availableQty`, `requestedQty`); `410 PRODUCT_GONE` из корзины — товар скрыт, снят или в архиве;
+  `409 PRICE_CHANGED` на checkout — цена изменилась и не подтверждена в корзине (`E-04`);
 - `410 PRODUCT_GONE` — товар есть, но недоступен: черновик, скрыт брендом или модератором, в
   архиве (`details`: `productId`, `reason`, `archiveUrl?`, `shop`); `409 PRODUCT_HAS_ORDERS` —
   удаление черновика, у которого есть заказы (этап 2.5);
@@ -1512,18 +1517,42 @@ ATTRIBUTE_DEFINITION_NOT_FOUND` / `ATTRIBUTE_OPTION_NOT_FOUND`.
   `409 CANNOT_BLOCK_SELF` — попытка заблокировать собственный аккаунт;
   `409 ACCOUNT_DELETED` — смена статуса soft-deleted аккаунта (`DELETED` не реактивируется).
 
-## Корзина (нужен вход)
+## Корзина (гость по cookie `guest_cart` или вход)
 
 | Метод | Путь | Примечание |
 |---|---|---|
-| `GET` | `/api/cart` | `CartView`; пустая корзина — `200`, не `404` |
-| `POST` | `/api/cart/items` | `{ variantId, qty }`, увеличивает существующую позицию |
+| `GET` | `/api/cart` | `CartView`; пустая корзина — `200`, не `404`; гостю без cookie — пустой ответ |
+| `POST` | `/api/cart/items` | `{ variantId, qty }`, увеличивает существующую позицию; гостю выдаёт cookie `guest_cart` |
 | `PATCH` | `/api/cart/items/:itemId` | `{ qty }` — точное количество |
 | `DELETE` | `/api/cart/items/:itemId` | удалить позицию |
 | `DELETE` | `/api/cart` | очистить, `204` |
+| `POST` | `/api/cart/merge` | нужен вход: слияние гостевой корзины (`CRT-05`), cookie снимается |
+| `POST` | `/api/cart/confirm-prices` | `{ itemIds? }` — подтверждение новых цен (`E-04`), без `itemIds` — все позиции |
+
+`CartView` (этап 6.1): `currency`, `items[]`, `groups[]` (по брендам: подитог, доставка,
+самовывоз, максимальный срок, `isAvailable`, `unavailableReason`), `itemsTotalMinor`,
+`hasUnavailable`, `ordersCount`, `ordersWarning` (`CRT-07`, `null` при одном бренде), `changes[]`
+(`PRICE_CHANGED`, `PRODUCT_GONE`, `UNAVAILABLE`, `SHOP_ON_VACATION`, `SHOP_CLOSING`,
+`SHOP_SUSPENDED`), `requiresPriceConfirmation`.
+
+Позиция несёт `priceMinorAdded` (цена в момент добавления), `priceMinorSnapshot` (текущая),
+`priceMinorCurrent`, `priceChanged` и `change`. Валидация (`CRT-03`) идёт на каждом
+`GET /api/cart`: снимок цены обновляется по каталогу, старая цена остаётся в `priceMinorAdded`.
+Пока покупатель не подтвердит новую цену (`POST /api/cart/confirm-prices`), checkout отвечает
+`409 PRICE_CHANGED` (`E-04`).
+
+Гостевая корзина живёт в cookie `guest_cart` (`httpOnly`, `SameSite=Lax`, срок
+`GUEST_SESSION_TTL_DAYS`), в БД — только SHA-256 хеш токена (`cart.GuestCart`). После входа
+клиент вызывает `POST /api/cart/merge`: дубли суммируются в пределах остатка
+(`min(10, остаток, 1 для ONE_OF_A_KIND)`), недоступные позиции не переносятся, гостевая
+корзина удаляется.
 
 Корзина не резервирует остатки: бронь появляется только на checkout и живёт 15 минут.
 Позиция остаётся в корзине с `isAvailable: false` и `hasUnavailable: true`, если товар скрыли,
 сняли с публикации, купили или зарезервировали другие; checkout такую позицию отклонит
 (`409 CART_ITEM_UNAVAILABLE`). Если чужой заказ не оплачен за 15 минут, резерв снимается и
 позиция снова становится доступной. Снимки названия/цены/обложки — для рендера.
+
+Ошибки корзины: `404 CART_ITEM_NOT_FOUND`, `409 CART_ITEM_UNAVAILABLE`, `409 QTY_EXCEEDS_STOCK`
+(больше остатка), `422 INVALID_QTY` (лимит 10 или единственный экземпляр), `410 PRODUCT_GONE`
+(товар скрыт, снят или в архиве), `410 SHOP_SUSPENDED`, `409 SHOP_ON_VACATION`, `409 SHOP_CLOSING`.

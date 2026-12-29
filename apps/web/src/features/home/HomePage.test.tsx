@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getMe } from '../../api/auth';
-import { listCategories, listProducts } from '../../api/catalog';
+import { getProductCard, listCategories, listProducts } from '../../api/catalog';
 import { getHome } from '../../api/home';
 import type {
   BrandDirectoryItem,
@@ -44,6 +44,26 @@ vi.mock('../../api/recommendations', () => ({
 
 vi.mock('../../api/home', () => ({
   getHome: vi.fn(),
+}));
+
+vi.mock('../../api/cart', () => ({
+  getCart: vi.fn(),
+  addCartItem: vi.fn(async () => ({
+    currency: 'RUB',
+    items: [],
+    groups: [],
+    itemsTotalMinor: 0,
+    hasUnavailable: false,
+    ordersCount: 0,
+    ordersWarning: null,
+    changes: [],
+    requiresPriceConfirmation: false,
+  })),
+  updateCartItemQty: vi.fn(),
+  removeCartItem: vi.fn(),
+  clearCart: vi.fn(),
+  mergeCart: vi.fn(),
+  confirmCartPrices: vi.fn(),
 }));
 
 const getMeMock = vi.mocked(getMe);
@@ -297,7 +317,10 @@ describe('HomePage', () => {
     expect(await screen.findByText('страница поиска')).toBeInTheDocument();
   });
 
-  it('гостя по кнопке «В корзину» отправляет на вход', async () => {
+  it('гость по кнопке «В корзину» добавляет товар без входа (этап 6.1)', async () => {
+    vi.mocked(getProductCard).mockResolvedValue({
+      variants: [{ id: 'v1', availableQty: 1, isDefault: true }],
+    } as never);
     renderHome();
 
     const buttons = await screen.findAllByRole('button', { name: 'В корзину' });
@@ -306,6 +329,7 @@ describe('HomePage', () => {
     await waitFor(() => expect(button).toBeEnabled());
     await userEvent.setup().click(button as HTMLElement);
 
-    expect(await screen.findByText('страница входа')).toBeInTheDocument();
+    expect(await screen.findByText('Добавлено ✓')).toBeInTheDocument();
+    expect(screen.queryByText('страница входа')).not.toBeInTheDocument();
   });
 });

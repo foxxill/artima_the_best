@@ -10,6 +10,21 @@ model Cart {
   @@schema("cart")
 }
 
+/// Гостевая корзина (этап 6.1, `CRT-05`): владелец — токен из cookie `guest_cart`,
+/// в БД лежит только SHA-256 хеш. После входа сливается в `Cart` и удаляется.
+model GuestCart {
+  id        String          @id @default(uuid(7))
+  tokenHash String          @unique
+  currency  String          @default("RUB")
+  expiresAt DateTime
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+  items     GuestCartItem[]
+
+  @@index([expiresAt])
+  @@schema("cart")
+}
+
 /// Снимок нужен для быстрого рендера; checkout всегда перечитывает каталог.
 /// `productId`/`variantId`/`shopId` — межмодульные ссылки без `@relation` (MVP §4).
 model CartItem {
@@ -22,13 +37,41 @@ model CartItem {
   titleSnapshot        String
   variantTitleSnapshot String
   priceMinorSnapshot   Int
+  /// Цена в момент добавления (этап 6.1, `E-04`): сравнение со снимком показывает изменение.
+  priceMinorAdded      Int      @default(0)
   coverUrlSnapshot     String?
+  /// Персонализация позиции (этап 6.1): схема есть, публикация выключена (`ST-14`).
+  personalization      Json?
   isAvailable          Boolean  @default(true)
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
   cart                 Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
 
   @@unique([cartId, variantId])
+  @@index([shopId])
+  @@schema("cart")
+}
+
+/// Позиция гостевой корзины: те же снимки, что у `CartItem` (этап 6.1).
+model GuestCartItem {
+  id                   String    @id @default(uuid(7))
+  guestCartId          String
+  productId            String
+  variantId            String
+  shopId               String
+  qty                  Int
+  titleSnapshot        String
+  variantTitleSnapshot String
+  priceMinorSnapshot   Int
+  priceMinorAdded      Int       @default(0)
+  coverUrlSnapshot     String?
+  personalization      Json?
+  isAvailable          Boolean   @default(true)
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+  guestCart            GuestCart @relation(fields: [guestCartId], references: [id], onDelete: Cascade)
+
+  @@unique([guestCartId, variantId])
   @@index([shopId])
   @@schema("cart")
 }
