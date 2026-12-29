@@ -66,3 +66,25 @@
 - **Что уточняется:** состав счетов (этап 9.2), правило распределения убытка (9.3),
   формат отчёта сверки (9.5), версия контракта `POST /api/orders` при мультибрендовом платеже
   (6.2).
+
+## Уточнение по этапу 6.4 (реализовано)
+
+1. **Порт:** `PaymentProvider` = `createIntent`, `confirmPayment` (3DS-заглушка fake-режима),
+   `capture`, `cancel`, `refund`, `verifyWebhook`. `orders` зависит только от порта, адаптер —
+   `FakePaymentProvider` в `payments` (`ST-02`); реальный провайдер — после `D-09`.
+2. **Статусы:** `PaymentStatus` расширен `AUTHORIZED`, `CAPTURED`, `PARTIALLY_REFUNDED`,
+   `REFUNDED`; `SUCCEEDED` остаётся статусом fake-режима `auto` (совместимость контракта).
+   Маппинг статусов провайдера — чистая функция `payments/domain/payment-status.ts`.
+3. **Split:** `payments.PaymentSplit` — доля платежа по заказу бренда с `captureMode`
+   (`ON_ACCEPT` — списание при принятии заказом брендом, этап 7.1; `IMMEDIATE` — сразу для
+   `MADE_TO_ORDER`/`PREORDER`). Сейчас платёж создаётся на заказ (одна доля); переход на единый
+   intent checkout (N долей) — отдельным шагом после `D-08`, контракт `POST /api/checkout`
+   при этом не меняется.
+4. **Вебхуки:** `POST /api/payments/webhook` — подпись HMAC-SHA256 по сырому телу
+   (`X-Payment-Signature`, `PAYMENT_WEBHOOK_SECRET`), идемпотентность по
+   `PaymentEvent.providerEventId`. Событие меняет статус платежа и долю, а заказ переводит через
+   публичный контракт `orders` (`confirmPaidByPayment` / `failByPayment`).
+5. **Аннулирование:** частичное — отменяется доля и платёж одного заказа, остальные заказы
+   checkout не затрагиваются; списанный платёж не аннулируется (для него — `refund`, этап 8.4).
+6. **Выплаты:** `payments.PayoutAccount` — только данные (реквизиты и `verifiedAt`); hold,
+   леджер и выплаты — этапы 9.2–9.3.

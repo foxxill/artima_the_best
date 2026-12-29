@@ -29,6 +29,9 @@ export abstract class CartRepository {
   /** Удаляет только перечисленные позиции своей корзины (после оплаты). */
   abstract removeItems(userId: string, itemIds: readonly string[]): Promise<number>;
 
+  /** То же для гостевой корзины (этап 6.5): после оплаты позиции уходят из `GuestCart`. */
+  abstract removeItemsForOwner(owner: CartOwner, itemIds: readonly string[]): Promise<number>;
+
   /** Сохраняет пересчитанный флаг доступности; позиция остаётся в корзине. */
   abstract updateAvailability(
     owner: CartOwner,

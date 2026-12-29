@@ -3,6 +3,7 @@ export { OrdersPortsModule } from './orders-ports.module.js';
 export { AdminOrderService } from './application/admin-order.service.js';
 export { CheckoutSessionService } from './application/checkout-session.service.js';
 export { CheckoutService } from './application/checkout.service.js';
+export { GuestOrderService, ORDER_TRACK_LINK_EVENT } from './application/guest-order.service.js';
 export { OrderService } from './application/order.service.js';
 export type {
   AdminOrderList,
@@ -16,9 +17,18 @@ export type {
 } from './application/checkout-session.service.js';
 export type { AdminOrdersQuery } from './application/dto/admin-orders.dto.js';
 export type {
+  CheckoutActor,
   CheckoutOrderView,
   CheckoutResponse,
 } from './application/checkout.service.js';
+export type {
+  GuestOrderAction,
+  TrackLinkResult,
+  TrackedOrderItemView,
+  TrackedOrderTimelineEntry,
+  TrackedOrderView,
+  TrackedOrdersView,
+} from './application/guest-order.service.js';
 export type { PayResponse } from './application/order.service.js';
 export { CheckoutSessionRepository } from './domain/checkout-session.repository.js';
 export type {
@@ -36,14 +46,20 @@ export type {
   CompletedPurchase,
   ShopOrderEvent,
 } from './domain/order.repository.js';
-export { PaymentProvider } from './domain/ports/payment-provider.port.js';
+export { PaymentProvider, PAYMENT_WEBHOOK_TYPES } from './domain/ports/payment-provider.port.js';
 export type {
   CreatePaymentInput,
   PaymentAction,
+  PaymentCaptureMode,
+  PaymentCaptureResult,
   PaymentConfirmation,
   PaymentInitResult,
   PaymentInitStatus,
   PaymentMode,
+  PaymentWebhookEvent,
+  PaymentWebhookInput,
+  PaymentWebhookType,
+  PaymentWebhookVerification,
 } from './domain/ports/payment-provider.port.js';
 export type {
   ActorType,
@@ -57,6 +73,7 @@ export type {
   CreateOrderData,
   CreateOrderItemData,
   DeliveryMethod,
+  GuestOrderAccessRecord,
   OrderDetails,
   OrderItemRecord,
   OrderRecord,

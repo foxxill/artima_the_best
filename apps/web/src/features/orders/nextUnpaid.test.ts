@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+﻿import { describe, expect, it } from 'vitest';
 import type { Order, OrderStatus } from '../../api/orders-types';
 import { checkoutPosition, findNextUnpaidOrder } from './nextUnpaid';
 
@@ -13,6 +13,7 @@ function makeOrder(
     number,
     checkoutId,
     buyerUserId: 'u1',
+    buyerEmailSnapshot: 'buyer@example.com',
     shopId: `shop-${id}`,
     status,
     currency: 'RUB',

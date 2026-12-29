@@ -10,6 +10,7 @@ import type {
   AdminOrderSummary,
   BuyerContacts,
   CreateCheckoutData,
+  GuestOrderAccessRecord,
   OrderDetails,
   OrderItemRecord,
   OrderRecord,
@@ -28,7 +29,8 @@ interface OrderRow {
   id: string;
   number: string;
   checkoutId: string;
-  buyerUserId: string;
+  buyerUserId: string | null;
+  buyerEmailSnapshot: string | null;
   shopId: string;
   status: string;
   currency: string;
@@ -107,6 +109,7 @@ export class PrismaOrderRepository extends OrderRepository {
       data: {
         id: data.id,
         buyerUserId: data.buyerUserId,
+        buyerEmail: data.buyerEmail,
         idempotencyRecordId: data.idempotencyRecordId,
         totalMinor: data.totalMinor,
         status: 'PENDING',
@@ -121,6 +124,7 @@ export class PrismaOrderRepository extends OrderRepository {
           number: order.number,
           checkoutId: data.id,
           buyerUserId: data.buyerUserId,
+          buyerEmailSnapshot: data.buyerEmail,
           shopId: order.shopId,
           status: order.status,
           currency: order.currency,
@@ -404,6 +408,102 @@ export class PrismaOrderRepository extends OrderRepository {
     return count > 0;
   }
 
+  /** Гостевой трекинг (`ORD-05`): номер заказа + email покупателя, регистр не важен. */
+  async findByNumberAndEmail(number: string, email: string): Promise<OrderDetails | null> {
+    const row = await this.prisma.order.findFirst({
+      where: {
+        number: { equals: number, mode: 'insensitive' },
+        buyerEmailSnapshot: { equals: email, mode: 'insensitive' },
+      },
+      include: {
+        items: { orderBy: { createdAt: 'asc' } },
+        history: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+      },
+    });
+    return row ? toDetails(row) : null;
+  }
+
+  async listByCheckout(checkoutId: string): Promise<OrderDetails[]> {
+    const rows = await this.prisma.order.findMany({
+      where: { checkoutId },
+      orderBy: { createdAt: 'asc' },
+      include: {
+        items: { orderBy: { createdAt: 'asc' } },
+        history: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+      },
+    });
+    return rows.map(toDetails);
+  }
+
+  async createGuestAccess(input: {
+    readonly checkoutId: string;
+    readonly email: string;
+    readonly tokenHash: string;
+    readonly expiresAt: Date;
+  }): Promise<GuestOrderAccessRecord> {
+    const row = await this.prisma.guestOrderAccess.create({
+      data: {
+        checkoutId: input.checkoutId,
+        email: input.email,
+        tokenHash: input.tokenHash,
+        expiresAt: input.expiresAt,
+      },
+    });
+    return toGuestAccess(row);
+  }
+
+  async findGuestAccessByTokenHash(tokenHash: string): Promise<GuestOrderAccessRecord | null> {
+    const row = await this.prisma.guestOrderAccess.findUnique({ where: { tokenHash } });
+    return row ? toGuestAccess(row) : null;
+  }
+
+  async touchGuestAccess(id: string): Promise<void> {
+    await this.prisma.guestOrderAccess.update({
+      where: { id },
+      data: { lastUsedAt: new Date() },
+    });
+  }
+
+  async revokeGuestAccessByCheckout(checkoutId: string): Promise<void> {
+    await this.prisma.guestOrderAccess.updateMany({
+      where: { checkoutId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+  }
+
+  async claimGuestOrders(checkoutId: string, accountId: string): Promise<number> {
+    const result = await this.prisma.order.updateMany({
+      where: { checkoutId, buyerUserId: null },
+      data: { buyerUserId: accountId },
+    });
+    await this.prisma.checkout.updateMany({
+      where: { id: checkoutId, buyerUserId: null },
+      data: { buyerUserId: accountId },
+    });
+    return result.count;
+  }
+
+  async appendHistory(input: {
+    readonly orderId: string;
+    readonly status: OrderStatus;
+    readonly actorType: 'BUYER' | 'SYSTEM';
+    readonly actorId: string | null;
+    readonly reason: string;
+    readonly meta: unknown;
+  }): Promise<void> {
+    await this.prisma.orderStatusHistory.create({
+      data: {
+        orderId: input.orderId,
+        fromStatus: input.status,
+        toStatus: input.status,
+        actorType: input.actorType,
+        actorId: input.actorId,
+        reason: input.reason,
+        meta: (input.meta ?? {}) as Prisma.InputJsonValue,
+      },
+    });
+  }
+
   async deleteOrphanCheckoutsBefore(before: Date, limit: number): Promise<number> {
     // `Order.checkoutId` — `onDelete: Restrict`, поэтому чистим только checkout без заказов.
     return this.prisma.$executeRaw`
@@ -427,12 +527,35 @@ function jsonOrNull(value: unknown): Prisma.InputJsonValue | typeof Prisma.DbNul
     : (value as Prisma.InputJsonValue);
 }
 
+function toGuestAccess(row: {
+  id: string;
+  checkoutId: string;
+  email: string;
+  tokenHash: string;
+  expiresAt: Date;
+  revokedAt: Date | null;
+  lastUsedAt: Date | null;
+  createdAt: Date;
+}): GuestOrderAccessRecord {
+  return {
+    id: row.id,
+    checkoutId: row.checkoutId,
+    email: row.email,
+    tokenHash: row.tokenHash,
+    expiresAt: row.expiresAt,
+    revokedAt: row.revokedAt,
+    lastUsedAt: row.lastUsedAt,
+    createdAt: row.createdAt,
+  };
+}
+
 function toRecord(row: OrderRow): OrderRecord {
   return {
     id: row.id,
     number: row.number,
     checkoutId: row.checkoutId,
     buyerUserId: row.buyerUserId,
+    buyerEmailSnapshot: row.buyerEmailSnapshot,
     shopId: row.shopId,
     status: row.status as OrderStatus,
     currency: row.currency,
@@ -500,7 +623,7 @@ function toAdminSummary(row: {
   status: string;
   totalMinor: number;
   shopId: string;
-  buyerUserId: string;
+  buyerUserId: string | null;
   buyerContacts: unknown;
   createdAt: Date;
   paidAt: Date | null;

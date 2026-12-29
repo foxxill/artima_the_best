@@ -57,7 +57,10 @@ export interface OrderRecord {
   readonly id: string;
   readonly number: string;
   readonly checkoutId: string;
-  readonly buyerUserId: string;
+  /** Гость (этап 6.5): `null` до привязки заказа к аккаунту. */
+  readonly buyerUserId: string | null;
+  /** Снимок email покупателя на момент checkout (`ORD-05`, `CRT-20`). */
+  readonly buyerEmailSnapshot: string | null;
   readonly shopId: string;
   readonly status: OrderStatus;
   readonly currency: string;
@@ -101,7 +104,7 @@ export interface AdminOrderSummary {
   readonly status: OrderStatus;
   readonly totalMinor: number;
   readonly shopId: string;
-  readonly buyerUserId: string;
+  readonly buyerUserId: string | null;
   readonly buyerContacts: BuyerContacts | null;
   readonly createdAt: Date;
   readonly paidAt: Date | null;
@@ -176,11 +179,25 @@ export interface CreateOrderData {
 
 export interface CreateCheckoutData {
   readonly id: string;
-  readonly buyerUserId: string;
+  /** Гость (этап 6.5): `null`, email хранится в `buyerEmail`. */
+  readonly buyerUserId: string | null;
+  readonly buyerEmail: string | null;
   readonly idempotencyRecordId: string;
   readonly totalMinor: number;
   readonly expiresAt: Date;
   readonly orders: readonly CreateOrderData[];
+}
+
+/** Доступ гостя к заказам по magic-link (`ORD-05`, этап 6.5). */
+export interface GuestOrderAccessRecord {
+  readonly id: string;
+  readonly checkoutId: string;
+  readonly email: string;
+  readonly tokenHash: string;
+  readonly expiresAt: Date;
+  readonly revokedAt: Date | null;
+  readonly lastUsedAt: Date | null;
+  readonly createdAt: Date;
 }
 
 export interface OrderTransitionInput {

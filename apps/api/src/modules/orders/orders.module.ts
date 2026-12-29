@@ -8,6 +8,7 @@ import { ShopsModule } from '../shops/index.js';
 import { AdminOrderService } from './application/admin-order.service.js';
 import { CheckoutSessionService } from './application/checkout-session.service.js';
 import { CheckoutService } from './application/checkout.service.js';
+import { GuestOrderService } from './application/guest-order.service.js';
 import { OrderExpiryWorker } from './application/order-expiry.worker.js';
 import { OrderMaintenanceWorker } from './application/order-maintenance.worker.js';
 import { OrderService } from './application/order.service.js';
@@ -19,8 +20,10 @@ import { PrismaOrderRepository } from './infrastructure/prisma-order.repository.
 import { AdminOrdersController } from './presentation/admin-orders.controller.js';
 import { CheckoutSessionController } from './presentation/checkout-session.controller.js';
 import { CheckoutController } from './presentation/checkout.controller.js';
+import { GuestOrdersController } from './presentation/guest-orders.controller.js';
 import { OrdersController } from './presentation/orders.controller.js';
 import { SellerOrdersController } from './presentation/seller-orders.controller.js';
+import { TrackController } from './presentation/track.controller.js';
 
 /**
  * `PaymentProvider` приходит из глобального `PaymentsModule` (AppModule):
@@ -31,14 +34,17 @@ import { SellerOrdersController } from './presentation/seller-orders.controller.
   controllers: [
     CheckoutController,
     CheckoutSessionController,
+    GuestOrdersController,
     OrdersController,
     SellerOrdersController,
     AdminOrdersController,
+    TrackController,
   ],
   providers: [
     AdminOrderService,
     CheckoutSessionService,
     CheckoutService,
+    GuestOrderService,
     OrderService,
     OrderExpiryWorker,
     OrderMaintenanceWorker,
@@ -52,6 +58,7 @@ import { SellerOrdersController } from './presentation/seller-orders.controller.
     AdminOrderService,
     CheckoutSessionService,
     CheckoutService,
+    GuestOrderService,
     OrderService,
     OrderRepository,
   ],

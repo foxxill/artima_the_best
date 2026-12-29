@@ -4,6 +4,7 @@ import type {
   AdminOrderListQuery,
   AdminOrderSummary,
   CreateCheckoutData,
+  GuestOrderAccessRecord,
   OrderDetails,
   OrderRecord,
   OrderStatus,
@@ -106,4 +107,41 @@ export abstract class OrderRepository {
    * а архивируется — `409 PRODUCT_HAS_ORDERS`. Отменённые заказы тоже считаются.
    */
   abstract hasOrdersForProduct(productId: string): Promise<boolean>;
+
+  /** Заказ по номеру и email покупателя: вход гостевого трекинга (`ORD-05`, этап 6.5). */
+  abstract findByNumberAndEmail(number: string, email: string): Promise<OrderDetails | null>;
+
+  /** Все заказы checkout: magic-link открывает группу целиком (`CRT-19`). */
+  abstract listByCheckout(checkoutId: string): Promise<OrderDetails[]>;
+
+  /** Выдать гостевой доступ: в БД только SHA-256 хеш токена. */
+  abstract createGuestAccess(input: {
+    readonly checkoutId: string;
+    readonly email: string;
+    readonly tokenHash: string;
+    readonly expiresAt: Date;
+  }): Promise<GuestOrderAccessRecord>;
+
+  abstract findGuestAccessByTokenHash(tokenHash: string): Promise<GuestOrderAccessRecord | null>;
+
+  abstract touchGuestAccess(id: string): Promise<void>;
+
+  /** Отзыв ссылки: после привязки заказов к аккаунту она больше не нужна. */
+  abstract revokeGuestAccessByCheckout(checkoutId: string): Promise<void>;
+
+  /**
+   * Привязка гостевых заказов к аккаунту (`CRT-20`): `buyerUserId` пуст → аккаунт.
+   * Возвращает число привязанных заказов.
+   */
+  abstract claimGuestOrders(checkoutId: string, accountId: string): Promise<number>;
+
+  /** Запись в историю заказа без смены статуса (проблема от гостя, `PUB-28`). */
+  abstract appendHistory(input: {
+    readonly orderId: string;
+    readonly status: OrderStatus;
+    readonly actorType: 'BUYER' | 'SYSTEM';
+    readonly actorId: string | null;
+    readonly reason: string;
+    readonly meta: unknown;
+  }): Promise<void>;
 }

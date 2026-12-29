@@ -43,10 +43,6 @@ export function ReportIpPage() {
   return <SectionPage content={SECTIONS.reportIp} />;
 }
 
-export function TrackPage() {
-  return <SectionPage content={SECTIONS.track} />;
-}
-
 /** Заявка бренда (`PUB-25`, этап 4.1): сам мастер живёт в кабинете бренда (этап 3.1). */
 export function ForBrandsApplyPage() {
   const session = useSession();

@@ -382,12 +382,17 @@ function OrderDetail({ orderId }: { readonly orderId: string }) {
       ) : null}
 
       <div className="flex flex-wrap gap-4 text-sm">
-        <Link
-          to={`/admin/orders?buyerUserId=${encodeURIComponent(order.buyerUserId)}`}
-          className="font-bold underline underline-offset-4 hover:text-signal-strong"
-        >
-          Заказы покупателя →
-        </Link>
+        {order.buyerUserId ? (
+          <Link
+            to={`/admin/orders?buyerUserId=${encodeURIComponent(order.buyerUserId)}`}
+            className="font-bold underline underline-offset-4 hover:text-signal-strong"
+          >
+            Заказы покупателя →
+          </Link>
+        ) : (
+          // Гостевой заказ (этап 6.5): аккаунта ещё нет, фильтр по покупателю недоступен.
+          <span className="text-muted">Гостевой заказ — аккаунт не привязан</span>
+        )}
         <Link to="/admin/buyers" className="font-bold underline underline-offset-4">
           Покупатели →
         </Link>

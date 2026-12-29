@@ -379,7 +379,12 @@ export class CartService {
    * актуальные цены, остатки и видимость (MVP §8.2). `null`-корзина = `CART_EMPTY`.
    */
   async getCheckoutCart(userId: string): Promise<CheckoutCart> {
-    const cart = await this.carts.findByOwner({ kind: 'user', userId });
+    return this.getCheckoutCartForOwner({ kind: 'user', userId });
+  }
+
+  /** То же для гостя (этап 6.5, `CRT-06`): корзина по cookie `guest_cart`. */
+  async getCheckoutCartForOwner(owner: CartOwner | null): Promise<CheckoutCart> {
+    const cart = owner ? await this.carts.findByOwner(owner) : null;
     if (!cart) {
       return { cartId: null, currency: 'RUB', items: [] };
     }
@@ -406,6 +411,17 @@ export class CartService {
   async removeItems(userId: string, itemIds: readonly string[]): Promise<void> {
     await this.carts.removeItems(userId, itemIds);
     await this.syncCartSignals(userId);
+  }
+
+  /** То же для гостевой корзины: сигналы рекомендаций гостю не пишутся. */
+  async removeItemsForOwner(owner: CartOwner | null, itemIds: readonly string[]): Promise<void> {
+    if (!owner) {
+      return;
+    }
+    await this.carts.removeItemsForOwner(owner, itemIds);
+    if (owner.kind === 'user') {
+      await this.syncCartSignals(owner.userId);
+    }
   }
 
   /** `search` хранит `inCart`-сигналы, чтобы рекомендации не читали `cart.*`. */

@@ -1,13 +1,13 @@
 # Статус проекта ARTIMA
 
-**Срез:** 2026-12-29, HEAD `169f678` (этапы 5.3–6.3 — в рабочем дереве). Обновляется при закрытии этапа/цикла — один раз, вместе с журналом плана и отчётом этапа.
+**Срез:** 2026-12-29, HEAD `169f678` (этапы 5.3–6.5 — в рабочем дереве). Обновляется при закрытии этапа/цикла — один раз, вместе с журналом плана и отчётом этапа.
 Это единственный источник ответа «что уже есть и что дальше». Планы, README и ROADMAP на него ссылаются и не дублируют статусы.
 
 ## Активный цикл
 
 - **Программа реализации продуктовой карты** — [`product/product-map-plan-v1.md`](product/product-map-plan-v1.md).
-- Закрыты: `A` (Кабинеты 2–4, 6–8), `0.1–0.4`, `1.1–1.4`, `2.1`, `2.2`, `2.3`, `2.4`, `2.5`, `3.1`, `3.2`, `3.3`, `3.4`, `3.5`, `3.6`, `4.1`, `4.2`, `4.3`, `4.4`, `4.5`, `4.6`, `4.7` (цикл 4 «Витрина и discovery» закрыт), `5.1`, `5.2`, `5.3`, `5.4` (цикл 5 «ARTIMA AI» закрыт), `6.1`, `6.2`, `6.3`.
-- **Следующий этап: `6.4` — Платёжный провайдер: порт, 3DS, вебхуки, split, аннулирование (цикл 6 «Корзина, checkout, платёж»).**
+- Закрыты: `A` (Кабинеты 2–4, 6–8), `0.1–0.4`, `1.1–1.4`, `2.1`, `2.2`, `2.3`, `2.4`, `2.5`, `3.1`, `3.2`, `3.3`, `3.4`, `3.5`, `3.6`, `4.1`, `4.2`, `4.3`, `4.4`, `4.5`, `4.6`, `4.7` (цикл 4 «Витрина и discovery» закрыт), `5.1`, `5.2`, `5.3`, `5.4` (цикл 5 «ARTIMA AI» закрыт), `6.1`, `6.2`, `6.3`, `6.4`, `6.5` (цикл 6 «Корзина, checkout, платёж» закрыт).
+- **Следующий этап: `7.1` — Принятие заказа, SLA, автоотмена (цикл 7 «Исполнение заказа»).**
 - Продуктовый авторитет: [`product/PRODUCT_MAP.md`](product/PRODUCT_MAP.md).
 
 ## Закрытые циклы
@@ -34,6 +34,8 @@
 - заказы: checkout по брендам с `Idempotency-Key` (неподтверждённое изменение цены — `409 PRICE_CHANGED`), fake-оплата (`auto`/`manual`, UI `dev`/`sbp`), сроки, отправка, получение, отмена;
 - checkout-сессия и доставка (этап 6.2): схема `logistics` (`ShippingProfile`, `ShippingMethod` с тарифами `FIX`/`PER_ITEM`/`WEIGHT`/`FREE_FROM`, зонами РФ и порогом бесплатной доставки, `TaxRule` со ставкой `TAX_RATE_BPS`), модуль `logistics` (`GET/PUT /api/studio/shipping`), `POST /api/checkout/session` + `PATCH …/contact|/shipping|/payment` + `GET …/review` + `DELETE` (одна открытая сессия на покупателя, срок `CHECKOUT_SESSION_TTL_MINUTES`), `POST /api/checkout` с `sessionId` (старый контракт сохранён), ошибки `422 DELIVERY_NOT_AVAILABLE`/`DELIVERY_ADDRESS_REQUIRED`/`CONSENT_REQUIRED`/`TAX_MODEL_UNAVAILABLE`, `409 CHECKOUT_SESSION_CLOSED|EXPIRED`, web — `CheckoutPage` на шагах `COM-02…COM-05` с адресной книгой, выбором метода по бренду и сводкой с продавцом, налогом и сроком;
 - резервы и гонки (этап 6.3): `StockReservation.kind` (`SOFT`/`EXCLUSIVE`) и `checkoutSessionId`, частичный уникальный индекс активной эксклюзивной брони, `POST /api/checkout/session/reserve` (мягкий резерв на `PAYMENT_TTL_MINUTES`, эксклюзивный для `ONE_OF_A_KIND`), `409 ITEM_RESERVED_BY_OTHER`, статус резерва в `groups[].reservation`, передача резерва заказам в одной транзакции, воркер `ReservationSweeper` (истечение сессий и снятие резервов);
+- платёжный провайдер (этап 6.4): порт `PaymentProvider` (`createIntent`/`confirmPayment`/`capture`/`cancel`/`refund`/`verifyWebhook`), статусы `AUTHORIZED`/`CAPTURED`/`PARTIALLY_REFUNDED`/`REFUNDED`, `payments.PaymentEvent` (идемпотентность по `providerEventId`), `payments.PaymentSplit` (доля заказа, `captureMode ON_ACCEPT|IMMEDIATE`), `payments.PayoutAccount`, `POST /api/payments/webhook` (подпись HMAC-SHA256 сырого тела, `401 WEBHOOK_SIGNATURE_INVALID`), `GET /api/payments/:id/status`, частичное аннулирование, `PAYMENT_FAILED → COM-07` (`/checkout/payment-failed`);
+- гостевой checkout и magic-link (этап 6.5): `POST /api/checkout` без входа (`422 EMAIL_REQUIRED`, корзина по cookie `guest_cart`), `orders.GuestOrderAccess` (хеш токена, срок `GUEST_ORDER_LINK_TTL_DAYS`, отзыв), письмо `order.track_link`, `POST /api/track/orders`, `GET /api/track/orders/:token` (`410 LINK_EXPIRED`/`LINK_REVOKED`), `POST /api/orders/:id/guest-actions` (отмена до принятия, проблема), `POST /api/auth/claim-orders` (привязка заказов к аккаунту), web — `/track` и `/track/{token}` (`PUB-28`), `/checkout/success/{groupId}` (`COM-06`), `/checkout/payment-failed` (`COM-07`), гостевая форма на `/checkout`;
 - онбординг бренда: чек-лист из 9 шагов с прогрессом и блокерами (`GET /api/studio/onboarding`), версионируемый договор продавца (`POST /api/studio/documents/:version/accept`), KYC/KYB через порт `VerificationProvider` с заглушкой `ST-03` (`POST /api/studio/verification/start|refresh`), go-live review с гейтом `409 ONBOARDING_INCOMPLETE` (`POST /api/studio/go-live`), экраны `/seller/onboarding`, `/seller/verification`, `/seller/documents`;
 - отпуск, приостановка и закрытие бренда: `POST /api/studio/vacation` (`HIDE_BUY`/`EXTEND_LEAD_TIME`, окно дат, сообщение покупателям, `cancel`), `POST /api/studio/close-request` (блокировка новых заказов сразу, `CLOSED` после исполнения открытых), публичные `vacation`/`acceptingOrders` в `GET /api/shops/:slug` и карточке товара, `409 SHOP_ON_VACATION`/`SHOP_CLOSING` в корзине и checkout, сдвиг расчётных дат и сроков на окно отпуска, публичное состояние `SYS-10` (`410 SHOP_SUSPENDED`) для приостановленного бренда, экран `/seller/vacation` и плашки на витрине;
 - команда бренда и права: 6 ролей (`SHOP_OWNER…SHOP_VIEWER`), приглашения по email на 7 дней (`/api/studio/team`, `/api/auth/invitations/:token[/accept|decline]`, письмо `team.invitation`, страница `/invite/:token`), матрица «роль × действие» PRODUCT_MAP §4.10 на API (`ShopPermissionGuard`, `403 ROLE_REQUIRED`) и в UI (`GET /api/studio/access`, скрытие разделов `SellerNav`), лимит P0 — владелец + два участника, экран `/seller/team`;
@@ -46,15 +48,15 @@
 
 ## Чего нет (осознанно)
 
-- реального платежа, вебхуков, возвратов (`REFUNDED`), выплат, леджера, версий комиссий;
+- реального платежа и его вебхуков (провайдер — заглушка `ST-02`, адаптер после `D-09`), возвратов (`REFUNDED`), выплат и hold, леджера, версий комиссий;
 - `analytics` (этап 5 «Кабинетов v1» отложен);
-- Journal, поддержки/тикетов, Trust & Safety, реального KYC-провайдера (заглушка `ST-03`), доставки и трекинга, гостевого checkout (этап 6.5);
+- Journal, поддержки/тикетов, Trust & Safety, реального KYC-провайдера (заглушка `ST-03`), доставки и трекинга, подтверждения email (`ACCF-02`, этап 13.1 — привязка гостевых заказов идёт по magic-link);
 - сброса пароля и подтверждения email;
 - распределённого rate limit, pino-логов, браузерных e2e (Playwright);
 - воркера окончания отпуска и писем об отпуске, автоматического закрытия бренда по событию последнего заказа, окон возвратов при закрытии;
-- серверного `301` для старых адресов витрины — канонизация клиентскими редиректами (старый адрес товара не содержит id); наполнение информационных разделов (`/help/*`, `/legal/*`, `/report*`, `/track`) — этапы 10.1, 12.2, 12.3, 6.5; cookies-аналитика не подключена (этап 15.3);
+- серверного `301` для старых адресов витрины — канонизация клиентскими редиректами (старый адрес товара не содержит id); наполнение информационных разделов (`/help/*`, `/legal/*`, `/report*`) — этапы 10.1, 12.2, 12.3; cookies-аналитика не подключена (этап 15.3);
 - серверного пререндера OG-тегов: `ui/Seo` ставит `og:*`/`twitter:*` на клиенте, соцсети без JS видят только `index.html` (этап 15.3); автоматического аудита доступности в CI (axe/Lighthouse) — чек-лист `DEMO.md` §8.22 проходится руками;
-- программы: этапы `6.2…15.5` запланированы.
+- программы: этапы `7.1…15.5` запланированы.
 
 ## Как обновлять
 

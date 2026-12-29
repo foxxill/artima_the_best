@@ -131,6 +131,19 @@ export class PrismaCartRepository extends CartRepository {
     return result.count;
   }
 
+  async removeItemsForOwner(owner: CartOwner, itemIds: readonly string[]): Promise<number> {
+    if (itemIds.length === 0) {
+      return 0;
+    }
+    if (owner.kind === 'user') {
+      return this.removeItems(owner.userId, itemIds);
+    }
+    const result = await this.prisma.guestCartItem.deleteMany({
+      where: { id: { in: [...itemIds] }, guestCart: { tokenHash: owner.tokenHash } },
+    });
+    return result.count;
+  }
+
   async updateAvailability(
     owner: CartOwner,
     patches: readonly CartAvailabilityPatch[],

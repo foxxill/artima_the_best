@@ -5,6 +5,7 @@ import { AuthGuard } from '../../../shared/kernel/web/auth/auth.guard.js';
 import { CurrentPrincipal } from '../../../shared/kernel/web/auth/current-principal.decorator.js';
 import type { AuthenticatedPrincipal } from '../../../shared/kernel/web/auth/principal.js';
 import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
+import { GuestOrdersPort } from '../../../shared/kernel/orders/guest-orders.port.js';
 import type { HttpRequestLike, HttpResponseLike } from '../../../shared/kernel/web/http-types.js';
 import { ZodValidationPipe } from '../../../shared/kernel/web/zod-validation.pipe.js';
 import { AuthService } from '../application/auth.service.js';
@@ -13,6 +14,10 @@ import { MfaChallengeUseCase } from '../application/mfa-challenge.use-case.js';
 import { MfaService } from '../application/mfa.service.js';
 import { RegisterUseCase } from '../application/register.use-case.js';
 import { SessionService } from '../application/session.service.js';
+import {
+  claimOrdersSchema,
+  type ClaimOrdersBody,
+} from '../application/dto/claim-orders.dto.js';
 import { loginSchema, type LoginBody } from '../application/dto/login.dto.js';
 import {
   mfaChallengeSchema,
@@ -96,6 +101,7 @@ export class AuthController {
     private readonly sessions: SessionService,
     private readonly mfa: MfaService,
     private readonly mfaChallenge: MfaChallengeUseCase,
+    private readonly guestOrders: GuestOrdersPort,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -239,6 +245,25 @@ export class AuthController {
       status: account.status,
       mfa: await this.mfa.status(account),
     };
+  }
+
+  /**
+   * Привязка гостевых заказов к аккаунту (`CRT-20`, этап 6.5): нужен вход и
+   * magic-link из письма, выданный на тот же email. Заказы получают `buyerUserId`,
+   * ссылка отзывается.
+   */
+  @Post('claim-orders')
+  @HttpCode(200)
+  @UseGuards(AuthGuard)
+  claimOrders(
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Body(new ZodValidationPipe(claimOrdersSchema)) body: ClaimOrdersBody,
+  ): Promise<{ readonly claimed: number }> {
+    return this.guestOrders.claimOrders({
+      accountId: principal.userId,
+      email: principal.email,
+      token: body.token,
+    });
   }
 
   /** Новая серверная сессия + полный набор cookie: access, refresh и csrf. */

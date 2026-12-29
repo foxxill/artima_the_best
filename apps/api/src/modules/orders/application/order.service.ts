@@ -164,52 +164,10 @@ export class OrderService {
     try {
       const confirmation = await this.paymentProvider.confirmPayment(orderId, body.action);
       if (confirmation.status === 'SUCCEEDED') {
-        let transitioned = false;
-        let committedProductIds: readonly string[] = [];
-        await this.uow.run(async (tx) => {
-          transitioned = await this.orders.transition(
-            {
-              orderId,
-              fromStatus: 'PENDING_PAYMENT',
-              toStatus: 'PAID',
-              actorType: 'SYSTEM',
-              actorId: null,
-              reason: 'manual payment approved',
-              data: { paidAt: new Date() },
-            },
-            tx,
-          );
-          if (transitioned) {
-            committedProductIds = await this.catalog.commit(orderId, tx);
-          }
-        });
-        if (transitioned) {
-          await this.catalog.refreshSearch(committedProductIds).catch(() => undefined);
-          const productIds = order.items.map((item) => item.productId);
-          await this.recommendations.recordInteractions(buyerUserId, productIds, 'ORDER');
-          await this.recommendations.markOrdered(buyerUserId, productIds);
-        }
+        await this.confirmPaidByPayment(orderId, buyerUserId);
         await this.removePaidItems(buyerUserId, order);
       } else {
-        let releasedProductIds: readonly string[] = [];
-        await this.uow.run(async (tx) => {
-          const transitioned = await this.orders.transition(
-            {
-              orderId,
-              fromStatus: 'PENDING_PAYMENT',
-              toStatus: 'CANCELLED',
-              actorType: 'SYSTEM',
-              actorId: null,
-              reason: 'manual payment declined',
-              data: { cancelledAt: new Date(), cancelReason: 'Оплата отклонена' },
-            },
-            tx,
-          );
-          if (transitioned) {
-            releasedProductIds = await this.catalog.release(orderId, tx);
-          }
-        });
-        await this.catalog.refreshSearch(releasedProductIds).catch(() => undefined);
+        await this.failByPayment(orderId, 'Оплата отклонена');
       }
 
       const response: PayResponse = {
@@ -260,7 +218,7 @@ export class OrderService {
           'Статус заказа уже изменился',
         );
       }
-      await this.paymentProvider.cancelPayment(orderId);
+      await this.paymentProvider.cancel(orderId);
       return this.getForBuyer(userId, orderId);
     }
 
@@ -386,7 +344,69 @@ export class OrderService {
         continue;
       }
       cancelled += 1;
-      await this.paymentProvider.cancelPayment(order.id);
+      await this.paymentProvider.cancel(order.id);
+    }
+    return cancelled;
+  }
+
+  /**
+   * Оплата подтверждена (вебхук провайдера, этап 6.4): заказ `PENDING_PAYMENT → PAID`,
+   * остаток списывается, рекомендации получают сигнал покупки. Идемпотентно: повторный
+   * вызов на уже оплаченном заказе возвращает `false`.
+   */
+  async confirmPaidByPayment(orderId: string, buyerUserId?: string | null): Promise<boolean> {
+    const order = await this.orders.findById(orderId);
+    if (!order) {
+      return false;
+    }
+    const buyer = buyerUserId ?? order.buyerUserId;
+    let transitioned = false;
+    let committedProductIds: readonly string[] = [];
+    await this.uow.run(async (tx) => {
+      transitioned = await this.orders.transition(
+        {
+          orderId,
+          fromStatus: 'PENDING_PAYMENT',
+          toStatus: 'PAID',
+          actorType: 'SYSTEM',
+          actorId: null,
+          reason: 'payment succeeded',
+          data: { paidAt: new Date() },
+        },
+        tx,
+      );
+      if (transitioned) {
+        committedProductIds = await this.catalog.commit(orderId, tx);
+      }
+    });
+    if (!transitioned) {
+      return false;
+    }
+    await this.catalog.refreshSearch(committedProductIds).catch(() => undefined);
+    if (buyer) {
+      const productIds = order.items.map((item) => item.productId);
+      await this.recommendations.recordInteractions(buyer, productIds, 'ORDER');
+      await this.recommendations.markOrdered(buyer, productIds);
+    }
+    return true;
+  }
+
+  /**
+   * Оплата не прошла или аннулирована (вебхук провайдера, этап 6.4): заказ
+   * `PENDING_PAYMENT → CANCELLED`, резерв возвращается в продажу (`COM-07`).
+   */
+  failByPayment(orderId: string, reason: string): Promise<boolean> {
+    return this.cancelPending(orderId, 'SYSTEM', null, reason);
+  }
+
+  /**
+   * Отмена гостем по magic-link (`ORD-03`, этап 6.5): только неоплаченный заказ,
+   * платёж аннулируется без возврата. Возвращает `false`, если статус уже изменился.
+   */
+  async cancelByGuest(orderId: string, reason: string): Promise<boolean> {
+    const cancelled = await this.cancelPending(orderId, 'BUYER', null, reason);
+    if (cancelled) {
+      await this.paymentProvider.cancel(orderId);
     }
     return cancelled;
   }

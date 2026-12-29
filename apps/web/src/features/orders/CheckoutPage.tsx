@@ -9,10 +9,12 @@ import type { CheckoutGroup, CheckoutSession, CheckoutStep } from '../../api/che
 import { getProfile } from '../../api/profile';
 import type { Address } from '../../api/types';
 import { categoriesPath } from '../../app/paths';
+import { useSession } from '../../app/session';
 import { formatAddressLine } from '../../lib/address';
 import { formatMinor } from '../../lib/money';
 import { Button } from '../../ui/Button';
 import { EmptyState, ErrorBox, PageLoading } from '../../ui/PageState';
+import { GuestCheckout } from './GuestCheckout';
 import {
   useCheckout,
   useCheckoutContact,
@@ -56,7 +58,19 @@ interface DeliveryChoice {
   readonly address: string;
 }
 
+/**
+ * Оформление заказа: вошедшему — шаги `COM-02…COM-05` на checkout-сессии,
+ * гостю — упрощённая форма без аккаунта (`CRT-06`, этап 6.5).
+ */
 export function CheckoutPage() {
+  const session = useSession();
+  if (session.isPending) {
+    return <PageLoading />;
+  }
+  return session.data ? <SignedInCheckout /> : <GuestCheckout />;
+}
+
+function SignedInCheckout() {
   const session = useCheckoutSession();
   const contactMutation = useCheckoutContact();
   const shippingMutation = useCheckoutShipping();
@@ -311,7 +325,8 @@ export function CheckoutPage() {
         void navigate(`${target.pathname}${target.search}`);
         return;
       }
-      void navigate(first ? `/orders/${first.id}` : '/account/orders');
+      // Подтверждение заказа (`COM-06`, этап 6.5): номера заказов и следующие шаги.
+      void navigate(`/checkout/success/${response.checkoutId}`, { state: { response } });
     } catch (submitError) {
       setError(submitError);
     }

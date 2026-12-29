@@ -77,9 +77,11 @@ model CheckoutSession {
 
 /// Один checkout может породить несколько заказов: по одному на мастерскую.
 /// `idempotencyRecordId` — межмодульная ссылка без FK, владелец строки — `platform`.
+/// Гостевой checkout (этап 6.5, `CRT-06`): `buyerUserId` пуст, заполнен `buyerEmail`.
 model Checkout {
   id                  String         @id @default(uuid(7))
-  buyerUserId         String
+  buyerUserId         String?
+  buyerEmail          String?
   idempotencyRecordId String         @unique
   totalMinor          Int
   status              CheckoutStatus @default(PENDING)
@@ -93,13 +95,35 @@ model Checkout {
   @@schema("orders")
 }
 
+/// Доступ гостя к заказам по magic-link (этап 6.5, `ORD-05`): в БД только
+/// SHA-256 хеш токена, срок жизни и отзыв. Ссылка открывает все заказы checkout.
+model GuestOrderAccess {
+  id         String    @id @default(uuid(7))
+  checkoutId String
+  email      String
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([checkoutId])
+  @@index([email])
+  @@index([expiresAt])
+  @@schema("orders")
+}
+
 /// Заказ одной мастерской. Денежные поля — снимок на момент checkout:
 /// комиссия и выплата не должны зависеть от будущих изменений настроек.
 model Order {
   id          String      @id @default(uuid(7))
   number      String      @unique
   checkoutId  String
-  buyerUserId String
+  /// Гость (этап 6.5): `null` до привязки заказа к аккаунту (`POST /api/auth/claim-orders`).
+  buyerUserId String?
+  /// Снимок email покупателя на момент checkout: по нему гость находит заказ и
+  /// привязывается к аккаунту (`ORD-05`, `CRT-20`).
+  buyerEmailSnapshot String?
   shopId      String
   status      OrderStatus @default(PENDING_PAYMENT)
   currency    String      @default("RUB")

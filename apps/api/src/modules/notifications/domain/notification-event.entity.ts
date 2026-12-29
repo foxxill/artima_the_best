@@ -73,6 +73,17 @@ export const EDITORIAL_EVENT_TYPES = [
 export type EditorialEventType = (typeof EDITORIAL_EVENT_TYPES)[number];
 
 /**
+ * Письма о заказах (этап 6.5, `ORD-05`): ссылка отслеживания гостевого заказа.
+ * Ставит `orders` через kernel-порт; в настройках пользователя не показываются —
+ * это служебное письмо покупателю без аккаунта.
+ */
+export const ORDER_TRACK_LINK_EVENT = 'order.track_link';
+
+export const ORDER_EVENT_TYPES = [ORDER_TRACK_LINK_EVENT] as const;
+
+export type OrderEventType = (typeof ORDER_EVENT_TYPES)[number];
+
+/**
  * Маркетинговые события: ставятся в outbox только при согласии (`D-03`). Пока модели
  * согласий нет, любая постановка отклоняется `MARKETING_CONSENT_REQUIRED`.
  */
@@ -86,6 +97,7 @@ export type NotificationEventType =
   | ApplicationEventType
   | TeamEventType
   | EditorialEventType
+  | OrderEventType
   | MarketingEventType;
 
 /** Полный список известных типов: `code` шаблона совпадает с типом события. */
@@ -95,6 +107,7 @@ export const KNOWN_EVENT_TYPES = [
   ...APPLICATION_EVENT_TYPES,
   ...TEAM_EVENT_TYPES,
   ...EDITORIAL_EVENT_TYPES,
+  ...ORDER_EVENT_TYPES,
   ...MARKETING_EVENT_TYPES,
 ] as const;
 
@@ -128,6 +141,10 @@ export function isEditorialEventType(type: string): type is EditorialEventType {
   return (EDITORIAL_EVENT_TYPES as readonly string[]).includes(type);
 }
 
+export function isOrderEventType(type: string): type is OrderEventType {
+  return (ORDER_EVENT_TYPES as readonly string[]).includes(type);
+}
+
 export function isKnownEventType(type: string): type is NotificationEventType {
   return (
     isTransactionalEventType(type) ||
@@ -135,6 +152,7 @@ export function isKnownEventType(type: string): type is NotificationEventType {
     isApplicationEventType(type) ||
     isTeamEventType(type) ||
     isEditorialEventType(type) ||
+    isOrderEventType(type) ||
     isMarketingEventType(type)
   );
 }

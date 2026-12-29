@@ -47,6 +47,14 @@ vi.mock('../../api/addresses', () => ({
   deleteAddress: vi.fn(),
 }));
 
+// Оформление на сессии доступно вошедшему (этап 6.5): гостю — своя форма.
+vi.mock('../../app/session', () => ({
+  useSession: () => ({
+    isPending: false,
+    data: { userId: 'u1', email: 'buyer@example.com', roles: ['BUYER'] },
+  }),
+}));
+
 const openSessionMock = vi.mocked(openCheckoutSession);
 const updateContactMock = vi.mocked(updateCheckoutContact);
 const updateShippingMock = vi.mocked(updateCheckoutShipping);

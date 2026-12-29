@@ -5,7 +5,12 @@ import { DomainError } from '../../../shared/kernel/errors/domain-error.js';
 import { splitOrderAmounts } from '../../../shared/kernel/money.js';
 import { DAY_MS } from '../../../shared/kernel/schedule/vacation.js';
 import { UnitOfWork } from '../../../shared/kernel/persistence/unit-of-work.js';
-import { CartService, type CheckoutCart, type CheckoutCartItem } from '../../cart/index.js';
+import {
+  CartService,
+  type CartOwner,
+  type CheckoutCart,
+  type CheckoutCartItem,
+} from '../../cart/index.js';
 import { CatalogService, type SellableVariant } from '../../catalog/index.js';
 import { IdempotencyService, PlatformSettingsService } from '../../platform/index.js';
 import { RecommendationService } from '../../search/index.js';
@@ -19,9 +24,25 @@ import {
 import type { CheckoutSessionRecord } from '../domain/checkout-session.entity.js';
 import type { CreateOrderData, CreateOrderItemData, SellerContacts } from '../domain/order.entity.js';
 import { OrderRepository } from '../domain/order.repository.js';
-import { PaymentProvider, type PaymentInitResult } from '../domain/ports/payment-provider.port.js';
+import {
+  PaymentProvider,
+  type PaymentCaptureMode,
+  type PaymentInitResult,
+  type PaymentInitStatus,
+} from '../domain/ports/payment-provider.port.js';
 import { CheckoutSessionService } from './checkout-session.service.js';
+import { GuestOrderService } from './guest-order.service.js';
 import type { CheckoutBody } from './dto/checkout.dto.js';
+
+/**
+ * Кто оформляет заказ (этап 6.5, `CRT-06`): вошедший покупатель или гость.
+ * У гостя `userId = null`, корзина — по cookie `guest_cart`, email обязателен.
+ */
+export interface CheckoutActor {
+  readonly userId: string | null;
+  readonly email: string;
+  readonly cartOwner: CartOwner | null;
+}
 
 export interface CheckoutOrderView {
   readonly id: string;
@@ -35,7 +56,7 @@ export interface CheckoutOrderView {
   readonly totalMinor: number;
   readonly platformFeeMinor: number;
   readonly sellerPayoutMinor: number;
-  readonly paymentStatus: 'SUCCEEDED' | 'REQUIRES_ACTION' | 'FAILED';
+  readonly paymentStatus: PaymentInitStatus;
   readonly confirmationUrl: string | null;
 }
 
@@ -91,17 +112,18 @@ export class CheckoutService {
     private readonly paymentProvider: PaymentProvider,
     private readonly recommendations: RecommendationService,
     private readonly sessions: CheckoutSessionService,
+    private readonly guestOrders: GuestOrderService,
     private readonly uow: UnitOfWork,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
   async checkout(
-    buyerUserId: string,
+    actor: CheckoutActor,
     idempotencyKey: string | undefined,
     body: CheckoutBody,
   ): Promise<CheckoutResponse> {
     const key = requireIdempotencyKey(idempotencyKey);
-    const requestHash = this.idempotency.hash({ buyerUserId, body });
+    const requestHash = this.idempotency.hash({ buyerUserId: actor.userId, body });
 
     // Сначала ключ, потом корзина: повтор после очистки корзины должен вернуть
     // сохранённый ответ, а не `CART_EMPTY` (MVP §8.2).
@@ -123,9 +145,11 @@ export class CheckoutService {
     let cartCurrency = 'RUB';
     let session: CheckoutSessionRecord | null = null;
     try {
-      session = body.sessionId
-        ? await this.sessions.requireSession(body.sessionId, buyerUserId)
-        : null;
+      // Гостевой checkout (этап 6.5, `CRT-06`): сессия оформления требует входа.
+      session =
+        body.sessionId && actor.userId
+          ? await this.sessions.requireSession(body.sessionId, actor.userId)
+          : null;
       if (session) {
         // Обязательные согласия (`CRT-15`) и контакт проверяются до создания заказов.
         if (!session.consents.offer || !session.consents.privacy) {
@@ -138,17 +162,19 @@ export class CheckoutService {
           throw DomainError.validation('CONTACT_REQUIRED', 'Укажите имя и телефон');
         }
       }
-      const cart = await this.carts.getCheckoutCart(buyerUserId);
+      const cart = await this.carts.getCheckoutCartForOwner(actor.cartOwner);
       if (cart.items.length === 0) {
         throw new DomainError('CART_EMPTY', 'Корзина пуста');
       }
       // Корзина до оплаты не очищается: пока заказ ждёт оплаты, повторный checkout
       // не должен создавать второй заказ на те же варианты. Существующий `catch`
       // ниже сам снимает ключ идемпотентности, поэтому после отмены/оплаты повтор пройдёт.
-      const pending = await this.orders.findPendingByBuyerAndVariants(
-        buyerUserId,
-        [...new Set(cart.items.map((item) => item.variantId))],
-      );
+      const pending = actor.userId
+        ? await this.orders.findPendingByBuyerAndVariants(
+            actor.userId,
+            [...new Set(cart.items.map((item) => item.variantId))],
+          )
+        : null;
       if (pending) {
         throw DomainError.conflict('UNPAID_ORDER_EXISTS', 'У вас уже есть неоплаченный заказ', {
           orderId: pending.orderId,
@@ -156,7 +182,7 @@ export class CheckoutService {
         });
       }
       cartCurrency = cart.currency;
-      prepared = await this.prepare(cart, body, buyerUserId, session);
+      prepared = await this.prepare(cart, body, actor, session);
     } catch (error) {
       await this.idempotency.abort(began.recordId);
       throw error;
@@ -167,7 +193,7 @@ export class CheckoutService {
     try {
       run = await this.createCheckoutInTransaction(
         began.recordId,
-        buyerUserId,
+        actor,
         prepared,
         cartCurrency,
         body,
@@ -189,18 +215,19 @@ export class CheckoutService {
     const views: CheckoutOrderView[] = [];
     try {
       for (const order of run.orders) {
-        const payment = await this.paymentProvider.createPayment({
+        const payment = await this.paymentProvider.createIntent({
           orderId: order.id,
           amountMinor: order.totalMinor,
           platformFeeMinor: order.platformFeeMinor,
           sellerPayoutMinor: order.sellerPayoutMinor,
           expiresAt: run.expiresAt,
+          captureMode: captureModeFor(prepared, order.shopId),
         });
         const shop = prepared.find((entry) => entry.shop.id === order.shopId)?.shop;
         const status = payment.status === 'SUCCEEDED' ? 'PAID' : 'PENDING_PAYMENT';
 
         if (payment.status === 'SUCCEEDED') {
-          await this.markPaid(order, buyerUserId);
+          await this.markPaid(order, actor.userId);
           for (const item of order.items) {
             paidVariantIds.add(item.variantId);
           }
@@ -210,9 +237,9 @@ export class CheckoutService {
       }
 
       if (paidVariantIds.size > 0) {
-        const currentCart = await this.carts.getCheckoutCart(buyerUserId);
-        await this.carts.removeItems(
-          buyerUserId,
+        const currentCart = await this.carts.getCheckoutCartForOwner(actor.cartOwner);
+        await this.carts.removeItemsForOwner(
+          actor.cartOwner,
           currentCart.items
             .filter((item) => paidVariantIds.has(item.variantId))
             .map((item) => item.id),
@@ -234,13 +261,20 @@ export class CheckoutService {
       totalMinor: checkoutTotal,
       orders: views,
     };
+    // Гостю (этап 6.5, `ORD-05`) ссылка на трекинг уходит письмом сразу после заказа.
+    const firstOrder = run.orders[0];
+    if (!actor.userId && firstOrder) {
+      await this.guestOrders
+        .issueAccess(run.checkoutId, actor.email, firstOrder.number)
+        .catch(() => undefined);
+    }
     await this.idempotency.complete(began.recordId, 201, response);
     return response;
   }
 
   private createCheckoutInTransaction(
     idempotencyRecordId: string,
-    buyerUserId: string,
+    actor: CheckoutActor,
     prepared: readonly PreparedShop[],
     currency: string,
     body: CheckoutBody,
@@ -287,7 +321,8 @@ export class CheckoutService {
       await this.orders.createCheckout(
         {
           id: checkoutId,
-          buyerUserId,
+          buyerUserId: actor.userId,
+          buyerEmail: actor.email,
           idempotencyRecordId,
           totalMinor: checkoutTotal,
           expiresAt,
@@ -331,7 +366,7 @@ export class CheckoutService {
   private async prepare(
     cart: CheckoutCart,
     body: CheckoutBody,
-    buyerUserId: string,
+    actor: CheckoutActor,
     session: CheckoutSessionRecord | null,
   ): Promise<PreparedShop[]> {
     const variants = await this.catalog.getSellableVariants([
@@ -416,7 +451,7 @@ export class CheckoutService {
       }
       // Отпуск `HIDE_BUY` — `409 SHOP_ON_VACATION`, запрос закрытия — `409 SHOP_CLOSING`.
       assertShopAcceptsOrders(shop, now);
-      if (shop.ownerUserId === buyerUserId) {
+      if (actor.userId && shop.ownerUserId === actor.userId) {
         throw DomainError.forbidden('OWN_SHOP_CHECKOUT', 'Нельзя купить у своего бренда');
       }
 
@@ -507,7 +542,7 @@ export class CheckoutService {
     return prepared;
   }
 
-  private async markPaid(order: CreateOrderData, buyerUserId: string): Promise<void> {
+  private async markPaid(order: CreateOrderData, buyerUserId: string | null): Promise<void> {
     let transitioned = false;
     let committedProductIds: readonly string[] = [];
     await this.uow.run(async (tx) => {
@@ -533,11 +568,34 @@ export class CheckoutService {
 
     if (transitioned) {
       await this.catalog.refreshSearch(committedProductIds).catch(() => undefined);
-      const productIds = order.items.map((item) => item.productId);
-      await this.recommendations.recordInteractions(buyerUserId, productIds, 'ORDER');
-      await this.recommendations.markOrdered(buyerUserId, productIds);
+      // Гость (этап 6.5): сигналы рекомендаций пишутся только вошедшему покупателю.
+      if (buyerUserId) {
+        const productIds = order.items.map((item) => item.productId);
+        await this.recommendations.recordInteractions(buyerUserId, productIds, 'ORDER');
+        await this.recommendations.markOrdered(buyerUserId, productIds);
+      }
     }
   }
+}
+
+/**
+ * Момент списания по заказу (`D-08`, этап 6.4): `MADE_TO_ORDER` и `PREORDER`
+ * списываются сразу (списание + hold), остальные — при принятии брендом.
+ */
+function captureModeFor(
+  prepared: readonly PreparedShop[],
+  shopId: string,
+): PaymentCaptureMode {
+  const shop = prepared.find((entry) => entry.shop.id === shopId);
+  if (!shop || shop.items.length === 0) {
+    return 'on_accept';
+  }
+  const immediate = shop.items.every(
+    (entry) =>
+      entry.variant.availabilityMode === 'MADE_TO_ORDER' ||
+      entry.variant.availabilityMode === 'PREORDER',
+  );
+  return immediate ? 'immediate' : 'on_accept';
 }
 
 function requireIdempotencyKey(value: string | undefined): string {

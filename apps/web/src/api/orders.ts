@@ -2,8 +2,13 @@ import { apiRequest } from './client';
 import type {
   CheckoutInput,
   CheckoutResponse,
+  ClaimOrdersResponse,
+  GuestActionResponse,
+  GuestOrderAction,
   Order,
   PayResponse,
+  TrackLinkResponse,
+  TrackedOrders,
 } from './orders-types';
 
 export function createCheckout(
@@ -72,5 +77,40 @@ export function shipOrder(
   return apiRequest<Order>(`/seller/orders/${encodeURIComponent(orderId)}/ship`, {
     method: 'POST',
     body: JSON.stringify(input),
+  });
+}
+
+/** Гостевой трекинг (`ORD-05`, этап 6.5): email + номер заказа → письмо со ссылкой. */
+export function requestTrackLink(
+  email: string,
+  orderNumber: string,
+): Promise<TrackLinkResponse> {
+  return apiRequest<TrackLinkResponse>('/track/orders', {
+    method: 'POST',
+    body: JSON.stringify({ email, orderNumber }),
+  });
+}
+
+/** Заказы по magic-link из письма (`PUB-28`). */
+export function getTrackedOrders(token: string): Promise<TrackedOrders> {
+  return apiRequest<TrackedOrders>(`/track/orders/${encodeURIComponent(token)}`);
+}
+
+/** Действие гостя по заказу: отмена до принятия брендом или сообщение о проблеме. */
+export function guestOrderAction(
+  orderId: string,
+  input: { readonly token: string; readonly action: GuestOrderAction; readonly reason?: string },
+): Promise<GuestActionResponse> {
+  return apiRequest<GuestActionResponse>(`/orders/${encodeURIComponent(orderId)}/guest-actions`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+/** Привязка гостевых заказов к аккаунту после регистрации (`CRT-20`). */
+export function claimOrders(token: string): Promise<ClaimOrdersResponse> {
+  return apiRequest<ClaimOrdersResponse>('/auth/claim-orders', {
+    method: 'POST',
+    body: JSON.stringify({ token }),
   });
 }

@@ -373,6 +373,39 @@ cookie `guest_cart`; в БД лежит только SHA-256 хеш, проср�
 (`variantId` WHERE `kind = 'EXCLUSIVE' AND status = 'ACTIVE'`) — не более одной активной
 эксклюзивной брони на вариант (этап 6.3, `CRT-04`).
 
+## Платежи: провайдер, вебхуки, split (этап 6.4)
+
+Миграция `payments_provider_guest_checkout`. Схема `payments`:
+
+- `PaymentStatus` расширен: `AUTHORIZED`, `CAPTURED`, `PARTIALLY_REFUNDED`, `REFUNDED`
+  (к прежним `CREATED`, `REQUIRES_ACTION`, `SUCCEEDED`, `FAILED`, `CANCELLED`).
+- `PaymentEvent` (`provider`, `providerEventId @unique`, `type`, `paymentId?`, `orderId?`,
+  `payload Json`, `processedAt?`) — вебхуки провайдера; уникальный `providerEventId` даёт
+  идемпотентность повторной доставки. CHECK: непустые `provider`, `providerEventId`, `type`.
+- `PaymentSplit` (`paymentId`, `orderId`, `amountMinor`, `platformFeeMinor`, `sellerPayoutMinor`,
+  `status AUTHORIZED|CAPTURED|CANCELLED|REFUNDED`, `captureMode ON_ACCEPT|IMMEDIATE`,
+  `capturedAt?`, `cancelledAt?`; `@@unique([paymentId, orderId])`) — доля платежа по заказу
+  бренда (`D-08`). CHECK: `amountMinor > 0`, `amountMinor = platformFeeMinor + sellerPayoutMinor`,
+  `CAPTURED` требует `capturedAt`, `CANCELLED` — `cancelledAt`. Миграция бэкфиллит долю каждому
+  существующему платежу по статусу платежа.
+- `PayoutAccount` (`shopId @unique`, `provider`, `requisites Json`, `verifiedAt?`) — реквизиты
+  выплат бренда (база выплат §5.12; выплаты и hold — этап 9.3). CHECK: `requisites` — объект.
+
+## Гостевой checkout и magic-link (этап 6.5)
+
+Схема `orders`:
+
+- `Checkout.buyerUserId` и `Order.buyerUserId` стали nullable (гость — `null` до привязки),
+  добавлены `Checkout.buyerEmail` и `Order.buyerEmailSnapshot` (снимок email на момент checkout;
+  миграция заполняет его из `identity.Account` для существующих заказов).
+- `GuestOrderAccess` (`checkoutId`, `email`, `tokenHash @unique`, `expiresAt`, `revokedAt?`,
+  `lastUsedAt?`; индексы `[checkoutId]`, `[email]`, `[expiresAt]`) — доступ гостя к заказам
+  группы по magic-link; в БД только SHA-256 хеш токена. CHECK: `email LIKE '%@%'` и
+  `expiresAt > createdAt`. Привязка заказов (`POST /api/auth/claim-orders`) ставит
+  `buyerUserId` и отзывает ссылку (`revokedAt`).
+- Шаблон письма `order.track_link` (`notifications.NotificationTemplate`, переменные
+  `orderNumber`, `link`, `webUrl`, `expiresAt`) — сид миграции.
+
 ## Избранное и подписки
 
 Схема `community` (этап 8 «Демо v1»): `Favorite` (`@@id([userId, productId])`,

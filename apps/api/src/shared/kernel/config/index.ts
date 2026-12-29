@@ -93,6 +93,11 @@ const schema = z.object({
   PAYMENT_FAKE_MODE: z.enum(['auto', 'manual']).default('auto'),
   /** `dev` — отладочная страница `/dev/pay/:id`; `sbp` — демо-экран СБП `/pay/sbp/:id`. */
   PAYMENT_FAKE_UI: z.enum(['dev', 'sbp']).default('dev'),
+  /**
+   * Секрет подписи вебхуков провайдера (этап 6.4): HMAC-SHA256 по сырому телу
+   * запроса, заголовок `X-Payment-Signature`. Заглушка `ST-02` — свой секрет.
+   */
+  PAYMENT_WEBHOOK_SECRET: z.string().min(8).default('fake-webhook-secret'),
   PAYMENT_EXPIRY_WORKER_ENABLED: z.enum(['true', 'false']).default('true'),
   /** Окно оплаты и срок резерва остатка после checkout — 15 минут. */
   PAYMENT_TTL_MINUTES: z.coerce.number().int().positive().max(24 * 60).default(15),
@@ -140,6 +145,11 @@ const schema = z.object({
   AI_TRAINING_OPT_IN_DEFAULT: z.enum(['true', 'false']).default('false'),
   /** Срок жизни cookie гостевой сессии (этап 5.2): анонимный визуальный поиск. */
   GUEST_SESSION_TTL_DAYS: z.coerce.number().int().positive().max(3650).default(30),
+  /**
+   * Срок жизни magic-link гостевого заказа (этап 6.5, `ORD-05`): ссылка из письма
+   * открывает трекинг и действия по заказу, после срока — `410 LINK_EXPIRED`.
+   */
+  GUEST_ORDER_LINK_TTL_DAYS: z.coerce.number().int().positive().max(3650).default(14),
 
   // Медиа: файлы грузятся напрямую в S3/MinIO по presigned URL. Группа опциональна,
   // чтобы приложение стартовало без хранилища (тесты, окружения без картинок).

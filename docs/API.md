@@ -1340,6 +1340,73 @@ isActive }] }`.
 
 `POST /api/checkout` требует заголовок `Idempotency-Key`.
 
+### Платёжный провайдер: 3DS, вебхуки, split, аннулирование (этап 6.4)
+
+Порт `PaymentProvider` (`orders/domain/ports/payment-provider.port.ts`): `createIntent`, `capture`,
+`cancel`, `refund`, `verifyWebhook`; реализация — `FakePaymentProvider` (`ST-02`), реальный адаптер
+подключается после `D-09`. Статусы платежа расширены: `AUTHORIZED`, `CAPTURED`,
+`PARTIALLY_REFUNDED`, `REFUNDED` (к прежним `CREATED`, `REQUIRES_ACTION`, `SUCCEEDED`, `FAILED`,
+`CANCELLED`). `SUCCEEDED` остаётся статусом fake-режима `auto`.
+
+| Метод | Путь | Доступ | Примечание |
+|---|---|---|---|
+| `POST` | `/api/payments/webhook` | подпись провайдера | `200 { received, processed, duplicate }` |
+| `GET` | `/api/payments/:id/status` | покупатель заказа или владелец бренда | статус платежа и доли по заказам |
+
+Вебхук: заголовок `X-Payment-Signature` — hex HMAC-SHA256 сырого тела запроса с секретом
+`PAYMENT_WEBHOOK_SECRET`; неверная или отсутствующая подпись — `401 WEBHOOK_SIGNATURE_INVALID`.
+Тело события: `{ id, type, paymentId?, orderId? }`, типы — `payment.authorized`,
+`payment.captured`, `payment.failed`, `payment.cancelled`, `payment.refunded`. Идемпотентность —
+уникальный `payments.PaymentEvent.providerEventId`: повторная доставка возвращает
+`{ received: true, processed: false, duplicate: true }` и ничего не меняет.
+
+Применение события: статус платежа и доля заказа (`payments.PaymentSplit`) меняются вместе;
+`payment.captured` переводит заказ `PENDING_PAYMENT → PAID` (остаток списывается),
+`payment.failed`/`payment.cancelled` — `PENDING_PAYMENT → CANCELLED` (резерв возвращается,
+`COM-07`). Аннулирование частичное: у мультибрендового checkout отменяется только заказ своего
+бренда, остальные не затрагиваются.
+
+`PaymentSplit` — доля платежа по заказу бренда (`amountMinor = platformFeeMinor +
+sellerPayoutMinor`, CHECK в БД), `captureMode`: `ON_ACCEPT` — списание при принятии заказа
+брендом (этап 7.1), `IMMEDIATE` — сразу (`MADE_TO_ORDER`/`PREORDER`, `D-08`). Сейчас платёж
+создаётся на заказ (одна доля), при переходе на единый intent checkout долей станет N.
+`payments.PayoutAccount` — реквизиты выплат бренда (база выплат §5.12, выплаты — этап 9.3).
+
+`GET /api/payments/:id/status` → `{ paymentId, orderId, provider, status, amountMinor,
+platformFeeMinor, sellerPayoutMinor, confirmationUrl, paidAt, splits[] }`; чужой платёж —
+`404 ORDER_NOT_FOUND`.
+
+### Гостевой checkout и magic-link (этап 6.5)
+
+`POST /api/checkout` доступен без входа (`CRT-06`): корзина берётся по cookie `guest_cart`,
+`buyerEmail` обязателен (`422 EMAIL_REQUIRED`), заказ создаётся с `buyerUserId = null` и
+`buyerEmailSnapshot`. После оформления на email уходит письмо `order.track_link` со ссылкой
+`/track/{token}` (срок — `GUEST_ORDER_LINK_TTL_DAYS`, по умолчанию 14 дней).
+
+| Метод | Путь | Доступ | Примечание |
+|---|---|---|---|
+| `POST` | `/api/track/orders` | без входа | `{ email, orderNumber }` → письмо со ссылкой, `200 { sent, expiresAt }` |
+| `GET` | `/api/track/orders/:token` | по ссылке | заказы группы, таймлайн, трекинг, доступные действия |
+| `POST` | `/api/orders/:id/guest-actions` | по ссылке | `{ token, action: 'cancel' \| 'problem', reason? }` |
+| `POST` | `/api/auth/claim-orders` | вход | `{ token }` → привязка гостевых заказов к аккаунту |
+
+В БД хранится только SHA-256 хеш токена (`orders.GuestOrderAccess`). Ошибки: `404
+ORDER_NOT_FOUND` (номер и email не совпали — ответ одинаков для чужого email и номера),
+`404 TRACK_LINK_NOT_FOUND`, `410 LINK_EXPIRED`, `410 LINK_REVOKED`, `403
+TRACK_LINK_EMAIL_MISMATCH` (ссылка выдана на другой email).
+
+`GET /api/track/orders/:token` → `{ email, expiresAt, orders[] }`, где заказ — `id`, `number`,
+`status`, `shopId`, `shopName`, `itemsTotalMinor`, `shippingCostMinor`, `totalMinor`, `createdAt`,
+`paidAt`, `shippedAt`, `completedAt`, `cancelledAt`, `cancelReason`, `isPickup`,
+`shippingMethodName`, `carrierName`, `trackingNumber`, `items[]`, `timeline[]` и `actions`
+(`canCancel` — только `PENDING_PAYMENT`, `canReportProblem` — кроме `CANCELLED`/`REFUNDED`).
+
+Гостевые действия: `cancel` отменяет неоплаченный заказ и аннулирует платёж без возврата
+(`ORD-03`); `problem` пишет запись в историю заказа (`meta.kind = GUEST_PROBLEM`) — тикеты
+поддержки появятся в этапе 12.1. `POST /api/auth/claim-orders` требует magic-link, выданный на
+тот же email (подтверждения email в продукте ещё нет — `ACCF-02`, этап 13.1): заказы получают
+`buyerUserId`, ссылка отзывается (`410 LINK_REVOKED`).
+
 ```json
 {
   "contactName": "Иван Петров",
@@ -1457,6 +1524,8 @@ isActive }] }`.
 `DELIVERY_SHOP_MISMATCH`, `DUPLICATE_DELIVERY`, `TRACKING_REQUIRED`,
 `PAYMENT_NOT_FOUND`, `PAYMENT_NOT_REQUIRED`, `CHECKOUT_PAYMENT_FAILED`,
 `INVALID_STATUS_TRANSITION`, `INVALID_PAYMENT_STATUS`,
+`WEBHOOK_SIGNATURE_INVALID`, `EMAIL_REQUIRED`, `TRACK_LINK_NOT_FOUND`, `LINK_EXPIRED`,
+`LINK_REVOKED`, `TRACK_LINK_EMAIL_MISMATCH`,
 `MODERATION_REASON_REQUIRED`, `MODERATION_MESSAGE_REQUIRED`, `MODERATION_REASON_UNKNOWN`,
 `MODERATION_REQUIRED`, `QUALITY_CHANGES_REQUIRED`,
 `CHECKLIST_INCOMPLETE`, `CHECKLIST_BLOCKED`, `APPLICATION_REASON_UNKNOWN`, `ASSIGNEE_NOT_STAFF`,

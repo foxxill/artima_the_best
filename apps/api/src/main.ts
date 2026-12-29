@@ -10,7 +10,8 @@ import { loadConfig } from './shared/kernel/config/index.js';
 import { setupApp } from './shared/kernel/web/setup-app.js';
 
 const config = loadConfig();
-const app = await NestFactory.create(AppModule, { bufferLogs: true });
+// `rawBody` нужен вебхуку платёжного провайдера (этап 6.4): подпись считается по сырому телу.
+const app = await NestFactory.create(AppModule, { bufferLogs: true, rawBody: true });
 
 setupApp(app, config);
 await app.listen(config.PORT, '0.0.0.0');

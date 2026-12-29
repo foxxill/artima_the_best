@@ -61,15 +61,17 @@ import {
   LegalPage,
   ReportIpPage,
   ReportPage,
-  TrackPage,
 } from '../features/static/StaticPages';
 import { SimilarPage } from '../features/product/SimilarPage';
 import { StatusPage } from '../features/system/StatusPage';
 import { CheckoutPage } from '../features/orders/CheckoutPage';
+import { CheckoutSuccessPage } from '../features/orders/CheckoutSuccessPage';
 import { DevPayPage } from '../features/orders/DevPayPage';
 import { OrderPage } from '../features/orders/OrderPage';
+import { PaymentFailedPage } from '../features/orders/PaymentFailedPage';
 import { SbpPayPage } from '../features/orders/SbpPayPage';
 import { SellerOrdersPage } from '../features/orders/SellerOrdersPage';
+import { TrackOrderPage } from '../features/orders/TrackOrderPage';
 import { DocumentsPage } from '../features/seller/DocumentsPage';
 import { OnboardingPage } from '../features/seller/OnboardingPage';
 import { SellerChangesPage } from '../features/seller/SellerChangesPage';
@@ -141,7 +143,9 @@ function AppRoutes() {
         <Route path="legal/*" element={<LegalPage />} />
         <Route path="report" element={<ReportPage />} />
         <Route path="report/ip" element={<ReportIpPage />} />
-        <Route path="track" element={<TrackPage />} />
+        {/* Гостевое отслеживание (`PUB-28`, этап 6.5): форма и magic-link из письма. */}
+        <Route path="track" element={<TrackOrderPage />} />
+        <Route path="track/:token" element={<TrackOrderPage />} />
         <Route path="status" element={<StatusPage />} />
         {/* Старые адреса (`D-07`, этап 4.1): живут алиасами и заменяются каноническими. */}
         <Route path="catalog" element={<LegacyCatalogRedirect />} />
@@ -158,16 +162,11 @@ function AppRoutes() {
           }
         />
         <Route path="register" element={<RegisterPage />} />
-        {/* Корзина доступна и гостю (этап 6.1): вход нужен только на checkout. */}
+        {/* Корзина и checkout доступны гостю (этапы 6.1, 6.5): вход не обязателен. */}
         <Route path="cart" element={<CartPage />} />
-        <Route
-          path="checkout"
-          element={
-            <RequireAuth>
-              <CheckoutPage />
-            </RequireAuth>
-          }
-        />
+        <Route path="checkout" element={<CheckoutPage />} />
+        <Route path="checkout/success/:groupId" element={<CheckoutSuccessPage />} />
+        <Route path="checkout/payment-failed" element={<PaymentFailedPage />} />
         <Route
           path="account"
           element={

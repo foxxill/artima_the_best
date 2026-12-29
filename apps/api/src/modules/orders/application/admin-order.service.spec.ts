@@ -39,6 +39,7 @@ const second = summary({
 const details: OrderDetails = {
   ...first,
   checkoutId: 'checkout-1',
+  buyerEmailSnapshot: 'buyer@example.com',
   currency: 'RUB',
   itemsTotalMinor: 100_000,
   shippingCostMinor: 0,

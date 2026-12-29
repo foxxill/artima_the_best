@@ -6,12 +6,38 @@ enum PaymentDealStatus {
   @@schema("payments")
 }
 
+/// Статусы платежа (этап 6.4, §5.4 карты): `AUTHORIZED` — сумма захолдирована,
+/// `CAPTURED` — списана, `SUCCEEDED` — исторический «оплачен» fake-режима,
+/// `PARTIALLY_REFUNDED`/`REFUNDED` — возвраты (этап 8.4).
 enum PaymentStatus {
   CREATED
   REQUIRES_ACTION
+  AUTHORIZED
+  CAPTURED
   SUCCEEDED
+  PARTIALLY_REFUNDED
+  REFUNDED
   FAILED
   CANCELLED
+
+  @@schema("payments")
+}
+
+/// Состояние доли платежа по заказу бренда (этап 6.4, `D-08`).
+enum PaymentSplitStatus {
+  AUTHORIZED
+  CAPTURED
+  CANCELLED
+  REFUNDED
+
+  @@schema("payments")
+}
+
+/// Когда списывать долю заказа (`D-08`): по принятию брендом или сразу
+/// (`MADE_TO_ORDER`/`PREORDER` — списание сразу + hold).
+enum PaymentCaptureMode {
+  ON_ACCEPT
+  IMMEDIATE
 
   @@schema("payments")
 }
@@ -50,8 +76,66 @@ model Payment {
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
   deal              PaymentDeal   @relation(fields: [dealId], references: [id], onDelete: Restrict)
+  events            PaymentEvent[]
+  splits            PaymentSplit[]
 
   @@index([orderId])
   @@index([status, createdAt])
+  @@schema("payments")
+}
+
+/// Вебхук провайдера (этап 6.4): идемпотентность по `providerEventId` —
+/// повторная доставка того же события не применяет его второй раз.
+model PaymentEvent {
+  id              String    @id @default(uuid(7))
+  provider        String
+  providerEventId String    @unique
+  type            String
+  paymentId       String?
+  orderId         String?
+  payload         Json
+  processedAt     DateTime?
+  createdAt       DateTime  @default(now())
+  payment         Payment?  @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+
+  @@index([provider, type])
+  @@index([orderId])
+  @@schema("payments")
+}
+
+/// Доля платежа по заказу бренда (этап 6.4, `D-08`): списание и аннулирование
+/// идут по заказу. Сейчас платёж создаётся на заказ (одна доля), при переходе
+/// на единый intent checkout долей станет N.
+model PaymentSplit {
+  id                String             @id @default(uuid(7))
+  paymentId         String
+  orderId           String
+  amountMinor       Int
+  platformFeeMinor  Int
+  sellerPayoutMinor Int
+  status            PaymentSplitStatus @default(AUTHORIZED)
+  captureMode       PaymentCaptureMode @default(ON_ACCEPT)
+  capturedAt        DateTime?
+  cancelledAt       DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  payment           Payment            @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@unique([paymentId, orderId])
+  @@index([orderId])
+  @@schema("payments")
+}
+
+/// Реквизиты выплат бренда (этап 6.4, база выплат §5.12): проверяет платформа,
+/// выплаты и hold — этап 9.3. Межмодульная ссылка на `shops.Shop` без FK.
+model PayoutAccount {
+  id         String    @id @default(uuid(7))
+  shopId     String    @unique
+  provider   String    @default("fake")
+  requisites Json
+  verifiedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
   @@schema("payments")
 }

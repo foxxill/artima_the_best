@@ -48,7 +48,10 @@ export interface Order {
   readonly id: string;
   readonly number: string;
   readonly checkoutId: string;
-  readonly buyerUserId: string;
+  /** Гость (этап 6.5): `null` до привязки заказа к аккаунту. */
+  readonly buyerUserId: string | null;
+  /** Снимок email покупателя на момент оформления. */
+  readonly buyerEmailSnapshot: string | null;
   readonly shopId: string;
   readonly status: OrderStatus;
   readonly currency: string;
@@ -108,6 +111,8 @@ export interface CheckoutDelivery {
 export interface CheckoutInput {
   /** Сессия оформления (этап 6.2): контакт, доставка и согласия берутся из неё. */
   readonly sessionId?: string;
+  /** Гостевой checkout (этап 6.5, `CRT-06`): email для ссылки отслеживания. */
+  readonly buyerEmail?: string;
   readonly contactName?: string;
   readonly contactPhone?: string;
   readonly delivery?: readonly CheckoutDelivery[];
@@ -118,4 +123,70 @@ export interface PayResponse {
   readonly orderId: string;
   readonly status: 'PAID' | 'CANCELLED';
   readonly paymentStatus: 'SUCCEEDED' | 'FAILED';
+}
+
+/** Позиция в гостевом трекинге (`PUB-28`, этап 6.5). */
+export interface TrackedOrderItem {
+  readonly title: string;
+  readonly variantTitle: string;
+  readonly qty: number;
+  readonly unitPriceMinor: number;
+  readonly lineTotalMinor: number;
+  readonly coverUrl: string | null;
+}
+
+export interface TrackedOrderTimelineEntry {
+  readonly status: OrderStatus;
+  readonly at: string;
+  readonly reason: string | null;
+}
+
+export interface TrackedOrder {
+  readonly id: string;
+  readonly number: string;
+  readonly status: OrderStatus;
+  readonly shopId: string;
+  readonly shopName: string | null;
+  readonly currency: string;
+  readonly itemsTotalMinor: number;
+  readonly shippingCostMinor: number;
+  readonly totalMinor: number;
+  readonly createdAt: string;
+  readonly paidAt: string | null;
+  readonly shippedAt: string | null;
+  readonly completedAt: string | null;
+  readonly cancelledAt: string | null;
+  readonly cancelReason: string | null;
+  readonly isPickup: boolean;
+  readonly shippingMethodName: string;
+  readonly carrierName: string | null;
+  readonly trackingNumber: string | null;
+  readonly items: readonly TrackedOrderItem[];
+  readonly timeline: readonly TrackedOrderTimelineEntry[];
+  readonly actions: {
+    readonly canCancel: boolean;
+    readonly canReportProblem: boolean;
+  };
+}
+
+export interface TrackedOrders {
+  readonly email: string;
+  readonly expiresAt: string;
+  readonly orders: readonly TrackedOrder[];
+}
+
+export interface TrackLinkResponse {
+  readonly sent: true;
+  readonly expiresAt: string;
+}
+
+export type GuestOrderAction = 'cancel' | 'problem';
+
+export interface GuestActionResponse {
+  readonly ok: true;
+  readonly status: OrderStatus;
+}
+
+export interface ClaimOrdersResponse {
+  readonly claimed: number;
 }

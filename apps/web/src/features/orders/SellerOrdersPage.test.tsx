@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+﻿import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -36,6 +36,7 @@ const order: Order = {
   number: 'A-1001',
   checkoutId: 'ch1',
   buyerUserId: 'u2',
+    buyerEmailSnapshot: 'buyer@example.com',
   shopId: 's1',
   status: 'PAID',
   currency: 'RUB',

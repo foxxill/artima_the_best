@@ -17,6 +17,8 @@ export const checkoutSchema = z
   .object({
     /** Сессия оформления (этап 6.2): контакт, доставка и согласия берутся из неё. */
     sessionId: z.string().min(1).optional(),
+    /** Гостевой checkout (этап 6.5, `CRT-06`): email для ссылки отслеживания. */
+    buyerEmail: z.email().max(320).optional(),
     contactName: trimmed(2, 100).optional(),
     contactPhone: trimmed(5, 30).optional(),
     delivery: z

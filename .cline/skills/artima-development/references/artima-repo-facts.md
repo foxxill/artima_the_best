@@ -6,7 +6,7 @@
 - `apps/api` — NestJS 12.6, ESM (`"type": "module"`), Prisma 7.10.1 (`@prisma/adapter-pg`), TS 6.0.3, Vitest 5.1.1, dependency-cruiser 18.9, ESLint 9, zod 4.6.
   - `src/modules/<name>/{domain,application,infrastructure,presentation}` + `index.ts` + `<name>.module.ts`;
   - `src/shared/{database,kernel,storage}`; `src/generated/prisma` (генерируется, в git не входит);
-  - `prisma/schema/*.prisma` (16 схем + `base.prisma`), `prisma/migrations/*` (57 миграций), `scripts/*.mjs`;
+  - `prisma/schema/*.prisma` (16 схем + `base.prisma`), `prisma/migrations/*` (58 миграций), `scripts/*.mjs`;
   - `test/{e2e,integration,support}` + `test/env.ts`, `global-setup.ts`, `setup.ts`.
 - `apps/web` — React 19.3, Vite 8, Tailwind 4, TanStack Query 5, react-hook-form + zod, react-router 8, Vitest 5 + Testing Library.
   - `src/{api,app,features,ui,lib,test}`.
@@ -15,11 +15,11 @@
 
 ## Модули API (16)
 `cart`, `catalog`, `community`, `editorial`, `health`, `identity`, `logistics`, `media`, `notifications`, `orders`, `payments`, `platform`, `reviews`, `search`, `shops`, `users`.
-`payments` — только fake-провайдер (`@Global()` композиционный корень). `health` минимальный. Модуля `analytics` нет (этап 5 «Кабинетов v1» отложен).
+`payments` — fake-провайдер (`@Global()` композиционный корень), `PaymentService` (вебхук и статус платежа), `PrismaPaymentRepository`. `health` минимальный. Модуля `analytics` нет (этап 5 «Кабинетов v1» отложен).
 
 ## Схемы БД (16)
 `identity`, `users`, `media`, `shops`, `catalog`, `cart`, `orders`, `payments`, `search`, `ai`, `platform`, `editorial`, `community`, `reviews`, `notifications`, `logistics`.
-`ai` (этап 5.1): `SearchQuery` (разбор запроса с TTL, с 5.3 — `userId`, `resultCount`, `shownShopIds`), `SearchSynonym` (словарь `ST-17`), `SearchFeedback` (API — этап 5.3); расширение `pg_trgm`. `ai` (этап 5.2): `ImageReference` (референс визуального поиска: владелец или гостевая сессия, `mediaId`, `vector(1024)`, признаки, TTL); `media.MediaPurpose` — `PRODUCT | SEARCH_REFERENCE`. `ai` (этап 5.3): `SearchQualitySnapshot` (срез качества за период), `SearchGoldenQuery` (golden set с разметкой). `identity.Account.aiTrainingOptIn` (этап 5.4, `NULL` — значение из конфига). `cart` (этап 6.1): `GuestCart` (`tokenHash @unique`, `expiresAt`), `GuestCartItem`, `CartItem.priceMinorAdded`/`personalization`. `logistics` (этап 6.2): `ShippingProfile`, `ShippingMethod` (тарифы `FIX`/`PER_ITEM`/`WEIGHT`/`FREE_FROM`, зоны РФ), `TaxRule` (сид `VAT_20`); `orders.CheckoutSession` (шаги `CONTACT…REVIEW`, согласия, TTL); `catalog.StockReservation.kind` (`SOFT`/`EXCLUSIVE`) и `checkoutSessionId` (этап 6.3).
+`ai` (этап 5.1): `SearchQuery` (разбор запроса с TTL, с 5.3 — `userId`, `resultCount`, `shownShopIds`), `SearchSynonym` (словарь `ST-17`), `SearchFeedback` (API — этап 5.3); расширение `pg_trgm`. `ai` (этап 5.2): `ImageReference` (референс визуального поиска: владелец или гостевая сессия, `mediaId`, `vector(1024)`, признаки, TTL); `media.MediaPurpose` — `PRODUCT | SEARCH_REFERENCE`. `ai` (этап 5.3): `SearchQualitySnapshot` (срез качества за период), `SearchGoldenQuery` (golden set с разметкой). `identity.Account.aiTrainingOptIn` (этап 5.4, `NULL` — значение из конфига). `cart` (этап 6.1): `GuestCart` (`tokenHash @unique`, `expiresAt`), `GuestCartItem`, `CartItem.priceMinorAdded`/`personalization`. `logistics` (этап 6.2): `ShippingProfile`, `ShippingMethod` (тарифы `FIX`/`PER_ITEM`/`WEIGHT`/`FREE_FROM`, зоны РФ), `TaxRule` (сид `VAT_20`); `orders.CheckoutSession` (шаги `CONTACT…REVIEW`, согласия, TTL); `catalog.StockReservation.kind` (`SOFT`/`EXCLUSIVE`) и `checkoutSessionId` (этап 6.3). `payments` (этап 6.4): `PaymentStatus` + `AUTHORIZED`/`CAPTURED`/`PARTIALLY_REFUNDED`/`REFUNDED`, `PaymentEvent` (`providerEventId @unique`), `PaymentSplit` (доля заказа, `captureMode`), `PayoutAccount`. `orders` (этап 6.5): `Checkout.buyerEmail`, `Order.buyerEmailSnapshot`, `GuestOrderAccess` (хеш токена, срок, отзыв), `Order.buyerUserId`/`Checkout.buyerUserId` nullable.
 
 ## Воркеры (10) и флаги
 | Воркер | Модуль | Env |
@@ -65,7 +65,7 @@
 Postgres `pgvector/pgvector:pg18` на 5433; `PAYMENT_PROVIDER=fake`, `PAYMENT_FAKE_MODE=auto`, воркеры выключены; `JWT_ACCESS_TTL: 7d` в CI-окружении.
 
 ## Env и оплата
-- Шаблон — `apps/api/.env.example`. Группы: `AI_*` (`AI_SEARCH_QUERY_TTL_DAYS`, `AI_SEARCH_TYPO_THRESHOLD`, `AI_IMAGE_REFERENCE_TTL_DAYS`, `AI_IMAGE_CLEANUP_BATCH`, `AI_HISTORY_TTL_DAYS`, `AI_TRAINING_OPT_IN_DEFAULT`), `GUEST_SESSION_TTL_DAYS`, `S3_*`/`MEDIA_*`, `RATE_LIMIT_*`, `MAIL_*` (`MAIL_TRANSPORT=file`), `NOTIFICATION_*`, `PLATFORM_*`, `PRODUCT_PUBLISH_WORKER_ENABLED`.
+- Шаблон — `apps/api/.env.example`. Группы: `AI_*` (`AI_SEARCH_QUERY_TTL_DAYS`, `AI_SEARCH_TYPO_THRESHOLD`, `AI_IMAGE_REFERENCE_TTL_DAYS`, `AI_IMAGE_CLEANUP_BATCH`, `AI_HISTORY_TTL_DAYS`, `AI_TRAINING_OPT_IN_DEFAULT`), `GUEST_SESSION_TTL_DAYS`, `GUEST_ORDER_LINK_TTL_DAYS`, `PAYMENT_WEBHOOK_SECRET`, `S3_*`/`MEDIA_*`, `RATE_LIMIT_*`, `MAIL_*` (`MAIL_TRANSPORT=file`), `NOTIFICATION_*`, `PLATFORM_*`, `PRODUCT_PUBLISH_WORKER_ENABLED`.
 - `MAINTENANCE_AUTO_ENABLED` и `SYSTEM_BANNER_CACHE_SECONDS` описаны как план (ADR-0009/план 0.3), в конфиге сейчас отсутствуют.
 - Оплата: `PAYMENT_PROVIDER=fake`, `PAYMENT_FAKE_MODE=auto|manual`, `PAYMENT_FAKE_UI=dev|sbp`; в БД провайдер всегда `fake`; `NODE_ENV=production` с fake не стартует.
 
