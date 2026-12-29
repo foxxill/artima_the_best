@@ -50,7 +50,7 @@ export function ErrorBox({ error }: { error: unknown }) {
       className="rounded-card border border-signal/30 bg-white px-4 py-3 text-sm text-ink"
     >
       {message}
-      {code ? <span className="ml-2 text-signal">({code})</span> : null}
+      {code ? <span className="ml-2 text-signal-strong">({code})</span> : null}
     </div>
   );
 }

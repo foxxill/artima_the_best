@@ -171,6 +171,17 @@ server {
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
   }
 
+  # Sitemap и robots.txt собираются из БД (этап 4.7): отдаём их по корневым адресам.
+  location = /sitemap.xml {
+    proxy_pass http://127.0.0.1:3000/api/sitemap.xml;
+    proxy_set_header Host $host;
+  }
+
+  location = /robots.txt {
+    proxy_pass http://127.0.0.1:3000/api/robots.txt;
+    proxy_set_header Host $host;
+  }
+
   location / {
     root /var/www/art-shop;
     try_files $uri /index.html;
@@ -191,7 +202,11 @@ SPA собрана в `apps/web/dist`, API слушает `:3000`. `CORS_ORIGINS
 - `auth_basic` закрывает весь `server`, включая `/api/health`: снаружи health недоступен,
   проверка идёт изнутри allowlist (или локально с `127.0.0.1`). Для allowlist-варианта оставьте
   только `allow`/`deny` и проверьте, что без разрешённого IP сайт не открывается;
-- HSTS отправляйте только после того, как стенд стабильно работает по HTTPS.
+- HSTS отправляйте только после того, как стенд стабильно работает по HTTPS;
+- `WEB_PUBLIC_URL` в `apps/api/.env` должен совпадать с публичным адресом сайта: из него
+  строятся абсолютные ссылки `sitemap.xml` и строка `Sitemap:` в `robots.txt` (этап 4.7).
+  Без `location = /sitemap.xml` и `location = /robots.txt` SPA отдаст по этим адресам
+  `index.html` — поисковик не увидит карту сайта.
 
 ## 6. Медиа
 

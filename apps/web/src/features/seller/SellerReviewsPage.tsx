@@ -92,12 +92,12 @@ export function SellerReviewsPage() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-3">
                   <span className="font-medium">{review.authorName}</span>
-                  <span aria-label={`Оценка ${String(review.rating)} из 5`} className="text-sm text-signal">
+                  <span aria-label={`Оценка ${String(review.rating)} из 5`} className="text-sm text-signal-strong">
                     {'★'.repeat(review.rating)}
                     <span className="text-line">{'☆'.repeat(Math.max(0, 5 - review.rating))}</span>
                   </span>
                   {review.status === 'HIDDEN' ? (
-                    <span className="rounded-full bg-signal/10 px-2 py-0.5 text-xs text-signal">
+                    <span className="rounded-full bg-signal/10 px-2 py-0.5 text-xs text-signal-strong">
                       скрыт модератором
                     </span>
                   ) : null}
@@ -192,7 +192,7 @@ function ReplyForm({ review, pending, error, onSubmit, onCancel }: ReplyFormProp
           {text.length} / {MAX_REPLY}
         </span>
         {tooShort ? (
-          <span className="text-xs font-medium text-signal">Не короче 2 символов</span>
+          <span className="text-xs font-medium text-signal-strong">Не короче 2 символов</span>
         ) : null}
       </div>
       {review.status === 'HIDDEN' ? (

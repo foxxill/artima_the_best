@@ -44,7 +44,7 @@ export function AccountSecurityPage() {
         )}
 
         {mfa?.required ? (
-          <p className="text-sm text-signal">
+          <p className="text-sm text-signal-strong">
             Для вашей роли проверка обязательна — без неё закрыты критичные разделы.
           </p>
         ) : null}

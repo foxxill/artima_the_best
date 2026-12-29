@@ -4,7 +4,7 @@ export type BadgeTone = 'ink' | 'signal' | 'outline';
 
 const TONES: Record<BadgeTone, string> = {
   ink: 'bg-ink text-paper',
-  signal: 'bg-signal text-white',
+  signal: 'bg-signal-strong text-white',
   outline: 'border border-ink bg-paper/90 text-ink',
 };
 

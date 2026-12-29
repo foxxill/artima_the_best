@@ -4,6 +4,7 @@ import type { AvailabilityMode, ListingSort } from '../../api/types';
 import { categoryPath } from '../../app/paths';
 import { parseRubles } from '../../lib/money';
 import { EmptyState, ProductGridLoading } from '../../ui/PageState';
+import { Seo } from '../../ui/Seo';
 import { RecommendationsBlock } from '../recommendations/RecommendationsBlock';
 import { SystemErrorPage } from '../system/SystemErrorPage';
 import { CategoryRail } from './CategoryRail';
@@ -37,6 +38,12 @@ export interface ListingPageProps {
   readonly showTagChips?: boolean;
   /** «Новинки» (`PUB-13`, этап 4.5): выдача `/api/new` — товары за 30 дней. */
   readonly newOnly?: boolean;
+  /** SEO-заголовок раздела из админки (`SYSF-06`, этап 4.7); `null` — берётся `title`. */
+  readonly seoTitle?: string | null;
+  /** SEO-описание раздела из админки; `null` — берётся `subtitle`. */
+  readonly seoDescription?: string | null;
+  /** Страница низкоценная по определению (например, `/tag/{tag}`): `noindex`. */
+  readonly noindex?: boolean;
 }
 
 const DEFAULT_SUBTITLE = 'Отобрано вручную: то, что цепляет.';
@@ -56,6 +63,9 @@ export function ListingPage({
   subtitle = DEFAULT_SUBTITLE,
   showTagChips = true,
   newOnly = false,
+  seoTitle = null,
+  seoDescription = null,
+  noindex = false,
 }: ListingPageProps) {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
@@ -277,8 +287,18 @@ export function ListingPage({
   ];
 
 
+  // `SYSF-06` (этап 4.7): canonical — адрес раздела без фильтров; комбинации фильтров,
+  // сортировки и меток закрыты `noindex`, чтобы низкоценные дубли не попадали в индекс.
+  const filtered = activeFilterCount > 0 || chipTags.length > 0;
+
   return (
     <div className="space-y-10">
+      <Seo
+        title={seoTitle ?? title}
+        description={seoDescription ?? subtitle}
+        canonicalPath={location.pathname}
+        noindex={noindex || filtered}
+      />
       <section className="space-y-5" aria-label="Разделы и фильтры">
         <CategoryRail
           nodes={categories.data ?? []}
@@ -413,7 +433,13 @@ export function ListingPage({
             )}
           </EmptyState>
         ) : null}
-        {items.length > 0 ? <ProductGrid items={items} /> : null}
+        {items.length > 0 ? (
+          <>
+            {/* Плитки — `<h3>`, поэтому разделу нужен свой `<h2>` для порядка заголовков. */}
+            <h2 className="sr-only">Товары раздела</h2>
+            <ProductGrid items={items} />
+          </>
+        ) : null}
 
         {products.hasNextPage ? (
           <div className="pt-2 text-center">

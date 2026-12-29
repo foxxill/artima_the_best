@@ -2,9 +2,10 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import { ApiError } from '../../api/client';
 import { getCollection } from '../../api/collections';
-import { brandPath } from '../../app/paths';
+import { brandPath, collectionPath } from '../../app/paths';
 import { Badge } from '../../ui/Badge';
 import { EmptyState, ErrorBox, PageLoading } from '../../ui/PageState';
+import { Seo } from '../../ui/Seo';
 import { ProductGrid } from '../catalog/ProductGrid';
 
 /**
@@ -37,6 +38,13 @@ export function CollectionPage() {
   const brands = relatedBrands(data.items);
   return (
     <section className="space-y-6">
+      {/* OG-превью и canonical подборки (`SOC-11`, `SYSF-06`, этап 4.7). */}
+      <Seo
+        title={data.title}
+        description={data.description}
+        image={data.items[0]?.imageUrls[0] ?? null}
+        canonicalPath={collectionPath(slug)}
+      />
       <div>
         <p className="label-micro">ARTIMA SELECTS</p>
         <h1 className="mt-1 font-display text-3xl font-extrabold tracking-[-0.03em]">
@@ -61,7 +69,11 @@ export function CollectionPage() {
       {data.items.length === 0 ? (
         <EmptyState>В подборке пока нет товаров.</EmptyState>
       ) : (
-        <ProductGrid items={data.items} />
+        <>
+          {/* Плитки — `<h3>`, поэтому разделу нужен свой `<h2>` для порядка заголовков. */}
+          <h2 className="sr-only">Товары подборки</h2>
+          <ProductGrid items={data.items} />
+        </>
       )}
 
       {brands.length > 0 ? (

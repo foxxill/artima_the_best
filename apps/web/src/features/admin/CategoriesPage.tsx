@@ -221,7 +221,7 @@ export function CategoriesPage() {
           </label>
         </div>
         {formError ? (
-          <p role="alert" className="text-sm text-signal">
+          <p role="alert" className="text-sm text-signal-strong">
             {formError}
           </p>
         ) : null}
@@ -517,7 +517,7 @@ function CategoryRow({ node, depth, siblings, index, all }: CategoryRowProps) {
               Адрес категории не меняется: /{node.slug}
             </p>
             {editError ? (
-              <p role="alert" className="text-sm text-signal">
+              <p role="alert" className="text-sm text-signal-strong">
                 {editError}
               </p>
             ) : null}

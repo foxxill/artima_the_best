@@ -22,6 +22,7 @@ import { parseSlugId } from '../../lib/slugId';
 import { Breadcrumbs, type BreadcrumbItem } from '../../ui/Breadcrumbs';
 import { Button } from '../../ui/Button';
 import { EmptyState, ErrorBox, PageLoading, ProductGridLoading } from '../../ui/PageState';
+import { Seo } from '../../ui/Seo';
 import { SystemPage } from '../../ui/SystemPage';
 import { useAddToCart } from '../cart/queries';
 import { ProductGrid } from '../catalog/ProductGrid';
@@ -179,6 +180,14 @@ function ProductView({ productId, shopSlug, productSlug }: ProductViewProps) {
 
   return (
     <div className="space-y-8">
+      {/* OG-превью и canonical карточки (`SOC-11`, `SYSF-06`, этап 4.7). */}
+      <Seo
+        title={product.title}
+        description={product.description}
+        image={product.imageUrls[0] ?? null}
+        type="product"
+        canonicalPath={canonical}
+      />
       <Breadcrumbs items={crumbs} />
 
       <div className="grid gap-8 lg:grid-cols-2">
@@ -342,7 +351,7 @@ function ProductView({ productId, shopSlug, productSlug }: ProductViewProps) {
             </Button>
             {cartError ? <ErrorBox error={cartError} /> : null}
             {added ? (
-              <p className="text-sm font-medium text-status-success-text">
+              <p role="status" className="text-sm font-medium text-status-success-text">
                 Товар в корзине. <Link to="/cart">Перейти →</Link>
               </p>
             ) : (

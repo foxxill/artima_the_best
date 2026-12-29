@@ -277,7 +277,7 @@ export function CheckoutPage() {
           {fieldErrors.contactName ? (
             <span
               id={`${CONTACT_IDS.contactName}-error`}
-              className="mt-1 block text-xs font-medium text-signal"
+              className="mt-1 block text-xs font-medium text-signal-strong"
             >
               {fieldErrors.contactName}
             </span>
@@ -301,7 +301,7 @@ export function CheckoutPage() {
           {fieldErrors.contactPhone ? (
             <span
               id={`${CONTACT_IDS.contactPhone}-error`}
-              className="mt-1 block text-xs font-medium text-signal"
+              className="mt-1 block text-xs font-medium text-signal-strong"
             >
               {fieldErrors.contactPhone}
             </span>
@@ -322,7 +322,7 @@ export function CheckoutPage() {
           {fieldErrors.notes ? (
             <span
               id={`${CONTACT_IDS.notes}-error`}
-              className="mt-1 block text-xs font-medium text-signal"
+              className="mt-1 block text-xs font-medium text-signal-strong"
             >
               {fieldErrors.notes}
             </span>
@@ -451,7 +451,7 @@ export function CheckoutPage() {
                       {deliveryErrors[group.shopId] ? (
                         <span
                           id={`${addressInputId(group.shopId)}-error`}
-                          className="mt-1 block text-xs font-medium text-signal"
+                          className="mt-1 block text-xs font-medium text-signal-strong"
                         >
                           {deliveryErrors[group.shopId]}
                         </span>

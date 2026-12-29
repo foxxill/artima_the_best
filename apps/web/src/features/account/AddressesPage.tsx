@@ -398,7 +398,7 @@ function AddressForm({ address, pending, error, onSubmit, onCancel }: AddressFor
             {fieldErrors[field.name] ? (
               <span
                 id={`address-${field.name}-error`}
-                className="mt-1 block text-xs font-medium text-signal"
+                className="mt-1 block text-xs font-medium text-signal-strong"
               >
                 {fieldErrors[field.name]}
               </span>
@@ -418,7 +418,7 @@ function AddressForm({ address, pending, error, onSubmit, onCancel }: AddressFor
             {...register('comment')}
           />
           {fieldErrors.comment ? (
-            <span id="address-comment-error" className="mt-1 block text-xs font-medium text-signal">
+            <span id="address-comment-error" className="mt-1 block text-xs font-medium text-signal-strong">
               {fieldErrors.comment}
             </span>
           ) : null}

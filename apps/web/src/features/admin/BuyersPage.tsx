@@ -329,7 +329,7 @@ function BuyerDetail({ accountId }: { readonly accountId: string }) {
       <div className="text-sm">
         <Link
           to={`/admin/orders?buyerUserId=${encodeURIComponent(account.id)}`}
-          className="font-bold underline underline-offset-4 hover:text-signal"
+          className="font-bold underline underline-offset-4 hover:text-signal-strong"
         >
           Заказы покупателя →
         </Link>

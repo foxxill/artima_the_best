@@ -3,10 +3,11 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { getArchiveCard } from '../../api/catalog';
 import { ApiError } from '../../api/client';
-import { brandPath, categoriesPath } from '../../app/paths';
+import { archivePath, brandPath, categoriesPath } from '../../app/paths';
 import { formatMinor } from '../../lib/money';
 import { Badge } from '../../ui/Badge';
 import { EmptyState, ErrorBox, PageLoading, ProductGridLoading } from '../../ui/PageState';
+import { Seo } from '../../ui/Seo';
 import { ProductGrid } from '../catalog/ProductGrid';
 import { FollowButton } from '../community/FollowButton';
 import { useSimilarProducts } from '../search/queries';
@@ -54,6 +55,14 @@ function ArchiveView({ productId }: { readonly productId: string | null }) {
 
   return (
     <div className="space-y-8">
+      {/* Архивная страница — `noindex`: товар снят с витрины (`SYSF-06`, этап 4.7). */}
+      <Seo
+        title={product.title}
+        description={product.description}
+        image={mainImage ?? null}
+        canonicalPath={archivePath(product.slug, product.id)}
+        noindex
+      />
       <nav className="text-sm text-muted">
         <Link to={categoriesPath()} className="no-underline hover:underline">
           Все категории
@@ -75,7 +84,7 @@ function ArchiveView({ productId }: { readonly productId: string | null }) {
                 className="h-full w-full object-cover"
               />
             ) : (
-              <div className="flex h-full items-center justify-center text-sm text-muted">
+              <div className="flex h-full items-center justify-center text-sm text-ink/70">
                 Без фото
               </div>
             )}

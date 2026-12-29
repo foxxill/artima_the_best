@@ -1,6 +1,6 @@
 # ARTIMA — проверенные факты репозитория
 
-Снимок: 2026-12-29, HEAD `b1b5a62` (этап 4.5 — в рабочем дереве). Если сомнение — сверяйся с `package.json`, структурой и `docs/STATUS.md`.
+Снимок: 2026-12-29, HEAD `a901621` (этапы 4.6–4.7 — в рабочем дереве). Если сомнение — сверяйся с `package.json`, структурой и `docs/STATUS.md`.
 
 ## Структура
 - `apps/api` — NestJS 12.6, ESM (`"type": "module"`), Prisma 7.10.1 (`@prisma/adapter-pg`), TS 6.0.3, Vitest 5.1.1, dependency-cruiser 18.9, ESLint 9, zod 4.6.

@@ -210,7 +210,7 @@ function SpaceEditorForm({ data, canManage }: SpaceEditorFormProps) {
                     onClick={() =>
                       setBlocks((current) => current.filter((item) => item.type !== 'LOGO'))
                     }
-                    className="rounded-card border border-line px-2 py-1 text-sm text-signal disabled:opacity-40"
+                    className="rounded-card border border-line px-2 py-1 text-sm text-signal-strong disabled:opacity-40"
                   >
                     Удалить
                   </button>

@@ -91,7 +91,7 @@ export function Brand360Page() {
         {application ? (
           <Link
             to={`/admin/applications/${application.id}`}
-            className="text-sm font-bold underline underline-offset-4 hover:text-signal"
+            className="text-sm font-bold underline underline-offset-4 hover:text-signal-strong"
           >
             Открыть заявку
           </Link>

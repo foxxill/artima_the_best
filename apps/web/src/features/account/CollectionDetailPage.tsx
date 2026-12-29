@@ -184,7 +184,7 @@ export function AccountCollectionPage() {
               />
             </label>
             {fieldError ? (
-              <p id="collection-edit-error" className="text-xs font-medium text-signal">
+              <p id="collection-edit-error" className="text-xs font-medium text-signal-strong">
                 {fieldError}
               </p>
             ) : null}

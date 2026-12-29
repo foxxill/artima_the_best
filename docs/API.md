@@ -418,6 +418,32 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 - Период слота: `startsAt` включительно, `endsAt` не включительно; `endsAt` не позже
   `startsAt` — `422 VALIDATION_ERROR`. Модератор получает `403 ROLE_REQUIRED`.
 
+### Sitemap и robots.txt (этап 4.7)
+
+`SYSF-06`: адреса витрины собираются из БД и отдаются публично без входа. На стенде
+reverse proxy отдаёт их по корневым адресам сайта (`docs/DEPLOYMENT.md` §5).
+
+| Метод | Путь | Роль | Примечание |
+|---|---|---|---|
+| `GET` | `/api/sitemap.xml` | гость | `application/xml; charset=utf-8`, `Cache-Control: public, max-age=900`; `<urlset>` с абсолютными адресами от `WEB_PUBLIC_URL` |
+| `GET` | `/api/robots.txt` | гость | `text/plain; charset=utf-8`; `Allow: /`, `Disallow` служебных разделов, `Sitemap: {WEB_PUBLIC_URL}/sitemap.xml` |
+
+- В sitemap попадают только доступные публике адреса: статические разделы (`/`, `/categories`,
+  `/new`, `/new-brands`, `/brands`, `/selects`, `/about`, `/how-we-curate`, `/ai`, `/for-brands`,
+  `/for-brands/terms`, `/for-brands/apply`, `/help`, `/legal`, `/status`), видимые категории
+  двух уровней (`/c/{root}`, `/c/{root}/{sub}`; более глубокие ветки адреса в витрине не имеют),
+  бренды витрины (`/b/{slug}`: `ACTIVE`/`ON_VACATION`/`RESTRICTED`, не скрыт), опубликованные
+  подборки (`/selects/{slug}`) и опубликованные видимые товары видимых брендов
+  (`/p/{slug}-{id}`, до 5000, свежие по изменению сверху, с `lastmod`).
+- Не попадают: черновики и архив товаров, скрытые и снятые модератором товары, товары скрытых
+  категорий, скрытые и приостановленные бренды (`SUSPENDED`), черновики подборок, поиск,
+  метки, архивные страницы и служебные разделы.
+- `robots.txt` закрывает `/admin`, `/seller`, `/account`, `/cart`, `/checkout`, `/login`,
+  `/register`, `/invite/`, `/2fa`, `/maintenance`, `/orders/`, `/dev/`, `/pay/`,
+  `/for-brands/application/`, `/api/`. Поиск и листинги с фильтрами в `robots.txt` не закрыты —
+  они помечаются мета-тегом `noindex` на странице, чтобы робот мог увидеть запрет индексации.
+- Базовый адрес берётся из `WEB_PUBLIC_URL` (по умолчанию `http://localhost:5173`).
+
 ## Избранное и подписки (нужен вход)
 
 | Метод | Путь | Примечание |

@@ -61,7 +61,7 @@ export function SpaceBlockEditor({
             type="button"
             disabled={disabled}
             onClick={onRemove}
-            className="rounded-card border border-line px-2 py-1 text-sm text-signal disabled:opacity-40"
+            className="rounded-card border border-line px-2 py-1 text-sm text-signal-strong disabled:opacity-40"
           >
             Удалить
           </button>
@@ -295,7 +295,7 @@ function MediaEditor({
         {uploading ? 'Загружаем…' : 'Добавить фото'}
       </button>
       {error ? (
-        <p role="alert" className="text-sm text-signal">
+        <p role="alert" className="text-sm text-signal-strong">
           {error}
         </p>
       ) : null}

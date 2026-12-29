@@ -204,6 +204,24 @@ describe('ProductPage', () => {
     expect(second).toHaveAttribute('aria-pressed', 'true');
   });
 
+  it('ставит canonical, OG-превью и title карточки (этап 4.7)', async () => {
+    renderPage();
+
+    await screen.findByRole('heading', { name: 'Плед крупной вязки' });
+
+    expect(document.title).toBe('Плед крупной вязки — ARTIMA');
+    expect(document.head.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(
+      `${window.location.origin}/p/pled-krupnoy-vyazki-${PRODUCT_ID}`,
+    );
+    expect(
+      document.head.querySelector('meta[property="og:image"]')?.getAttribute('content'),
+    ).toBe('https://cdn.example.com/pled-1.jpg');
+    expect(
+      document.head.querySelector('meta[property="og:type"]')?.getAttribute('content'),
+    ).toBe('product');
+    expect(document.head.querySelector('meta[name="robots"]')).toBeNull();
+  });
+
   it('показывает срок изготовления выбранного варианта', async () => {
     renderPage();
 

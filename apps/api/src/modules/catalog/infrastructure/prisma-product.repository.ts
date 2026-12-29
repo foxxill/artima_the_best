@@ -46,6 +46,7 @@ import {
   type ProductImageSource,
   type SetModerationHiddenData,
   type SetReviewResultData,
+  type SitemapProductEntry,
   type SyncVariantData,
   type UpdateProductData,
 } from '../domain/product.repository.js';
@@ -133,6 +134,13 @@ interface ModerationEventRow {
   policyVersion: string | null;
   actorUserId: string;
   createdAt: Date;
+}
+
+/** Строка `sitemap.xml` (этап 4.7): только адрес и дата изменения. */
+interface SitemapRow {
+  id: string;
+  slug: string;
+  updatedAt: Date;
 }
 
 interface ListingRow {
@@ -357,6 +365,35 @@ export class PrismaProductRepository extends ProductRepository {
     `);
 
     return rows.map(toListRow);
+  }
+
+  async listSitemapEntries(
+    shopIds: readonly string[],
+    limit: number,
+  ): Promise<SitemapProductEntry[]> {
+    if (shopIds.length === 0 || limit <= 0) {
+      return [];
+    }
+
+    // Видимость та же, что у `listPublished`: скрытые, снятые модератором и товары
+    // скрытых категорий в sitemap не попадают.
+    const rows = await this.prisma.$queryRaw<SitemapRow[]>(Prisma.sql`
+      SELECT p."id"        AS "id",
+             p."slug"      AS "slug",
+             p."updatedAt" AS "updatedAt"
+      FROM "catalog"."Product" p
+      JOIN "catalog"."Category" c ON c."id" = p."categoryId"
+      WHERE p."status" = 'PUBLISHED'::"catalog"."ProductStatus"
+        AND p."isHidden" = false
+        AND p."moderationHiddenAt" IS NULL
+        AND p."publishedAt" IS NOT NULL
+        ${VISIBLE_CATEGORY_FILTER}
+        AND p."shopId" IN (${Prisma.join(shopIds)})
+      ORDER BY p."updatedAt" DESC, p."id" DESC
+      LIMIT ${limit}
+    `);
+
+    return rows.map((row) => ({ id: row.id, slug: row.slug, updatedAt: row.updatedAt }));
   }
 
   async listNewestPublishedByShopIds(

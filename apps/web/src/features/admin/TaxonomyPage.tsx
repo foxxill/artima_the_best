@@ -116,7 +116,7 @@ function AttributeErrorBox({ error }: { readonly error: unknown }) {
     return <ErrorBox error={error} />;
   }
   return (
-    <p role="alert" className="text-sm text-signal">
+    <p role="alert" className="text-sm text-signal-strong">
       {message}
     </p>
   );
@@ -425,7 +425,7 @@ function DefinitionCreateForm({ categoryId }: { readonly categoryId: string }) {
         </label>
       ) : null}
       {formError ? (
-        <p role="alert" className="text-sm text-signal">
+        <p role="alert" className="text-sm text-signal-strong">
           {formError}
         </p>
       ) : null}
@@ -685,7 +685,7 @@ function DefinitionEditForm({
         Код и тип не меняются: на них ссылаются значения товаров и фильтры.
       </p>
       {formError ? (
-        <p role="alert" className="text-sm text-signal">
+        <p role="alert" className="text-sm text-signal-strong">
           {formError}
         </p>
       ) : null}
@@ -823,7 +823,7 @@ function OptionRow({
             доступно для выбора
           </label>
           {formError ? (
-            <p role="alert" className="text-sm text-signal">
+            <p role="alert" className="text-sm text-signal-strong">
               {formError}
             </p>
           ) : null}
@@ -937,7 +937,7 @@ function OptionCreateForm({ definition }: { readonly definition: AdminAttribute 
         {create.isPending ? 'Добавляем…' : 'Добавить значение'}
       </Button>
       {formError ? (
-        <p role="alert" className="text-sm text-signal">
+        <p role="alert" className="text-sm text-signal-strong">
           {formError}
         </p>
       ) : null}

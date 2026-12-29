@@ -151,7 +151,7 @@ export function AppLayout() {
                   >
                     <BellIcon />
                     {unseenNotifications > 0 ? (
-                      <span className="absolute -right-2 -top-2 grid h-4 min-w-4 place-items-center rounded-full bg-signal px-1 text-[10px] font-bold leading-none text-white">
+                      <span className="absolute -right-2 -top-2 grid h-4 min-w-4 place-items-center rounded-full bg-signal-strong px-1 text-[10px] font-bold leading-none text-white">
                         {unseenNotifications}
                       </span>
                     ) : null}
@@ -159,12 +159,14 @@ export function AppLayout() {
                 ) : null}
                 <Link
                   to="/cart"
-                  aria-label="Корзина"
+                  aria-label={
+                    cartCount > 0 ? `Корзина: ${String(cartCount)} товаров` : 'Корзина'
+                  }
                   className="relative text-ink no-underline hover:text-muted"
                 >
                   <CartIcon />
                   {cartCount > 0 ? (
-                    <span className="absolute -right-2 -top-2 grid h-4 min-w-4 place-items-center rounded-full bg-signal px-1 text-[10px] font-bold leading-none text-white">
+                    <span className="absolute -right-2 -top-2 grid h-4 min-w-4 place-items-center rounded-full bg-signal-strong px-1 text-[10px] font-bold leading-none text-white">
                       {cartCount}
                     </span>
                   ) : null}
@@ -201,6 +203,7 @@ export function AppLayout() {
               <Link
                 key={item.slug}
                 to={categoryPath(item.slug)}
+                aria-current={currentCategory === item.slug ? 'page' : undefined}
                 className={
                   currentCategory === item.slug
                     ? 'shrink-0 text-ink no-underline'

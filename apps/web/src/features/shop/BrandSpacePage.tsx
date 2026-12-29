@@ -2,10 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import { ApiError } from '../../api/client';
 import { getBrandSpace } from '../../api/brands';
-import { brandAboutPath, brandTermsPath } from '../../app/paths';
+import { brandAboutPath, brandPath, brandTermsPath } from '../../app/paths';
 import { formatMinor } from '../../lib/money';
 import { Breadcrumbs } from '../../ui/Breadcrumbs';
 import { EmptyState, ErrorBox, PageLoading } from '../../ui/PageState';
+import { Seo } from '../../ui/Seo';
 import { SystemPage } from '../../ui/SystemPage';
 import { ProductGrid } from '../catalog/ProductGrid';
 import { useProductList } from '../catalog/queries';
@@ -65,6 +66,13 @@ export function BrandSpacePage() {
 
   return (
     <div className="space-y-8">
+      {/* OG-превью и canonical бренда (`SOC-11`, `SYSF-06`, этап 4.7). */}
+      <Seo
+        title={data.name}
+        description={data.description ?? data.specialization}
+        image={coverImage ?? data.logoUrl}
+        canonicalPath={brandPath(data.slug)}
+      />
       <Breadcrumbs items={[{ label: 'Бренды', to: '/brands' }, { label: data.name }]} />
 
       {coverImage ? (
@@ -101,7 +109,7 @@ export function BrandSpacePage() {
               className="h-full w-full object-cover"
             />
           ) : (
-            <div className="flex h-full items-center justify-center text-xs text-muted">лого</div>
+            <div className="flex h-full items-center justify-center text-xs text-ink/70">лого</div>
           )}
         </div>
         <div className="space-y-1">

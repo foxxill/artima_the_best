@@ -15,6 +15,8 @@ interface ProductGalleryProps {
 export function ProductGallery({ images, title, activeIndex, onSelect }: ProductGalleryProps) {
   const [zoomed, setZoomed] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const total = images.length;
   const main = images[activeIndex] ?? images[0];
 
@@ -31,6 +33,12 @@ export function ProductGallery({ images, title, activeIndex, onSelect }: Product
     onSelect((activeIndex + delta + total) % total);
   }
 
+  /** Закрытие zoom возвращает фокус на кнопку «Увеличить фото» (WCAG 2.4.3). */
+  function closeZoom() {
+    setZoomed(false);
+    triggerRef.current?.focus();
+  }
+
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key === 'ArrowRight') {
       event.preventDefault();
@@ -39,6 +47,42 @@ export function ProductGallery({ images, title, activeIndex, onSelect }: Product
     if (event.key === 'ArrowLeft') {
       event.preventDefault();
       step(-1);
+    }
+  }
+
+  /** Tab в модальном zoom не выходит за пределы диалога (WCAG 2.4.3, 2.1.2). */
+  function onDialogKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === 'Escape') {
+      closeZoom();
+      return;
+    }
+    if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      step(1);
+      return;
+    }
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      step(-1);
+      return;
+    }
+    if (event.key !== 'Tab' || !dialogRef.current) {
+      return;
+    }
+    const focusable = Array.from(
+      dialogRef.current.querySelectorAll<HTMLButtonElement>('button:not([disabled])'),
+    );
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (!first || !last) {
+      return;
+    }
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
     }
   }
 
@@ -55,12 +99,13 @@ export function ProductGallery({ images, title, activeIndex, onSelect }: Product
             className="h-full w-full object-cover"
           />
         ) : (
-          <div className="flex h-full items-center justify-center text-sm text-muted">
+          <div className="flex h-full items-center justify-center text-sm text-ink/70">
             Без фото
           </div>
         )}
         {main ? (
           <button
+            ref={triggerRef}
             type="button"
             onClick={() => setZoomed(true)}
             className="absolute bottom-3 right-3 rounded-card border border-line bg-paper px-3 py-1.5 text-xs font-medium"
@@ -104,23 +149,12 @@ export function ProductGallery({ images, title, activeIndex, onSelect }: Product
 
       {zoomed && main ? (
         <div
+          ref={dialogRef}
           role="dialog"
           aria-modal="true"
           aria-label={`Фото товара: ${title}`}
           tabIndex={-1}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              setZoomed(false);
-            }
-            if (event.key === 'ArrowRight') {
-              event.preventDefault();
-              step(1);
-            }
-            if (event.key === 'ArrowLeft') {
-              event.preventDefault();
-              step(-1);
-            }
-          }}
+          onKeyDown={onDialogKeyDown}
           className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-ink/90 p-4"
         >
           <img
@@ -151,7 +185,7 @@ export function ProductGallery({ images, title, activeIndex, onSelect }: Product
             <button
               ref={closeRef}
               type="button"
-              onClick={() => setZoomed(false)}
+              onClick={closeZoom}
               className="rounded-card border border-paper/40 px-3 py-1.5"
             >
               Закрыть

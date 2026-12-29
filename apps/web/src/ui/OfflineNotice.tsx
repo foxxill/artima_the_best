@@ -32,7 +32,7 @@ export function OfflineNotice() {
   return (
     <div
       role="alert"
-      className="border-b border-line bg-signal px-4 py-2 text-center text-sm text-paper"
+      className="border-b border-line bg-signal-strong px-4 py-2 text-center text-sm text-paper"
     >
       Нет сети — проверьте подключение.{' '}
       <Button

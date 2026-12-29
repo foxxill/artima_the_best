@@ -2,6 +2,7 @@ import { Link } from 'react-router';
 import { categoryPath, subcategoryPath } from '../../app/paths';
 import { Breadcrumbs } from '../../ui/Breadcrumbs';
 import { EmptyState, ErrorBox, PageLoading } from '../../ui/PageState';
+import { Seo } from '../../ui/Seo';
 import { shortCategoryName } from './categories';
 import { useCategories } from './queries';
 
@@ -23,6 +24,11 @@ export function CategoriesIndexPage() {
 
   return (
     <div className="space-y-6">
+      <Seo
+        title="Все категории"
+        description="Разделы витрины ARTIMA: одежда, аксессуары, дом и объекты, искусство и печать, коллекционное, кастом и персонализация."
+        canonicalPath="/categories"
+      />
       <Breadcrumbs items={[{ label: 'Главная', to: '/' }, { label: 'Все категории' }]} />
       <header>
         <p className="label-micro">Каталог</p>

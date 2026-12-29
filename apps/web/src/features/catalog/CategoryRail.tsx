@@ -43,16 +43,20 @@ export function CategoryRail({ nodes, selected, onSelect }: CategoryRailProps) {
           >
             Весь раздел
           </button>
-          {children.map((child) => (
-            <button
-              key={child.id}
-              type="button"
-              onClick={() => onSelect(child.slug)}
-              className={subClass(selected !== undefined && categoryContains(child, selected))}
-            >
-              {child.name}
-            </button>
-          ))}
+          {children.map((child) => {
+            const active = selected !== undefined && categoryContains(child, selected);
+            return (
+              <button
+                key={child.id}
+                type="button"
+                aria-current={active ? 'page' : undefined}
+                onClick={() => onSelect(child.slug)}
+                className={subClass(active)}
+              >
+                {child.name}
+              </button>
+            );
+          })}
         </div>
       ) : null}
     </div>

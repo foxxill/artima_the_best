@@ -138,7 +138,7 @@ function ReviewForm({
         {review ? 'Ваш отзыв' : 'Оставить отзыв'}
       </h3>
       {review?.status === 'HIDDEN' ? (
-        <p className="text-xs text-signal">
+        <p className="text-xs text-signal-strong">
           Отзыв скрыт модератором: правки не вернут его в витрину.
         </p>
       ) : null}
@@ -257,7 +257,7 @@ function HideReviewForm({
 
 function Stars({ rating }: { readonly rating: number }) {
   return (
-    <span aria-label={`Оценка ${String(rating)} из 5`} className="text-sm text-signal">
+    <span aria-label={`Оценка ${String(rating)} из 5`} className="text-sm text-signal-strong">
       <span aria-hidden="true">
         {'★'.repeat(rating)}
         {'☆'.repeat(Math.max(0, 5 - rating))}

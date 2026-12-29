@@ -25,6 +25,7 @@ export function TagPage() {
         title={`#${value}`}
         subtitle="Товары с этой меткой."
         showTagChips={false}
+        noindex
       />
     </div>
   );

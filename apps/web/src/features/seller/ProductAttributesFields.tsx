@@ -67,7 +67,7 @@ function AttributeField({ definition, draft, disabled, onChange }: AttributeFiel
       <div className="flex items-start justify-between gap-2">
         <span className="block text-sm">
           {definition.name}
-          {definition.isRequired ? <span className="text-signal"> *</span> : null}
+          {definition.isRequired ? <span className="text-signal-strong"> *</span> : null}
           {definition.unit === null ? null : (
             <span className="text-muted">, {definition.unit}</span>
           )}

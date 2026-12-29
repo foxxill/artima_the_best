@@ -133,6 +133,13 @@ export interface SyncVariantData {
   readonly leadTimeDays?: number | null;
 }
 
+/** Строка `sitemap.xml` (этап 4.7): адрес товара и дата его последнего изменения. */
+export interface SitemapProductEntry {
+  readonly id: string;
+  readonly slug: string;
+  readonly updatedAt: Date;
+}
+
 /** Статистика цен опубликованных товаров категории (этап 2.2): медиана и размер выборки. */
 export interface CategoryPriceStats {
   readonly medianMinor: number | null;
@@ -220,6 +227,17 @@ export abstract class ProductRepository {
     ids: readonly string[],
     shopIds: readonly string[],
   ): Promise<ProductListRow[]>;
+
+  /**
+   * Товары для `sitemap.xml` (этап 4.7): только видимые опубликованные товары
+   * перечисленных мастерских, свежие по изменению сверху. Условия видимости те же,
+   * что у `listPublished`: скрытые, снятые модератором и товары скрытых категорий
+   * в sitemap не попадают.
+   */
+  abstract listSitemapEntries(
+    shopIds: readonly string[],
+    limit: number,
+  ): Promise<SitemapProductEntry[]>;
 
   /**
    * Новинки среди видимых опубликованных товаров перечисленных мастерских

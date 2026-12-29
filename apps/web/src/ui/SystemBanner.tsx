@@ -3,8 +3,8 @@ import type { BannerLevel } from '../api/types';
 
 const LEVEL_CLASS: Record<BannerLevel, string> = {
   info: 'bg-ink text-paper',
-  warning: 'bg-signal text-paper',
-  critical: 'bg-signal text-paper',
+  warning: 'bg-signal-strong text-paper',
+  critical: 'bg-signal-strong text-paper',
 };
 
 /**

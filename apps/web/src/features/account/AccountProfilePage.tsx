@@ -196,7 +196,7 @@ export function AccountProfilePage() {
               {fieldErrors.displayName ? (
                 <span
                   id={`${FIELD_IDS.displayName}-error`}
-                  className="mt-1 block text-xs font-medium text-signal"
+                  className="mt-1 block text-xs font-medium text-signal-strong"
                 >
                   {fieldErrors.displayName}
                 </span>
@@ -223,7 +223,7 @@ export function AccountProfilePage() {
               {fieldErrors.phone ? (
                 <span
                   id={`${FIELD_IDS.phone}-error`}
-                  className="mt-1 block text-xs font-medium text-signal"
+                  className="mt-1 block text-xs font-medium text-signal-strong"
                 >
                   {fieldErrors.phone}
                 </span>
@@ -248,7 +248,7 @@ export function AccountProfilePage() {
               {fieldErrors.avatarUrl ? (
                 <span
                   id={`${FIELD_IDS.avatarUrl}-error`}
-                  className="mt-1 block text-xs font-medium text-signal"
+                  className="mt-1 block text-xs font-medium text-signal-strong"
                 >
                   {fieldErrors.avatarUrl}
                 </span>

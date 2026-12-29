@@ -62,6 +62,8 @@ export function CategoryPage() {
         category={top.slug}
         sub={node.depth > 0 ? node.slug : undefined}
         title={node.name}
+        seoTitle={node.seoTitle}
+        seoDescription={node.seoDescription ?? node.heroText}
       />
     </div>
   );

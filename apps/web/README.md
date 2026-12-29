@@ -284,6 +284,38 @@ src/
 - после создания мастерской сервер перевыпускает cookie с ролью `SELLER`, интерфейс
   инвалидирует `/api/auth/me`.
 
+## SEO, OG и доступность (этап 4.7)
+
+- `lib/seo.ts` — чистые правила: `pageTitle` («{название} — ARTIMA»), `truncateDescription`
+  (схлопывает пробелы, режет по слову до 160 символов), `absoluteUrl`, `buildSeoHead`
+  (`title`, `description`, `canonical`, `robots`, Open Graph, Twitter Card);
+- `ui/Seo.tsx` — компонент-невидимка: применяет теги к `<head>` (обновляет существующие из
+  `index.html`, а не дублирует), при размонтировании возвращает прежние значения. Используется
+  на главной, листинге (`ListingPage`), карточке товара, бренде, подборке, поиске, директории,
+  новинках, категориях, «похожих», архиве, информационных разделах и системных экранах;
+- canonical: у раздела — адрес без фильтров (`location.pathname`), у товара — `/p/{slug}-{id}`,
+  у бренда — `/b/{slug}`, у подборки — `/selects/{slug}`; у поиска и системных экранов canonical
+  не ставится;
+- `noindex, follow` — низкоценные страницы: листинг с любым фильтром, сортировкой или меткой,
+  `/brands` и `/selects` с фильтрами, `/search`, `/tag/{tag}`, `/p/{slug}-{id}/similar`, архив,
+  системные экраны (404/410/403/429/500/503/офлайн);
+- OG-превью: `og:title`, `og:description`, `og:image` (первое фото товара/обложка бренда/первое
+  фото подборки), `og:type` (`product` у карточки), `og:url`, `og:site_name`, `twitter:card`
+  (`summary_large_image` с картинкой). Теги формируются на клиенте: соцсети без JS увидят
+  только `index.html` — серверный пререндер остаётся этапу 15.3;
+- `sitemap.xml` и `robots.txt` отдаёт API (`GET /api/sitemap.xml`, `/api/robots.txt`), на стенде
+  их проксирует reverse proxy (`docs/DEPLOYMENT.md` §5);
+- `prefers-reduced-motion: reduce` в `styles.css` отключает анимации, переходы и плавную
+  прокрутку целиком (бегущая строка, тосты, hover-зум плиток);
+- контраст: `--color-signal-strong` (`#c22a08`) — AA-вариант сигнального красного для текста
+  на бумаге (5.1:1) и белого текста на красной плашке (5.8:1); `--color-signal` (`#e8320c`,
+  ADR-0002) остаётся для декоративных заливок — точка логотипа, овал hero, полоса тоста;
+- доступность: skip-link первой остановкой `Tab`, земли `header`/`nav`/`main#main`/`footer`,
+  `aria-current="page"` у активного раздела и подкатегории, `aria-label` с количеством у корзины,
+  `role="status"` у сообщений об успехе, скрытый `h2` перед плитками листинга/поиска/подборки
+  (плитки — `h3`), ловушка `Tab` и возврат фокуса в zoom галереи. Чек-лист аудита —
+  `docs/DEMO.md` §8.22.
+
 ## Чего в UI пока нет
 
 - реальной оплаты: `/pay/sbp` и `/dev/pay` — заглушки, деньги не списываются;
@@ -309,6 +341,9 @@ src/
 ## Тесты
 
 `vitest` + `jsdom` (Testing Library): деньги и конверт ошибок, query string листинга,
+SEO и OG (`lib/seo.test.ts`, `ui/Seo.test.tsx`, canonical и `noindex` в `CategoryPage.test.tsx`
+и `ProductPage.test.tsx`), доступность каркаса (`AppLayout.a11y.test.tsx`) и галереи
+(`ProductGallery.test.tsx`),
 главная (`HomePage`), быстрый add-to-cart (`QuickAddButton`), страницы каталога, товара,
 корзины, checkout, редактирование товара, личный кабинет (`AccountLayout`, `AccountProfilePage`,
 `AccountOrdersPage`, `AccountReviewsPage`) и роли, действия жизненного цикла товара,

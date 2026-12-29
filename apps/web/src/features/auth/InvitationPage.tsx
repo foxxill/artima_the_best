@@ -107,7 +107,7 @@ export function InvitationPage() {
                   Вы вошли как {card.email} — можно принять приглашение.
                 </p>
               ) : (
-                <p className="text-sm text-signal">
+                <p className="text-sm text-signal-strong">
                   Приглашение выдано на {card.email}, а вы вошли под другим аккаунтом. Выйдите и
                   войдите под нужным email.
                 </p>

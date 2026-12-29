@@ -76,7 +76,7 @@ export function QuickAddButton({ shopSlug, productSlug }: QuickAddButtonProps) {
           {added ? 'Добавлено ✓' : addToCart.isPending ? 'Добавляем…' : 'В корзину'}
         </span>
       </Button>
-      {error ? <p className="text-[11px] font-medium text-signal">{error}</p> : null}
+      {error ? <p className="text-[11px] font-medium text-signal-strong">{error}</p> : null}
     </div>
   );
 }

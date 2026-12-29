@@ -64,7 +64,7 @@ export function Hero() {
             >
               {TICKER.map((word) => (
                 <span key={`${String(half)}-${word}`} className="whitespace-nowrap">
-                  {word} <span className="text-signal">·</span>
+                  {word} <span className="text-signal-strong">·</span>
                 </span>
               ))}
             </div>

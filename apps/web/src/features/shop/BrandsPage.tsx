@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router';
 import { listBrandDirectory } from '../../api/brands';
 import type { BrandDirectoryItem } from '../../api/types';
 import { EmptyState, ErrorBox, PageLoading } from '../../ui/PageState';
+import { Seo } from '../../ui/Seo';
 import { BrandDirectoryCard } from './BrandDirectoryCard';
 
 /**
@@ -49,6 +50,13 @@ export function BrandsPage() {
 
   return (
     <section className="space-y-6">
+      {/* Фильтры директории — низкоценные дубли: `noindex` (`SYSF-06`, этап 4.7). */}
+      <Seo
+        title="Бренды ARTIMA"
+        description="Директория независимых брендов ARTIMA: мастерские, прошедшие допуск, — по алфавиту, с фильтрами по категории и городу."
+        canonicalPath="/brands"
+        noindex={category !== '' || city !== '' || newOnly || q !== ''}
+      />
       <div>
         <p className="label-micro">Бренды</p>
         <h1 className="mt-1 font-display text-3xl font-extrabold tracking-[-0.03em]">

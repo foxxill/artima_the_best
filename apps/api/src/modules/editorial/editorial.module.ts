@@ -6,6 +6,7 @@ import { EditorialLabelService } from './application/editorial-label.service.js'
 import { EditorialMaintenanceWorker } from './application/editorial-maintenance.worker.js';
 import { EditorialService } from './application/editorial.service.js';
 import { SelectionService } from './application/selection.service.js';
+import { SitemapService } from './application/sitemap.service.js';
 import { StorefrontService } from './application/storefront.service.js';
 import { CollectionRepository } from './domain/collection.repository.js';
 import { SelectionRepository } from './domain/selection.repository.js';
@@ -18,12 +19,14 @@ import { AdminSelectionsController } from './presentation/admin-selections.contr
 import { AdminStorefrontsController } from './presentation/admin-storefronts.controller.js';
 import { CollectionsController } from './presentation/collections.controller.js';
 import { HomeController } from './presentation/home.controller.js';
+import { SitemapController } from './presentation/sitemap.controller.js';
 
 @Module({
   imports: [CatalogModule, ShopsModule, IdentityModule],
   controllers: [
     CollectionsController,
     HomeController,
+    SitemapController,
     AdminCollectionsController,
     AdminSelectionsController,
     AdminStorefrontsController,
@@ -31,6 +34,7 @@ import { HomeController } from './presentation/home.controller.js';
   providers: [
     EditorialService,
     SelectionService,
+    SitemapService,
     StorefrontService,
     EditorialLabelService,
     EditorialMaintenanceWorker,

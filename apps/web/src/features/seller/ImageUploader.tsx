@@ -136,7 +136,7 @@ export function ImageUploader({
       </div>
 
       {error ? (
-        <p role="alert" className="text-sm font-medium text-signal">
+        <p role="alert" className="text-sm font-medium text-signal-strong">
           {error}
         </p>
       ) : null}
@@ -192,7 +192,7 @@ export function ImageUploader({
                 aria-label="Удалить фото"
                 disabled={disabled || removingId === image.mediaId}
                 onClick={() => void remove(image)}
-                className="absolute bottom-1 right-1 rounded bg-paper/90 px-1.5 text-xs text-signal disabled:opacity-40"
+                className="absolute bottom-1 right-1 rounded bg-paper/90 px-1.5 text-xs text-signal-strong disabled:opacity-40"
               >
                 ✕
               </button>

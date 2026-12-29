@@ -34,7 +34,7 @@ function FieldError({ id, show }: { readonly id: string; readonly show: boolean 
     return null;
   }
   return (
-    <span id={`${id}-error`} className="mt-1 block text-xs font-medium text-signal">
+    <span id={`${id}-error`} className="mt-1 block text-xs font-medium text-signal-strong">
       Заполните поле
     </span>
   );
@@ -417,7 +417,7 @@ export function PortfolioStep({ payload, update, missing, thumbs, onThumb }: Ste
         материалы, техника и кто изготавливает.
       </p>
       {invalid ? (
-        <p className="text-sm font-medium text-signal">
+        <p className="text-sm font-medium text-signal-strong">
           Нужно от {MIN_PORTFOLIO_WORKS} до {MAX_PORTFOLIO_WORKS} работ портфолио
         </p>
       ) : null}
@@ -532,7 +532,7 @@ export function PortfolioStep({ payload, update, missing, thumbs, onThumb }: Ste
         </p>
       ) : null}
       {uploadError ? (
-        <p role="alert" className="text-sm font-medium text-signal">
+        <p role="alert" className="text-sm font-medium text-signal-strong">
           {uploadError}
         </p>
       ) : null}

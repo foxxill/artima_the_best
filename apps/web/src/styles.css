@@ -12,6 +12,13 @@
   --color-muted: #6f6a61;
   --color-line: #d3cdc0;
   --color-signal: #e8320c;
+  /*
+   * Тот же сигнальный красный, но контрастный по WCAG 2.2 AA (этап 4.7): `signal`
+   * на бумаге даёт 3.8:1 и годится только для декоративных заливок (точка логотипа,
+   * овал hero, полоса тоста). Для текста на светлом фоне и текста на красной плашке
+   * используется `signal-strong` — 5.1:1 на бумаге и 5.8:1 с белым текстом.
+   */
+  --color-signal-strong: #c22a08;
   --color-lime: #c9f200;
   /* Статусная палитра: фон, граница и текст для плашек, бейджей и тостов. */
   --color-status-pending-bg: #fef3c7;
@@ -97,7 +104,21 @@
   animation: artima-toast-in 160ms ease-out;
 }
 
+/*
+ * `prefers-reduced-motion` (WCAG 2.2 AA, этап 4.7): движение отключается целиком —
+ * бегущая строка, тосты, hover-зум плиток, плавная прокрутка и переходы. Правило
+ * действует на все элементы, поэтому новые анимации не требуют отдельной правки.
+ */
 @media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
   .animate-marquee,
   .animate-toast-in {
     animation: none;

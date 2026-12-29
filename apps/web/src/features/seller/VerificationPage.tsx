@@ -92,7 +92,7 @@ export function VerificationPage() {
         Договор продавца и его версии — в разделе{' '}
         <Link
           to="/seller/documents"
-          className="font-bold underline underline-offset-4 hover:text-signal"
+          className="font-bold underline underline-offset-4 hover:text-signal-strong"
         >
           «Документы»
         </Link>
@@ -156,7 +156,7 @@ function VerificationDetails({
           {verification.status === 'VERIFIED' ? (
             <Link
               to="/seller/onboarding"
-              className="text-sm font-bold underline underline-offset-4 hover:text-signal"
+              className="text-sm font-bold underline underline-offset-4 hover:text-signal-strong"
             >
               К чек-листу запуска
             </Link>

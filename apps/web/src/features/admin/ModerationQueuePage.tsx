@@ -96,7 +96,7 @@ export function ModerationQueuePage() {
               <Badge tone={RISK_TONE[item.risk]}>{RISK_LABEL[item.risk]}</Badge>
               <Link
                 to={`/admin/moderation/products/${item.product.id}`}
-                className="text-sm font-bold underline underline-offset-4 hover:text-signal"
+                className="text-sm font-bold underline underline-offset-4 hover:text-signal-strong"
               >
                 Проверить
               </Link>

@@ -78,7 +78,9 @@ export function ProductTile({ item }: { readonly item: ProductGridItem }) {
               ) : null}
             </>
           ) : (
-            <div className="flex h-full items-center justify-center label-micro">без фото</div>
+            <div className="flex h-full items-center justify-center text-[11px] font-semibold uppercase tracking-[0.2em] text-ink/70">
+              без фото
+            </div>
           )}
 
           {fresh || limited || custom || editorsChoice ? (

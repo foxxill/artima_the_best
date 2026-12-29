@@ -68,7 +68,7 @@ export function DocumentsPage() {
         Статус проверки KYC/KYB — в разделе{' '}
         <Link
           to="/seller/verification"
-          className="font-bold underline underline-offset-4 hover:text-signal"
+          className="font-bold underline underline-offset-4 hover:text-signal-strong"
         >
           «Верификация»
         </Link>

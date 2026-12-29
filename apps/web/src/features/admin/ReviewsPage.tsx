@@ -202,7 +202,7 @@ function ReviewModerationCard({ review }: { readonly review: AdminReviewItem }) 
             </label>
           </div>
           {reasonMissing ? (
-            <p role="alert" className="text-sm text-signal">
+            <p role="alert" className="text-sm text-signal-strong">
               Укажите внутреннюю причину.
             </p>
           ) : null}
@@ -236,7 +236,7 @@ function EventNote({ event }: { readonly event: AdminReviewEvent }) {
 
 function Stars({ rating }: { readonly rating: number }) {
   return (
-    <span aria-label={`Оценка ${String(rating)} из 5`} className="text-sm text-signal">
+    <span aria-label={`Оценка ${String(rating)} из 5`} className="text-sm text-signal-strong">
       <span aria-hidden="true">
         {'★'.repeat(rating)}
         {'☆'.repeat(Math.max(0, 5 - rating))}

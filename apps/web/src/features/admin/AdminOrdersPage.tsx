@@ -264,7 +264,7 @@ function OrderRow({ order, selected, onOpen }: OrderRowProps) {
             бренд:{' '}
             <Link
               to={`/admin/brands/${encodeURIComponent(order.shopId)}`}
-              className="underline underline-offset-4 hover:text-signal"
+              className="underline underline-offset-4 hover:text-signal-strong"
             >
               {order.shopName ?? order.shopId}
             </Link>{' '}
@@ -337,7 +337,7 @@ function OrderDetail({ orderId }: { readonly orderId: string }) {
           <dd>
             <Link
               to={`/admin/brands/${encodeURIComponent(order.shopId)}`}
-              className="underline underline-offset-4 hover:text-signal"
+              className="underline underline-offset-4 hover:text-signal-strong"
             >
               {brandName ?? order.shopId}
             </Link>
@@ -378,13 +378,13 @@ function OrderDetail({ orderId }: { readonly orderId: string }) {
       </dl>
 
       {order.cancelReason ? (
-        <p className="text-sm text-signal">Причина отмены: {order.cancelReason}</p>
+        <p className="text-sm text-signal-strong">Причина отмены: {order.cancelReason}</p>
       ) : null}
 
       <div className="flex flex-wrap gap-4 text-sm">
         <Link
           to={`/admin/orders?buyerUserId=${encodeURIComponent(order.buyerUserId)}`}
-          className="font-bold underline underline-offset-4 hover:text-signal"
+          className="font-bold underline underline-offset-4 hover:text-signal-strong"
         >
           Заказы покупателя →
         </Link>

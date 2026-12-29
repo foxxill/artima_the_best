@@ -50,7 +50,7 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 | `catalog` | `catalog` | категории (дерево и CRUD из админки, витринные поля), словарь характеристик (`AttributeDefinition`/`AttributeOption`/`ProductAttribute`, этапы 1.1–1.2: публичная таксономия, админ-CRUD, валидация значений товара), фильтры листинга `attr[...]` (1.3), товары, варианты, остатки и резервы, жизненный цикл товара | `CatalogService` (карточка, листинг, `refreshSearch`), `AdminCategoryService`, `TaxonomyService`, `AdminTaxonomyService`, DTO, типы |
 | `media` | `media` | presigned-загрузка, `sharp` → webp, производные `full/card/thumb`, `MediaUsage`, очистка сирот | `MediaService` (в т.ч. `syncProductMedia`) |
 | `cart` | `cart` | корзина в БД, снимки для рендера, пересчёт доступности | `CartService`, типы `CartView`/`CheckoutCart` |
-| `editorial` | `editorial` | редакционные подборки ARTIMA SELECTS: ручной состав, черновик и публикация; метки редакции на PDP (этап 4.3); метки «Выбор редакции» со сроком, воркер автоснятия и автоскрытия товаров из подборок (этап 4.5); витринные слоты главной и категорий с фолбэком `GET /api/home` (этап 4.6) | `EditorialService`, `SelectionService`, `StorefrontService`, `EditorialLabelService`, `EditorialMaintenanceWorker`, типы `CollectionSummary`/`CollectionView`/`AdminCollectionView`/`ProductEditorialLabel`/`AdminSelectionView`/`HomeView`/`AdminStorefrontView` |
+| `editorial` | `editorial` | редакционные подборки ARTIMA SELECTS: ручной состав, черновик и публикация; метки редакции на PDP (этап 4.3); метки «Выбор редакции» со сроком, воркер автоснятия и автоскрытия товаров из подборок (этап 4.5); витринные слоты главной и категорий с фолбэком `GET /api/home` (этап 4.6); `sitemap.xml` и `robots.txt` из БД (этап 4.7) | `EditorialService`, `SelectionService`, `StorefrontService`, `SitemapService`, `EditorialLabelService`, `EditorialMaintenanceWorker`, типы `CollectionSummary`/`CollectionView`/`AdminCollectionView`/`ProductEditorialLabel`/`AdminSelectionView`/`HomeView`/`AdminStorefrontView` |
 | `community` | `community` | избранное, подписки и персональные подборки покупателя | `CommunityService`, `UserCollectionService`, `USER_COLLECTION_LIMITS`, типы `FollowsFeed`/`UserCollectionSummary`/`UserCollectionView` |
 | `reviews` | `reviews` | отзывы покупателей: только после получения заказа, скрытие модератором, список для возврата и ответ бренда | `ReviewService`, типы `ReviewView`/`ReviewReplyView`/`ReviewList`/`ReviewEligibility`/`AdminReviewList`/`SellerReviewList` |
 | `notifications` | `notifications` | лента событий на чтении (подписки, статусы заказов, пополнение остатка, оплата заказа бренда), настройки; транзакционные письма через outbox (ADR-0010) | `NotificationService`, `NotificationOutboxWorker`, kernel-порт `NotificationQueue`, типы `NotificationItem`/`NotificationFeed`/`NotificationPreferencesView` |
@@ -302,14 +302,16 @@ apps/web/src/
               notifications, orders, product, profile, recommendations, reviews,
               search, selects, seller, shop, static, system, taxonomy
   ui/         общие компоненты (Container, Button, icons, Logo, Chip, Badge, PageState,
-              SystemPage, Breadcrumbs, SkipLink, CookieConsent, OfflineNotice)
-  lib/        деньги, даты, разбор адресов {slug}-{id}
+              SystemPage, Breadcrumbs, SkipLink, CookieConsent, OfflineNotice, Seo)
+  lib/        деньги, даты, разбор адресов {slug}-{id}, SEO-теги (seo.ts)
   test/       setup для Testing Library
 ```
 
 - типы ответов синхронизируются с бэкендом **вручную** (`src/api/*-types.ts`), OpenAPI в MVP нет;
 - запросы идут на `/api` через прокси Vite (`VITE_API_PROXY_TARGET`, по умолчанию
   `http://localhost:3000`), поэтому cookie остаётся same-origin;
+- SEO-теги (`title`, `description`, canonical, `robots`, OG/Twitter) ставит `ui/Seo` на клиенте
+  по правилам `lib/seo.ts`; `sitemap.xml` и `robots.txt` отдаёт API из БД (этап 4.7);
 - маршруты и особенности страниц — в [`apps/web/README.md`](../apps/web/README.md).
 
 ## 9. Проверки и тесты

@@ -87,7 +87,7 @@ export function MfaPage() {
           {mfa.enabled ? '2FA включена' : '2FA выключена'}
         </Badge>
         {mfa.required ? (
-          <p className="text-sm text-signal">
+          <p className="text-sm text-signal-strong">
             Для вашей роли двухфакторная проверка обязательна — без неё закрыты критичные разделы.
           </p>
         ) : null}

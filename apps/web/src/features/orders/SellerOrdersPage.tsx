@@ -257,7 +257,7 @@ function SellerOrderDetails({ orderId }: { readonly orderId: string }) {
       </dl>
 
       {order.cancelReason ? (
-        <p className="text-sm text-signal">Причина отмены: {order.cancelReason}</p>
+        <p className="text-sm text-signal-strong">Причина отмены: {order.cancelReason}</p>
       ) : null}
 
       {order.history.length > 0 ? (

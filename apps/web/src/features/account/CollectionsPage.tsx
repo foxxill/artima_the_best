@@ -108,7 +108,7 @@ export function AccountCollectionsPage() {
             />
           </label>
           {fieldError ? (
-            <p id="collection-title-error" className="text-xs font-medium text-signal">
+            <p id="collection-title-error" className="text-xs font-medium text-signal-strong">
               {fieldError}
             </p>
           ) : null}

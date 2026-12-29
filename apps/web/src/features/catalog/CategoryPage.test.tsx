@@ -141,4 +141,47 @@ describe('CategoryPage', () => {
     );
     expect(listListingsMock).not.toHaveBeenCalled();
   });
+
+  it('canonical раздела без фильтров, страница индексируется', async () => {
+    renderAt('/c/odezhda');
+
+    await screen.findByRole('heading', { level: 1, name: 'Одежда и аксессуары' });
+
+    expect(document.title).toBe('Одежда и аксессуары — ARTIMA');
+    expect(document.head.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(
+      `${window.location.origin}/c/odezhda`,
+    );
+    expect(document.head.querySelector('meta[name="robots"]')).toBeNull();
+  });
+
+  it('дубль с фильтром и сортировкой закрыт noindex, canonical ведёт на раздел', async () => {
+    renderAt('/c/odezhda?sort=price_asc&minRub=1000');
+
+    await screen.findByRole('heading', { level: 1, name: 'Одежда и аксессуары' });
+
+    expect(document.head.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(
+      `${window.location.origin}/c/odezhda`,
+    );
+    expect(
+      document.head.querySelector('meta[name="robots"]')?.getAttribute('content'),
+    ).toBe('noindex, follow');
+  });
+
+  it('SEO-поля категории из админки идут в title и description', async () => {
+    listCategoriesMock.mockResolvedValue([
+      {
+        ...(tree[0] as Category),
+        seoTitle: 'Одежда ручной работы',
+        seoDescription: 'Авторская одежда и аксессуары от независимых брендов.',
+      },
+    ]);
+    renderAt('/c/odezhda');
+
+    await screen.findByRole('heading', { level: 1, name: 'Одежда и аксессуары' });
+
+    expect(document.title).toBe('Одежда ручной работы — ARTIMA');
+    expect(
+      document.head.querySelector('meta[name="description"]')?.getAttribute('content'),
+    ).toBe('Авторская одежда и аксессуары от независимых брендов.');
+  });
 });

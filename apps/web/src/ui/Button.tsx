@@ -6,7 +6,7 @@ export type ButtonSize = 'sm' | 'md';
 const VARIANTS: Record<ButtonVariant, string> = {
   primary: 'bg-ink text-paper hover:bg-ink/90',
   outline: 'border border-ink text-ink hover:bg-ink hover:text-paper',
-  arrow: 'px-0 py-0 text-ink underline underline-offset-4 hover:text-signal',
+  arrow: 'px-0 py-0 text-ink underline underline-offset-4 hover:text-signal-strong',
 };
 
 const SIZES: Record<ButtonSize, string> = {

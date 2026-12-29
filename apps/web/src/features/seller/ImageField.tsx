@@ -92,7 +92,7 @@ export function ImageField({
         ) : null}
       </div>
       {error ? (
-        <p role="alert" className="text-sm text-signal">
+        <p role="alert" className="text-sm text-signal-strong">
           {error}
         </p>
       ) : null}

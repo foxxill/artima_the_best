@@ -8,6 +8,7 @@ import {
 import { parseSlugId } from '../../lib/slugId';
 import { Breadcrumbs, type BreadcrumbItem } from '../../ui/Breadcrumbs';
 import { EmptyState, ErrorBox, PageLoading, ProductGridLoading } from '../../ui/PageState';
+import { Seo } from '../../ui/Seo';
 import { SystemPage } from '../../ui/SystemPage';
 import { ProductGrid } from '../catalog/ProductGrid';
 import { useSimilarProducts } from '../search/queries';
@@ -69,6 +70,14 @@ function SimilarView({ productId }: { readonly productId: string }) {
 
   return (
     <div className="space-y-8">
+      {/* Производная выдача «похожих» — `noindex` с canonical на саму страницу (`SYSF-06`). */}
+      <Seo
+        title={`Похожее на «${product.title}»`}
+        description={`Похожие товары на «${product.title}»: подобрано по форме, цвету, материалу и эстетике.`}
+        image={product.imageUrls[0] ?? null}
+        canonicalPath={canonical}
+        noindex
+      />
       <Breadcrumbs items={crumbs} />
       <header className="space-y-2">
         <p className="label-micro">Похожие товары</p>

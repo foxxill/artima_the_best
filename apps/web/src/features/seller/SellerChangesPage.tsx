@@ -118,7 +118,7 @@ function ChangeItem({
       </ul>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Link to="/seller" className="text-sm font-bold underline underline-offset-4 hover:text-signal">
+        <Link to="/seller" className="text-sm font-bold underline underline-offset-4 hover:text-signal-strong">
           Открыть карточку в кабинете
         </Link>
         <Button size="sm" disabled={pending} onClick={() => void onResubmit()}>

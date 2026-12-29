@@ -49,7 +49,7 @@ export function FavoriteButton({
     ? 'inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm transition-colors'
     : 'inline-flex h-8 w-8 items-center justify-center rounded-full border transition-colors';
   const tone = favorite
-    ? 'border-signal bg-white text-signal'
+    ? 'border-signal bg-white text-signal-strong'
     : 'border-line bg-white/90 text-ink hover:border-ink';
 
   return (

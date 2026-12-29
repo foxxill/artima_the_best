@@ -73,7 +73,7 @@ function ReviewCard({ review }: { readonly review: OwnReviewListItem }) {
         </div>
         <div className="flex items-center gap-3">
           {review.status === 'HIDDEN' ? (
-            <span className="rounded-full border border-signal/30 bg-signal/10 px-2.5 py-0.5 text-xs font-medium text-signal">
+            <span className="rounded-full border border-signal/30 bg-signal/10 px-2.5 py-0.5 text-xs font-medium text-signal-strong">
               Скрыт модератором
             </span>
           ) : null}
@@ -94,7 +94,7 @@ function ReviewCard({ review }: { readonly review: OwnReviewListItem }) {
 
 function Stars({ rating }: { readonly rating: number }) {
   return (
-    <span aria-label={`Оценка ${String(rating)} из 5`} className="text-sm text-signal">
+    <span aria-label={`Оценка ${String(rating)} из 5`} className="text-sm text-signal-strong">
       <span aria-hidden="true">
         {'★'.repeat(rating)}
         {'☆'.repeat(Math.max(0, 5 - rating))}

@@ -4,6 +4,7 @@ import { getHome } from '../../api/home';
 import { legacyCatalogTarget } from '../../app/paths';
 import { useFlag } from '../../app/SystemFlagsProvider';
 import { ErrorBox, ProductGridLoading } from '../../ui/PageState';
+import { Seo } from '../../ui/Seo';
 import { RecommendationsBlock } from '../recommendations/RecommendationsBlock';
 import { CategoryStrip } from './CategoryStrip';
 import { FeaturedProducts } from './FeaturedProducts';
@@ -37,6 +38,8 @@ export function HomePage() {
 
   return (
     <div className="space-y-14 pb-4">
+      {/* Главная — канонический корень сайта (`SYSF-06`, этап 4.7). */}
+      <Seo canonicalPath="/" />
       <Hero />
       <CategoryStrip />
       {home.isPending ? <ProductGridLoading count={5} className={FALLBACK_GRID} /> : null}

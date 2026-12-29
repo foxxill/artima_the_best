@@ -40,7 +40,7 @@ export function OnboardingSummary({
           </span>
           <Link
             to="/seller/onboarding"
-            className="text-sm font-bold underline underline-offset-4 hover:text-signal"
+            className="text-sm font-bold underline underline-offset-4 hover:text-signal-strong"
           >
             Открыть чек-лист
           </Link>

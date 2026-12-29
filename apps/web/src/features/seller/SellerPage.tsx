@@ -83,7 +83,7 @@ export function SellerPage() {
                 {SHOP_STATUS_LABEL[data.status]}
               </span>
               {data.isHidden ? (
-                <span className="rounded-full border border-signal/30 bg-signal/10 px-2.5 py-0.5 text-xs font-medium text-signal">
+                <span className="rounded-full border border-signal/30 bg-signal/10 px-2.5 py-0.5 text-xs font-medium text-signal-strong">
                   скрыт с витрины
                 </span>
               ) : null}

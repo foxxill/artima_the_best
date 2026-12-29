@@ -157,7 +157,7 @@ export function ApplicationQueuePage() {
                 ) : null}
                 <Link
                   to={`/admin/applications/${item.application.id}`}
-                  className="text-sm font-bold underline underline-offset-4 hover:text-signal"
+                  className="text-sm font-bold underline underline-offset-4 hover:text-signal-strong"
                 >
                   Проверить
                 </Link>

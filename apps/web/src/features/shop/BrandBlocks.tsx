@@ -100,7 +100,7 @@ function LinksBlock({ block }: { readonly block: ShopBlockView }) {
                 href={link.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="underline underline-offset-4 hover:text-signal"
+                className="underline underline-offset-4 hover:text-signal-strong"
               >
                 {link.label}
               </a>

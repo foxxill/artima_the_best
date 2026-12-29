@@ -83,7 +83,7 @@ export function OnboardingPage() {
           <div className="h-full bg-ink" style={{ width: `${view.progress.percent}%` }} />
         </div>
         {blockerTitles.length > 0 ? (
-          <p className="mt-3 text-sm text-signal">
+          <p className="mt-3 text-sm text-signal-strong">
             Для запуска осталось: {blockerTitles.join(', ')}.
           </p>
         ) : null}
@@ -148,7 +148,7 @@ function StepItem({
         {!done && link ? (
           <Link
             to={link.to}
-            className="text-sm font-bold underline underline-offset-4 hover:text-signal"
+            className="text-sm font-bold underline underline-offset-4 hover:text-signal-strong"
           >
             {link.label}
           </Link>

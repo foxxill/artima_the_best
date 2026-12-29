@@ -1,5 +1,6 @@
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { Breadcrumbs } from '../../ui/Breadcrumbs';
+import { Seo } from '../../ui/Seo';
 
 export interface SectionLink {
   readonly label: string;
@@ -21,8 +22,11 @@ export interface SectionContent {
  * то, что работает сейчас; будущее явно помечено в `note`, а не выдаётся за факт.
  */
 export function SectionPage({ content }: { readonly content: SectionContent }) {
+  const location = useLocation();
   return (
     <div className="space-y-6">
+      {/* Информационный раздел: canonical — собственный адрес (`SYSF-06`, этап 4.7). */}
+      <Seo title={content.title} description={content.lead} canonicalPath={location.pathname} />
       <Breadcrumbs items={[{ label: 'Главная', to: '/' }, { label: content.title }]} />
       <article className="mx-auto max-w-3xl space-y-4">
         <p className="label-micro">ARTIMA</p>

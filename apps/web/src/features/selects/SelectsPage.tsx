@@ -4,6 +4,7 @@ import { listCollections } from '../../api/collections';
 import { collectionPath } from '../../app/paths';
 import { Badge } from '../../ui/Badge';
 import { EmptyState, ErrorBox, PageLoading } from '../../ui/PageState';
+import { Seo } from '../../ui/Seo';
 import { useCategories } from '../catalog/queries';
 
 /**
@@ -38,6 +39,13 @@ export function SelectsPage() {
 
   return (
     <section className="space-y-6">
+      {/* Фильтр по категории — низкоценный дубль: `noindex` (`SYSF-06`, этап 4.7). */}
+      <Seo
+        title="Подборки редакции"
+        description="ARTIMA SELECTS — тематические подборки редакции: лимитированные серии, ручная работа, кастом. Метки не продаются."
+        canonicalPath="/selects"
+        noindex={category !== ''}
+      />
       <div>
         <p className="label-micro">ARTIMA SELECTS</p>
         <h1 className="mt-1 font-display text-3xl font-extrabold tracking-[-0.03em]">

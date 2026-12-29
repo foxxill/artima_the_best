@@ -2,6 +2,7 @@ import { Link, useSearchParams } from 'react-router';
 import { categoriesPath } from '../../app/paths';
 import { Breadcrumbs } from '../../ui/Breadcrumbs';
 import { EmptyState, ProductGridLoading } from '../../ui/PageState';
+import { Seo } from '../../ui/Seo';
 import { ProductGrid } from '../catalog/ProductGrid';
 import { SystemErrorPage } from '../system/SystemErrorPage';
 import { useSearchProducts } from './queries';
@@ -18,6 +19,12 @@ export function SearchPage() {
 
   return (
     <div className="space-y-6">
+      {/* Выдача поиска — низкоценная страница: `noindex` без canonical (`SYSF-06`, этап 4.7). */}
+      <Seo
+        title={q.length > 0 ? `Поиск: «${q}»` : 'Поиск по витрине'}
+        description="Поиск по витрине ARTIMA: смысловой поиск по описаниям, материалам и образам."
+        noindex
+      />
       <Breadcrumbs items={[{ label: 'Главная', to: '/' }, { label: 'Поиск' }]} />
 
       {q.length === 0 ? (
@@ -62,7 +69,13 @@ export function SearchPage() {
               По запросу «{q}» ничего не нашлось. Попробуйте короче — или загляните в новое.
             </EmptyState>
           ) : null}
-          {items.length > 0 ? <ProductGrid items={items} /> : null}
+          {items.length > 0 ? (
+            <>
+              {/* Плитки — `<h3>`, поэтому выдаче нужен свой `<h2>` для порядка заголовков. */}
+              <h2 className="sr-only">Найденные товары</h2>
+              <ProductGrid items={items} />
+            </>
+          ) : null}
         </section>
       )}
     </div>

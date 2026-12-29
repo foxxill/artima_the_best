@@ -544,10 +544,10 @@ function BulkPanel({
         </Button>
       </div>
 
-      {localError ? <p className="text-xs font-medium text-signal">{localError}</p> : null}
+      {localError ? <p className="text-xs font-medium text-signal-strong">{localError}</p> : null}
       {error ? <ErrorBox error={error} /> : null}
       {failures.length > 0 ? (
-        <div className="space-y-1 text-xs text-signal">
+        <div className="space-y-1 text-xs text-signal-strong">
           <p className="font-medium">Не удалось обновить:</p>
           <ul className="space-y-0.5">
             {failures.map((failure) => (

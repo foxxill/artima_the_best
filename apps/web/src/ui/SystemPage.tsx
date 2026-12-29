@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { ApiError } from '../api/client';
+import { Seo } from './Seo';
 
 /** Системные состояния витрины (`SYS-01…SYS-08`, этап 4.1): коды и подписи по умолчанию. */
 export type SystemCode = '403' | '404' | '410' | '429' | '500' | '503' | 'offline';
@@ -60,6 +61,8 @@ export function SystemPage({ code, title, description, children }: SystemPagePro
       aria-labelledby="system-page-title"
       className="mx-auto max-w-xl space-y-4 py-10 text-center"
     >
+      {/* Системные экраны (404/410/403/429/500/503/офлайн) не индексируются (`SYSF-06`). */}
+      <Seo title={title ?? copy.title} description={description ?? copy.text} noindex />
       <p className="label-micro">{code === 'offline' ? 'офлайн' : `код ${code}`}</p>
       <h1
         id="system-page-title"

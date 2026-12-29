@@ -55,7 +55,7 @@ import type {
   ProductWithVariants,
   SellableVariant,
 } from '../domain/product.entity.js';
-import { ProductRepository } from '../domain/product.repository.js';
+import { ProductRepository, type SitemapProductEntry } from '../domain/product.repository.js';
 import { TaxonomyRepository } from '../domain/taxonomy.repository.js';
 import { MAX_VARIANTS_PER_ORDER_ITEM } from '../domain/slug.js';
 import type { ReserveItem } from '../domain/stock.entity.js';
@@ -192,6 +192,29 @@ export class CatalogService {
     }
     // Витрина не показывает скрытые разделы и их поддерево (этап 1.2).
     return buildCategoryTree(visibleCategories(categories));
+  }
+
+  /**
+   * Видимые категории плоским списком и без побочных эффектов проекции поиска:
+   * нужны `sitemap.xml` (этап 4.7), где важна только выборка адресов.
+   */
+  async listVisibleCategories(): Promise<Category[]> {
+    const categories = await this.categories.findAll();
+    return visibleCategories(categories);
+  }
+
+  /**
+   * Товары для `sitemap.xml` (этап 4.7): только видимые опубликованные товары
+   * перечисленных брендов, свежие по изменению сверху.
+   */
+  async listSitemapProducts(
+    shopIds: readonly string[],
+    limit: number,
+  ): Promise<SitemapProductEntry[]> {
+    if (shopIds.length === 0) {
+      return [];
+    }
+    return this.products.listSitemapEntries(shopIds, limit);
   }
 
   async listProducts(query: ListProductsQueryBody): Promise<ProductPage> {

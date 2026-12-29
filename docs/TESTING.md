@@ -187,6 +187,19 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ??
   `BrandTermsPage.test.tsx` (юрлицо и значок проверки), `features/seller/StudioSpaceEditorPage.test.tsx`
   (сохранение, название на модерацию, контраст с «Сохранить всё равно», публикация, превью
   desktop/mobile, правки на модерации), `features/seller/spaceEditor.test.ts`;
+- доступность, SEO и OG витрины (этап 4.7): unit `editorial/domain/sitemap.spec.ts` (адреса
+  категорий двух уровней, товара/бренда/подборки, экранирование XML, `lastmod`, `robots.txt`),
+  `editorial/application/sitemap.service.spec.ts` (состав sitemap, скрытый и приостановленный
+  бренд выпадают, без видимых брендов товары не запрашиваются); e2e `sitemap.e2e-spec.ts` —
+  `GET /api/sitemap.xml` отдаёт только опубликованное и доступное (скрытый и снятый модератором
+  товар, черновик товара и подборки, приостановленный бренд выпадают), `GET /api/robots.txt`
+  закрывает служебные разделы и указывает sitemap; web — `lib/seo.test.ts` (заголовок с брендом,
+  обрезка описания, canonical, OG, `noindex`), `ui/Seo.test.tsx` (теги в `<head>`, возврат
+  значений при размонтировании, отсутствие дублей `description`), `features/catalog/CategoryPage.test.tsx`
+  (canonical раздела, `noindex` у дубля с фильтром и сортировкой, SEO-поля категории),
+  `features/product/ProductPage.test.tsx` (canonical, `og:image`, `og:type`), `app/AppLayout.a11y.test.tsx`
+  (skip-link, земли, `aria-current`, подпись корзины со счётчиком), `features/product/ProductGallery.test.tsx`
+  (alt и `aria-pressed`, фокус в zoom, `Esc` с возвратом фокуса, ловушка `Tab`, стрелки);
 - реальные внешние запросы в тестах запрещены.
 
 ## Что обязательно проверять перед демо
