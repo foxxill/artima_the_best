@@ -11,6 +11,8 @@ import { setupApp } from '../../src/shared/kernel/web/setup-app.js';
 const runId = Date.now().toString(36);
 const suffix = `-${runId}`;
 const categorySlug = `e2e-search-http-${runId}`;
+/** Уникальное имя: `suggest` ищет по началу названия, а в БД остаются категории других спек. */
+const categoryName = `E2E поиск ${runId}`;
 
 let app: INestApplication;
 let prisma: PrismaService;
@@ -31,12 +33,12 @@ describe('Этап 4: HTTP без ключа AI', () => {
     server = app.getHttpServer() as Server;
 
     const category = await prisma.category.create({
-      data: { slug: categorySlug, name: 'E2E поиск HTTP', path: `/${categorySlug}/`, depth: 0 },
+      data: { slug: categorySlug, name: categoryName, path: `/${categorySlug}/`, depth: 0 },
     });
     categoryId = category.id;
     await prisma.searchCategory.upsert({
       where: { slug: categorySlug },
-      create: { slug: categorySlug, path: `/${categorySlug}/`, name: 'E2E поиск HTTP' },
+      create: { slug: categorySlug, path: `/${categorySlug}/`, name: categoryName },
       update: {},
     });
 
@@ -125,6 +127,33 @@ describe('Этап 4: HTTP без ключа AI', () => {
       .get('/api/search?q=плед&category=no-such-category')
       .expect(404);
     expect(noCategory.body.code).toBe('CATEGORY_NOT_FOUND');
+  });
+
+  it('meta отдаёт чипы, suggest — подсказки, attr[...] проверяется по словарю', async () => {
+    const meta = await request(server)
+      .get(`/api/search/meta?q=${encodeURIComponent('плед до 5000')}`)
+      .expect(200);
+    expect(meta.body.normalized).toBe('плед до 5000');
+    expect(meta.body.intent).toBe('PRODUCT');
+    expect(meta.body.chips).toEqual([
+      {
+        kind: 'PRICE',
+        code: 'price',
+        name: 'Цена',
+        values: [{ slug: 'max', value: 'до 5000 ₽' }],
+        confidence: 0.9,
+      },
+    ]);
+
+    const suggest = await request(server)
+      .get(`/api/search/suggest?q=${encodeURIComponent(categoryName)}`)
+      .expect(200);
+    expect(suggest.body.categories).toEqual([{ slug: categorySlug, name: categoryName }]);
+
+    const invalid = await request(server)
+      .get(`/api/search?q=${encodeURIComponent('плед')}&attr[nope]=x`)
+      .expect(422);
+    expect(invalid.body.code).toBe('VALIDATION_ERROR');
   });
 
   it('похожие без вектора — пустой список, неизвестный товар — 404', async () => {

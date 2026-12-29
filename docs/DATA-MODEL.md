@@ -1,8 +1,8 @@
 # Карта данных
 
 Источник истины — `apps/api/prisma/schema/*.prisma`. Ниже — обзор для нового разработчика.
-В БД 14 схем: `identity`, `users`, `media`, `shops`, `catalog`, `cart`, `orders`,
-`payments`, `search`, `platform`, `editorial`, `community`, `reviews`, `notifications`.
+В БД 15 схем: `identity`, `users`, `media`, `shops`, `catalog`, `cart`, `orders`,
+`payments`, `search`, `ai`, `platform`, `editorial`, `community`, `reviews`, `notifications`.
 
 | Схема | Таблицы | Назначение |
 |---|---|---|
@@ -15,6 +15,7 @@
 | `orders` | `Checkout`, `Order`, `OrderItem`, `OrderStatusHistory` | checkout, заказы по мастерским, история |
 | `payments` | `PaymentDeal`, `Payment` | сделка и платёж (fake-провайдер) |
 | `search` | `ProductSearchDoc`, `ProductEmbedding`, `EmbeddingJob`, `SearchCategory`, `UserInteraction`, `UserProductSignal` | поиск, векторы, категории (активность и порядок) и сигналы рекомендаций |
+| `ai` | `SearchQuery`, `SearchSynonym`, `SearchFeedback` | разбор поисковых запросов (намерение, чипы, TTL), словарь синонимов и транслитерации, обратная связь по выдаче |
 | `platform` | `PlatformSetting`, `IdempotencyRecord`, `FeatureFlag`, `SystemBanner`, `MaintenanceWindow` | настройки без релиза, идемпотентность, флаги, баннер, окна обслуживания |
 | `editorial` | `Collection`, `CollectionItem` | редакционные подборки ARTIMA SELECTS и их состав |
 | `community` | `Favorite`, `BrandFollow`, `UserCollection`, `UserCollectionItem` | избранные товары, подписки на бренды и персональные подборки покупателя |
@@ -40,6 +41,17 @@
   MFA_FAILED`; `identity.Session` от 2FA не зависит — сессия выдаётся только после второго фактора;
 - межмодульные ссылки — `String` id без `@relation`; runtime-SQL не читает чужие схемы,
   владелец данных отдаёт снимок публичным портом (`SearchProjection.apply`, `syncProductMedia`);
+- разбор поискового запроса (этап 5.1, схема `ai`): `SearchQuery` хранит `raw`, `normalized`,
+  `intent` (`PRODUCT|BRAND|MATERIAL|GIFT|INFO`), `attributes` (JSON-чипы) и `confidence`
+  (CHECK `SearchQuery_confidence_chk`: 0…1); `expiresAt` — TTL (`D-15`, `AI_SEARCH_QUERY_TTL_DAYS`),
+  истёкшие строки удаляет `SearchMaintenanceWorker`. `SearchSynonym` — словарь `term → canonical`
+  (`kind`: `SYNONYM|TRANSLIT|TYPO`, CHECK `SearchSynonym_term_chk`: непустые), `term` уникален и
+  хранится нормализованным; опечатки ищутся по `pg_trgm` (`similarity()`). `SearchFeedback` —
+  «полезно / не то» + причина (`AI-F10`; API — этап 5.3), CHECK `SearchFeedback_query_chk`;
+- `search.ProductSearchDoc.attributes` (этап 5.1) — значения словаря характеристик
+  (`{ "material": ["keramika"] }`, GIN-индекс): фильтр `attr[<код>]` в поиске работает по
+  проекции, `search` не читает `catalog.ProductAttribute`; снимок отдаёт `catalog`
+  (`toSearchAttributes`);
 - `Product.priceFromMinor` — минимум по активным вариантам, пересчитывается при правке;
 - `ProductVariant.axisValues` (этап 2.4) — JSON-объект осей (`{ "Цвет": "Белый" }`, не больше
   трёх осей, один набор осей на товар — проверяет домен `variant-axes`), CHECK

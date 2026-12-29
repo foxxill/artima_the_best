@@ -143,6 +143,9 @@ model Product {
   @@index([shopId, status])
   /// Воркер отложенной публикации выбирает черновики по сроку (этап 7 «Кабинеты v1»).
   @@index([status, scheduledPublishAt])
+  /// Очередь ручной модерации (этап 2.3): индекс создан миграцией `moderation_queue`,
+  /// объявлен здесь, чтобы схема совпадала с БД (дрейф `migrate dev`).
+  @@index([reviewState, submittedAt])
   @@schema("catalog")
 }
 

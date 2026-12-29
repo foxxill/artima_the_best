@@ -1,0 +1,79 @@
+/// Намерение поискового запроса (этап 5.1, `AI-F03`, PRODUCT_MAP §6.2):
+/// товар, бренд, материал, подарок или информационный вопрос.
+enum SearchIntent {
+  PRODUCT
+  BRAND
+  MATERIAL
+  GIFT
+  INFO
+
+  @@schema("ai")
+}
+
+/// Вид записи словаря синонимов (`ST-17`): синоним, транслитерация или опечатка.
+enum SynonymKind {
+  SYNONYM
+  TRANSLIT
+  TYPO
+
+  @@schema("ai")
+}
+
+/// Оценка выдачи покупателем (`AI-F10`): «полезно» или «не то».
+enum SearchFeedbackVerdict {
+  USEFUL
+  NOT_RELEVANT
+
+  @@schema("ai")
+}
+
+/// Разобранный поисковый запрос (этап 5.1, `AI-F03`/`AI-F04`): нормализованный текст,
+/// намерение, извлечённые атрибуты и уверенность. `expiresAt` — TTL (`D-15`): строки
+/// старше срока удаляет `SearchMaintenanceWorker`. `raw` хранится для разбора метрик.
+model SearchQuery {
+  id         String       @id @default(uuid(7))
+  raw        String
+  normalized String
+  intent     SearchIntent @default(PRODUCT)
+  /// Извлечённые чипы: `[{ code, name, values: [{ slug, value }], confidence }]`.
+  attributes Json         @default("[]")
+  confidence Float        @default(0)
+  expiresAt  DateTime
+  createdAt  DateTime     @default(now())
+
+  @@index([normalized])
+  @@index([expiresAt])
+  @@schema("ai")
+}
+
+/// Словарь синонимов и транслитерации (`ST-17`, этап 5.1): термин → канонический.
+/// `term` хранится в нормализованном виде (нижний регистр, `ё` → `е`).
+model SearchSynonym {
+  id        String      @id @default(uuid(7))
+  term      String      @unique
+  canonical String
+  kind      SynonymKind @default(SYNONYM)
+  isActive  Boolean     @default(true)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  @@index([canonical])
+  @@schema("ai")
+}
+
+/// Обратная связь по выдаче (`AI-F10`, этап 5.1 — данные; API — этап 5.3):
+/// «полезно / не то» + причина. `userId`/`productId` — межмодульные ссылки без FK.
+model SearchFeedback {
+  id        String                @id @default(uuid(7))
+  queryId   String?
+  userId    String?
+  query     String
+  verdict   SearchFeedbackVerdict
+  reason    String?
+  productId String?
+  createdAt DateTime              @default(now())
+
+  @@index([createdAt])
+  @@index([query])
+  @@schema("ai")
+}

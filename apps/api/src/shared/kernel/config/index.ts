@@ -106,6 +106,10 @@ const schema = z.object({
   /** Должно совпадать с `vector(N)` в схеме; расхождение ловит проверка на старте (§10 MVP). */
   EMBEDDING_DIMENSIONS: z.coerce.number().int().positive().max(16_000).default(1024),
   EMBEDDING_WORKER_ENABLED: z.enum(['true', 'false']).default('true'),
+  /** TTL разобранного запроса `ai.SearchQuery` (этап 5.1, `D-15`): старше — удаляет воркер. */
+  AI_SEARCH_QUERY_TTL_DAYS: z.coerce.number().int().positive().max(3650).default(30),
+  /** Порог сходства триграмм для исправления опечаток (`AI-F08`, этап 5.1). */
+  AI_SEARCH_TYPO_THRESHOLD: z.coerce.number().min(0).max(1).default(0.4),
 
   // Медиа: файлы грузятся напрямую в S3/MinIO по presigned URL. Группа опциональна,
   // чтобы приложение стартовало без хранилища (тесты, окружения без картинок).

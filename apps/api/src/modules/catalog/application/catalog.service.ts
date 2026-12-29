@@ -62,7 +62,7 @@ import type { ReserveItem } from '../domain/stock.entity.js';
 import { StockRepository } from '../domain/stock.repository.js';
 import type { ListProductsQueryBody } from './dto/list-products.query.js';
 import type { ListingsQueryBody } from './dto/listings.query.js';
-import { toSearchSnapshot } from './product-search-snapshot.js';
+import { toSearchAttributes, toSearchSnapshot } from './product-search-snapshot.js';
 
 export interface ProductCard {
   readonly product: ProductWithVariants;
@@ -793,6 +793,7 @@ export class CatalogService {
     }
 
     const products = await this.products.findByIds(unique);
+    const attributesByProduct = await this.taxonomy.findJoinedRows(unique);
     const categoryPaths = new Map<string, { path: string; title: string }>();
     for (const product of products) {
       let categoryInfo = categoryPaths.get(product.categoryId);
@@ -803,7 +804,12 @@ export class CatalogService {
       }
       try {
         await this.projection.apply(
-          toSearchSnapshot(product, categoryInfo.path, categoryInfo.title),
+          toSearchSnapshot(
+            product,
+            categoryInfo.path,
+            categoryInfo.title,
+            toSearchAttributes(attributesByProduct.get(product.id) ?? []),
+          ),
           { requestEmbedding: false },
         );
       } catch {

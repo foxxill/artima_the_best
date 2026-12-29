@@ -1,12 +1,12 @@
 # ARTIMA — проверенные факты репозитория
 
-Снимок: 2026-12-29, HEAD `a901621` (этапы 4.6–4.7 — в рабочем дереве). Если сомнение — сверяйся с `package.json`, структурой и `docs/STATUS.md`.
+Снимок: 2026-12-29, HEAD `0274605` (этап 5.1 — в рабочем дереве). Если сомнение — сверяйся с `package.json`, структурой и `docs/STATUS.md`.
 
 ## Структура
 - `apps/api` — NestJS 12.6, ESM (`"type": "module"`), Prisma 7.10.1 (`@prisma/adapter-pg`), TS 6.0.3, Vitest 5.1.1, dependency-cruiser 18.9, ESLint 9, zod 4.6.
   - `src/modules/<name>/{domain,application,infrastructure,presentation}` + `index.ts` + `<name>.module.ts`;
   - `src/shared/{database,kernel,storage}`; `src/generated/prisma` (генерируется, в git не входит);
-  - `prisma/schema/*.prisma` (14 схем + `base.prisma`), `prisma/migrations/*` (49 миграций), `scripts/*.mjs`;
+  - `prisma/schema/*.prisma` (15 схем + `base.prisma`), `prisma/migrations/*` (51 миграция), `scripts/*.mjs`;
   - `test/{e2e,integration,support}` + `test/env.ts`, `global-setup.ts`, `setup.ts`.
 - `apps/web` — React 19.3, Vite 8, Tailwind 4, TanStack Query 5, react-hook-form + zod, react-router 8, Vitest 5 + Testing Library.
   - `src/{api,app,features,ui,lib,test}`.
@@ -17,8 +17,9 @@
 `cart`, `catalog`, `community`, `editorial`, `health`, `identity`, `media`, `notifications`, `orders`, `payments`, `platform`, `reviews`, `search`, `shops`, `users`.
 `payments` — только fake-провайдер (`@Global()` композиционный корень). `health` минимальный. Модуля `analytics` нет (этап 5 «Кабинетов v1» отложен).
 
-## Схемы БД (14)
-`identity`, `users`, `media`, `shops`, `catalog`, `cart`, `orders`, `payments`, `search`, `platform`, `editorial`, `community`, `reviews`, `notifications`.
+## Схемы БД (15)
+`identity`, `users`, `media`, `shops`, `catalog`, `cart`, `orders`, `payments`, `search`, `ai`, `platform`, `editorial`, `community`, `reviews`, `notifications`.
+`ai` (этап 5.1): `SearchQuery` (разбор запроса с TTL), `SearchSynonym` (словарь `ST-17`), `SearchFeedback` (API — этап 5.3); расширение `pg_trgm`.
 
 ## Воркеры (9) и флаги
 | Воркер | Модуль | Env |

@@ -44,9 +44,13 @@ export class SearchMaintenanceWorker implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Публично для тестов и ручного запуска. */
-  async runOnce(): Promise<{ readonly interactions: number; readonly jobs: number }> {
+  async runOnce(): Promise<{
+    readonly interactions: number;
+    readonly jobs: number;
+    readonly queries: number;
+  }> {
     if (this.running) {
-      return { interactions: 0, jobs: 0 };
+      return { interactions: 0, jobs: 0, queries: 0 };
     }
     this.running = true;
     try {
@@ -57,13 +61,17 @@ export class SearchMaintenanceWorker implements OnModuleInit, OnModuleDestroy {
       const jobs = await this.search.deleteFinishedJobsBefore(
         new Date(now - this.config.EMBEDDING_JOB_RETENTION_DAYS * DAY_MS),
       );
-      if (interactions + jobs > 0) {
-        this.logger.log(`search maintenance: interactions ${interactions}, jobs ${jobs}`);
+      // Разборы запросов (`ai.SearchQuery`, этап 5.1) живут по своему TTL (`D-15`).
+      const queries = await this.search.deleteExpiredSearchQueries(new Date(now));
+      if (interactions + jobs + queries > 0) {
+        this.logger.log(
+          `search maintenance: interactions ${interactions}, jobs ${jobs}, queries ${queries}`,
+        );
       }
-      return { interactions, jobs };
+      return { interactions, jobs, queries };
     } catch (error) {
       this.logger.error(`search maintenance failed: ${String(error)}`);
-      return { interactions: 0, jobs: 0 };
+      return { interactions: 0, jobs: 0, queries: 0 };
     } finally {
       this.running = false;
     }

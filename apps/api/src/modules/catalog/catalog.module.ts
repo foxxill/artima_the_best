@@ -73,9 +73,11 @@ import { TaxonomyController } from './presentation/taxonomy.controller.js';
     ProductModerationService,
     ProductReviewService,
     TaxonomyService,
-    // Репозитории нужны глобальному `CatalogPortsModule` (этап 3.2): порты Brand 360.
+    // Репозитории нужны глобальному `CatalogPortsModule` (этап 3.2): порты Brand 360
+    // и словарь характеристик для разбора поискового запроса (этап 5.1).
     CategoryRepository,
     ProductRepository,
+    TaxonomyRepository,
   ],
 })
 export class CatalogModule {}

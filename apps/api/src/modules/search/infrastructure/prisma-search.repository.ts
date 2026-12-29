@@ -14,7 +14,10 @@ import type {
   TasteRecommendationsInput,
 } from '../domain/recommendation.entity.js';
 import type {
+  SaveSearchQueryInput,
+  SearchAttributeFilter,
   SearchRow,
+  SearchSynonymRecord,
   SimilarSearchInput,
   TextSearchInput,
   VectorSearchInput,
@@ -98,6 +101,7 @@ export class PrismaSearchRepository extends SearchRepository {
       materials: [...input.materials],
       tags: [...input.tags],
       variants: input.variants as unknown as Prisma.InputJsonValue,
+      attributes: input.attributes as unknown as Prisma.InputJsonValue,
       document: input.document,
       priceFromMinor: input.priceFromMinor,
       inStock: input.inStock,
@@ -316,6 +320,7 @@ export class PrismaSearchRepository extends SearchRepository {
          AND (${categoryPath}::text IS NULL OR d."categoryPath" LIKE ${categoryPath}::text || '%')
          AND (${minPriceMinor}::int IS NULL OR d."priceFromMinor" >= ${minPriceMinor}::int)
          AND (${maxPriceMinor}::int IS NULL OR d."priceFromMinor" <= ${maxPriceMinor}::int)
+         ${attributeFilterSql(input.attributes)}
        ORDER BY e."embedding" <=> ${vector}::vector ASC,
                 d."publishedAt" DESC NULLS LAST,
                 d."productId" ASC
@@ -357,6 +362,7 @@ export class PrismaSearchRepository extends SearchRepository {
          AND (${categoryPath}::text IS NULL OR d."categoryPath" LIKE ${categoryPath}::text || '%')
          AND (${minPriceMinor}::int IS NULL OR d."priceFromMinor" >= ${minPriceMinor}::int)
          AND (${maxPriceMinor}::int IS NULL OR d."priceFromMinor" <= ${maxPriceMinor}::int)
+         ${attributeFilterSql(input.attributes)}
          AND (${model}::text IS NULL OR NOT EXISTS (
            SELECT 1 FROM "search"."ProductEmbedding" pe
             WHERE pe."productId" = d."productId"
@@ -411,6 +417,7 @@ export class PrismaSearchRepository extends SearchRepository {
          AND (${categoryPath}::text IS NULL OR d."categoryPath" LIKE ${categoryPath}::text || '%')
          AND (${minPriceMinor}::int IS NULL OR d."priceFromMinor" >= ${minPriceMinor}::int)
          AND (${maxPriceMinor}::int IS NULL OR d."priceFromMinor" <= ${maxPriceMinor}::int)
+         ${attributeFilterSql(input.attributes)}
          AND (1 - (e."embedding" <=> source."vector")) >= ${input.threshold}::float8
        ORDER BY e."embedding" <=> source."vector" ASC,
                 d."publishedAt" DESC NULLS LAST,
@@ -621,6 +628,93 @@ export class PrismaSearchRepository extends SearchRepository {
     return result.count;
   }
 
+  async findSynonyms(): Promise<SearchSynonymRecord[]> {
+    const rows = await this.prisma.searchSynonym.findMany({
+      where: { isActive: true },
+      select: { term: true, canonical: true, kind: true },
+    });
+    return rows.map((row) => ({ term: row.term, canonical: row.canonical, kind: row.kind }));
+  }
+
+  async findTrigramSynonyms(
+    terms: readonly string[],
+    threshold: number,
+  ): Promise<ReadonlyMap<string, string>> {
+    const unique = [...new Set(terms.filter((term) => term.length >= 3))];
+    if (unique.length === 0) {
+      return new Map();
+    }
+
+    // `pg_trgm` (этап 5.1): словарь маленький, поэтому точный перебор по similarity
+    // дешевле GIN-индекса и даёт управляемый порог из конфига.
+    const values = Prisma.join(unique.map((term) => Prisma.sql`(${term})`));
+    const rows = await this.prisma.$queryRaw<{ term: string; canonical: string }[]>`
+      WITH input("term") AS (VALUES ${values})
+      SELECT i."term" AS "term", s."canonical" AS "canonical"
+        FROM input i
+        JOIN LATERAL (
+          SELECT "canonical"
+            FROM "ai"."SearchSynonym"
+           WHERE "isActive"
+             AND similarity("term", i."term") >= ${threshold}::float8
+           ORDER BY similarity("term", i."term") DESC
+           LIMIT 1
+        ) s ON true
+    `;
+    return new Map(rows.map((row) => [row.term, row.canonical]));
+  }
+
+  async saveSearchQuery(input: SaveSearchQueryInput): Promise<void> {
+    await this.prisma.searchQuery.create({
+      data: {
+        raw: input.raw,
+        normalized: input.normalized,
+        intent: input.intent,
+        attributes: input.attributes as unknown as Prisma.InputJsonValue,
+        confidence: input.confidence,
+        expiresAt: input.expiresAt,
+      },
+    });
+  }
+
+  async findPopularQueries(prefix: string, limit: number): Promise<string[]> {
+    const rows = await this.prisma.$queryRaw<{ normalized: string }[]>`
+      SELECT "normalized"
+        FROM "ai"."SearchQuery"
+       WHERE "expiresAt" > now()
+         AND "normalized" LIKE ${`${escapeLike(prefix)}%`} ESCAPE '\\'
+       GROUP BY "normalized"
+       ORDER BY count(*) DESC, max("createdAt") DESC
+       LIMIT ${limit}
+    `;
+    return rows.map((row) => row.normalized);
+  }
+
+  async findSuggestCategories(
+    prefix: string,
+    limit: number,
+  ): Promise<{ readonly slug: string; readonly name: string }[]> {
+    return this.prisma.searchCategory.findMany({
+      where: {
+        isActive: true,
+        OR: [
+          { name: { startsWith: prefix, mode: 'insensitive' } },
+          { slug: { startsWith: prefix, mode: 'insensitive' } },
+        ],
+      },
+      select: { slug: true, name: true },
+      orderBy: [{ position: 'asc' }, { name: 'asc' }],
+      take: limit,
+    });
+  }
+
+  async deleteExpiredSearchQueries(before: Date): Promise<number> {
+    const result = await this.prisma.searchQuery.deleteMany({
+      where: { expiresAt: { lt: before } },
+    });
+    return result.count;
+  }
+
   async findCategoryPath(slug: string): Promise<string | null> {
     const row = await this.prisma.searchCategory.findUnique({
       where: { slug },
@@ -669,6 +763,24 @@ const HIDDEN_CATEGORY_FILTER = Prisma.sql`AND NOT EXISTS (
    WHERE sc."isActive" = false
      AND d."categoryPath" LIKE sc."path" || '%'
 )`;
+
+/**
+ * Фильтр по характеристикам (этап 5.1): `AND` между кодами, `OR` внутри кода.
+ * Значения лежат в `ProductSearchDoc.attributes` (`{ "material": ["keramika"] }`),
+ * поэтому `search` не читает `catalog.ProductAttribute`.
+ */
+function attributeFilterSql(filters: readonly SearchAttributeFilter[] | undefined): Prisma.Sql {
+  if (!filters || filters.length === 0) {
+    return Prisma.empty;
+  }
+  return Prisma.join(
+    filters.map(
+      (filter) =>
+        Prisma.sql`AND (d."attributes" -> ${filter.code} ?| ARRAY[${Prisma.join(filter.values)}]::text[])`,
+    ),
+    ' ',
+  );
+}
 
 function toSearchRow(row: RawSearchRow): SearchRow {
   return {
@@ -730,4 +842,9 @@ function toStringRecord(value: unknown): Record<string, string> {
 
 function truncateError(error: string): string {
   return error.length > 1000 ? `${error.slice(0, 1000)}…` : error;
+}
+
+/** Экранирует спецсимволы `LIKE`: запрос приходит от пользователя. */
+function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, (char) => `\\${char}`);
 }

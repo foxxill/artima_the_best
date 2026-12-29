@@ -20,12 +20,27 @@ export type {
   TasteRecommendationsInput,
 } from './domain/recommendation.entity.js';
 export type {
+  SearchAttributeFilter,
+  SearchBrandSectionItem,
+  SearchCollectionSectionItem,
   SearchFilters,
   SearchItem,
+  SearchMaterialSectionItem,
+  SearchMeta,
   SearchResult,
   SearchRow,
+  SearchSections,
+  SearchSuggestResult,
+  SearchSynonymRecord,
   SimilarResult,
 } from './domain/search-result.entity.js';
+export type {
+  ChipKind,
+  ChipValue,
+  ExtractedQuery,
+  SearchChip,
+} from './domain/attribute-extraction.js';
+export type { SearchIntent } from './domain/search-intent.js';
 export type {
   DocumentSource,
   DocumentVariant,

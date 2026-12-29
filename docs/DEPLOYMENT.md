@@ -49,6 +49,9 @@ docker compose ps
   разработки и одного инстанса — в проде задайте `MEDIA_STORAGE=s3`;
 - `AI_BASE_URL`, `AI_API_KEY`, `EMBEDDING_MODEL` — без них поиск деградирует в FTS,
   воркер не запускается, `similar` работает по уже сохранённым векторам;
+- разбор поискового запроса (этап 5.1): `AI_SEARCH_QUERY_TTL_DAYS` (по умолчанию 30) —
+  срок жизни `ai.SearchQuery`, `AI_SEARCH_TYPO_THRESHOLD` (0.4) — порог сходства триграмм
+  `pg_trgm` для исправления опечаток; расширение `pg_trgm` создаёт миграция `ai_search_queries`;
 - оплата на стенде — канон: `PAYMENT_PROVIDER=fake`, `PAYMENT_FAKE_MODE=manual`,
   `PAYMENT_FAKE_UI=sbp`; `auto` — только тесты/CI, `dev` — локальная отладка
   (`/dev/pay/:id`); после смены режима перезапустите API. В БД провайдер всегда `fake`;
@@ -230,11 +233,12 @@ SPA собрана в `apps/web/dist`, API слушает `:3000`. `CORS_ORIGINS
 - `PAYMENT_EXPIRY_WORKER_ENABLED=false` — для тестов/ручных прогонов;
 - `MediaCleanupWorker` (`media`) чистит незавершённые и осиротевшие файлы,
   `MEDIA_CLEANUP_WORKER_ENABLED=false` отключает его;
-- maintenance по модулям: `SearchMaintenanceWorker` (`search` — TTL сигналов и задач эмбеддинга)
-  и `OrderMaintenanceWorker` (`orders` — старые `Checkout` без заказов); включаются
-  `SEARCH_MAINTENANCE_WORKER_ENABLED` / `ORDER_MAINTENANCE_WORKER_ENABLED`, интервал —
-  `MAINTENANCE_INTERVAL_MINUTES`, ретеншены — `USER_INTERACTION_RETENTION_DAYS`,
-  `EMBEDDING_JOB_RETENTION_DAYS`, `CHECKOUT_RETENTION_DAYS`. Каждый воркер пишет только в свою схему.
+- maintenance по модулям: `SearchMaintenanceWorker` (`search` — TTL сигналов, задач эмбеддинга
+  и разборов запросов `ai.SearchQuery`) и `OrderMaintenanceWorker` (`orders` — старые `Checkout`
+  без заказов); включаются `SEARCH_MAINTENANCE_WORKER_ENABLED` /
+  `ORDER_MAINTENANCE_WORKER_ENABLED`, интервал — `MAINTENANCE_INTERVAL_MINUTES`, ретеншены —
+  `USER_INTERACTION_RETENTION_DAYS`, `EMBEDDING_JOB_RETENTION_DAYS`, `CHECKOUT_RETENTION_DAYS`
+  (разборы запросов живут по своему `expiresAt`). Каждый воркер пишет только в свою схему.
 
 ## 8. Миграции и векторы
 

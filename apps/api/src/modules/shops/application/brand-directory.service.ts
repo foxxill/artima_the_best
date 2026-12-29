@@ -51,6 +51,17 @@ export interface BrandDirectoryQuery {
   readonly q?: string;
 }
 
+/** Бренд в секции поиска и подсказках (`AI-F21`, `AI-F02`, этап 5.1): без мини-витрины. */
+export interface BrandSearchHit {
+  readonly shopId: string;
+  readonly slug: string;
+  readonly name: string;
+  readonly city: string | null;
+  /** Значок «Бренд проверен ARTIMA» (`BRD-12`). */
+  readonly verified: boolean;
+  readonly isNew: boolean;
+}
+
 /**
  * Директория брендов (`PUB-07`, `CAT-15`) и «новые бренды» (`PUB-14`, `CAT-14`, этап 4.5):
  * A–Z, фильтры по категории и городу, мини-витрины работ. Категории и работы приходят
@@ -103,6 +114,48 @@ export class BrandDirectoryService {
     const since = new Date(now.getTime() - NEW_BRANDS_WINDOW_DAYS * DAY_MS);
     const shops = await this.shops.findPublicApprovedSince(since);
     return this.toItems(shops, now);
+  }
+
+  /**
+   * Бренды для секции поиска и подсказок (`AI-F21`, `AI-F02`, этап 5.1): совпадение
+   * по названию — слово запроса внутри названия или название внутри запроса.
+   * Мини-витрина не собирается — секции нужны только имя, город и значок проверки.
+   */
+  async searchBrands(
+    query: string,
+    limit: number,
+    now: Date = new Date(),
+  ): Promise<BrandSearchHit[]> {
+    const needle = query.trim().toLowerCase();
+    if (needle.length === 0 || limit <= 0) {
+      return [];
+    }
+    const tokens = needle.split(/\s+/).filter((token) => token.length >= 3);
+    const shops = await this.shops.findPublic();
+    const matched = shops
+      .filter((shop) => {
+        const name = shop.name.toLowerCase();
+        if (name.length >= 3 && needle.includes(name)) {
+          return true;
+        }
+        return tokens.some((token) => name.includes(token));
+      })
+      .slice(0, limit);
+    if (matched.length === 0) {
+      return [];
+    }
+
+    const verifiedIds = await this.verification.listVerifiedShopIds(matched.map((shop) => shop.id));
+    const verified = new Set(verifiedIds);
+    const newSince = now.getTime() - NEW_BRANDS_WINDOW_DAYS * DAY_MS;
+    return matched.map((shop) => ({
+      shopId: shop.id,
+      slug: shop.slug,
+      name: shop.name,
+      city: shop.city,
+      verified: verified.has(shop.id),
+      isNew: shop.approvedAt !== null && shop.approvedAt.getTime() >= newSince,
+    }));
   }
 
   private async toItems(

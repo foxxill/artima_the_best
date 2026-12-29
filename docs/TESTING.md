@@ -70,6 +70,13 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ??
   `422 details.attributes`, скрытый предок скрывает листинг/фильтр категории/карточку;
   `search.integration-spec.ts` проверяет, что скрытая категория исчезает из поиска и даёт
   `404 CATEGORY_NOT_FOUND` в фильтре категорий;
+- гибридный поиск и чипы (этап 5.1): unit `query-normalization.spec.ts` (нормализация,
+  транслит, синонимы, стемминг), `search-intent.spec.ts`, `attribute-extraction.spec.ts`
+  (цена, категория, атрибуты, `skip`), `rrf.spec.ts`; integration
+  `search-golden.integration-spec.ts` — golden set из 55 запросов (нормализация, намерение,
+  чипы, включая «ceramika» → «керамика»), выдача по чипам, `skip`, `attr[...]`, `suggest`;
+  e2e `search.e2e-spec.ts` — фолбэк на FTS при выключенном провайдере, `meta`, `suggest`,
+  `422` на неизвестный код `attr[...]`;
 - характеристики в карточке и редакторе (этап 1.4): unit `describeProductAttributes` и e2e
   `listing-attributes.e2e-spec.ts` (карточка отдаёт `material: "Хлопок"`, `god: 2021`, у товара
   без значений — пустой массив); web — `features/taxonomy/{applicable,draft}.test.ts` (зеркало

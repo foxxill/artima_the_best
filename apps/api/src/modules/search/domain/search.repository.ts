@@ -11,7 +11,9 @@ import type {
   TasteRecommendationsInput,
 } from './recommendation.entity.js';
 import type {
+  SaveSearchQueryInput,
   SearchRow,
+  SearchSynonymRecord,
   SimilarSearchInput,
   TextSearchInput,
   VectorSearchInput,
@@ -123,4 +125,31 @@ export abstract class SearchRepository {
 
   /** Maintenance: удаляет завершённые задачи эмбеддинга старше cutoff. */
   abstract deleteFinishedJobsBefore(before: Date): Promise<number>;
+
+  /** Активный словарь синонимов и транслитерации (`ST-17`, этап 5.1). */
+  abstract findSynonyms(): Promise<SearchSynonymRecord[]>;
+
+  /**
+   * Опечатки через `pg_trgm` (`AI-F08`, этап 5.1): для каждого термина — ближайший
+   * канонический из словаря, если сходство не ниже порога.
+   */
+  abstract findTrigramSynonyms(
+    terms: readonly string[],
+    threshold: number,
+  ): Promise<ReadonlyMap<string, string>>;
+
+  /** Сохранённый разбор запроса (`ai.SearchQuery`, этап 5.1): TTL задаёт вызывающий. */
+  abstract saveSearchQuery(input: SaveSearchQueryInput): Promise<void>;
+
+  /** Популярные запросы для подсказок (`AI-F02`): свежие и не истёкшие, по началу строки. */
+  abstract findPopularQueries(prefix: string, limit: number): Promise<string[]>;
+
+  /** Категории для подсказок (`AI-F02`): активные, по началу названия или slug. */
+  abstract findSuggestCategories(
+    prefix: string,
+    limit: number,
+  ): Promise<{ readonly slug: string; readonly name: string }[]>;
+
+  /** Maintenance: удаляет истёкшие разборы запросов (`ai.SearchQuery`). */
+  abstract deleteExpiredSearchQueries(before: Date): Promise<number>;
 }

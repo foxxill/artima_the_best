@@ -143,7 +143,7 @@ describe('AppLayout: доступность каркаса (этап 4.7)', () =
     expect(screen.getByRole('main')).toBeInTheDocument();
     expect(screen.getByRole('contentinfo')).toBeInTheDocument();
     expect(await screen.findByRole('search')).toBeInTheDocument();
-    expect(screen.getByRole('searchbox', { name: 'Поиск товаров' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Поиск товаров' })).toBeInTheDocument();
   });
 
   it('активный раздел в шапке помечен aria-current="page"', async () => {

@@ -1,5 +1,10 @@
 import { apiRequest } from './client';
-import type { SearchResponse, SimilarResponse } from './search-types';
+import type {
+  SearchMeta,
+  SearchResponse,
+  SearchSuggestResponse,
+  SimilarResponse,
+} from './search-types';
 
 export interface SearchQuery {
   readonly q: string;
@@ -8,6 +13,10 @@ export interface SearchQuery {
   readonly maxPriceMinor?: number;
   readonly inStock?: boolean;
   readonly limit?: number;
+  /** Явные фильтры по характеристикам (этап 5.1): код определения → slug'и опций. */
+  readonly attributes?: Readonly<Record<string, readonly string[]>>;
+  /** Коды снятых чипов: `category`, `price` или код определения. */
+  readonly skip?: readonly string[];
 }
 
 export function searchProducts(query: SearchQuery): Promise<SearchResponse> {
@@ -17,8 +26,25 @@ export function searchProducts(query: SearchQuery): Promise<SearchResponse> {
   if (query.maxPriceMinor !== undefined) params.set('maxPriceMinor', String(query.maxPriceMinor));
   if (query.inStock) params.set('inStock', 'true');
   if (query.limit !== undefined) params.set('limit', String(query.limit));
+  if (query.skip && query.skip.length > 0) params.set('skip', query.skip.join(','));
+  for (const [code, values] of Object.entries(query.attributes ?? {})) {
+    if (values.length > 0) params.set(`attr[${code}]`, values.join(','));
+  }
 
   return apiRequest<SearchResponse>(`/search?${params.toString()}`);
+}
+
+/** Чипы атрибутов с уверенностью без выдачи (`AI-F04`, этап 5.1). */
+export function getSearchMeta(q: string, skip: readonly string[] = []): Promise<SearchMeta> {
+  const params = new URLSearchParams({ q });
+  if (skip.length > 0) params.set('skip', skip.join(','));
+  return apiRequest<SearchMeta>(`/search/meta?${params.toString()}`);
+}
+
+/** Подсказки строки поиска (`AI-F02`, этап 5.1). */
+export function getSearchSuggest(q: string, limit = 5): Promise<SearchSuggestResponse> {
+  const params = new URLSearchParams({ q, limit: String(limit) });
+  return apiRequest<SearchSuggestResponse>(`/search/suggest?${params.toString()}`);
 }
 
 export function getSimilarProducts(

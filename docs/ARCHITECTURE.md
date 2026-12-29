@@ -56,7 +56,7 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 | `notifications` | `notifications` | лента событий на чтении (подписки, статусы заказов, пополнение остатка, оплата заказа бренда), настройки; транзакционные письма через outbox (ADR-0010) | `NotificationService`, `NotificationOutboxWorker`, kernel-порт `NotificationQueue`, типы `NotificationItem`/`NotificationFeed`/`NotificationPreferencesView` |
 | `orders` | `orders` | checkout по мастерским, заказы, статусы, история, резервы, воркеры срока, админский список и карточка заказов (read-only) | `CheckoutService`, `OrderService`, `AdminOrderService`, порт `PaymentProvider`, типы `OrderDetails`, `AdminOrderSummary` |
 | `payments` | `payments` | **только** fake-провайдер (`@Global()` композиционный корень) | `FakePaymentProvider` |
-| `search` | `search` | read-model `ProductSearchDoc`, эмбеддинги, поиск, «похожие», рекомендации, сигналы; `SearchCategory` с активностью/порядком — скрытые ветки исключены из выдачи (1.3) | `SearchService`, `SearchProjection`, `RecommendationService`, `EmbeddingQueue`, `EmbeddingWorker` |
+| `search` | `search`, `ai` | read-model `ProductSearchDoc` (включая `attributes` словаря), эмбеддинги, гибридный поиск (FTS + вектор, RRF), разбор запроса и чипы атрибутов (этап 5.1), подсказки, «похожие», рекомендации, сигналы; `SearchCategory` с активностью/порядком — скрытые ветки исключены из выдачи (1.3); схема `ai`: `SearchQuery` (TTL), `SearchSynonym`, `SearchFeedback` | `SearchService`, `SearchProjection`, `RecommendationService`, `EmbeddingQueue`, `EmbeddingWorker`, `SearchMaintenanceWorker` |
 | `platform` | `platform` | настройки без релиза (`PlatformSetting`), идемпотентность (`IdempotencyRecord`) | `PlatformSettingsService`, `IdempotencyService` |
 | `health` | — | liveness/readiness (`SELECT 1`) | `HealthService` |
 
@@ -66,7 +66,8 @@ ESM: относительные импорты только с `.js`; Prisma Cli
 `reviews` → `orders`, `users`, `catalog`, `shops`;
 `notifications` → `catalog`, `community`, `orders` (только публичные порты, ADR-0004);
 `orders` → `cart`, `catalog`, `platform`, `search`, `shops` (+ `PaymentProvider` из глобального
-`payments`); `search` → `platform`, `shops`; `shops` → `identity`, `media`; `identity` → `users`.
+`payments`); `search` → `platform`, `shops` (+ kernel-порты `SearchTaxonomyPort` и
+`CollectionSearchPort`, этап 5.1); `shops` → `identity`, `media`; `identity` → `users`.
 Постановка писем идёт через kernel-порт `shared/kernel/notifications` (`NotificationQueue`):
 модуль `notifications` реализует его и помечен `@Global()`, поэтому `identity` (и позже
 `orders`) не импортируют `notifications` — иначе получился бы цикл
@@ -113,6 +114,15 @@ kernel-порт `shared/kernel/editorial` (`EditorialLabelPort`): реализа
 метка просто не показывается. Директория брендов и «новые бренды» (`PUB-07`, `PUB-14`) получают
 категории и мини-витрины через `BrandCatalogPort` (`brandCategories`, `brandShowcase`), а значок
 проверки — из `VerificationCaseRepository.listVerifiedShopIds`.
+
+Разбор поискового запроса (этап 5.1) читает чужие данные так же — через kernel-порты:
+`SearchTaxonomyPort` (`shared/kernel/catalog`, реализация `catalog.SearchTaxonomyService` в
+`CatalogPortsModule`) отдаёт видимые категории и активный словарь характеристик с синонимами,
+`CollectionSearchPort` (`shared/kernel/editorial`, реализация `editorial.CollectionSearchService`
+в `EditorialPortsModule`) — опубликованные подборки для секции «Подборки и материалы».
+Поэтому `search` не импортирует `catalog` и `editorial` — иначе получились бы циклы
+`catalog → search` и `editorial → catalog → search`. Бренды для секции и подсказок даёт
+публичный `shops.BrandDirectoryService.searchBrands` (модуль `shops` уже в зависимостях `search`).
 
 ## 4. Владение данными
 

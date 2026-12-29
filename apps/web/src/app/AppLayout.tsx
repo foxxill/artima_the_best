@@ -1,16 +1,16 @@
-import type { FormEvent } from 'react';
 import { useEffect } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { MAINTENANCE_EVENT } from '../api/client';
-import { categoriesPath, categoryPath, searchPath } from './paths';
+import { categoriesPath, categoryPath } from './paths';
 import { useCart } from '../features/cart/queries';
 import { shortCategoryName } from '../features/catalog/categories';
 import { MegaMenu } from '../features/catalog/MegaMenu';
 import { useCategories } from '../features/catalog/queries';
 import { useUnseenNotifications } from '../features/notifications/queries';
+import { SearchBox } from '../features/search/SearchSuggest';
 import { Container } from '../ui/Container';
 import { CookieConsent } from '../ui/CookieConsent';
-import { BellIcon, CartIcon, SearchIcon, UserIcon } from '../ui/icons';
+import { BellIcon, CartIcon, UserIcon } from '../ui/icons';
 import { Logo } from '../ui/Logo';
 import { OfflineNotice } from '../ui/OfflineNotice';
 import { SkipLink } from '../ui/SkipLink';
@@ -46,13 +46,6 @@ export function AppLayout() {
   const onSearch = location.pathname === '/search';
   const currentQuery = onSearch ? (search.get('q') ?? '') : '';
   const currentCategory = categorySlugOf(location.pathname);
-
-  function submitSearch(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const value = String(new FormData(event.currentTarget).get('q') ?? '').trim();
-    // Пустой запрос — страница поиска без выдачи: пустой `q` в адрес не тащим.
-    void navigate(searchPath(value));
-  }
 
   // API заблокировал изменяющий запрос обслуживанием — уводим на объясняющую страницу.
   useEffect(() => {
@@ -90,25 +83,7 @@ export function AppLayout() {
             </NavLink>
           </nav>
 
-          <form
-            key={location.search}
-            role="search"
-            onSubmit={submitSearch}
-            className="order-last flex w-full items-center gap-2 rounded-full border border-line bg-white px-4 py-2.5 text-muted md:order-none md:ml-auto md:w-64 lg:w-80"
-          >
-            <SearchIcon />
-            <input
-              type="search"
-              name="q"
-              aria-label="Поиск товаров"
-              placeholder="Поиск необычных вещей…"
-              defaultValue={currentQuery}
-              className="w-full bg-transparent text-sm text-ink placeholder:text-muted focus:outline-none"
-            />
-            <button type="submit" className="sr-only">
-              Найти
-            </button>
-          </form>
+          <SearchBox key={location.search} initialQuery={currentQuery} />
           <div className="ml-auto flex items-center gap-5 md:ml-0">
             {isPending ? (
               <span className="text-muted">…</span>

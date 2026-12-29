@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import { getSimilarProducts, searchProducts } from '../../api/search';
+import { getSearchMeta, getSearchSuggest, getSimilarProducts, searchProducts } from '../../api/search';
 
-/** Поиск — top-N по косинусу: пагинации нет (MVP §7.5). */
+/** Поиск — top-N по RRF: пагинации нет (MVP §7.5). */
 const SEARCH_LIMIT = 24;
 
 export interface SearchFilters {
@@ -10,6 +10,8 @@ export interface SearchFilters {
   readonly minPriceMinor?: number;
   readonly maxPriceMinor?: number;
   readonly inStock: boolean;
+  /** Коды снятых чипов: `category`, `price` или код определения (этап 5.1). */
+  readonly skip?: readonly string[];
 }
 
 export function useSearchProducts(filters: SearchFilters) {
@@ -18,6 +20,29 @@ export function useSearchProducts(filters: SearchFilters) {
     queryFn: () => searchProducts({ ...filters, limit: SEARCH_LIMIT }),
     enabled: filters.q.length > 0,
     retry: false,
+  });
+}
+
+/** Чипы атрибутов с уверенностью (`AI-F04`, этап 5.1): без выдачи и без модели. */
+export function useSearchMeta(q: string, skip: readonly string[] = []) {
+  return useQuery({
+    queryKey: ['search-meta', q, skip] as const,
+    queryFn: () => getSearchMeta(q, skip),
+    enabled: q.length > 0,
+    retry: false,
+    staleTime: 60_000,
+  });
+}
+
+/** Подсказки строки поиска (`AI-F02`, этап 5.1): запросы, категории, бренды, материалы. */
+export function useSearchSuggest(q: string) {
+  const trimmed = q.trim();
+  return useQuery({
+    queryKey: ['search-suggest', trimmed] as const,
+    queryFn: () => getSearchSuggest(trimmed),
+    enabled: trimmed.length >= 2,
+    retry: false,
+    staleTime: 30_000,
   });
 }
 

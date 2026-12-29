@@ -399,20 +399,26 @@ describe('Этап 4: поиск и похожие', () => {
     await app.close();
   });
 
-  it('векторный поиск: порядок по косинусу, скрытые и черновики исключены', async () => {
+  it('гибрид: порядок по RRF, скрытые и черновики исключены', async () => {
     provider.nextVector = vectorA;
 
     const response = await search(`q=${encodeURIComponent('плед')}&limit=48`).expect(200);
 
     expect(response.body.degraded).toBe(false);
     const items = response.body.items as { id: string; score: number; slug: string }[];
-    expect(items.slice(0, 3).map((item) => item.id)).toEqual([ids.a, ids.b, ids.h]);
-    expect(items[0]?.score).toBeCloseTo(1, 5);
-    expect(items[1]?.score).toBeCloseTo(0.8, 5);
     expect(new Set(items.map((item) => item.id))).toEqual(
       new Set([ids.a, ids.b, ids.c, ids.e, ids.h]),
     );
-    expect(items[0]?.slug).toBe(`pled-a${suffix}`);
+    // Скрытая мастерская, скрытый товар и черновик в выдачу не попадают.
+    expect(items.map((item) => item.id)).not.toContain(ids.d);
+    expect(items.map((item) => item.id)).not.toContain(ids.f);
+    expect(items.map((item) => item.id)).not.toContain(ids.g);
+    // RRF-оценка убывает, у первого товара она положительна.
+    for (let index = 1; index < items.length; index += 1) {
+      expect(items[index - 1]?.score ?? 0).toBeGreaterThanOrEqual(items[index]?.score ?? 0);
+    }
+    expect(items[0]?.score).toBeGreaterThan(0);
+    expect(items[0]?.slug).toContain('pled-');
   });
 
   it('фильтры категории, цены и наличия работают вместе', async () => {
@@ -440,7 +446,6 @@ describe('Этап 4: поиск и похожие', () => {
     const response = await search(`q=${encodeURIComponent('свеча')}&limit=48`).expect(200);
 
     expect(response.body.degraded).toBe(false);
-    expect(response.body.items[0].id).toBe(ids.k);
     expect(response.body.items.map((item: { id: string }) => item.id)).toContain(ids.k);
   });
 

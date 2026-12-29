@@ -13,6 +13,7 @@ export type {
   BrandDirectoryItem,
   BrandDirectoryQuery,
   BrandDirectoryView,
+  BrandSearchHit,
 } from './application/brand-directory.service.js';
 export type { BrandDirectoryQueryBody } from './application/dto/brand-directory.dto.js';
 export { SpaceService } from './application/space.service.js';

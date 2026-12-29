@@ -6,7 +6,7 @@ import { UnitOfWork } from '../../../shared/kernel/persistence/unit-of-work.js';
 import { MediaService } from '../../media/index.js';
 import { SearchProjection } from '../../search/index.js';
 import { ShopsService, isShopStorefrontVisible } from '../../shops/index.js';
-import { toSearchSnapshot } from './product-search-snapshot.js';
+import { toSearchAttributes, toSearchSnapshot } from './product-search-snapshot.js';
 import { ProductReviewService } from './product-review.service.js';
 import { assertAvailability, type AvailabilityFields, type AvailabilityVariant } from '../domain/availability.js';
 import {
@@ -1053,9 +1053,16 @@ export class SellerCatalogService {
       if (!category) {
         return;
       }
-      await this.projection.apply(toSearchSnapshot(product, category.path, category.name), {
-        requestEmbedding,
-      });
+      const attributes = await this.taxonomy.findJoinedRows([productId]);
+      await this.projection.apply(
+        toSearchSnapshot(
+          product,
+          category.path,
+          category.name,
+          toSearchAttributes(attributes.get(productId) ?? []),
+        ),
+        { requestEmbedding },
+      );
     } catch (error) {
       this.logger.warn(
         `Не удалось обновить проекцию поиска товара ${productId}: ${String(error)}`,

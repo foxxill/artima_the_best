@@ -1,6 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { AppConfig } from '../../../shared/kernel/config/index.js';
+import type {
+  SearchTaxonomyPort,
+  SearchTaxonomySnapshot,
+} from '../../../shared/kernel/catalog/search-taxonomy.port.js';
+import type { CollectionSearchPort } from '../../../shared/kernel/editorial/collection-search.port.js';
 import type { PlatformSettingsService } from '../../platform/index.js';
-import type { Shop, ShopsService } from '../../shops/index.js';
+import type {
+  BrandDirectoryService,
+  BrandSearchHit,
+  Shop,
+  ShopsService,
+} from '../../shops/index.js';
 import type { EmbeddingProvider } from '../domain/ports/embedding-provider.port.js';
 import type { SearchRow } from '../domain/search-result.entity.js';
 import type { SearchRepository } from '../domain/search.repository.js';
@@ -43,6 +54,56 @@ const shop: Shop = {
   updatedAt: NOW,
 };
 
+const taxonomy: SearchTaxonomySnapshot = {
+  categories: [
+    { slug: 'pledy', name: 'Пледы', path: '/dom/pledy/' },
+    { slug: 'keramika', name: 'Керамика', path: '/dom/keramika/' },
+  ],
+  definitions: [
+    {
+      code: 'material',
+      name: 'Материал',
+      type: 'MULTISELECT',
+      isFilterable: true,
+      options: [
+        {
+          slug: 'keramika',
+          value: 'Керамика',
+          synonyms: ['керамическая', 'керамический'],
+          productCount: 3,
+        },
+        { slug: 'sherst', value: 'Шерсть', synonyms: ['шерстяной'], productCount: 2 },
+      ],
+    },
+    {
+      code: 'color',
+      name: 'Цвет',
+      type: 'SELECT',
+      isFilterable: true,
+      options: [
+        { slug: 'sinij', value: 'Синий', synonyms: ['синяя', 'синий'], productCount: 2 },
+        { slug: 'krasnyj', value: 'Красный', synonyms: ['красная'], productCount: 1 },
+      ],
+    },
+  ],
+};
+
+const synonyms = [
+  { term: 'ceramika', canonical: 'керамика', kind: 'TRANSLIT' as const },
+  { term: 'керамическая', canonical: 'керамика', kind: 'SYNONYM' as const },
+  { term: 'вазы', canonical: 'ваза', kind: 'SYNONYM' as const },
+  { term: 'пледы', canonical: 'плед', kind: 'SYNONYM' as const },
+];
+
+const brandHit: BrandSearchHit = {
+  shopId: 'shop-1',
+  slug: 'anna-shop',
+  name: 'Мастерская Анны',
+  city: 'Пермь',
+  verified: true,
+  isNew: false,
+};
+
 function row(overrides: Partial<SearchRow> = {}): SearchRow {
   return {
     productId: 'p1',
@@ -59,7 +120,14 @@ function row(overrides: Partial<SearchRow> = {}): SearchRow {
 }
 
 function setup(
-  options: { vector?: number[] | Error; shops?: Shop[]; activeShopIds?: string[] } = {},
+  options: {
+    vector?: number[] | Error;
+    shops?: Shop[];
+    activeShopIds?: string[];
+    brandHits?: BrandSearchHit[];
+    collections?: { slug: string; title: string; description: string; coverUrl: string | null }[];
+    trigram?: Map<string, string>;
+  } = {},
 ) {
   const repository = {
     searchByVector: vi.fn(async () => [row()]),
@@ -70,6 +138,12 @@ function setup(
     findEmbeddingModel: vi.fn(async (): Promise<string | null> => 'fake-model'),
     findCategoryPath: vi.fn(async (): Promise<string | null> => '/dom-i-interier/tekstil/'),
     productExists: vi.fn(async () => true),
+    findSynonyms: vi.fn(async () => synonyms),
+    findTrigramSynonyms: vi.fn(async () => options.trigram ?? new Map<string, string>()),
+    saveSearchQuery: vi.fn(async (_input: unknown) => undefined),
+    findPopularQueries: vi.fn(async () => ['керамика ваза']),
+    findSuggestCategories: vi.fn(async () => [{ slug: 'keramika', name: 'Керамика' }]),
+    deleteExpiredSearchQueries: vi.fn(async () => 0),
   };
   const embed = vi.fn(async () => {
     const vector = options.vector ?? [1, 0, 0];
@@ -84,38 +158,69 @@ function setup(
     getShopsByIds: vi.fn(async () => options.shops ?? [shop]),
   };
   const settings = { getNumber: vi.fn(async () => 0.75) };
+  const brands = { searchBrands: vi.fn(async () => options.brandHits ?? []) };
+  const taxonomyPort = { snapshot: vi.fn(async () => taxonomy) };
+  const collections = {
+    listPublished: vi.fn(
+      async () =>
+        options.collections ?? [
+          {
+            slug: 'keramika-sezona',
+            title: 'Керамика сезона',
+            description: 'Вазы и чашки',
+            coverUrl: 'https://media.test/cover.webp',
+          },
+        ],
+    ),
+  };
+  const config = {
+    AI_SEARCH_QUERY_TTL_DAYS: 30,
+    AI_SEARCH_TYPO_THRESHOLD: 0.4,
+  } as unknown as AppConfig;
 
   const service = new SearchService(
     repository as unknown as SearchRepository,
     provider as unknown as EmbeddingProvider,
     shops as unknown as ShopsService,
     settings as unknown as PlatformSettingsService,
+    brands as unknown as BrandDirectoryService,
+    taxonomyPort as unknown as SearchTaxonomyPort,
+    collections as unknown as CollectionSearchPort,
+    config,
   );
 
-  return { service, repository, provider, shops, settings };
+  return { service, repository, provider, shops, settings, brands, taxonomyPort, collections };
+}
+
+/** Тело запроса поиска с обязательными полями схемы. */
+function query(overrides: Record<string, unknown> = {}) {
+  return { q: 'плед', inStock: 'false' as const, limit: 24, attributes: {}, ...overrides };
 }
 
 describe('SearchService.searchProducts', () => {
   it('пустой запрос — 400, модель не вызывается', async () => {
     const { service, provider } = setup();
 
-    await expect(
-      service.searchProducts({ q: '', inStock: 'false', limit: 24 }),
-    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR', httpStatus: 400 });
+    await expect(service.searchProducts(query({ q: '' }))).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+      httpStatus: 400,
+    });
     expect(provider.embed).not.toHaveBeenCalled();
   });
 
-  it('векторная выдача передаёт фильтры и склеивает данные мастерской', async () => {
+  it('гибрид: фильтры уходят в оба запроса, ответ содержит meta и секции', async () => {
     const { service, repository, provider } = setup();
 
-    const result = await service.searchProducts({
-      q: 'плед',
-      category: 'tekstil',
-      minPriceMinor: 100_000,
-      maxPriceMinor: 500_000,
-      inStock: 'true',
-      limit: 12,
-    });
+    const result = await service.searchProducts(
+      query({
+        q: 'плед',
+        category: 'tekstil',
+        minPriceMinor: 100_000,
+        maxPriceMinor: 500_000,
+        inStock: 'true',
+        limit: 12,
+      }),
+    );
 
     expect(provider.embed).toHaveBeenCalledWith(['плед'], { timeoutMs: 5_000 });
     expect(repository.searchByVector).toHaveBeenCalledWith({
@@ -136,11 +241,10 @@ describe('SearchService.searchProducts', () => {
       inStock: true,
       limit: 12,
       query: 'плед',
-      withoutEmbeddingModel: 'fake-model',
     });
     expect(result.degraded).toBe(false);
     expect(result.items.map((item) => item.id)).toEqual(['p-plain', 'p1']);
-    expect(result.items[1]).toEqual({
+    expect(result.items[1]).toMatchObject({
       id: 'p1',
       slug: 'pled-merinos',
       title: 'Плед из мериноса',
@@ -151,20 +255,165 @@ describe('SearchService.searchProducts', () => {
       imageUrls: ['https://media.test/pled.webp'],
       imageThumbUrls: ['https://media.test/pled-thumb.webp'],
       publishedAt: NOW,
-      score: 0.91,
     });
+    expect(result.meta).toMatchObject({ raw: 'плед', normalized: 'плед', intent: 'PRODUCT' });
+    expect(result.sections).toEqual({ brands: [], collections: [], materials: [] });
   });
 
-  it('необработанные товары идут первыми и обрезаются по limit', async () => {
+  it('RRF поднимает товар, найденный и словами, и вектором', async () => {
     const { service, repository } = setup();
     repository.searchByVector.mockResolvedValue([
-      row({ productId: 'p-vec-1', slug: 'vec-1' }),
-      row({ productId: 'p-vec-2', slug: 'vec-2' }),
+      row({ productId: 'p1', slug: 'one' }),
+      row({ productId: 'p2', slug: 'two' }),
+    ]);
+    repository.searchByText.mockResolvedValue([
+      row({ productId: 'p2', slug: 'two' }),
+      row({ productId: 'p3', slug: 'three' }),
     ]);
 
-    const result = await service.searchProducts({ q: 'плед', inStock: 'false', limit: 2 });
+    const result = await service.searchProducts(query({ limit: 3 }));
 
-    expect(result.items.map((item) => item.id)).toEqual(['p-plain', 'p-vec-1']);
+    expect(result.items.map((item) => item.id)).toEqual(['p2', 'p1', 'p3']);
+    expect(result.items[0]?.score).toBeGreaterThan(result.items[1]?.score ?? 0);
+  });
+
+  it('извлекает чипы: цена, категория, материал и цвет', async () => {
+    const { service, repository } = setup();
+
+    const result = await service.searchProducts(query({ q: 'синяя керамическая ваза до 100' }));
+
+    expect(result.meta.normalized).toBe('синяя керамика ваза до 100');
+    expect(result.meta.intent).toBe('PRODUCT');
+    expect(result.meta.chips).toEqual([
+      {
+        kind: 'PRICE',
+        code: 'price',
+        name: 'Цена',
+        values: [{ slug: 'max', value: 'до 100 ₽' }],
+        confidence: 0.9,
+      },
+      {
+        kind: 'CATEGORY',
+        code: 'category',
+        name: 'Категория',
+        values: [{ slug: 'keramika', value: 'Керамика' }],
+        confidence: 0.95,
+      },
+      {
+        kind: 'ATTRIBUTE',
+        code: 'material',
+        name: 'Материал',
+        values: [{ slug: 'keramika', value: 'Керамика' }],
+        confidence: 0.95,
+      },
+      {
+        kind: 'ATTRIBUTE',
+        code: 'color',
+        name: 'Цвет',
+        values: [{ slug: 'sinij', value: 'Синий' }],
+        confidence: 0.95,
+      },
+    ]);
+    expect(result.meta.confidence).toBe(0.94);
+    expect(repository.searchByVector).toHaveBeenCalledWith(
+      expect.objectContaining({
+        categoryPath: '/dom/keramika/',
+        maxPriceMinor: 10_000,
+        attributes: [
+          { code: 'material', values: ['keramika'] },
+          { code: 'color', values: ['sinij'] },
+        ],
+      }),
+    );
+  });
+
+  it('skip снимает чип и его фильтр', async () => {
+    const { service, repository } = setup();
+
+    const result = await service.searchProducts(
+      query({ q: 'синяя керамическая ваза до 100', skip: ['price', 'color'] }),
+    );
+
+    expect(result.meta.chips.map((chip) => chip.code)).toEqual(['category', 'material']);
+    expect(repository.searchByVector).toHaveBeenCalledWith(
+      expect.objectContaining({ attributes: [{ code: 'material', values: ['keramika'] }] }),
+    );
+    expect(repository.searchByVector).toHaveBeenCalledWith(
+      expect.not.objectContaining({ maxPriceMinor: expect.anything() }),
+    );
+  });
+
+  it('явный attr[...] перекрывает чип, неизвестный код — 422', async () => {
+    const { service, repository } = setup();
+
+    await service.searchProducts(
+      query({ q: 'синяя керамическая ваза', attributes: { color: ['krasnyj'] } }),
+    );
+    expect(repository.searchByVector).toHaveBeenCalledWith(
+      expect.objectContaining({
+        attributes: [
+          { code: 'material', values: ['keramika'] },
+          { code: 'color', values: ['krasnyj'] },
+        ],
+      }),
+    );
+
+    await expect(
+      service.searchProducts(query({ q: 'ваза', attributes: { nope: ['x'] } })),
+    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR', httpStatus: 422 });
+  });
+
+  it('транслит «ceramika» даёт «керамика», опечатки правит словарь', async () => {
+    const { service, repository } = setup({
+      trigram: new Map([['керамик', 'керамика']]),
+    });
+
+    const translit = await service.searchProducts(query({ q: 'ceramika' }));
+    expect(translit.meta.normalized).toBe('керамика');
+    expect(translit.meta.intent).toBe('MATERIAL');
+
+    const typo = await service.searchProducts(query({ q: 'керамик ваза' }));
+    expect(typo.meta.normalized).toBe('керамика ваза');
+    expect(repository.findTrigramSynonyms).toHaveBeenCalledWith(['керамик'], 0.4);
+  });
+
+  it('намерения: подарок, вопрос и бренд', async () => {
+    const { service } = setup({ brandHits: [brandHit] });
+
+    const gift = await service.searchProducts(query({ q: 'подарок маме до 80' }));
+    expect(gift.meta.intent).toBe('GIFT');
+
+    const info = await service.searchProducts(query({ q: 'как ухаживать за керамикой' }));
+    expect(info.meta.intent).toBe('INFO');
+
+    const brand = await service.searchProducts(query({ q: 'мастерская анны' }));
+    expect(brand.meta.intent).toBe('BRAND');
+    expect(brand.sections.brands).toEqual([
+      {
+        slug: 'anna-shop',
+        name: 'Мастерская Анны',
+        city: 'Пермь',
+        verified: true,
+        isNew: false,
+      },
+    ]);
+  });
+
+  it('секции: подборки и материалы по запросу', async () => {
+    const { service } = setup();
+
+    const result = await service.searchProducts(query({ q: 'керамика' }));
+
+    expect(result.sections.collections).toEqual([
+      {
+        slug: 'keramika-sezona',
+        title: 'Керамика сезона',
+        coverUrl: 'https://media.test/cover.webp',
+      },
+    ]);
+    expect(result.sections.materials).toEqual([
+      { code: 'material', slug: 'keramika', value: 'Керамика', productCount: 3 },
+    ]);
   });
 
   it('неизвестная категория — 404 до вызова модели', async () => {
@@ -172,7 +421,7 @@ describe('SearchService.searchProducts', () => {
     repository.findCategoryPath.mockResolvedValueOnce(null);
 
     await expect(
-      service.searchProducts({ q: 'плед', category: 'nope', inStock: 'false', limit: 24 }),
+      service.searchProducts(query({ q: 'плед', category: 'nope' })),
     ).rejects.toMatchObject({ code: 'CATEGORY_NOT_FOUND', httpStatus: 404 });
     expect(provider.embed).not.toHaveBeenCalled();
   });
@@ -180,15 +429,17 @@ describe('SearchService.searchProducts', () => {
   it('сбой провайдера — FTS и degraded: true', async () => {
     const { service, repository } = setup({ vector: new Error('AITUNNEL_DOWN') });
 
-    const result = await service.searchProducts({ q: 'плед', inStock: 'false', limit: 24 });
+    const result = await service.searchProducts(query());
 
     expect(repository.searchByVector).not.toHaveBeenCalled();
-    expect(repository.searchByText).toHaveBeenCalledWith({
-      query: 'плед',
-      shopIds: ['shop-1'],
-      inStock: false,
-      limit: 24,
-    });
+    expect(repository.searchByText).toHaveBeenCalledWith(
+      expect.objectContaining({
+        query: 'плед',
+        shopIds: ['shop-1'],
+        inStock: false,
+        limit: 24,
+      }),
+    );
     expect(result.degraded).toBe(true);
     expect(result.items[0]?.score).toBe(0.1);
   });
@@ -196,7 +447,7 @@ describe('SearchService.searchProducts', () => {
   it('неверная размерность вектора тоже деградирует, а не отдаёт мусор', async () => {
     const { service, repository } = setup({ vector: [1, 0] });
 
-    const result = await service.searchProducts({ q: 'плед', inStock: 'false', limit: 24 });
+    const result = await service.searchProducts(query());
 
     expect(repository.searchByVector).not.toHaveBeenCalled();
     expect(repository.searchByText).toHaveBeenCalled();
@@ -206,19 +457,94 @@ describe('SearchService.searchProducts', () => {
   it('скрытая мастерская отфильтровывается после SQL-запроса', async () => {
     const { service } = setup({ shops: [{ ...shop, isHidden: true }] });
 
-    const result = await service.searchProducts({ q: 'плед', inStock: 'false', limit: 24 });
+    const result = await service.searchProducts(query());
 
     expect(result.items).toEqual([]);
   });
 
-  it('без витринных мастерских SQL не выполняется', async () => {
+  it('без витринных мастерских SQL не выполняется, но разбор запроса есть', async () => {
     const { service, repository, provider } = setup({ activeShopIds: [] });
 
-    const result = await service.searchProducts({ q: 'плед', inStock: 'false', limit: 24 });
+    const result = await service.searchProducts(query());
 
-    expect(result).toEqual({ items: [], degraded: false });
+    expect(result.items).toEqual([]);
+    expect(result.degraded).toBe(false);
+    expect(result.meta.normalized).toBe('плед');
     expect(provider.embed).not.toHaveBeenCalled();
     expect(repository.searchByVector).not.toHaveBeenCalled();
+  });
+
+  it('сохраняет разбор запроса с TTL', async () => {
+    const { service, repository } = setup();
+
+    await service.searchProducts(query({ q: 'пледы' }));
+
+    expect(repository.saveSearchQuery).toHaveBeenCalledWith(
+      expect.objectContaining({
+        raw: 'пледы',
+        normalized: 'плед',
+        intent: 'PRODUCT',
+        confidence: 0.85,
+      }),
+    );
+    const saved = vi.mocked(repository.saveSearchQuery).mock.calls[0]?.[0] as
+      | { expiresAt: Date }
+      | undefined;
+    expect(saved?.expiresAt.getTime()).toBeGreaterThan(Date.now());
+  });
+});
+
+describe('SearchService.getMeta', () => {
+  it('возвращает чипы без выдачи и без модели', async () => {
+    const { service, provider, repository } = setup();
+
+    const meta = await service.getMeta({ q: 'синяя керамическая ваза до 100' });
+
+    expect(meta.normalized).toBe('синяя керамика ваза до 100');
+    expect(meta.chips.map((chip) => chip.code)).toEqual([
+      'price',
+      'category',
+      'material',
+      'color',
+    ]);
+    expect(provider.embed).not.toHaveBeenCalled();
+    expect(repository.searchByVector).not.toHaveBeenCalled();
+  });
+
+  it('пустой запрос — 400', async () => {
+    const { service } = setup();
+
+    await expect(service.getMeta({ q: '' })).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+      httpStatus: 400,
+    });
+  });
+});
+
+describe('SearchService.suggest', () => {
+  it('собирает запросы, категории, бренды и материалы', async () => {
+    const { service, repository, brands } = setup({ brandHits: [brandHit] });
+
+    const result = await service.suggest({ q: 'керам', limit: 5 });
+
+    expect(repository.findPopularQueries).toHaveBeenCalledWith('керам', 5);
+    expect(repository.findSuggestCategories).toHaveBeenCalledWith('керам', 5);
+    expect(brands.searchBrands).toHaveBeenCalledWith('керам', 5);
+    expect(result).toEqual({
+      queries: ['керамика ваза'],
+      categories: [{ slug: 'keramika', name: 'Керамика' }],
+      brands: [{ slug: 'anna-shop', name: 'Мастерская Анны' }],
+      materials: [{ code: 'material', slug: 'keramika', value: 'Керамика' }],
+    });
+  });
+
+  it('пустой запрос — пустые списки без обращения к БД', async () => {
+    const { service, repository } = setup();
+
+    const result = await service.suggest({ q: '  ', limit: 5 });
+
+    expect(result).toEqual({ queries: [], categories: [], brands: [], materials: [] });
+    expect(repository.findPopularQueries).not.toHaveBeenCalled();
   });
 });
 

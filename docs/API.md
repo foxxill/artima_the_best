@@ -86,7 +86,9 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 | `GET` | `/api/products/:id` | карточка по id (этап 4.1): публичный адрес `/p/{slug}-{id}` не несёт slug бренда; ответ тот же, что у карточки по slug бренда; правила витрины те же — `404 PRODUCT_NOT_FOUND`, `410 PRODUCT_GONE`, `410 SHOP_SUSPENDED` |
 | `GET` | `/api/archive/:id` | архивная страница `PUB-30` (этап 2.5): проданный или снятый с продажи товар; публичная |
 | `GET` | `/api/products/:productId/similar` | «похожие» по сохранённому вектору, `limit ≤ 24` (6) |
-| `GET` | `/api/search` | `q`, `category`, `minPriceMinor`, `maxPriceMinor`, `inStock`, `limit ≤ 48`; пустой `q` → `400` |
+| `GET` | `/api/search` | `q`, `category`, `minPriceMinor`, `maxPriceMinor`, `inStock`, `limit ≤ 48`, `attr[<код>]`, `skip` (этап 5.1); пустой `q` → `400`; ответ `{ items, degraded, meta, sections }` |
+| `GET` | `/api/search/suggest` | подсказки строки поиска (этап 5.1): `q`, `limit ≤ 10`; `{ queries, categories, brands, materials }` |
+| `GET` | `/api/search/meta` | разбор запроса без выдачи (этап 5.1): `q`, `skip`; `{ raw, normalized, intent, confidence, chips }` |
 | `GET` | `/api/recommendations` | только для вошедшего; до 12 товаров; `degraded: true` — популярное |
 
 Листинг — keyset-курсор по ключу сортировки. Ответ `{ items, nextCursor }`; элемент содержит
@@ -99,6 +101,56 @@ Rate limit (в памяти процесса, лимиты из `RATE_LIMIT_*`):
 - `sort=new` — по `publishedAt`, `price_asc`/`price_desc` — по `priceFromMinor`;
 - курсор версии `v2` хранит свою сортировку (`v2|sort|key|id`). Старый курсор `publishedAt|id`
   понимается как `sort=new`; курсор от другой сортировки даёт `422 INVALID_CURSOR`.
+
+### Поиск: гибрид, чипы и подсказки (этап 5.1)
+
+`GET /api/search` — гибридная выдача (`AI-F01…AI-F04`, `AI-F08`, `AI-F21`): запрос
+нормализуется (регистр, `ё` → `е`, пунктуация), переводится из латиницы («ceramika» →
+«керамика»), прогоняется через словарь синонимов (`ai.SearchSynonym`) и исправляется по
+триграммам (`pg_trgm`, порог `AI_SEARCH_TYPO_THRESHOLD`). Затем определяются намерение
+(`PRODUCT|BRAND|MATERIAL|GIFT|INFO`) и чипы атрибутов по живому словарю категорий;
+FTS и вектор складываются через RRF (`k = 60`), при отказе вектора — только FTS и
+`degraded: true`.
+
+| Параметр | Примечание |
+|---|---|
+| `q` | запрос; пустой → `400 VALIDATION_ERROR` |
+| `category`, `minPriceMinor`, `maxPriceMinor`, `inStock`, `limit` | как раньше; явные значения перекрывают извлечённые чипы |
+| `attr[<код>]` | фильтр по характеристикам: `AND` между кодами, `OR` внутри кода; только активные фильтруемые `SELECT`/`MULTISELECT` и активные опции, иначе `422 VALIDATION_ERROR` (`details.attributes[].reason`: `UNKNOWN`, `UNSUPPORTED_TYPE`, `EMPTY`, `VALUE_INVALID`) |
+| `skip` | CSV кодов снятых чипов: `category`, `price` или код определения (`skip=price,color`) |
+| `img` | зарезервирован под визуальный поиск (`AI-F05`, этап 5.2); в 5.1 не используется |
+
+Ответ:
+
+```json
+{ "items": [ /* как у /api/products */ ], "degraded": false,
+  "meta": { "raw": "синяя керамическая ваза до 100", "normalized": "синяя керамика ваза до 100",
+            "intent": "PRODUCT", "confidence": 0.94,
+            "chips": [
+              { "kind": "PRICE", "code": "price", "name": "Цена",
+                "values": [{ "slug": "max", "value": "до 100 ₽" }], "confidence": 0.9 },
+              { "kind": "CATEGORY", "code": "category", "name": "Категория",
+                "values": [{ "slug": "keramika", "value": "Керамика" }], "confidence": 0.95 },
+              { "kind": "ATTRIBUTE", "code": "material", "name": "Материал",
+                "values": [{ "slug": "keramika", "value": "Керамика" }], "confidence": 0.95 }
+            ] },
+  "sections": {
+    "brands": [{ "slug": "anna-shop", "name": "Мастерская Анны", "city": "Пермь",
+                 "verified": true, "isNew": false }],
+    "collections": [{ "slug": "keramika-sezona", "title": "Керамика сезона", "coverUrl": "…" }],
+    "materials": [{ "code": "material", "slug": "keramika", "value": "Керамика", "productCount": 3 }]
+  } }
+```
+
+- `score` элемента — RRF-оценка гибридной выдачи (не косинус и не `ts_rank_cd`);
+- `meta.chips` — то, что AI понял из запроса; чип снимается параметром `skip`, заменяется
+  явным `attr[<код>]`/`category`/ценой; `confidence` — средняя уверенность чипов (`0` — не разобран);
+- `sections` — бренды (по названию), опубликованные подборки (по названию и описанию) и
+  материалы (опции определений «Материал» с товарами); пустые секции не ломают ответ;
+- разбор запроса сохраняется в `ai.SearchQuery` с TTL `AI_SEARCH_QUERY_TTL_DAYS` (по умолчанию 30 дней);
+- `GET /api/search/meta` отдаёт только `meta` (без выдачи и без вызова модели);
+- `GET /api/search/suggest` — подсказки по началу слова: популярные запросы (`ai.SearchQuery`),
+  категории (`search.SearchCategory`), бренды и материалы; пустой `q` — пустые списки.
 
 ### Фильтры по характеристикам (этап 1.3)
 

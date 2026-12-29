@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getSimilarProducts, searchProducts } from './search';
+import { getSearchMeta, getSearchSuggest, getSimilarProducts, searchProducts } from './search';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -65,6 +65,57 @@ describe('searchProducts', () => {
     await searchProducts({ q: 'плед', inStock: false });
 
     expect(fetchMock).toHaveBeenCalledWith('/api/search?q=%D0%BF%D0%BB%D0%B5%D0%B4', expect.anything());
+  });
+
+  it('передаёт attr[...] и skip (этап 5.1)', async () => {
+    const fetchMock = vi.fn(async () => json({ items: [], degraded: false }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await searchProducts({
+      q: 'ваза',
+      inStock: false,
+      skip: ['price', 'color'],
+      attributes: { material: ['keramika', 'steklo'] },
+    });
+
+    const expected = new URLSearchParams({
+      q: 'ваза',
+      skip: 'price,color',
+      'attr[material]': 'keramika,steklo',
+    }).toString();
+    expect(fetchMock).toHaveBeenCalledWith(`/api/search?${expected}`, expect.anything());
+  });
+});
+
+describe('getSearchMeta', () => {
+  it('передаёт запрос и снятые чипы', async () => {
+    const fetchMock = vi.fn(async () =>
+      json({ raw: 'ваза', normalized: 'ваза', intent: 'PRODUCT', confidence: 0, chips: [] }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await getSearchMeta('ваза', ['price']);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/search/meta?q=%D0%B2%D0%B0%D0%B7%D0%B0&skip=price',
+      expect.anything(),
+    );
+  });
+});
+
+describe('getSearchSuggest', () => {
+  it('передаёт префикс и лимит', async () => {
+    const fetchMock = vi.fn(async () =>
+      json({ queries: [], categories: [], brands: [], materials: [] }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await getSearchSuggest('керам', 5);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/search/suggest?q=%D0%BA%D0%B5%D1%80%D0%B0%D0%BC&limit=5',
+      expect.anything(),
+    );
   });
 });
 

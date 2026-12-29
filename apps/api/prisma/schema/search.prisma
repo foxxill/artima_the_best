@@ -35,6 +35,9 @@ model ProductSearchDoc {
   tags           String[]  @default([])
   /// Активные варианты для документа: `[{ title, attributes }]`.
   variants       Json      @default("[]")
+  /// Значения словаря характеристик (этап 5.1): `{ "material": ["keramika"], "color": ["sinij"] }`.
+  /// Нужны фильтру `attr[...]` в поиске: `search` не читает `catalog.ProductAttribute`.
+  attributes     Json      @default("{}")
   document       String    @default("")
   priceFromMinor Int
   inStock        Boolean
@@ -52,6 +55,7 @@ model ProductSearchDoc {
   @@index([isPublished, isHidden])
   @@index([shopId])
   @@index([categoryPath])
+  @@index([attributes], type: Gin)
   @@schema("search")
 }
 

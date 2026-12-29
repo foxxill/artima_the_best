@@ -16,6 +16,11 @@ export interface ProductSearchSnapshot {
   readonly materials: readonly string[];
   readonly tags: readonly string[];
   readonly variants: readonly DocumentVariant[];
+  /**
+   * Значения словаря характеристик (этап 5.1): код определения → slug'и опций.
+   * Нужны фильтру `attr[...]` в поиске: `search` не читает `catalog.ProductAttribute`.
+   */
+  readonly attributes: Readonly<Record<string, readonly string[]>>;
   readonly priceFromMinor: number;
   readonly inStock: boolean;
   readonly isPublished: boolean;
